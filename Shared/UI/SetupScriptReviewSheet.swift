@@ -63,8 +63,7 @@ struct SetupScriptReviewSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(MachineScriptWords.reviewTitle(scripts)).appText(.reading)
+        PaperSheet(title: MachineScriptWords.reviewTitle(scripts)) {
             if let tokenAt {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Line \(tokenAt.line) of \(tokenAt.script.file) looks like a token.")
@@ -87,20 +86,19 @@ struct SetupScriptReviewSheet: View {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                if tokenAt == nil {
-                    Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working).buttonStyle(.paperProminent)
-                } else {
-                    // A token is not refused, but Return does not approve it.
-                    Button("\(action) Anyway") { press() }.disabled(working)
-                }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            if tokenAt == nil {
+                Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working).buttonStyle(.paperProminent)
+            } else {
+                // A token is not refused, but Return does not approve it.
+                Button("\(action) Anyway") { press() }.disabled(working)
             }
         }
-        .padding(20)
-        .frame(width: 600)
+        #if os(macOS)
+        .frame(width: Paper.SheetWidth.wide)
+        #endif
     }
 
     private func press() {

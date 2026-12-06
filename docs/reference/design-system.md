@@ -76,8 +76,8 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Need | Mac and Remote | Web |
 |---|---|---|
 | Button | SwiftUI `Button` with `.buttonStyle(.paper)` or `.buttonStyle(.paperProminent)` for the primary action. For labels that wrap, use `.paperCard` or `.paperProminentCard` (`Paper.swift`). | Native `<button>` with the shared button styles. Use `.prominent` for the primary action. See `Ask.tsx` and `Cards.tsx`. |
-| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for the selected sidebar background (`Paper.swift`). Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
-| Card | `AskCard` for a question or an approval (`Chat/AskCard.swift`). | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. |
+| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for every chosen row: the sidebars, the settings rails (`PaperSelectionRow(inset: 0)`), the Command Menu and Events (`Paper.swift`). A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
+| Card | `AskCard` for a question or an approval (`Chat/AskCard.swift`); `size: .sidebar` for a request card at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. |
 | Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
 | Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
 | Switch | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words. `base.css` draws it as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. |
@@ -86,6 +86,7 @@ start at `Web/src/views`. Some entries use a platform control or a shared CSS pa
 | Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
 | Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
 | Field note | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. |
+| Sheet | Mac sheets use `PaperSheet` (`Paper.swift`) with a sentence-case title, content and one footer. Put Cancel before the primary action. Use `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | Use the shared web dialog styles. |
 | Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
 | Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
 | Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |

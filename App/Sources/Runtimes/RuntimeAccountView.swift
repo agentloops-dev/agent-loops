@@ -51,8 +51,7 @@ struct RuntimeAccountView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(name).appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: name) {
             Text(state)
                 .appText(.supporting)
                 .foregroundStyle((account.state == .needsSignIn ? StateTint.failure : .none)
@@ -164,19 +163,16 @@ struct RuntimeAccountView: View {
                                        takesMore: takesMoreAccounts, terminalCommand: $terminalCommand)
             }
 
-            HStack {
-                if account.canLogOut, account.state == .ready {
-                    Button("Sign out") { isConfirmingSignOut = true }
-                        .buttonStyle(.paper)
-                }
-                Spacer()
-                Button("Done") { dismiss() }
+        } actions: {
+            if account.canLogOut, account.state == .ready {
+                Button("Sign out") { isConfirmingSignOut = true }
                     .buttonStyle(.paper)
-                    .keyboardShortcut(.defaultAction)
             }
+            Button("Done") { dismiss() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(20)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .task { await model.refreshAccounts() }
         .confirmationDialog("Sign out of \(name)?", isPresented: $isConfirmingSignOut) {
             Button("Sign out", role: .destructive) {

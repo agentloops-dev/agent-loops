@@ -19,9 +19,7 @@ struct CloneSheet: View {
     private var remote: GitRemote? { GitRemote(text) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Clone a Git repository")
-                .appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Clone a Git repository") {
             TextField("https://github.com/owner/repository.git", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .focused($isFocused)
@@ -42,19 +40,16 @@ struct CloneSheet: View {
             }
             .appText(.fine)
             .lineLimit(2, reservesSpace: true)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button("Clone", action: clone)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(remote == nil)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button("Clone", action: clone)
+                .keyboardShortcut(.defaultAction)
+                .disabled(remote == nil)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 440)
+        .frame(width: Paper.SheetWidth.narrow)
         .onAppear {
             // The URL is nearly always what was just copied.
             if let copied = NSPasteboard.general.string(forType: .string), GitRemote(copied) != nil {

@@ -15,7 +15,7 @@ struct AgentReachView: View {
     @State private var serverCommand = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        PaperSheet(title: "Folders and connectors") {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Folders").appText(.reading).fontWeight(.semibold)
                 if let cwd {
@@ -80,17 +80,14 @@ struct AgentReachView: View {
                     .foregroundStyle(.secondary)
             }
 
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Done") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.defaultAction)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Done") { dismiss() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(20)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     private func addFolder() {

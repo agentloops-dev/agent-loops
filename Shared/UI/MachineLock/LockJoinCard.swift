@@ -19,24 +19,21 @@ struct LockJoinCard: View {
 
     private var isMachine: Bool { request.machine != nil }
 
+    private var title: String {
+        isMachine ? LockWords.newMachine(request.name) : "\(request.name) \(LockWords.asks)"
+    }
+
     var body: some View {
-        LockCardFrame(label: isMachine ? LockWords.newMachine(request.name) : "\(request.name) \(LockWords.asks)") {
+        // An Ask (#5031, #8611): Deny on the left, Compare Digits or Approve last.
+        AskCard(icon: "lock.shield", title: title, size: .sidebar) {
+            line.appText(.supporting)
+            if let failure { FieldNote(text: failure) }
+        } decline: {
+            AskDecline("Deny", action: deny)
+                .disabled(isAnswering)
+        } buttons: {
+            if isAnswering { ProgressView().controlSize(.small) }
             Group {
-                if isMachine {
-                    Text("Approve the new machine \(Text(request.name).fontWeight(.semibold))?")
-                } else {
-                    Text("\(Text(request.name).fontWeight(.semibold)) \(LockWords.asks)")
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            line
-            if let failure {
-                Text(failure)
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
                 switch step {
                 case .waiting:
                     Button(LockWords.compare, action: compare)
@@ -47,14 +44,10 @@ struct LockJoinCard: View {
                 case .elsewhere, .revealing, .mismatch:
                     EmptyView()
                 }
-                Button("Deny", action: deny)
-                    .buttonStyle(.paper)
-                if isAnswering { ProgressView().controlSize(.small) }
             }
-            .cardButtons()
             .disabled(isAnswering)
-            .padding(.top, 2)
         }
+        .accessibilityLabel(title)
     }
 
     @ViewBuilder private var line: some View {
@@ -100,10 +93,8 @@ struct ThisDeviceLockCard: View {
     @State private var confirmsNewLock = false
 
     var body: some View {
-        LockCardFrame(label: title) {
-            Text(title)
-                .fontWeight(.semibold)
-                .fixedSize(horizontal: false, vertical: true)
+        // An Ask with no foot (#8611): its buttons change with the step, under its words.
+        AskCard(icon: "lock.shield", title: title, size: .sidebar) {
             switch place {
             case .asking(_, let digits?):
                 Text("Check that the other device shows \(Text(MachineLock.shown(digits)).monospaced().fontWeight(.semibold)), then approve it there.")
@@ -115,7 +106,7 @@ struct ThisDeviceLockCard: View {
                 Text(LockWords.openOther).fixedSize(horizontal: false, vertical: true)
                 recovery
             case .ended:
-                HStack(spacing: 8) {
+                HStack(spacing: Paper.Space.s) {
                     if !recovering {
                         Button(LockWords.useRecovery) { recovering = true }
                             .buttonStyle(.paper)
@@ -124,7 +115,6 @@ struct ThisDeviceLockCard: View {
                         .buttonStyle(.paper)
                 }
                 .cardButtons()
-                .padding(.top, 2)
                 if recovering { form }
             case .broken, .member, .unknown:
                 EmptyView()
@@ -144,13 +134,12 @@ struct ThisDeviceLockCard: View {
             Button(LockWords.useRecovery) { recovering = true }
                 .buttonStyle(.paper)
                 .cardButtons()
-                .padding(.top, 2)
         }
     }
 
     /// The field for the recovery key, and its buttons.
     private var form: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
             TextField(LockWords.typeRecovery, text: $typed)
                 .textFieldStyle(.roundedBorder)
                 .monospaced()
@@ -159,29 +148,26 @@ struct ThisDeviceLockCard: View {
                 .textInputAutocapitalization(.characters)
                 #endif
                 .onSubmit(use)
-            if let failure {
-                Text(failure)
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
+            if let failure { FieldNote(text: failure) }
+            // The Ask's order (#8611): the ways out on the left as links, Use last.
+            HStack(spacing: 10) {
+                HStack(spacing: Paper.Space.xs) {
+                    AskDecline("Cancel") {
+                        recovering = false
+                        failure = nil
+                    }
+                    AskDecline(LockWords.startNewLock) { confirmsNewLock = true }
+                }
+                .appText(.fine)
+                Spacer(minLength: Paper.Space.s)
+                if isBusy { ProgressView().controlSize(.small) }
                 Button(LockWords.use, action: use)
                     .buttonStyle(.paperProminent)
                     .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Cancel") {
-                    recovering = false
-                    failure = nil
-                }
-                .buttonStyle(.paper)
-                Button(LockWords.startNewLock) { confirmsNewLock = true }
-                    .buttonStyle(.paper)
-                if isBusy { ProgressView().controlSize(.small) }
             }
             .cardButtons()
             .disabled(isBusy)
         }
-        .padding(.top, 2)
     }
 
     private func use() {
@@ -214,70 +200,43 @@ struct RecoveryKeyCard: View {
         case .none:
             EmptyView()
         case .offer:
-            LockCardFrame(label: LockWords.makeRecovery) {
-                Text(LockWords.makeRecovery).fontWeight(.semibold)
-                Text(LockWords.recoveryWhy).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button(LockWords.makeRecoveryButton, action: make)
-                        .buttonStyle(.paperProminent)
-                    Button(LockWords.skip, action: dismiss)
-                        .buttonStyle(.paper)
-                    if isBusy { ProgressView().controlSize(.small) }
-                }
-                .cardButtons()
-                .disabled(isBusy)
-                .padding(.top, 2)
+            // An Ask (#8611): Skip on the left, Make last.
+            AskCard(icon: "lock.shield", title: LockWords.makeRecovery, size: .sidebar) {
+                Text(LockWords.recoveryWhy)
+                    .appText(.supporting)
+                    .fixedSize(horizontal: false, vertical: true)
+            } decline: {
+                AskDecline(LockWords.skip, action: dismiss)
+                    .disabled(isBusy)
+            } buttons: {
+                if isBusy { ProgressView().controlSize(.small) }
+                Button(LockWords.makeRecoveryButton, action: make)
+                    .buttonStyle(.paperProminent)
+                    .disabled(isBusy)
             }
         case .show(let text):
-            LockCardFrame(label: LockWords.saveRecovery) {
-                Text(LockWords.saveRecovery).fontWeight(.semibold)
+            // An Ask (#8611): Skip on the left, Copy, then Saved It last.
+            AskCard(icon: "lock.shield", title: LockWords.saveRecovery, size: .sidebar) {
                 Text(text)
                     .monospaced()
                     .fontWeight(.semibold)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(LockWords.recoveryShownOnce).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Button(LockWords.savedIt, action: dismiss)
-                        .buttonStyle(.paperProminent)
-                    Button(copied ? "Copied" : "Copy") {
-                        Clipboard.copy(text)
-                        copied = true
-                    }
-                    .buttonStyle(.paper)
-                    Button(LockWords.skip, action: dismiss)
-                        .buttonStyle(.paper)
+                Text(LockWords.recoveryShownOnce)
+                    .appText(.supporting)
+                    .fixedSize(horizontal: false, vertical: true)
+            } decline: {
+                AskDecline(LockWords.skip, action: dismiss)
+            } buttons: {
+                Button(copied ? "Copied" : "Copy") {
+                    Clipboard.copy(text)
+                    copied = true
                 }
-                .cardButtons()
-                .padding(.top, 2)
+                .buttonStyle(.paper)
+                Button(LockWords.savedIt, action: dismiss)
+                    .buttonStyle(.paperProminent)
             }
         }
-    }
-}
-
-/// The card's look, as `SignInRequestCard`'s.
-private struct LockCardFrame<Content: View>: View {
-    let label: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: "lock.shield")
-                // Decorative: the card says what it is in words.
-                .glyph(size: 13)
-                .foregroundStyle(StateTint.attention.style(or: .primary))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) { content }
-                .lineLimit(nil)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 0)
-        }
-        .appText(.supporting)
-        .padding(12)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
     }
 }
 

@@ -35,57 +35,55 @@ struct SessionSecretSheet: View {
     private var chosen: String { name.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        Form {
-            Section {
-                if sessions.isEmpty {
-                    Text(SessionSecretWords.noSessions).foregroundStyle(.secondary)
-                } else {
-                    Picker(SessionSecretWords.session, selection: $session) {
-                        ForEach(sessions) { agent in
-                            Text(agent.title ?? "Untitled session").tag(Optional(agent.id))
+        PaperSheet(title: SessionSecretWords.sheetTitle) {
+            Form {
+                Section {
+                    if sessions.isEmpty {
+                        Text(SessionSecretWords.noSessions).foregroundStyle(.secondary)
+                    } else {
+                        Picker(SessionSecretWords.session, selection: $session) {
+                            ForEach(sessions) { agent in
+                                Text(agent.title ?? "Untitled session").tag(Optional(agent.id))
+                            }
                         }
                     }
-                }
-                TextField("Name", text: $name, prompt: Text("SHOP_PASSWORD"))
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.characters)
-                    #endif
-                SecureField("Value", text: $value)
-                SecretDescriptionField(text: $about)
-                if offersAsk {
-                    AskBeforeUseToggle(isOn: $askBeforeUse)
-                }
-            } header: {
-                Text(SessionSecretWords.sheetTitle)
-            } footer: {
-                Text(problem ?? SessionSecretWords.footer).appText(.fine)
-                    .tinted(problem == nil ? .none : .failure)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
-                Spacer()
-                Button("Add") {
-                    guard let session else { return }
-                    Task {
-                        saving = true
-                        problem = await save(SessionSecretSetRequest(agentID: session, name: chosen, value: value,
-                                                                     needsApproval: offersAsk && askBeforeUse ? true : nil,
-                                                                     description: UserScopeWords.description(about)))
-                        saving = false
-                        if problem == nil { dismiss() }
+                    TextField("Name", text: $name, prompt: Text("SHOP_PASSWORD"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.characters)
+                        #endif
+                    SecureField("Value", text: $value)
+                    SecretDescriptionField(text: $about)
+                    if offersAsk {
+                        AskBeforeUseToggle(isOn: $askBeforeUse)
                     }
+
+                } footer: {
+                    Text(problem ?? SessionSecretWords.footer).appText(.fine)
+                        .tinted(problem == nil ? .none : .failure)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(saving || session == nil || value.isEmpty || !UserScopeWords.isSecretName(chosen))
-                .buttonStyle(.paperProminent)
             }
-            .rowButtons()
+            .paperForm()
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
+            Button("Add") {
+                guard let session else { return }
+                Task {
+                    saving = true
+                    problem = await save(SessionSecretSetRequest(agentID: session, name: chosen, value: value,
+                                                                 needsApproval: offersAsk && askBeforeUse ? true : nil,
+                                                                 description: UserScopeWords.description(about)))
+                    saving = false
+                    if problem == nil { dismiss() }
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(saving || session == nil || value.isEmpty || !UserScopeWords.isSecretName(chosen))
+            .buttonStyle(.paperProminent)
         }
-        .paperForm()
         #if os(macOS)
-        .frame(minWidth: 400)
+        .frame(width: Paper.SheetWidth.narrow)
         #endif
         .onAppear { session = session ?? sessions.first?.id }
         .onDisappear { value = "" }

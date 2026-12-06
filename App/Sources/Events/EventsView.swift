@@ -259,7 +259,7 @@ struct EventsView: View {
                      openWorkflow: { model.showWorkflow(folder: $0, workflowID: $1) },
                      showsEnvelope: true)
                 .padding(.horizontal, 14)
-                .background(picked == event.position ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
+                .background { if picked == event.position { PaperSelectionRow(inset: Paper.Space.xs) } }
         }
         .buttonStyle(.plain)
         .contextMenu {

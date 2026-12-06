@@ -17,8 +17,7 @@ struct SetSecretSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).appText(.title)
+        PaperSheet(title: title) {
             Text("\(serverName) needs \(names.count == 1 ? "this" : "these"). The value is sealed in your secrets on this machine, and it is not shown again.")
                 .appText(.fine)
                 .foregroundStyle(.secondary)
@@ -30,16 +29,13 @@ struct SetSecretSheet: View {
             if let failure {
                 Text(failure).appText(.fine).foregroundStyle(SharedInk.warning)
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper)
-                Button(replacing ? "Replace" : "Save") { Task { await save() } }
-                    .buttonStyle(.paperProminent)
-                    .disabled(saving || names.contains { (values[$0] ?? "").isEmpty })
-            }
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper)
+            Button(replacing ? "Replace" : "Save") { Task { await save() } }
+                .buttonStyle(.paperProminent)
+                .disabled(saving || names.contains { (values[$0] ?? "").isEmpty })
         }
-        .padding(20)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .paperSheet()
     }
 

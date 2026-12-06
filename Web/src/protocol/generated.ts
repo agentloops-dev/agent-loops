@@ -4643,6 +4643,54 @@ export interface Cost {
   currency: string;
 }
 
+/**
+ * A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the
+ * people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople
+ * lets them see the people's names too.
+ */
+export interface CostCentre {
+  /** The control plane's id: letters, digits, '-' and '_', at most 64. */
+  id: string;
+  name: string;
+  /** Finance's own id for the centre, such as P-1042. */
+  code?: string;
+  holders: string[];
+  showPeople: boolean;
+}
+
+/**
+ * What a cost centre rule matches on a share. A share takes the first that a rule matches: feature,
+ * then project, then person.
+ */
+export type CostCentreMatch =
+  | "feature"
+  | "project"
+  | "person";
+
+/**
+ * From the UTC day from on, the shares whose feature, project or person is value go to centre
+ * (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule
+ * does not move past spend. An empty centre ends an earlier rule.
+ */
+export interface CostCentreRule {
+  /** A UTC day, 2006-01-02. */
+  from: string;
+  match: CostCentreMatch;
+  /** The feature label, the project id or the person id. */
+  value: string;
+  /** A cost centre's id, or empty for no cost centre. */
+  centre: string;
+}
+
+/**
+ * reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their
+ * dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.
+ */
+export interface CostCentres {
+  centres: CostCentre[];
+  rules: CostCentreRule[];
+}
+
 export interface CostLimits {
   perAgent?: Cost;
   daily?: Cost;
@@ -14807,6 +14855,11 @@ export interface ReportScopeOption {
 export interface ReportScopes {
   scopes: ReportScopeOption[];
   admin: boolean;
+  /**
+   * The cost centres the caller holds (#5520). A holder who is not an admin also has the
+   * organisation's scope, whose rows are the shares of those centres.
+   */
+  holderOf?: string[];
 }
 
 /**
@@ -17415,6 +17468,12 @@ export interface SpendBreakdown {
   byFeature: SpendTotal[];
   byRuntime?: SpendTotal[];
   csv?: string;
+  /**
+   * Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of
+   * the rule of its own day. An empty key means no cost centre. shared spreads the overhead and
+   * idle spend of no centre over the centres by their direct spend in the same period.
+   */
+  byCostCentre?: SpendTotal[];
 }
 
 /**
@@ -17434,6 +17493,11 @@ export interface SpendRequest {
 export interface SpendTotal {
   key: string;
   cost: Record<string, number>;
+  /**
+   * For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the
+   * empty key's is minus what it gives, so cost plus shared adds up to the same total.
+   */
+  shared?: Record<string, number>;
 }
 
 export interface StartOptions {
@@ -21236,6 +21300,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlReceiveRequest: { required: ["move", "url", "controlKey", "key"], optional: [] },
   ControlStatus: { required: ["name", "version", "machineID"], optional: ["homeHost", "startedAt", "port", "you", "web", "restartable", "publicWeb", "publicViews", "thisMacHost", "folderDetection", "unjoinedTunnels", "capabilities", "maturity", "required", "person"] },
   Cost: { required: ["amount", "currency"], optional: [] },
+  CostCentre: { required: ["id", "name", "holders", "showPeople"], optional: ["code"] },
+  CostCentreRule: { required: ["from", "match", "value", "centre"], optional: [] },
+  CostCentres: { required: ["centres", "rules"], optional: [] },
   CostLimits: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
   CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy"] },
   CycleTimeBucket: { required: ["samples", "noStart"], optional: [] },
@@ -22029,7 +22096,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "seatCost", "limitTokens", "counts", "project", "projectName"] },
   ReportScope: { required: ["kind"], optional: ["project"] },
   ReportScopeOption: { required: ["scope", "name"], optional: [] },
-  ReportScopes: { required: ["scopes", "admin"], optional: [] },
+  ReportScopes: { required: ["scopes", "admin"], optional: ["holderOf"] },
   ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "forecastScore", "openEpics", "delivery", "limited"] },
   ReportValueRow: { required: ["node", "total", "waste", "prsMerged", "prsClosed", "prsReverted", "failedChecks"], optional: ["leadTimeSeconds", "cycleTimeSeconds", "level"] },
   ReportView: { required: ["id", "name", "page", "scope", "range"], optional: ["by"] },
@@ -22262,10 +22329,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
-  SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv"] },
+  SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
   SpendRequest: { required: ["range"], optional: ["exportCSV"] },
-  SpendTotal: { required: ["key", "cost"], optional: [] },
+  SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
   StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },

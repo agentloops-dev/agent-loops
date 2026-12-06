@@ -604,33 +604,31 @@ private struct AccountSheet: View {
     @State private var saving = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Add an Account").appText(.title)
-                AccountFields(fields: $fields)
-                Text(problem ?? AccountsWords.noSecrets).appText(.fine)
-                    .tinted(problem == nil ? .none : .failure)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
-                    Spacer()
-                    Button("Add") {
-                        Task {
-                            saving = true
-                            problem = await save(AccountsWords.account(fields))
-                            saving = false
-                            if problem == nil { dismiss() }
-                        }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
-                    .buttonStyle(.paperProminent)
+        PaperSheet(title: "Add an account") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    AccountFields(fields: $fields)
+                    Text(problem ?? AccountsWords.noSecrets).appText(.fine)
+                        .tinted(problem == nil ? .none : .failure)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(20)
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
+            Button("Add") {
+                Task {
+                    saving = true
+                    problem = await save(AccountsWords.account(fields))
+                    saving = false
+                    if problem == nil { dismiss() }
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+            .buttonStyle(.paperProminent)
         }
         #if os(macOS)
-        .frame(minWidth: 460, minHeight: 520)
+        .frame(width: Paper.SheetWidth.regular, height: 520)
         #endif
     }
 }

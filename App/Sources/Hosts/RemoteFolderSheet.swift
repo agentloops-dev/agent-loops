@@ -21,8 +21,7 @@ struct RemoteFolderSheet: View {
     private var label: String { model.hosts.label(host) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Choose a folder on \(label)").appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Choose a folder on \(label)") {
             TextField("~/src", text: $path)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await load(path) } }
@@ -59,21 +58,18 @@ struct RemoteFolderSheet: View {
             if !projects.isEmpty {
                 NewFolderProjectChoice(projects: projects, project: $project)
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button("Add as folder") {
-                    let folder = chosen ?? listing?.url
-                    dismiss()
-                    if let folder { Task { await model.addFolder(folder, on: host, project: project) } }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(listing == nil)
-                .buttonStyle(.paperProminent)
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button("Add as folder") {
+                let folder = chosen ?? listing?.url
+                dismiss()
+                if let folder { Task { await model.addFolder(folder, on: host, project: project) } }
             }
+            .keyboardShortcut(.defaultAction)
+            .disabled(listing == nil)
+            .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load(model.hosts.host()?.facts?.home ?? "~") }
         .task { projects = await NewFolderProjectChoice.projects(on: model.controlRequests) }
     }

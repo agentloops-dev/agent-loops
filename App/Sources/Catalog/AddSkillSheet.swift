@@ -38,7 +38,7 @@ struct AddSkillSheet: View {
     /// The marketplace last searched, kept across sheets (#687).
     @AppStorage("catalog.skills.marketplace", store: WindowDefaults.store) private var chosen = "provided:skills-sh"
 
-    static let size = CGSize(width: 720, height: 540)
+    static let size = CGSize(width: Paper.SheetWidth.wide, height: 540)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,10 +67,8 @@ struct AddSkillSheet: View {
     // MARK: Frame B
 
     private var searchPane: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        PaperSheet(title: "Add a skill") {
             HStack(spacing: 10) {
-                Text("Add a skill").appText(.title)
-                Spacer()
                 MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
                 Text(folderName.map { "Adds to \($0)" } ?? "Adds to ~/.agents").appText(.fine).foregroundStyle(.secondary)
             }
@@ -92,14 +90,11 @@ struct AddSkillSheet: View {
                     ForEach(results) { result in resultRow(result) }
                 }
             }
-            HStack {
-                Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see what is in it before adding.")
-                    .appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
+            Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see what is in it before adding.")
+                .appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
-        .padding(18)
         .task { await loadMarketplaces() }
         .task(id: SearchKey(query: query, marketplace: marketplace?.id)) {
             // A pause after the last keystroke before asking (research R1).

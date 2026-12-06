@@ -539,13 +539,13 @@ private struct SettingsRail: View {
             HStack(spacing: 8) {
                 Image(icon: each.symbol)
                     .frame(width: 20)
-                    .foregroundStyle(lit ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(each.title).lineLimit(1)
                 Spacer()
                 if warns != nil {
                     Image(icon: "exclamationmark.triangle.fill")
-                        .foregroundStyle(lit ? AnyShapeStyle(.white) : StateTint.failure.style(or: .secondary))
+                        .foregroundStyle(StateTint.failure.style(or: .secondary))
                         .accessibilityHidden(true)
                 }
             }
@@ -603,20 +603,19 @@ struct PageLine<Trailing: View>: View {
 extension PageLine where Trailing == PageCount {
     init(title: String, lit: Bool, count: Int?, action: @escaping () -> Void) {
         self.init(title: title, lit: lit, label: title + (count.map { ", \($0)" } ?? ""), action: action) {
-            PageCount(count: count, lit: lit)
+            PageCount(count: count)
         }
     }
 }
 
-/// A page's count at the end of its line, white on the lit line.
+/// A page's count at the end of its line.
 struct PageCount: View {
     let count: Int?
-    let lit: Bool
 
     var body: some View {
         if let count {
             Text("\(count)").monospacedDigit()
-                .foregroundStyle(lit ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -644,7 +643,7 @@ private struct RuntimePageList: View {
 }
 
 /// One line of the rail. The whole line is the button (memory: a tap on a card never fires),
-/// lit in the accent when chosen, as Agent Configuration's own column was.
+/// drawn as every chosen row is when chosen (`PaperSelectionRow`, #8613): its words stay ink.
 struct RailButton<Content: View>: View {
     let lit: Bool
     let label: String
@@ -655,11 +654,11 @@ struct RailButton<Content: View>: View {
     var body: some View {
         Button(action: action) {
             content
-                .foregroundStyle(lit ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.primary))
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(lit ? Paper.accent : .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .background { if lit { PaperSelectionRow(inset: 0) } }
                 .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         .buttonStyle(.plain)

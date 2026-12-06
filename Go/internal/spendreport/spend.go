@@ -46,10 +46,19 @@ func (t totals) rows() []wire.SpendTotal {
 
 type Breakdown struct {
 	runtime, project, epic, feature totals
+	// centres is spend by cost centre (#5520): only the control plane has the rules.
+	centres *centreSpend
 }
 
 func New() Breakdown {
 	return Breakdown{runtime: totals{}, project: totals{}, epic: totals{}, feature: totals{}}
+}
+
+// NewWithCentres is New that adds up by cost centre too (AddCentre).
+func NewWithCentres() Breakdown {
+	b := New()
+	b.centres = newCentreSpend()
+	return b
 }
 
 func (b Breakdown) Add(runtime, project string, charge *wire.ChargeWork, cost map[string]float64) {
@@ -75,7 +84,11 @@ func (b Breakdown) Add(runtime, project string, charge *wire.ChargeWork, cost ma
 }
 
 func (b Breakdown) Totals() wire.SpendBreakdown {
-	return wire.SpendBreakdown{ByRuntime: b.runtime.rows(), ByProject: b.project.rows(), ByEpic: b.epic.rows(), ByFeature: b.feature.rows()}
+	out := wire.SpendBreakdown{ByRuntime: b.runtime.rows(), ByProject: b.project.rows(), ByEpic: b.epic.rows(), ByFeature: b.feature.rows()}
+	if b.centres != nil {
+		out.ByCostCentre = b.centres.rows()
+	}
+	return out
 }
 
 func deref(p *string) string {

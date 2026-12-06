@@ -41,48 +41,38 @@ struct ConnectAzureDevOpsSheet: View {
     @State private var token = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ConnectorMark(letters: ConnectorSetupWords.letters(.azuredevops), filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Words.title).appText(.reading).fontWeight(.semibold)
-                        Text(ConnectorSetupWords.sheetSubtitle(.azuredevops)).appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
-                Picker("Connect with", selection: $way) {
-                    Text(Words.tokenWay).tag(Way.token)
-                    Text(Words.signInWay).tag(Way.signIn)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .disabled(isBusy)
-                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                VStack(spacing: 0) {
-                    ForEach(Array(ConnectorSetupWords.abilities(.azuredevops).enumerated()), id: \.offset) { index, ability in
-                        if index > 0 { Divider() }
-                        Text(ability).appText(.supporting)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                fields
-                Text(way == .token ? ConnectorSetupWords.sheetChoose(.azuredevops) : Words.signInChoose)
-                    .appText(.fine).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                status
+        PaperSheet(title: Words.title) {
+            HStack(spacing: 12) {
+                ConnectorMark(letters: ConnectorSetupWords.letters(.azuredevops), filled: true)
+                Text(ConnectorSetupWords.sheetSubtitle(.azuredevops)).appText(.fine).foregroundStyle(.secondary)
             }
-            .padding(20)
-            Divider()
-            HStack(spacing: 8) {
-                Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                buttons
+            Picker("Connect with", selection: $way) {
+                Text(Words.tokenWay).tag(Way.token)
+                Text(Words.signInWay).tag(Way.signIn)
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .disabled(isBusy)
+            Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            VStack(spacing: 0) {
+                ForEach(Array(ConnectorSetupWords.abilities(.azuredevops).enumerated()), id: \.offset) { index, ability in
+                    if index > 0 { Divider() }
+                    Text(ability).appText(.supporting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                }
+            }
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            fields
+            Text(way == .token ? ConnectorSetupWords.sheetChoose(.azuredevops) : Words.signInChoose)
+                .appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            status
+            Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            buttons
         }
-        .frame(width: 500)
+        .frame(width: Paper.SheetWidth.regular)
         .paperSheet()
         .onChange(of: way) { if case .failed = step { step = .asking } }
         .onDisappear {

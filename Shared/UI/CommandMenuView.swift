@@ -144,8 +144,7 @@ struct CommandMenuView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .background(isSelected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .background { if isSelected { PaperSelectionRow(inset: 0) } }
         .accessibilityElement(children: .combine)
         .accessibilityHint(item.kind.word)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

@@ -45,7 +45,7 @@ struct AddMCPSheet: View {
     /// The marketplace last searched, kept across sheets (#687).
     @AppStorage("catalog.mcp.marketplace", store: WindowDefaults.store) private var chosen = "provided:github-mcp"
 
-    static let size = CGSize(width: 720, height: 540)
+    static let size = CGSize(width: Paper.SheetWidth.wide, height: 540)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,10 +75,8 @@ struct AddMCPSheet: View {
     }
 
     private var searchPane: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        PaperSheet(title: "Add a connector") {
             HStack {
-                Text("Add a connector").appText(.title)
-                Spacer()
                 MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
             }
             TextField("Search connectors", text: $query)
@@ -100,15 +98,12 @@ struct AddMCPSheet: View {
                     ForEach(results) { resultRow($0) }
                 }
             }
-            HStack {
-                Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see exactly what would run before adding.")
-                    .appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Add by hand…") { byHand = true }.buttonStyle(.paper)
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
+            Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see exactly what would run before adding.")
+                .appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Add by hand…") { byHand = true }.buttonStyle(.paperProminent)
         }
-        .padding(18)
     }
 
     /// Why the chosen connector cannot be shown; the organisation's refusal offers Ask an Admin.
@@ -160,10 +155,9 @@ struct AddMCPSheet: View {
     }
 
     private func detailPane(_ preview: DaemonAPI.MCPPreview) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        PaperSheet(title: preview.result.title) {
             HStack {
                 Button("‹ Results") { self.preview = nil; secretValues = [:] }.buttonStyle(.paper)
-                Text(preview.result.title).appText(.title)
                 Spacer()
             }
             ConnectorLevels(levels: preview.result.levels)
@@ -199,15 +193,12 @@ struct AddMCPSheet: View {
                 }
             }
             Spacer()
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper)
-                Button(addLabel()) { Task { await add(preview) } }
-                    .buttonStyle(.paperProminent)
-                    .disabled(!canAdd(preview) || adding)
-            }
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper)
+            Button(addLabel()) { Task { await add(preview) } }
+                .buttonStyle(.paperProminent)
+                .disabled(!canAdd(preview) || adding)
         }
-        .padding(18)
     }
 
     private func addLabel() -> String {

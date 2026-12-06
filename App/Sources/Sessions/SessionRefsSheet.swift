@@ -38,10 +38,9 @@ struct SessionRefsSheet: View {
     private var unresolved: [UnresolvedSessionRef] { agent.unresolvedRefs ?? [] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        PaperSheet(title: SessionWorkRefs.sheetTitle) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(SessionWorkRefs.sheetTitle).appText(.reading).fontWeight(.semibold)
                     Text(SessionParents.title(agent)).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -62,19 +61,16 @@ struct SessionRefsSheet: View {
             Divider()
             finder
             SheetNote(tone: saving ? .neutral : .failure, text: saving ? SessionWorkRefs.saving : problem)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(SessionWorkRefs.save) { save() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(current.isEmpty || saving)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button(SessionWorkRefs.save) { save() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(current.isEmpty || saving)
         }
         .disabled(saving)
-        .padding(16)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task {
             let cached = await model.cachedWorkItems()
             items = cached.items

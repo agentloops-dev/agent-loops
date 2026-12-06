@@ -101,7 +101,7 @@ struct ProjectSettingsSheet: View {
 
     /// The smallest it can be dragged to, and where it opens the first time (#439).
     /// Wide enough for the rail, Agent Configuration's page list and a page (#1076).
-    static let size = CGSize(width: 900, height: 560)
+    static let size = CGSize(width: Paper.SheetWidth.wide, height: 560)
 
     /// The size it was last left at, so it opens as the person left it.
     @AppStorage("folderSettingsWidth", store: WindowDefaults.store) private var width = Double(Self.size.width)
@@ -133,20 +133,17 @@ struct ProjectSettingsSheet: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            rail
-            Divider()
-            VStack(spacing: 0) {
+        PaperSheet(title: "Project settings") {
+            HStack(spacing: 0) {
+                rail
+                Divider()
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                HStack {
-                    Spacer()
-                    Button("Done") { $leaving.leave(unsaved: unsaved) { pane = nil } }
-                        .buttonStyle(.paperProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-                .padding(16)
             }
+        } actions: {
+            Button("Done") { $leaving.leave(unsaved: unsaved) { pane = nil } }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
         // Resizable: a range rather than a fixed size, so the sheet can be dragged big
         // enough to show a whole pane, and the panes fill what it is given (#439).
@@ -241,7 +238,7 @@ struct ProjectSettingsSheet: View {
             HStack(spacing: 8) {
                 Image(icon: symbol)
                     .frame(width: 20)
-                    .foregroundStyle(lit ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(title)
                     .lineLimit(1)

@@ -36,30 +36,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 	}
 	folder, route, hour := reportFolder(a), reportRoute(a), utcHour(at)
 	d.bankWorkWithReport(a, cost, func(work []wire.LineageNode, shares []wire.LineageCost) {
-		type spendShare struct {
-			charge wire.ChargeWork
-			cost   map[string]float64
-		}
-		var lines []spendShare
-		if len(work) == 0 {
-			lines = append(lines, spendShare{charge: base, cost: cost.Cost})
-		}
-		for i, node := range work {
-			issues := d.chargeIssues(node)
-			line := base
-			if len(issues) > 0 && node.Kind != lineage.KindSession {
-				line.Node = &node
-			}
-			if len(issues) == 0 {
-				lines = append(lines, spendShare{charge: line, cost: shares[i].Cost})
-				continue
-			}
-			for j, share := range lineage.Split(shares[i], len(issues)) {
-				line.Method = wire.ChargeMethodDirect
-				line.Epic, line.Feature = d.chargeInitiative(issues[j])
-				lines = append(lines, spendShare{charge: line, cost: share.Cost})
-			}
-		}
+		lines := d.chargeShares(base, work, shares, cost.Cost)
 		d.reportMu.Lock()
 		defer d.reportMu.Unlock()
 		if a != nil {
@@ -68,11 +45,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 			}
 		}
 		for _, line := range lines {
-			if line.charge.Method == wire.ChargeMethodUnassigned {
-				if feature := chargeFeature(a); feature != nil {
-					line.charge.Method, line.charge.Node, line.charge.Feature = wire.ChargeMethodDirect, nil, feature
-				}
-			}
+			line.charge = withChargeFeature(line.charge, a)
 			row := wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost}
 			if estimated {
 				row.EstimatedCost = line.cost
@@ -81,6 +54,41 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 		}
 		d.reportChangedLocked()
 	})
+}
+
+type spendShare struct {
+	charge wire.ChargeWork
+	cost   map[string]float64
+}
+
+func (d *Daemon) chargeShares(base wire.ChargeWork, work []wire.LineageNode, shares []wire.LineageCost, cost map[string]float64) []spendShare {
+	if len(work) == 0 {
+		return []spendShare{{charge: base, cost: cost}}
+	}
+	var lines []spendShare
+	for i, node := range work {
+		issues := d.chargeIssues(node)
+		if len(issues) == 0 {
+			lines = append(lines, spendShare{charge: base, cost: shares[i].Cost})
+			continue
+		}
+		line := base
+		line.Node, line.Method = &node, wire.ChargeMethodDirect
+		for j, share := range lineage.Split(shares[i], len(issues)) {
+			line.Epic, line.Feature = d.chargeInitiative(issues[j])
+			lines = append(lines, spendShare{charge: line, cost: share.Cost})
+		}
+	}
+	return lines
+}
+
+func withChargeFeature(line wire.ChargeWork, a *wire.Agent) wire.ChargeWork {
+	if line.Method == wire.ChargeMethodUnassigned {
+		if feature := chargeFeature(a); feature != nil {
+			line.Method, line.Node, line.Feature = wire.ChargeMethodDirect, nil, feature
+		}
+	}
+	return line
 }
 
 // chargeWorkflow names the workflow or helper role for overhead.

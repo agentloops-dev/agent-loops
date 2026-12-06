@@ -114,8 +114,7 @@ struct SendSetupSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Send setup.sh to \(machine)?").appText(.reading)
+        PaperSheet(title: "Send setup.sh to \(machine)?") {
             LabeledContent("From", value: sender)
             ScriptDiffView(script: script)
             Text("It runs on \(machine) now, as your user, and is approved for \(machine) only. Scripts are not secret: do not put a token in one.")
@@ -123,23 +122,20 @@ struct SendSetupSheet: View {
             if let problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel, action: done).keyboardShortcut(.cancelAction).buttonStyle(.paper)
-                Button("Approve and Send") {
-                    working = true
-                    Task {
-                        problem = await model.sendSetup(host, script: script)
-                        working = false
-                        if problem == nil { done() }
-                    }
+        } actions: {
+            Button("Cancel", role: .cancel, action: done).keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button("Approve and Send") {
+                working = true
+                Task {
+                    problem = await model.sendSetup(host, script: script)
+                    working = false
+                    if problem == nil { done() }
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(working)
-                .buttonStyle(.paperProminent)
             }
+            .keyboardShortcut(.defaultAction)
+            .disabled(working)
+            .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 560)
+        .frame(width: Paper.SheetWidth.regular)
     }
 }

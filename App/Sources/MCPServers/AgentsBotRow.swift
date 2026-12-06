@@ -94,55 +94,46 @@ struct MakeAgentsBotSheet: View {
     private typealias Words = ConnectorSetupWords.Bot
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ConnectorMark(letters: "B", filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Words.sheetTitle).appText(.reading).fontWeight(.semibold)
-                        Text(Words.notMade).appText(.fine).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Text("The bot will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                VStack(spacing: 0) {
-                    ForEach(Array(Words.abilities.enumerated()), id: \.offset) { index, ability in
-                        if index > 0 { Divider() }
-                        Text(ability).appText(.supporting)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                Text(Words.never).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Toggle(Words.publicToggle, isOn: $isPublic)
-                    .toggleStyle(.switch)
-                    .accessibilityLabel(Words.publicToggle)
-                    .appText(.supporting)
-                    .disabled(step != .asking)
-                Text(Words.publicHelp).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                status
+        PaperSheet(title: Words.sheetTitle) {
+            HStack(spacing: 12) {
+                ConnectorMark(letters: "B", filled: true)
+                Text(Words.notMade).appText(.fine).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(20)
-            Divider()
-            HStack(spacing: 8) {
-                Text(Words.keyNote).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                switch step {
-                case .asking:
-                    Button(Words.continueButton) { Task { await start() } }
-                        .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-                case .failed:
-                    Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
-                default:
-                    EmptyView()
+            Text("The bot will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            VStack(spacing: 0) {
+                ForEach(Array(Words.abilities.enumerated()), id: \.offset) { index, ability in
+                    if index > 0 { Divider() }
+                    Text(ability).appText(.supporting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            Text(Words.never).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle(Words.publicToggle, isOn: $isPublic)
+                .toggleStyle(.switch)
+                .accessibilityLabel(Words.publicToggle)
+                .appText(.supporting)
+                .disabled(step != .asking)
+            Text(Words.publicHelp).appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            status
+            Text(Words.keyNote).appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            switch step {
+            case .asking:
+                Button(Words.continueButton) { Task { await start() } }
+                    .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
+            case .failed:
+                Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
+            default:
+                EmptyView()
+            }
         }
-        .frame(width: 500)
+        .frame(width: Paper.SheetWidth.regular)
         .paperSheet()
     }
 

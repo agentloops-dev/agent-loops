@@ -739,12 +739,7 @@ private struct WorkLogSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(log.title).appText(.reading).fontWeight(.semibold)
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
-            }
+        PaperSheet(title: log.title) {
             ScrollView {
                 Text(log.text)
                     .appText(.code)
@@ -753,10 +748,11 @@ private struct WorkLogSheet: View {
             }
             // `forge/log` gives the end of the log, where a failure says why: open there.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
-        .padding(20)
         #if os(macOS)
-        .frame(minWidth: 640, minHeight: 420)
+        .frame(width: Paper.SheetWidth.wide, height: 420)
         #else
         .paperSheet()
         .presentationDetents([.medium, .large])

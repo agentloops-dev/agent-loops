@@ -19,58 +19,41 @@ struct SignInRequestCard: View {
     private var typedCode: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(icon: "person.badge.key")
-                // Decorative: the card says what it is in words.
-                .glyph(size: 13)
-                .foregroundStyle(StateTint.attention.style(or: .primary))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(Text(request.name).fontWeight(.semibold)) \(SignInWords.wants)")
+        // An Ask (#5031, #8611): the client and the account, Deny on the left, Approve last.
+        AskCard(icon: "person.badge.key", title: "\(request.name) \(SignInWords.wants)",
+                asker: SignInWords.account(request), size: .sidebar) {
+            if request.needsCode {
+                Text(SignInWords.typeCode)
+                    .appText(.supporting)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(SignInWords.account(request))
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                if request.needsCode {
-                    Text(SignInWords.typeCode)
-                        .fixedSize(horizontal: false, vertical: true)
-                    TextField(SignInWords.codePlaceholder, text: $typed)
-                        .textFieldStyle(.roundedBorder)
-                        .monospaced()
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.characters)
-                        #endif
-                        .frame(maxWidth: 160)
-                        .onSubmit { if !typedCode.isEmpty { answer(true, typedCode) } }
-                } else {
-                    // The code once, in the code face, as the new client shows it.
-                    Text("Check that it shows \(Text(request.code).monospaced().fontWeight(.semibold)).")
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        // One element, so the label does not stack on the selectable Text's (#1724).
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(SignInWords.code(request))
-                }
-                HStack(spacing: 8) {
-                    Button("Approve") { answer(true, request.needsCode ? typedCode : nil) }
-                        .buttonStyle(.paperProminent)
-                        .disabled(request.needsCode && typedCode.isEmpty)
-                    Button("Deny") { answer(false, nil) }
-                        .buttonStyle(.paper)
-                    if isAnswering { ProgressView().controlSize(.small) }
-                }
-                .cardButtons()
-                .disabled(isAnswering)
-                .padding(.top, 2)
+                TextField(SignInWords.codePlaceholder, text: $typed)
+                    .textFieldStyle(.roundedBorder)
+                    .monospaced()
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.characters)
+                    #endif
+                    .frame(maxWidth: 160)
+                    .onSubmit { if !typedCode.isEmpty { answer(true, typedCode) } }
+            } else {
+                // The code once, in the code face, as the new client shows it.
+                Text("Check that it shows \(Text(request.code).monospaced().fontWeight(.semibold)).")
+                    .appText(.supporting)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    // One element, so the label does not stack on the selectable Text's (#1724).
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(SignInWords.code(request))
             }
-            Spacer(minLength: 0)
+        } decline: {
+            AskDecline("Deny") { answer(false, nil) }
+                .disabled(isAnswering)
+        } buttons: {
+            if isAnswering { ProgressView().controlSize(.small) }
+            Button("Approve") { answer(true, request.needsCode ? typedCode : nil) }
+                .buttonStyle(.paperProminent)
+                .disabled(isAnswering || (request.needsCode && typedCode.isEmpty))
         }
-        .appText(.supporting)
-        .padding(12)
-        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(SignInWords.title(request))
     }
 }

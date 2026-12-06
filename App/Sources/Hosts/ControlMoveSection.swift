@@ -161,8 +161,7 @@ struct ControlMoveSheet: View {
     var body: some View {
         let answer = model.controlMove.checks[host]?.answer
         let address = answer?.address
-        VStack(alignment: .leading, spacing: 12) {
-            Text(ControlMoveWords.question(record.name)).appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: ControlMoveWords.question(record.name)) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(ControlMoveWords.happens(name: record.name, address: address, now: now,
                                                   frozenSeconds: answer?.frozenSeconds), id: \.self) { line in
@@ -173,19 +172,16 @@ struct ControlMoveSheet: View {
             if let refused {
                 Text(refused).foregroundStyle(StateTint.failure.style(or: .secondary))
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.paper)
-                Button(ControlMoveWords.confirm) { Task { await start() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(starting)
-                    .buttonStyle(.paperProminent)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button(ControlMoveWords.confirm) { Task { await start() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(starting)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     private func start() async {

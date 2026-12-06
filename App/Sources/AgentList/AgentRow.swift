@@ -82,7 +82,7 @@ struct AgentRow: View {
     @ViewBuilder
     private var rowContent: some View {
         // In the sidebar, the icon column every row there has (#495): 16 wide, 6 to the title.
-        HStack(alignment: .top, spacing: isCompact ? 6 : 12) {
+        HStack(alignment: .top, spacing: isCompact ? Paper.SidebarRow.gap : 12) {
             if isCompact, agent.state == .archived {
                 Image(icon: "archivebox")
                     .glyph(size: 13)
@@ -113,7 +113,7 @@ struct AgentRow: View {
                        placeWait: agent.isWaitingForPlace ? agent.capacityWait : nil,
                        tool: RunningToolWords.tool(agent),
                        waitKind: WaitKind.of(agent))
-                .frame(width: isCompact ? 16 : nil)
+                .frame(width: isCompact ? Paper.SidebarRow.mark : nil)
                 .padding(.top, 1)
             }
 
@@ -370,7 +370,7 @@ struct AgentRow: View {
             }
         }
         // A child one indent a level in, under its parent's mark (#835, #3553).
-        .padding(.leading, CGFloat(tree?.indent ?? 0) * 22)
+        .padding(.leading, CGFloat(tree?.indent ?? 0) * Paper.SidebarRow.indent)
         .fixedSize(horizontal: false, vertical: true)
         .contextMenu {
             // Beside the main window or on another screen (#826).

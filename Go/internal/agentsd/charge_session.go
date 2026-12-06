@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -175,55 +174,62 @@ func correctChargePeriods(f *reportFile, periods map[string]map[string]wire.Usag
 			if c == nil || c.Method != wire.ChargeMethodUnassigned || c.Node == nil || *c.Node != session || c.Adjustment != nil {
 				continue
 			}
-			debit := *c
-			debit.Adjustment = new(true)
-			credit := assignedCharge(debit, a)
-			workflow, route := deref(row.Workflow), deref(row.Route)
-			key := func(charge wire.ChargeWork) string {
-				b, _ := json.Marshal(charge)
-				k := reportKey(row.Folder, row.Runtime, workflow, "") + "\tcharge:" + string(b)
-				if route != "" {
-					k += "\troute:" + route
-				}
-				return k
-			}
-			debitKey, creditKey := key(debit), key(credit)
-			missing := 0
-			for _, k := range []string{debitKey, creditKey} {
-				if _, ok := rows[k]; !ok {
-					missing++
-				}
-			}
-			if (missing > 0 && len(rows)+missing >= regular) || len(debitKey) > reportKeyBytes || len(creditKey) > reportKeyBytes {
+			if !addChargeCorrection(rows, row, a, regular, most) {
 				continue
 			}
-			remainder := func(original, correction map[string]float64, sign float64) map[string]float64 {
-				out := map[string]float64{}
-				for currency, amount := range original {
-					if delta := sign * (amount + correction[currency]); delta != 0 {
-						out[currency] = delta
-					}
-				}
-				return out
-			}
-			previous := rows[debitKey]
-			cost := remainder(row.Cost, previous.Cost, -1)
-			if len(cost) == 0 {
-				continue
-			}
-			addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
-				Charge: &debit, Cost: cost, EstimatedCost: remainder(row.EstimatedCost, previous.EstimatedCost, -1),
-			}, regular, most)
-			addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
-				Charge: &credit, Cost: remainder(row.Cost, previous.Cost, 1),
-				EstimatedCost: remainder(row.EstimatedCost, previous.EstimatedCost, 1),
-			}, regular, most)
 			f.Seq++
 			unsent[period] = f.Seq
 			changed = true
 		}
 	}
 	return changed
+}
+
+// Check room for both rows before adding either. This keeps the period total
+// intact and leaves the original row in place.
+func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRollupRow,
+	a *wire.ChargeAssignment, regular, most int) bool {
+	debit := *row.Charge
+	debit.Adjustment = new(true)
+	credit := assignedCharge(debit, a)
+	workflow, route := deref(row.Workflow), deref(row.Route)
+	debitKey := chargeReportKey(row.Folder, row.Runtime, workflow, route, &debit)
+	creditKey := chargeReportKey(row.Folder, row.Runtime, workflow, route, &credit)
+	missing := 0
+	for _, key := range []string{debitKey, creditKey} {
+		if len(key) > reportKeyBytes {
+			return false
+		}
+		if _, ok := rows[key]; !ok {
+			missing++
+		}
+	}
+	if missing > 0 && len(rows)+missing >= regular {
+		return false
+	}
+	previous := rows[debitKey]
+	cost := remainingCharge(row.Cost, previous.Cost, -1)
+	if len(cost) == 0 {
+		return false
+	}
+	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
+		Charge: &debit, Cost: cost, EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, -1),
+	}, regular, most)
+	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
+		Charge: &credit, Cost: remainingCharge(row.Cost, previous.Cost, 1),
+		EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, 1),
+	}, regular, most)
+	return true
+}
+
+func remainingCharge(original, correction map[string]float64, sign float64) map[string]float64 {
+	out := map[string]float64{}
+	for currency, amount := range original {
+		if delta := sign * (amount + correction[currency]); delta != 0 {
+			out[currency] = delta
+		}
+	}
+	return out
 }
 
 func chargeTargetValid(node wire.LineageNode) bool {
