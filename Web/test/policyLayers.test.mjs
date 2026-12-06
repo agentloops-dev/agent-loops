@@ -157,9 +157,7 @@ test("the stop card offers Ask for More at the organisation's budget", () => {
 
 test("a folder's helper rule shows the project's limit once the project shares them (#8321)", () => {
   const limits = { working: 3, total: 40, pending: 20 };
-  assert.equal(p.projectValue(limits, "helpers.mostRunning"), 3);
   assert.equal(p.projectValue(limits, "helpers.mostNotArchived"), 40);
-  assert.equal(p.projectValue(limits, "helpers.mostQueued"), 20);
   assert.equal(p.projectValue(limits, "workflows.mostOn"), undefined);
   assert.equal(p.projectValue(undefined, "helpers.mostQueued"), undefined);
 });

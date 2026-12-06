@@ -7084,7 +7084,7 @@ type FolderSummary struct {
 	// Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used.
 	HelperLimitsSetBy *PolicySetBy `json:"helperLimitsSetBy,omitzero"`
 
-	// The project's shared session limits, once its project admission is on (#8321): these apply on every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and mostQueued. A change to those in Settings changes these. Absent before, and while this machine has not read them.
+	// The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total.
 	ProjectLimits *ProjectAdmissionLimits `json:"projectLimits,omitzero"`
 
 	Folder Folder `json:"folder"`
@@ -14209,13 +14209,10 @@ type PolicyFolderWithRules struct {
 	Count int64 `json:"count"`
 }
 
-// The ceiling over each folder's helper limits (#998, #64).
+// The total limit for starts by agents and automation (#8543).
 type PolicyHelpers struct {
-	MostRunning *int64 `json:"mostRunning,omitzero"`
-
+	// The total number of sessions that may be open before a start by an agent or automation is refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and folder policy accept 1 to 1000.
 	MostNotArchived *int64 `json:"mostNotArchived,omitzero"`
-
-	MostQueued *int64 `json:"mostQueued,omitzero"`
 }
 
 // Which machine signs your layer (#2957, research R4): the Mac's host, or the first machine of yours that saved one, when you have no Mac.
@@ -14339,9 +14336,7 @@ const PolicyRuleNameBudgetsPerAgent PolicyRuleName = "budgets.perAgent"
 const PolicyRuleNameBudgetsDaily PolicyRuleName = "budgets.daily"
 const PolicyRuleNameBudgetsPerAgentTokens PolicyRuleName = "budgets.perAgentTokens"
 const PolicyRuleNameBudgetsDailyTokens PolicyRuleName = "budgets.dailyTokens"
-const PolicyRuleNameHelpersMostRunning PolicyRuleName = "helpers.mostRunning"
 const PolicyRuleNameHelpersMostNotArchived PolicyRuleName = "helpers.mostNotArchived"
-const PolicyRuleNameHelpersMostQueued PolicyRuleName = "helpers.mostQueued"
 const PolicyRuleNameWorkflowsMostOn PolicyRuleName = "workflows.mostOn"
 const PolicyRuleNameNoticeLimitsBurst PolicyRuleName = "noticeLimits.burst"
 const PolicyRuleNameNoticeLimitsWaitMinutes PolicyRuleName = "noticeLimits.waitMinutes"

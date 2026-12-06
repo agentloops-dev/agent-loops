@@ -2142,7 +2142,7 @@
         },
         "projectLimits": {
           "$ref": "#/definitions/ProjectAdmissionLimits",
-          "description": "The project's shared session limits, once its project admission is on (#8321): these apply on every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and mostQueued. A change to those in Settings changes these. Absent before, and while this machine has not read them."
+          "description": "The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total."
         },
         "folder": {
           "$ref": "#/definitions/Folder"

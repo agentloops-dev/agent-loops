@@ -358,7 +358,7 @@ func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) 
 // not archived (helpers.mostNotArchived), which the open PRs of its lanes follow. -1 for a count
 // that could not be read, which holds nothing back: the helper limits still hold.
 func (d *Daemon) autopilotOpenPRs(ctx context.Context, folder string) (open, limit int) {
-	_, limit64, _ := d.helperLimitsIn(folder)
+	limit64 := d.helperTotalIn(folder)
 	limit = int(limit64)
 	list, err := d.forgeList(ctx, true, wire.ForgeListRequest{Folder: &folder, State: new("open"), Limit: new(int64(forgeListMost))})
 	if err != nil {

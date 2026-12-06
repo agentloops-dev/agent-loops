@@ -192,20 +192,18 @@ func (d *Daemon) admissionLimits(folder string) sessionadmission.Limits {
 }
 
 func (d *Daemon) admissionFolderLimits(folder string) sessionadmission.Limits {
-	effective := d.effective(folder)
-	read := func(name wire.PolicyRuleName) int {
-		r := effectiveRule(effective, name)
-		var value int
-		if r != nil && r.Decides != nil && json.Unmarshal(r.Value, &value) == nil {
-			return value
+	limits := sessionadmission.Limits{
+		Working: sessionadmission.UnsetLimit,
+		Total:   sessionadmission.UnsetLimit,
+		Pending: sessionadmission.UnsetLimit,
+	}
+	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
+		var total int
+		if json.Unmarshal(r.Value, &total) == nil {
+			limits.Total = total
 		}
-		return sessionadmission.UnsetLimit
 	}
-	return sessionadmission.Limits{
-		Working: read(wire.PolicyRuleNameHelpersMostRunning),
-		Total:   read(wire.PolicyRuleNameHelpersMostNotArchived),
-		Pending: read(wire.PolicyRuleNameHelpersMostQueued),
-	}
+	return limits
 }
 
 func (d *Daemon) admissionReserve(scope admissionScope, reservation sessionadmission.Reserve) (sessionadmission.Claim, error) {

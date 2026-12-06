@@ -397,7 +397,7 @@ func TestTheStarterReachesAQueuedStartFromAnotherMachine(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostNotArchived": 3, "mostQueued": 2},
+		"helpers": map[string]any{"mostNotArchived": 3},
 	}})
 	_, err := d.configureAdmission(dir, sessionadmission.Limits{})
 	must(t, err)

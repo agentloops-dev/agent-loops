@@ -18,7 +18,7 @@ import {
   backToYours, banner, behindLine, behindMore, cappedByYours, choice, count, folderFile, folderIsKept, folderName, foldersLine, folderWaits, foot,
   isLooser, keptNotUsed, layerLine, moneyValue, notSet, openFolder, organisationItem, organisationTitle, policyFolderOf, policyItem,
   projectLine, projectValue,
-  rowsIn, rulesCount, sameAsYoursLine, sections, sectionTitles, setAside, setting, signAgain, title, tokensValue, toolsFoot, ruleValue,
+  retired, rowsIn, rulesCount, sameAsYoursLine, sections, sectionTitles, setAside, setting, signAgain, title, tokensValue, toolsFoot, ruleValue,
   untrustedLine, untrustedNone, untrustedRule, untrustedTitle, whereFrom, yoursIsKept, type Row,
 } from "../../model/policyLayers";
 import { go, route, routeHash } from "../../route";
@@ -154,7 +154,7 @@ function Layer({ store, host, down, folder }: { store: Store; host: string; down
                 return (
                   <RuleRow key={row.rule} row={row} rule={eff.rules.find((r) => r.rule === row.rule)} folder={folder !== undefined}
                     yours={project ?? (own ? ruleValue(own, row.rule) : undefined)} project={project !== undefined}
-                    editable={!down && own !== undefined && !saving.value} set={(v) => void save(row.rule, v)} />
+                    editable={!down && own !== undefined && !saving.value && !retired(row.rule)} set={(v) => void save(row.rule, v)} />
                 );
               })}
               {section === "tools" && <p class="hint">{toolsFoot}</p>}

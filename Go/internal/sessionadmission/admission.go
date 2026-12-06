@@ -45,7 +45,7 @@ func DefaultLimits() Limits { return Limits{Working: 3, Total: 5, Pending: 5} }
 
 func (l Limits) Valid() bool {
 	return l.Working >= 1 && l.Working <= MaxSessions &&
-		l.Total >= 1 && l.Total <= MaxSessions &&
+		l.Total >= 0 && l.Total <= MaxSessions &&
 		l.Pending >= 0 && l.Pending <= MaxStarts
 }
 
@@ -55,7 +55,7 @@ const UnsetLimit = -1
 
 func (l Limits) migrationValid() bool {
 	working := l.Working == UnsetLimit || l.Working >= 1 && l.Working <= MaxSessions
-	total := l.Total == UnsetLimit || l.Total >= 1 && l.Total <= MaxSessions
+	total := l.Total == UnsetLimit || l.Total >= 0 && l.Total <= MaxSessions
 	pending := l.Pending >= UnsetLimit && l.Pending <= MaxStarts
 	return working && total && pending
 }
@@ -394,7 +394,7 @@ func (r *Record) keepPendingStart(host string, req Reserve, start Start, pending
 	if !req.Queue || pending && start.Wait == wait.Error() {
 		return false, nil
 	}
-	if !pending && len(r.Starts) >= r.Limits.Pending {
+	if !pending && len(r.Starts) >= MaxStarts {
 		return false, ErrQueue
 	}
 	r.Starts[req.Session] = Start{Host: host, Request: req.Token, At: req.At, Wait: wait.Error()}

@@ -27,9 +27,7 @@ export const projectLine = "The project’s limit, on every machine in it. A cha
 export function projectValue(limits: { working: number; total: number; pending: number } | undefined, rule: string): number | undefined {
   if (!limits) return undefined;
   switch (rule) {
-    case "helpers.mostRunning": return limits.working;
     case "helpers.mostNotArchived": return limits.total;
-    case "helpers.mostQueued": return limits.pending;
     default: return undefined;
   }
 }
@@ -116,9 +114,9 @@ export const rows: readonly Row[] = [
   { rule: "budgets.daily", title: "Per day", section: "money", kind: { kind: "money" }, unset: "No limit" },
   { rule: "budgets.dailyTokens", title: "Tokens per day", section: "money", kind: { kind: "tokens" }, unset: "No limit" },
   { rule: "helpers.mostRunning", title: "Helpers running in each project", section: "workAtOnce",
-    kind: { kind: "count", numbers: range(1, 10), higherIsTighter: false }, unset: "3" },
+    kind: { kind: "count", numbers: range(1, 10), higherIsTighter: false }, unset: "No limit" },
   { rule: "helpers.mostQueued", title: "Helpers queued in each project", section: "workAtOnce",
-    kind: { kind: "count", numbers: range(1, 20), higherIsTighter: false }, unset: "5" },
+    kind: { kind: "count", numbers: range(1, 20), higherIsTighter: false }, unset: "No limit" },
   { rule: "helpers.mostNotArchived", title: "Helpers in total in each project", section: "workAtOnce",
     kind: { kind: "count", numbers: range(1, 20), higherIsTighter: false }, unset: "5" },
   { rule: "workflows.mostOn", title: "Workflows turned on in each folder", section: "workAtOnce",
@@ -134,6 +132,11 @@ export const rows: readonly Row[] = [
   { rule: "environment", title: "Variables agents get", section: "tools", kind: { kind: "list" }, unset: "Each runtime’s own" },
   { rule: "connectorTools", title: "Connector tools", section: "tools", kind: { kind: "list" }, unset: "Ask before a tool that writes" },
 ];
+
+/** These controls stay visible until the Settings update in #8544. */
+export function retired(rule: string): boolean {
+  return rule === "helpers.mostRunning" || rule === "helpers.mostQueued";
+}
 
 export function rowsIn(section: Section): Row[] {
   return rows.filter((r) => r.section === section);
@@ -213,6 +216,7 @@ export function ruleValue(rules: PolicyRules, rule: string): JSONValue | undefin
 export function setting(rules: PolicyRules, rule: string, value: JSONValue | undefined): PolicyRules {
   const next: Loose = structuredClone(rules) as Loose;
   const [group, key] = rule.split(".");
+  if (retired(rule)) return rules;
   if (rule === "archiveMyChats" && value === true) value = undefined;
   if (key === undefined) {
     if (value === undefined) delete next[group!];

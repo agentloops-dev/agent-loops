@@ -53,7 +53,7 @@ struct PolicyPane: View {
                         ForEach(PolicyLayersWords.rows(in: section)) { row in
                             PolicyRuleRow(row: row, rule: effective.rules.first { $0.rule == row.rule },
                                           yours: yours.flatMap { PolicyLayersWords.value($0.policy.rules, row.rule) },
-                                          editable: yours != nil && !isSaving) { value in
+                                          editable: yours != nil && !isSaving && !PolicyLayersWords.retired(row.rule)) { value in
                                 Task { await save(row.rule, value) }
                             }
                         }

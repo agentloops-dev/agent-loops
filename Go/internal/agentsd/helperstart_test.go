@@ -17,7 +17,6 @@ func TestALeadStartsSessionsAndTheyQueue(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 	title := "Lead"
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = &title })
 	m := appClient(t, d, lead.ID)
@@ -108,7 +107,6 @@ func TestStartSessionInheritsCallerRuntimeWhenQueued(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 	title := "Lead"
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = &title; a.RuntimeID = "codex" })
 	startedBy := lead.ID
@@ -187,7 +185,6 @@ func TestStartSessionChoosesEffort(t *testing.T) {
 		t.Fatal(text)
 	}
 	// A queued helper keeps the effort, and starts with it.
-	c.call(t, 6, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 	startedBy := lead.ID
 	busy := seeded(t, d, dir, func(a *wire.Agent) { a.State = wire.AgentStateRunning; a.StartedByAgent = &startedBy })
 	holdHelperStarts(d, true)

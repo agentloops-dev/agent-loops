@@ -6,6 +6,7 @@ import (
 	"log"
 	"sync"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -144,13 +145,7 @@ func validateCounts(r wire.PolicyRules) error {
 		}
 	}
 	if r.Helpers != nil {
-		if err := inRange("helpers.mostRunning", r.Helpers.MostRunning, 1, 10); err != nil {
-			return err
-		}
-		if err := inRange("helpers.mostNotArchived", r.Helpers.MostNotArchived, 1, 20); err != nil {
-			return err
-		}
-		if err := inRange("helpers.mostQueued", r.Helpers.MostQueued, 1, 20); err != nil {
+		if err := inRange("helpers.mostNotArchived", r.Helpers.MostNotArchived, 1, sessionadmission.MaxSessions); err != nil {
 			return err
 		}
 	}

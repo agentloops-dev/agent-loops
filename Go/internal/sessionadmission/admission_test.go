@@ -379,3 +379,25 @@ func TestProjectAdmissionDropsAnOldPendingStartAtTheTotal(t *testing.T) {
 		t.Fatalf("the old pending start must be dropped: %#v, %v", state, err)
 	}
 }
+
+func TestZeroTotalRefusesAgentStarts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewMemory(), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	limits := DefaultLimits()
+	limits.Total = 0
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, limits, nil); err != nil {
+		t.Fatal(err)
+	}
+	req := Reserve{Session: sessionA, Token: sessionA, Total: true, At: time.Now().UTC()}
+	if _, err := ledger.Reserve(ctx, hostA, req); !errors.Is(err, ErrTotal) {
+		t.Fatalf("agent start with a zero total: %v", err)
+	}
+	req.Override = true
+	if _, err := ledger.Reserve(ctx, hostA, req); err != nil {
+		t.Fatalf("person's start with a zero total: %v", err)
+	}
+}

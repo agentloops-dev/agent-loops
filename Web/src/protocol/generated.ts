@@ -6648,10 +6648,8 @@ export interface FolderSummary {
    */
   helperLimitsSetBy?: PolicySetBy;
   /**
-   * The project's shared session limits, once its project admission is on (#8321): these apply on
-   * every machine in the project, not the folder's helpers.mostRunning, mostNotArchived and
-   * mostQueued. A change to those in Settings changes these. Absent before, and while this machine
-   * has not read them.
+   * The project's shared session limits once project admission is on (#8321). The total applies on
+   * every machine in the project. Changing helpers.mostNotArchived sets that total.
    */
   projectLimits?: ProjectAdmissionLimits;
   folder: Folder;
@@ -13534,11 +13532,14 @@ export interface PolicyFolderWithRules {
   count: number;
 }
 
-/** The ceiling over each folder's helper limits (#998, #64). */
+/** The total limit for starts by agents and automation (#8543). */
 export interface PolicyHelpers {
-  mostRunning?: number;
+  /**
+   * The total number of sessions that may be open before a start by an agent or automation is
+   * refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and
+   * folder policy accept 1 to 1000.
+   */
   mostNotArchived?: number;
-  mostQueued?: number;
 }
 
 /**
@@ -13675,9 +13676,7 @@ export type PolicyRuleName =
   | "budgets.daily"
   | "budgets.perAgentTokens"
   | "budgets.dailyTokens"
-  | "helpers.mostRunning"
   | "helpers.mostNotArchived"
-  | "helpers.mostQueued"
   | "workflows.mostOn"
   | "noticeLimits.burst"
   | "noticeLimits.waitMinutes"
@@ -22351,7 +22350,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PolicyFolderRequest: { required: ["folder"], optional: [] },
   PolicyFolderState: { required: ["rules"], optional: ["pending", "invalid"] },
   PolicyFolderWithRules: { required: ["folder", "name", "count"], optional: [] },
-  PolicyHelpers: { required: [], optional: ["mostRunning", "mostNotArchived", "mostQueued"] },
+  PolicyHelpers: { required: [], optional: ["mostNotArchived"] },
   PolicyKeeper: { required: ["host", "name"], optional: [] },
   PolicyKept: { required: [], optional: ["policy", "rev", "machines", "request"] },
   PolicyLayerRef: { required: ["kind", "name"], optional: ["folder"] },
