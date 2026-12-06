@@ -290,6 +290,72 @@
         }
       ]
     },
+    "Budget": {
+      "type": "object",
+      "description": "A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop also makes machines refuse new turns of what it covers until the period ends. A turn already running finishes. Set by an admin in Console ▸ Report Policy.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The control plane's id: scope, of and period, such as project:p1:month. One budget for each."
+        },
+        "scope": {
+          "$ref": "#/definitions/BudgetScope"
+        },
+        "of": {
+          "type": "string",
+          "description": "The project's or cost centre's id; empty for the organisation."
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217; USD. Spend in other currencies is not counted."
+        },
+        "period": {
+          "$ref": "#/definitions/BudgetPeriod"
+        },
+        "mode": {
+          "$ref": "#/definitions/BudgetMode"
+        },
+        "warnAt": {
+          "type": "array",
+          "description": "The percentages at which Spend warns: 80 and 100 when absent.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "holder": {
+          "type": "string",
+          "description": "The person who answers Ask for More for it (#5528); a cost centre's holders when absent, else the admins."
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "amount",
+        "currency",
+        "period",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "BudgetMode": {
+      "type": "string",
+      "enum": [
+        "warn",
+        "stop"
+      ],
+      "description": "Warn only (the default) or Stop (#5522)."
+    },
+    "BudgetPeriod": {
+      "type": "string",
+      "enum": [
+        "day",
+        "month"
+      ],
+      "description": "A UTC day or a UTC calendar month."
+    },
     "BudgetRaise": {
       "type": "object",
       "description": "A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.",
@@ -353,6 +419,60 @@
     "BudgetRequestState": {
       "type": "string",
       "enum": ["waiting", "raised", "refused"]
+    },
+    "BudgetScope": {
+      "type": "string",
+      "enum": [
+        "org",
+        "project",
+        "centre"
+      ],
+      "description": "What a budget counts: the organisation, a project, or the shares that resolve to a cost centre."
+    },
+    "BudgetState": {
+      "type": "string",
+      "enum": [
+        "under",
+        "warning",
+        "reached"
+      ],
+      "description": "under: below the first warnAt; warning: at a warnAt below 100; reached: at 100% or more."
+    },
+    "BudgetStatus": {
+      "type": "object",
+      "description": "A budget and what its scope spent in the period so far, in its currency (#5522).",
+      "properties": {
+        "budget": {
+          "$ref": "#/definitions/Budget"
+        },
+        "name": {
+          "type": "string",
+          "description": "What it is a budget of: the organisation's, a project's or a cost centre's name."
+        },
+        "spent": {
+          "type": "number"
+        },
+        "state": {
+          "$ref": "#/definitions/BudgetState"
+        },
+        "until": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the period ends and the count starts again."
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "A Stop budget that is reached: machines refuse new turns of what it covers until then."
+        }
+      },
+      "required": [
+        "budget",
+        "name",
+        "spent",
+        "state",
+        "until",
+        "stopped"
+      ],
+      "additionalProperties": false
     },
     "BuildsBetween": {
       "type": "object",
@@ -2721,14 +2841,21 @@
     },
     "ReportPolicy": {
       "type": "object",
-      "description": "The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸ Report Policy.",
+      "description": "The budgets and seat prices in Reports (#1804, #5522, #5524), set by an admin in Console ▸ Report Policy.",
       "properties": {
         "budgetsUSD": {
           "type": "object",
           "additionalProperties": {
             "type": "number"
           },
-          "description": "A budget for a calendar month in US dollars, by \"org\" for the organisation."
+          "description": "The organisation's budget for a calendar month in US dollars, by \"org\": the org monthly budget in budgets, for a client before #5522. When budgets is sent, this is not read."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets (#5522): at most one for each scope, project or cost centre, and period; at most 200.",
+          "items": {
+            "$ref": "#/definitions/Budget"
+          }
         },
         "seatsUSD": {
           "type": "object",
@@ -3891,6 +4018,13 @@
         "monthSpentUSD": {
           "type": "number",
           "description": "What the scope spent this calendar month (UTC), in US dollars, beside budgetUSD (#2057); absent when there is no budget."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets of the lens (#5522): the organisation's and every cost centre's for an admin, a holder's centres', a project's own; with what each spent in its period.",
+          "items": {
+            "$ref": "#/definitions/BudgetStatus"
+          }
         }
       },
       "required": [

@@ -308,6 +308,8 @@ type Service struct {
 	lockJoins *lockJoins
 	// Which bots are at a spend cap today (#1761).
 	caps botCaps
+	// budgetStops is the Stop budgets reached (#5522).
+	budgetStops budgetStops
 	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
 	policies policyBook
 	// The organisation's routes to the model (#999): opened secrets, tokens, and what each

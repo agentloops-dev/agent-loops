@@ -1,5 +1,7 @@
-// Console ▸ Report Policy (#1804): the organisation's budget a month, which draws a line and a
-// forecast on Reports ▸ Spend. Reports has no group lens, so no group leads (#5278). And a seat
+// Console ▸ Report Policy (#1804): the budgets (#5522) of the organisation, a project or a cost
+// centre, a day or a month, Warn only or Stop, drawn on Reports ▸ Spend under the lens each applies
+// to; a Stop budget also makes machines refuse new turns of what it covers until the period ends.
+// Reports has no group lens, so no group budgets or leads (#5278). And a seat
 // price a month for each runtime (#5524), which Reports spreads over the days of each person
 // who used the runtime that month, marked Seat spread.
 //
@@ -9,8 +11,10 @@
 import { useEffect } from "preact/hooks";
 import { signal, useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
-import type { ReportPolicy } from "../protocol/generated";
-import { budgetInput, budgetValue, failedWords, notSaved, orgKey, policyFoot, seatsFoot } from "../model/console";
+import type { CostCentres, ReportPolicy } from "../protocol/generated";
+import { budgetDrafts, budgetInput, budgetModes, budgetPeriods, budgetsOf, reportBudgetsFoot, budgetValue, failedWords, newBudgetDraft, noBudgets, notSaved,
+  policyFoot, seatsFoot } from "../model/console";
+import type { BudgetDraft } from "../model/console";
 import { runtimeIDs, runtimeName } from "../model/orgPolicy";
 import { MessageBanner } from "./MessageKinds";
 
@@ -18,7 +22,7 @@ import { MessageBanner } from "./MessageKinds";
 interface Draft {
   store: Store;
   policy: ReportPolicy;
-  budgets: Record<string, string>;
+  budgets: BudgetDraft[];
   seats: Record<string, string>;
 }
 const draft = signal<Draft | null>(null);
@@ -38,7 +42,9 @@ export function policyNotSaved(store: Store): boolean {
 
 export function ReportPolicyPage({ store, down }: { store: Store; down: boolean }) {
   const loaded = useSignal<ReportPolicy | null>(null);
-  const loadedBudgets = useSignal<Record<string, string>>({});
+  const loadedBudgets = useSignal<BudgetDraft[]>([]);
+  // What a budget can be of: the organisation, each project, each cost centre, as [BudgetDraft.of, name].
+  const targets = useSignal<readonly (readonly [string, string])[]>([["org", "Organisation"]]);
   const loadedSeats = useSignal<Record<string, string>>({});
   const problem = useSignal<string | null>(null);
   const saved = useSignal(false);
@@ -49,9 +55,13 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
   const seats = edits?.seats ?? loadedSeats.value;
   const load = async () => {
     try {
-      const p = await store.link.call("reports/policy", {});
+      const [p, scopes, centres] = await Promise.all([store.link.call("reports/policy", {}), store.link.call("reports/scopes", {}),
+        store.link.call("reports/costCentres", {}).catch((): CostCentres => ({ centres: [], rules: [] }))]);
+      targets.value = [["org", "Organisation"],
+        ...scopes.scopes.filter((o) => o.scope.kind === "project").map((o) => [`project:${o.scope.project ?? ""}`, `Project ${o.name}`] as const),
+        ...centres.centres.map((c) => [`centre:${c.id}`, `Cost centre ${c.name}`] as const)];
       loaded.value = p;
-      loadedBudgets.value = Object.fromEntries(Object.entries(p.budgetsUSD).map(([k, v]) => [k, budgetInput(v)]));
+      loadedBudgets.value = budgetDrafts(p);
       loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
       problem.value = null;
     } catch (error) {
@@ -66,16 +76,14 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
     draft.value = { store, policy: next.policy ?? shown, budgets: next.budgets ?? budgets, seats: next.seats ?? seats };
     saved.value = false;
   };
-  const setBudget = (key: string, text: string) => edit({ budgets: { ...budgets, [key]: text } });
+  const setBudget = (i: number, change: Partial<BudgetDraft>) => edit({ budgets: budgets.map((b, j) => j === i ? { ...b, ...change } : b) });
+  const addBudget = () => edit({ budgets: [...budgets, newBudgetDraft(budgets, targets.value.map(([of]) => of))] });
+  const removeBudget = (i: number) => edit({ budgets: budgets.filter((_, j) => j !== i) });
   const setSeat = (runtime: string, text: string) => edit({ seats: { ...seats, [runtime]: text } });
   const save = async () => {
     if (!shown) return;
-    const budgetsUSD: Record<string, number> = {};
-    for (const [key, text] of Object.entries(budgets)) {
-      const usd = budgetValue(text);
-      if (usd === null) { problem.value = `“${text}” is not an amount of dollars.`; return; }
-      if (usd > 0) budgetsUSD[key] = usd;
-    }
+    const asked = budgetsOf(budgets);
+    if ("problem" in asked) { problem.value = asked.problem; return; }
     const seatsUSD: Record<string, number> = {};
     for (const [runtime, text] of Object.entries(seats)) {
       const usd = budgetValue(text);
@@ -84,9 +92,9 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
     }
     busy.value = true;
     try {
-      const p = await store.link.call("reports/setPolicy", { ...shown, budgetsUSD, seatsUSD });
+      const p = await store.link.call("reports/setPolicy", { ...shown, budgets: asked.budgets, seatsUSD });
       loaded.value = p;
-      loadedBudgets.value = Object.fromEntries(Object.entries(p.budgetsUSD).map(([k, v]) => [k, budgetInput(v)]));
+      loadedBudgets.value = budgetDrafts(p);
       loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
       draft.value = null;
       problem.value = null;
@@ -97,12 +105,23 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
       busy.value = false;
     }
   };
-  const budgetField = (key: string, label: string) => (
-    <label class="setting">
-      <span>{label}</span>
-      <span class="budget-field">$ <input type="text" inputMode="decimal" placeholder="None" aria-label={`${label}, US dollars a month`}
-        value={budgets[key] ?? ""} onInput={(e) => setBudget(key, (e.currentTarget as HTMLInputElement).value)} /> a month</span>
-    </label>
+  const targetName = (of: string) => targets.value.find(([t]) => t === of)?.[1] ?? of;
+  const budgetRow = (b: BudgetDraft, i: number) => (
+    <li class="budget-row" key={i}>
+      <select aria-label="Budget of" value={b.of} onChange={(e) => setBudget(i, { of: e.currentTarget.value })}>
+        {!targets.value.some(([t]) => t === b.of) && <option value={b.of}>{b.of}</option>}
+        {targets.value.map(([t, name]) => <option key={t} value={t}>{name}</option>)}
+      </select>
+      <span class="budget-field">$ <input type="text" inputMode="decimal" placeholder="None" aria-label={`${targetName(b.of)}, US dollars`}
+        value={b.amount} onInput={(e) => setBudget(i, { amount: (e.currentTarget as HTMLInputElement).value })} /></span>
+      <select aria-label="Period" value={b.period} onChange={(e) => setBudget(i, { period: e.currentTarget.value as BudgetDraft["period"] })}>
+        {budgetPeriods.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+      </select>
+      <select aria-label="When it is reached" value={b.mode} onChange={(e) => setBudget(i, { mode: e.currentTarget.value as BudgetDraft["mode"] })}>
+        {budgetModes.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+      </select>
+      <button type="button" class="link" disabled={down} aria-label={`Remove the budget of ${targetName(b.of)}`} onClick={() => removeBudget(i)}>Remove</button>
+    </li>
   );
   const seatField = (runtime: string) => (
     <label class="setting" key={runtime}>
@@ -117,9 +136,11 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
       {!shown && !problem.value && <p class="hint">Loading…</p>}
       {shown && (
         <>
-          <section aria-labelledby="policy-org">
-            <h3 class="section-head" id="policy-org">Organisation</h3>
-            {budgetField(orgKey, "Budget")}
+          <section aria-labelledby="policy-budgets">
+            <h3 class="section-head" id="policy-budgets">Budgets</h3>
+            <p class="hint">{reportBudgetsFoot}</p>
+            {budgets.length === 0 ? <p class="quiet small">{noBudgets}</p> : <ul class="budget-rows">{budgets.map(budgetRow)}</ul>}
+            <span><button type="button" disabled={down} onClick={addBudget}>Add Budget</button></span>
           </section>
           <section aria-labelledby="policy-seats">
             <h3 class="section-head" id="policy-seats">Seats</h3>

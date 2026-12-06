@@ -9,10 +9,10 @@ import { go, replace, route, routeHash, usageAsked } from "../route";
 import { flagOn } from "../model/featureFlags";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
-import type { FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
+import type { BudgetStatus, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
-import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
+import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
   basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
   runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, spendDimensions, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
@@ -130,7 +130,8 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       </div>
       <Choice label="By" value={way} options={ways.map((d) => [d, dimensionTitle[d]] as const)} onPick={(d) => { by.value = d; }} />
       <p class="quiet small">{rangeSpan[range.value]}</p>
-      {metric === "cost" && scope && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
+      {metric === "cost" && scope && shown?.budgets?.map((st) => <BudgetLine key={st.budget.id} status={st} />)}
+      {metric === "cost" && scope && shown?.budgets === undefined && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
       {problem.value && <p class="hint">{problem.value}</p>}
       {!totals && !problem.value && <p class="hint">Loading…</p>}
       {totals && shown && (
@@ -701,6 +702,19 @@ function Budget({ spent, budget }: { spent: number; budget: number }) {
     <div class="report-budget">
       <span class="strong">{budgetWords(spent, budget)}</span>
       <span class={`report-bar${used >= 1 ? " over" : ""}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the allowance used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
+    </div>
+  );
+}
+
+/** A budget of the lens (#5522): what its scope spent in its period against it, Warn only or Stop, and the
+ * warning it is at. A control plane before #5522 sends only the organisation's (Budget). */
+function BudgetLine({ status }: { status: BudgetStatus }) {
+  const used = Math.min(1, status.budget.amount > 0 ? status.spent / status.budget.amount : 0);
+  const tone = status.state === "reached" ? " over" : status.state === "warning" ? " warning" : "";
+  return (
+    <div class="report-budget">
+      <span class="strong">{budgetStatusWords(status)}</span>
+      <span class={`report-bar${tone}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the budget used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
     </div>
   );
 }

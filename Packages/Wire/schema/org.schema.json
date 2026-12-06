@@ -711,6 +711,44 @@
       ],
       "additionalProperties": false
     },
+    "BudgetStop": {
+      "type": "object",
+      "description": "A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.",
+      "properties": {
+        "budget": {
+          "type": "string",
+          "description": "The budget's id."
+        },
+        "words": {
+          "type": "string",
+          "description": "Why a turn is refused, for the person: the budget, its amount and when it starts again."
+        },
+        "until": {
+          "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Every turn: the organisation's budget."
+        },
+        "projects": {
+          "type": "array",
+          "description": "The turns in a folder of one of these projects.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "noProject": {
+          "type": "boolean",
+          "description": "The turns in a folder of no project."
+        }
+      },
+      "required": [
+        "budget",
+        "words",
+        "until"
+      ],
+      "additionalProperties": false
+    },
     "BusSealedData": {
       "type": "object",
       "description": "An event's data sealed to one machine (#4825): HPKE to the sealing key the lock's addMachine names, with the associated data busdata.v1|<person>|m:<machine>|<event id>. Inside is the data and the raising machine's signature of it, so a control plane can neither read it nor make one up.",
@@ -3415,6 +3453,13 @@
         },
         "capReachedUntil": {
           "$ref": "core.schema.json#/definitions/WireDate"
+        },
+        "budgetStops": {
+          "type": "array",
+          "description": "The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.",
+          "items": {
+            "$ref": "#/definitions/BudgetStop"
+          }
         },
         "bots": {
           "type": "array",

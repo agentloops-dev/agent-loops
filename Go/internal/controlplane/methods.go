@@ -1933,6 +1933,8 @@ func (m *Methods) keepUsageRollup(ctx context.Context, host string, params json.
 	if owner := m.s.ownerOf(host); m.s.isBot(owner) {
 		go m.s.checkCaps(owner)
 	}
+	// Everyone's spend against the Stop budgets (#5522), at most once a minute.
+	m.s.checkBudgetsNow(ctx, time.Now())
 	return map[string]any{}, nil
 }
 
