@@ -372,6 +372,12 @@ func (m *Methods) reportMethod(ctx context.Context, method string, params json.R
 			return nil, err
 		}
 		return m.s.storeSizes(ctx, request, user)
+	case wire.CallReportsOutput.Name:
+		request, err := require[wire.OutputQuery](params, "OutputQuery")
+		if err != nil {
+			return nil, err
+		}
+		return m.s.outputReport(ctx, request, user, time.Now())
 	case "reports/changes":
 		request, err := require[wire.ReportChangesQuery](params, "ReportChangesQuery")
 		if err != nil {

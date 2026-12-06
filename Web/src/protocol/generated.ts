@@ -8727,6 +8727,8 @@ export interface LineageResolved {
   title: string;
   state?: string;
   labels?: string[];
+  /** When the forge closed the issue or merged the pull request (#5527). */
+  closedAt?: WireDate;
   /**
    * When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure
    * rate.
@@ -12387,6 +12389,50 @@ export interface OrgRoutesMine {
   routes: OrgRouteMine[];
 }
 
+export interface OutputBaseline {
+  from: string;
+  through: string;
+}
+
+export interface OutputCentre {
+  id: string;
+  name: string;
+}
+
+export interface OutputCounts {
+  merged: number;
+  closed: number;
+  prCost: Record<string, number>;
+  issueCost: Record<string, number>;
+  prUnpriced: boolean;
+  issueUnpriced: boolean;
+}
+
+export interface OutputQuery {
+  scope: ReportScope;
+  month: string;
+  months: number;
+  by: "centre" | "project" | "feature" | "epic";
+  centre?: string;
+}
+
+export interface OutputReport {
+  months: OutputRow[];
+  groups: OutputRow[];
+  centres: OutputCentre[];
+  summary: OutputRow;
+  excluded: Record<string, number>;
+  excludedUnpriced: boolean;
+}
+
+export interface OutputRow {
+  key: string;
+  name: string;
+  current: OutputCounts;
+  baseline?: OutputCounts;
+  period?: OutputBaseline;
+}
+
 /**
  * Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It
  * holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
@@ -14722,6 +14768,8 @@ export type ReportPage =
  * Report Policy.
  */
 export interface ReportPolicy {
+  /** The period to compare with, per cost centre (#5527). Dates include both UTC days. */
+  outputBaselines?: Record<string, OutputBaseline>;
   /** A budget for a calendar month in US dollars, by "org" for the organisation. */
   budgetsUSD: Record<string, number>;
   /**
@@ -20422,11 +20470,13 @@ export interface Methods {
   "readApi/make": { params: ReadTokenMake; result: ReadTokenMade };
   "readApi/revoke": { params: ReadTokenRevoke; result: ReadAPI };
   "reports/changes": { params: ReportChangesQuery; result: ReportChanges };
+  "reports/costCentres": { params: Empty; result: CostCentres };
   "reports/deleteView": { params: ReportViewID; result: ReportViews };
   "reports/export": { params: ReportQuery; result: ReportExport };
   "reports/features": { params: Empty; result: FeatureUsage };
   "reports/featuresAll": { params: Empty; result: FeatureUsageAll };
   "reports/nodes": { params: ReportNodesQuery; result: ReportNodes };
+  "reports/output": { params: OutputQuery; result: OutputReport };
   "reports/policy": { params: Empty; result: ReportPolicy };
   "reports/problem": { params: ProblemReportRequest; result: ProblemReport };
   "reports/saveView": { params: ReportView; result: ReportViews };
@@ -21585,7 +21635,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineagePlan: { required: ["children"], optional: [] },
   LineagePlanChild: { required: ["cost", "links"], optional: [] },
   LineagePlanRequest: { required: ["nodes"], optional: [] },
-  LineageResolved: { required: ["title"], optional: ["state", "labels", "createdAt", "deploy"] },
+  LineageResolved: { required: ["title"], optional: ["state", "labels", "closedAt", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
   LineageSessionIssue: { required: ["node"], optional: ["title"] },
   LineageSessionMatch: { required: ["agentID", "on"], optional: [] },
@@ -21868,6 +21918,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OrgRoutesApplied: { required: ["routes"], optional: [] },
   OrgRoutesLeft: { required: ["host", "name", "user", "routes"], optional: [] },
   OrgRoutesMine: { required: ["routes"], optional: [] },
+  OutputBaseline: { required: ["from", "through"], optional: [] },
+  OutputCentre: { required: ["id", "name"], optional: [] },
+  OutputCounts: { required: ["merged", "closed", "prCost", "issueCost", "prUnpriced", "issueUnpriced"], optional: [] },
+  OutputQuery: { required: ["scope", "month", "months", "by"], optional: ["centre"] },
+  OutputReport: { required: ["months", "groups", "centres", "summary", "excluded", "excludedUnpriced"], optional: [] },
+  OutputRow: { required: ["key", "name", "current"], optional: ["baseline", "period"] },
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
   OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
@@ -22069,7 +22125,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportNodeCost: { required: ["own", "total", "waste"], optional: [] },
   ReportNodes: { required: ["nodes", "limited", "unresolved"], optional: ["cursor"] },
   ReportNodesQuery: { required: ["kind"], optional: ["state", "repo", "label", "since", "sort", "cursor", "limit", "scope"] },
-  ReportPolicy: { required: ["budgetsUSD"], optional: ["seatsUSD"] },
+  ReportPolicy: { required: ["budgetsUSD"], optional: ["outputBaselines", "seatsUSD"] },
   ReportQuery: { required: ["range"], optional: ["format", "scope"] },
   ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "seatCost", "limitTokens", "counts", "project", "projectName"] },
   ReportScope: { required: ["kind"], optional: ["project"] },

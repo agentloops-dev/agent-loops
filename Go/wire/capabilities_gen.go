@@ -243,6 +243,7 @@ const CapReadapi1 = "readapi/1"
 const CapReportsChanges1 = "reports.changes/1"
 const CapReportsCostCentres1 = "reports.cost-centres/1"
 const CapReportsNodes2 = "reports.nodes/2"
+const CapReportsOutput1 = "reports.output/1"
 const CapReportsProblem1 = "reports.problem/1"
 const CapReportsScope1 = "reports.scope/1"
 const CapReportsScope2 = "reports.scope/2"
@@ -1135,6 +1136,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"reports/export", "reports/2"},
 	{"reports/featuresAll", "machines.all/1"},
 	{"reports/nodes", "reports.nodes/2"},
+	{"reports/output", "reports.output/1"},
 	{"reports/policy", "reports.scope/1"},
 	{"reports/saveView", "reports.views/2"},
 	{"reports/scopes", "reports.scope/1"},

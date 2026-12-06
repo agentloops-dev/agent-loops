@@ -157,6 +157,28 @@ Three more pages of Reports (#2019), with the same scopes:
   ended in an error), the cost of a run and the time working a run. By Workflow first. The
   most failed runs come first. By Person shows each bot's runs under its name.
 
+## Reports ▸ Output ▸ Delivery: cost per delivered item (#5527)
+
+Use **Through month** and **Months** to select one, three or six calendar months (UTC).
+Group by project, feature, epic or cost centre. Admins and cost centre holders can filter
+to a centre they can see. In the organisation lens a holder sees only their own centres.
+The Me lens shows personal figures without baseline comparisons.
+
+- **Cost per merged PR** divides the cost of its recorded work shares by the number of
+  distinct merged PRs with shares. **Cost per closed issue** does the same for closed issues.
+  The merge or close date puts the item in a month. The date of each share selects the
+  cost centre rule. A PR or issue with shares in two groups counts once in each group
+  and once in the total. Each group includes only its own shares.
+- **Baseline.** In Console ▸ Report Policy an admin sets the first and last UTC day
+  for a cost centre. The comparison uses the same method for that period. When you select
+  a centre, each group uses its figures for that centre. With all centres selected, each
+  cost centre row uses its own baseline. The report compares each currency separately.
+- **Coverage.** A missing price gives an *At least* figure and no percentage comparison.
+  A PR sample under five has no percentage comparison. The report excludes unassigned
+  work, shared overhead, shares with no recorded completion, and seat prices spread at
+  report time. The excluded spend shown is from the selected months. Earlier periods
+  can have missing data because the spend and Lineage stores keep a limited history.
+
 ## Reports ▸ Delivery, Forecast and Estimates, on the web page (#2351, #4528, #5280)
 
 Planning until #5280, Value before #4528: three pages from `reports/value` now. **Delivery** (under

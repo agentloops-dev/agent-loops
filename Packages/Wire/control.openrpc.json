@@ -6859,6 +6859,11 @@
       "name": "reports/costCentres",
       "x-capability": "reports.cost-centres/1",
       "description": "The organisation's cost centres and their dated rules (#5520). Admins only.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
       "paramStructure": "by-name",
       "params": [
         {
@@ -6976,6 +6981,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/ReportNodes"
+        }
+      }
+    },
+    {
+      "name": "reports/output",
+      "x-capability": "reports.output/1",
+      "description": "Cost of merged pull requests and closed issues against their baseline (#5527).",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/OutputQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/OutputReport"
         }
       }
     },

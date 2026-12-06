@@ -2005,6 +2005,179 @@
       },
       "additionalProperties": false
     },
+    "OutputBaseline": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "through": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "through"
+      ],
+      "additionalProperties": false
+    },
+    "OutputCentre": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "OutputCounts": {
+      "type": "object",
+      "properties": {
+        "merged": {
+          "type": "integer"
+        },
+        "closed": {
+          "type": "integer"
+        },
+        "prCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "issueCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "prUnpriced": {
+          "type": "boolean"
+        },
+        "issueUnpriced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "merged",
+        "closed",
+        "prCost",
+        "issueCost",
+        "prUnpriced",
+        "issueUnpriced"
+      ],
+      "additionalProperties": false
+    },
+    "OutputQuery": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "month": {
+          "type": "string"
+        },
+        "months": {
+          "type": "integer"
+        },
+        "by": {
+          "type": "string",
+          "enum": [
+            "centre",
+            "project",
+            "feature",
+            "epic"
+          ]
+        },
+        "centre": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "month",
+        "months",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "OutputReport": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputRow"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputRow"
+          }
+        },
+        "centres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputCentre"
+          }
+        },
+        "summary": {
+          "$ref": "#/definitions/OutputRow"
+        },
+        "excluded": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "excludedUnpriced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "months",
+        "groups",
+        "centres",
+        "summary",
+        "excluded",
+        "excludedUnpriced"
+      ],
+      "additionalProperties": false
+    },
+    "OutputRow": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "current": {
+          "$ref": "#/definitions/OutputCounts"
+        },
+        "baseline": {
+          "$ref": "#/definitions/OutputCounts"
+        },
+        "period": {
+          "$ref": "#/definitions/OutputBaseline"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "current"
+      ],
+      "additionalProperties": false
+    },
     "PRCostComment": {
       "type": "string",
       "enum": [
@@ -2719,6 +2892,13 @@
       "type": "object",
       "description": "The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸ Report Policy.",
       "properties": {
+        "outputBaselines": {
+          "type": "object",
+          "description": "The period to compare with, per cost centre (#5527). Dates include both UTC days.",
+          "additionalProperties": {
+            "$ref": "#/definitions/OutputBaseline"
+          }
+        },
         "budgetsUSD": {
           "type": "object",
           "additionalProperties": {

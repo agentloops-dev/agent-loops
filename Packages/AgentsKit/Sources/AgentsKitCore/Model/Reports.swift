@@ -67,10 +67,16 @@ public extension DaemonAPI {
         }
     }
 
+    struct OutputBaseline: Codable, Sendable, Hashable {
+        public var from: String
+        public var through: String
+    }
+
     /// The organisation's budget in Reports (#1804), an admin's to set in Console ▸ Report Policy.
     struct ReportPolicy: Codable, Sendable, Hashable {
         /// A budget for a calendar month in US dollars, by "org" for the organisation.
         public var budgetsUSD: [String: Double]
+        public var outputBaselines: [String: OutputBaseline]?
 
         public init(budgetsUSD: [String: Double] = [:]) {
             self.budgetsUSD = budgetsUSD

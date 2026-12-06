@@ -9041,6 +9041,9 @@ type LineageResolved struct {
 
 	Labels []string `json:"labels,omitzero"`
 
+	// When the forge closed the issue or merged the pull request (#5527).
+	ClosedAt *Date `json:"closedAt,omitzero"`
+
 	// When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure rate.
 	CreatedAt *Date `json:"createdAt,omitzero"`
 
@@ -12954,6 +12957,70 @@ type OrgRoutesMine struct {
 	Routes []OrgRouteMine `json:"routes"`
 }
 
+type OutputBaseline struct {
+	From string `json:"from"`
+
+	Through string `json:"through"`
+}
+
+type OutputCentre struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+}
+
+type OutputCounts struct {
+	Merged int64 `json:"merged"`
+
+	Closed int64 `json:"closed"`
+
+	PrCost map[string]float64 `json:"prCost"`
+
+	IssueCost map[string]float64 `json:"issueCost"`
+
+	PrUnpriced bool `json:"prUnpriced"`
+
+	IssueUnpriced bool `json:"issueUnpriced"`
+}
+
+type OutputQuery struct {
+	Scope ReportScope `json:"scope"`
+
+	Month string `json:"month"`
+
+	Months int64 `json:"months"`
+
+	By string `json:"by"`
+
+	Centre *string `json:"centre,omitzero"`
+}
+
+type OutputReport struct {
+	Months []OutputRow `json:"months"`
+
+	Groups []OutputRow `json:"groups"`
+
+	Centres []OutputCentre `json:"centres"`
+
+	Summary OutputRow `json:"summary"`
+
+	Excluded map[string]float64 `json:"excluded"`
+
+	ExcludedUnpriced bool `json:"excludedUnpriced"`
+}
+
+type OutputRow struct {
+	Key string `json:"key"`
+
+	Name string `json:"name"`
+
+	Current OutputCounts `json:"current"`
+
+	Baseline *OutputCounts `json:"baseline,omitzero"`
+
+	Period *OutputBaseline `json:"period,omitzero"`
+}
+
 // Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
 type OutsideAccount struct {
 	// The service, as its address: gitlab.com, aws.amazon.com.
@@ -15379,6 +15446,9 @@ const ReportPageValue ReportPage = "value"
 
 // The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸ Report Policy.
 type ReportPolicy struct {
+	// The period to compare with, per cost centre (#5527). Dates include both UTC days.
+	OutputBaselines map[string]OutputBaseline `json:"outputBaselines,omitzero"`
+
 	// A budget for a calendar month in US dollars, by "org" for the organisation.
 	BudgetsUSD map[string]float64 `json:"budgetsUSD"`
 

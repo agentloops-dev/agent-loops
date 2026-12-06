@@ -9,10 +9,11 @@
 import { useEffect } from "preact/hooks";
 import { signal, useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
-import type { ReportPolicy } from "../protocol/generated";
+import type { CostCentre, OutputBaseline, ReportPolicy } from "../protocol/generated";
 import { budgetInput, budgetValue, failedWords, notSaved, orgKey, policyFoot, seatsFoot } from "../model/console";
 import { runtimeIDs, runtimeName } from "../model/orgPolicy";
 import { MessageBanner } from "./MessageKinds";
+import { CallFailed } from "../wire/link";
 
 /** The edits not saved yet, of a store's control plane: kept while the page is closed. */
 interface Draft {
@@ -39,6 +40,8 @@ export function policyNotSaved(store: Store): boolean {
 export function ReportPolicyPage({ store, down }: { store: Store; down: boolean }) {
   const loaded = useSignal<ReportPolicy | null>(null);
   const loadedBudgets = useSignal<Record<string, string>>({});
+  const centres = useSignal<CostCentre[] | null>(null);
+  const centreProblem = useSignal("");
   const loadedSeats = useSignal<Record<string, string>>({});
   const problem = useSignal<string | null>(null);
   const saved = useSignal(false);
@@ -59,7 +62,19 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
     }
   };
   const changes = store.peopleChanges.value;
-  useEffect(() => { if (!down) void load(); }, [down, changes]);
+  useEffect(() => {
+    if (down) return;
+    void load();
+    let active = true;
+    void store.link.call("reports/costCentres", {}).then((c) => {
+      if (!active) return;
+      centres.value = c.centres;
+      centreProblem.value = "";
+    }, (error: unknown) => {
+      if (active && !(error instanceof CallFailed && error.code === -32601)) centreProblem.value = failedWords(error);
+    });
+    return () => { active = false; };
+  }, [store, down, changes]);
   const shown = policy;
   const edit = (next: Partial<Omit<Draft, "store">>) => {
     if (!shown) return;
@@ -68,6 +83,14 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
   };
   const setBudget = (key: string, text: string) => edit({ budgets: { ...budgets, [key]: text } });
   const setSeat = (runtime: string, text: string) => edit({ seats: { ...seats, [runtime]: text } });
+  const setBaseline = (centre: string, day: keyof OutputBaseline, value: string) => {
+    if (!shown) return;
+    const outputBaselines = { ...shown.outputBaselines };
+    const period = { ...(outputBaselines[centre] ?? { from: "", through: "" }), [day]: value };
+    if (period.from || period.through) outputBaselines[centre] = period;
+    else delete outputBaselines[centre];
+    edit({ policy: { ...shown, outputBaselines } });
+  };
   const save = async () => {
     if (!shown) return;
     const budgetsUSD: Record<string, number> = {};
@@ -82,9 +105,15 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
       if (usd === null) { problem.value = `“${text}” is not an amount of dollars.`; return; }
       if (usd > 0) seatsUSD[runtime] = usd;
     }
+    const outputBaselines = centres.value && shown.outputBaselines
+      ? Object.fromEntries(centres.value.flatMap(({ id }) => {
+        const period = shown.outputBaselines?.[id];
+        return period ? [[id, period]] : [];
+      }))
+      : shown.outputBaselines;
     busy.value = true;
     try {
-      const p = await store.link.call("reports/setPolicy", { ...shown, budgetsUSD, seatsUSD });
+      const p = await store.link.call("reports/setPolicy", { ...shown, budgetsUSD, seatsUSD, ...(outputBaselines ? { outputBaselines } : {}) });
       loaded.value = p;
       loadedBudgets.value = Object.fromEntries(Object.entries(p.budgetsUSD).map(([k, v]) => [k, budgetInput(v)]));
       loadedSeats.value = Object.fromEntries(Object.entries(p.seatsUSD ?? {}).map(([k, v]) => [k, budgetInput(v)]));
@@ -126,6 +155,22 @@ export function ReportPolicyPage({ store, down }: { store: Store; down: boolean 
             <p class="hint">{seatsFoot}</p>
             {runtimeIDs.map(seatField)}
           </section>
+          {centreProblem.value && <MessageBanner tone="failure">{centreProblem.value}</MessageBanner>}
+          {centres.value && <section aria-labelledby="policy-baselines">
+            <h3 class="section-head" id="policy-baselines">Baselines</h3>
+            {centres.value.length === 0 && <p class="hint">Add a cost centre to set its baseline.</p>}
+            {centres.value.length > 0 && <p class="hint">Select the first and last UTC day to compare with Reports ▸ Output.</p>}
+            {centres.value.map(({ id, name }) => {
+              const period = shown.outputBaselines?.[id];
+              return <fieldset class="setting" key={id} disabled={busy.value}>
+                <legend>{name}</legend>
+                <label>From <input type="date" value={period?.from ?? ""} required={!!period?.through}
+                  aria-label={`${name} baseline from`} onInput={(e) => setBaseline(id, "from", e.currentTarget.value)} /></label>
+                <label>Through <input type="date" value={period?.through ?? ""} required={!!period?.from} min={period?.from || undefined}
+                  aria-label={`${name} baseline through`} onInput={(e) => setBaseline(id, "through", e.currentTarget.value)} /></label>
+              </fieldset>;
+            })}
+          </section>}
           <div class="sheet-actions">
             {edits ? <span class="quiet small attention" role="status">{notSaved}</span>
               : saved.value && <span class="quiet small" role="status">Saved.</span>}

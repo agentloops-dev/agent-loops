@@ -28,12 +28,12 @@ var scopeMethods = map[string]bool{"reports/scopes": true, "reports/policy": tru
 	"reports/costCentres": true, "reports/setCostCentres": true,
 	"reports/views": true, "reports/saveView": true, "reports/deleteView": true}
 
-// store-bounds: kind=key-value; count=1; size=4KiB a record; age=until-deleted; applied=on write
+// store-bounds: kind=key-value; count=1; size=32KiB a record; age=until-deleted; applied=on write
 const reportPolicyKey = "v1/reports/policy.json"
 
 // reportPolicyMostBytes is the largest reportPolicyKey record (#6778): one budget and at
-// most mostSeats seat prices.
-const reportPolicyMostBytes = 4 << 10
+// most mostSeats seat prices and one baseline per cost centre.
+const reportPolicyMostBytes = 32 << 10
 
 // orgBudget is the organisation's key among the budgets.
 const orgBudget = "org"
@@ -88,6 +88,24 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 		return out, err
 	}
 	out.SeatsUSD = seats
+	object, err := s.cfg.Store.Get(ctx, reportPolicyKey)
+	if err != nil {
+		return out, fail(storeUnavailable, "The report policy could not be read: %v", err)
+	}
+	when := store.Absent
+	if object != nil {
+		when = store.Matching(object.ETag)
+		var previous wire.ReportPolicy
+		if p.OutputBaselines == nil && json.Unmarshal(object.Data, &previous) == nil {
+			out.OutputBaselines = previous.OutputBaselines
+		}
+	}
+	if p.OutputBaselines != nil {
+		if err := s.checkOutputBaselines(ctx, p.OutputBaselines); err != nil {
+			return out, err
+		}
+		out.OutputBaselines = p.OutputBaselines
+	}
 	data, err := records.Encode(out)
 	if err != nil {
 		return out, err
@@ -95,7 +113,7 @@ func (s *Service) setReportPolicy(ctx context.Context, p wire.ReportPolicy) (wir
 	if err := records.Fits(ctx, s.cfg.Store, reportPolicyKey, "The report policy", data, reportPolicyMostBytes); err != nil {
 		return out, err
 	}
-	if _, err := s.cfg.Store.Put(ctx, reportPolicyKey, data, store.Always); err != nil {
+	if _, err := s.cfg.Store.Put(ctx, reportPolicyKey, data, when); err != nil {
 		return out, fail(storeUnavailable, "The report policy could not be kept: %v", err)
 	}
 	return out, nil
