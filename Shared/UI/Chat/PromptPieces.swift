@@ -111,10 +111,15 @@ struct CostLimitStrip: View {
                   detail: CostLimitWords.dayDetail(raisesHere: raise != nil),
                   primary: raiseButton)
         } else if let budget = costState?.budgetStopping(project: agent.project) {
-            // A Stop budget (#5523): why no new turn starts, and who holds the budget. Only its
-            // holder or an admin raises it, so the strip has no button.
+            let target = BudgetAskTarget(budget: budget.budget, until: budget.until, words: budget.words)
+            let asks = PolicyStopAsks.shared
+            let request = asks.request(for: target)
             PaneBanner(tone: .failure, symbol: "dollarsign.circle", line: CostLimitWords.budgetStopped,
-                       detail: budget.words)
+                       detail: request.map(PolicyLayersWords.asked) ?? budget.words,
+                       primary: request == nil ? StripButton(title: PolicyLayersWords.askForMore,
+                                                               help: PolicyLayersWords.askBudgetHelp) {
+                           asks.openBudget = target
+                       } : nil)
         }
     }
 }

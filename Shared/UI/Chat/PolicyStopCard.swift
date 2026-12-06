@@ -45,6 +45,12 @@ struct PolicyStopCard: View {
 final class PolicyStopAsks {
     static let shared = PolicyStopAsks()
     var asked: [UUID: DaemonAPI.BudgetRequest] = [:]
+    var openBudget: BudgetAskTarget?
+
+    func request(for target: BudgetAskTarget) -> DaemonAPI.BudgetRequest? {
+        asked.values.filter { $0.budget == target.budget && $0.until == target.until }
+            .max { $0.at < $1.at }
+    }
 
     /// A request as the control plane last said it (#5528): its holder's answer reaches the
     /// stop that asked it, so the line says it was approved or refused.
@@ -83,21 +89,85 @@ struct PolicyStopAsk: View {
     let entryID: UUID
     let askForMore: @MainActor (DaemonAPI.PolicyAskForMore) async throws -> DaemonAPI.BudgetRequest
     let openPolicy: (@MainActor (PolicyLayersWords.StopAction) -> Void)?
+    private var action: PolicyLayersWords.StopAction { PolicyLayersWords.stopAction(refusal) }
+
+    var body: some View {
+        BudgetAskForm(title: PolicyLayersWords.stopTitle, symbol: PolicyLayersWords.stopSymbol,
+                      rule: refusal.rule.map(PolicyLayersWords.ruleTitle), words: refusal.words,
+                      budget: PolicyLayersWords.budgetOf(refusal), askForMore: askForMore,
+                      accepted: { PolicyStopAsks.shared.asked[entryID] = $0 }) {
+            if let openPolicy {
+                AskDecline(PolicyLayersWords.stopActionTitle(action)) { openPolicy(action) }
+            }
+        }
+    }
+}
+
+struct BudgetAskTarget: Identifiable {
+    let budget: String
+    let until: Date
+    let words: String
+
+    var id: String { "\(budget)#\(until.timeIntervalSinceReferenceDate)" }
+}
+
+/// The same Ask opens from the reached notice and the session's budget strip.
+struct BudgetAskPresentation: ViewModifier {
+    let askForMore: @MainActor (DaemonAPI.PolicyAskForMore) async throws -> DaemonAPI.BudgetRequest
+
+    func body(content: Content) -> some View {
+        @Bindable var asks = PolicyStopAsks.shared
+        content.sheet(item: $asks.openBudget) { target in
+            VStack {
+                if let request = asks.request(for: target) {
+                    Text(PolicyLayersWords.asked(request)).appText(.reading)
+                    Button("Done") { asks.openBudget = nil }.buttonStyle(.paperProminent)
+                } else if target.until <= Date() {
+                    Text("This budget period ended.").appText(.reading)
+                    Button("Done") { asks.openBudget = nil }.buttonStyle(.paper)
+                } else {
+                    BudgetAskForm(title: PolicyLayersWords.askForMore, symbol: "dollarsign.circle",
+                                  rule: nil, words: target.words, budget: target.budget,
+                                  askForMore: askForMore, accepted: { request in
+                                      asks.asked[UUID()] = request
+                                  }) {
+                        AskDecline("Cancel") { asks.openBudget = nil }
+                    }
+                }
+            }
+            .padding()
+            #if os(macOS)
+            .frame(width: 430)
+            #else
+            .presentationDetents([.medium, .large])
+            #endif
+            .paperSheet()
+        }
+    }
+}
+
+private struct BudgetAskForm<Decline: View>: View {
+    let title: String
+    let symbol: String
+    let rule: String?
+    let words: String
+    let budget: String?
+    let askForMore: @MainActor (DaemonAPI.PolicyAskForMore) async throws -> DaemonAPI.BudgetRequest
+    let accepted: (DaemonAPI.BudgetRequest) -> Void
+    @ViewBuilder let decline: () -> Decline
     @State private var asking = false
     @State private var problem: String?
     @State private var amount = ""
     @State private var why = ""
 
-    private var action: PolicyLayersWords.StopAction { PolicyLayersWords.stopAction(refusal) }
-    private var budget: String? { PolicyLayersWords.budgetOf(refusal) }
     private var canSend: Bool { !asking && (budget == nil || PolicyLayersWords.amount(amount) != nil) }
 
     var body: some View {
-        AskCard(icon: PolicyLayersWords.stopSymbol, title: PolicyLayersWords.stopTitle) {
-            if let rule = refusal.rule {
-                Text(PolicyLayersWords.ruleTitle(rule)).appText(.reading)
+        AskCard(icon: symbol, title: title) {
+            if let rule {
+                Text(rule).appText(.reading)
             }
-            Text(refusal.words)
+            Text(words)
                 .appText(.supporting)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -118,9 +188,7 @@ struct PolicyStopAsk: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } decline: {
-            if let openPolicy {
-                AskDecline(PolicyLayersWords.stopActionTitle(action)) { openPolicy(action) }
-            }
+            decline()
         } buttons: {
             Button(PolicyLayersWords.askForMore) { Task { await ask() } }
                 .buttonStyle(.paperProminent)
@@ -130,13 +198,14 @@ struct PolicyStopAsk: View {
     }
 
     private func ask() async {
+        guard canSend else { return }
         asking = true
         defer { asking = false }
         do {
             let reason = why.trimmingCharacters(in: .whitespacesAndNewlines)
             let ask = DaemonAPI.PolicyAskForMore(why: reason.isEmpty ? nil : reason, budget: budget,
                                                  amount: budget == nil ? nil : PolicyLayersWords.amount(amount))
-            PolicyStopAsks.shared.asked[entryID] = try await askForMore(ask)
+            accepted(try await askForMore(ask))
             problem = nil
         } catch {
             problem = PolicyLayersWords.askRefusal(error)

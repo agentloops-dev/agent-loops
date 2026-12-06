@@ -53,6 +53,14 @@ final class NotificationService: UNNotificationServiceExtension {
         content.body = headline.h3
         content.threadIdentifier = pushed.token
         content.userInfo["needToken"] = pushed.token
+        if NeedID.reachedBudget(fromToken: pushed.token) != nil {
+            let delivery = Delivery(content: content, handler: contentHandler)
+            Task {
+                await BannerAnswers.applyBudgetAction(to: delivery.content)
+                delivery.handler(delivery.content)
+            }
+            return
+        }
         // Its buttons (#1170), made here from the opened envelope: what they say is as
         // sealed as the rest. The app answers a press, woken in the background.
         guard let answers = headline.answers, !answers.isEmpty,
