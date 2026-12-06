@@ -450,7 +450,7 @@ struct AddProviderSheet: View {
             if each == .digitalOcean {
                 Text(DigitalOceanConnectWords.guidedChip).appText(.fine).foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.5)))
+                    .overlay(Capsule().strokeBorder(Paper.rule))
             }
             Image(icon: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
         }

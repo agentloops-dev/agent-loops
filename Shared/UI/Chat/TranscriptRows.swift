@@ -1088,8 +1088,13 @@ private struct StateLine: View {
         RecordLine(head: text, tone: isFailure ? .failure : .plain)
     }
 
+    /// A crash, and a cost or allowance limit that stopped the work: the design system says a
+    /// limit that stopped the work is a failure (#8618).
     private var isFailure: Bool {
-        reason == .processDied || reason == .daemonGone
+        switch reason {
+        case .processDied, .daemonGone, .allowanceSpent, .costLimit: true
+        default: false
+        }
     }
 
     private var text: String {

@@ -22,13 +22,13 @@ struct ScriptDiffView: View {
             .padding(8)
         }
         .frame(minHeight: 80, maxHeight: 280)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     static func tint(_ mark: Character) -> Color {
         switch mark {
-        case "+": StateTint.vouched.color?.opacity(0.15) ?? .clear
-        case "-": StateTint.failure.color?.opacity(0.15) ?? .clear
+        case "+": Paper.diffAddedWash
+        case "-": Paper.diffRemovedWash
         default: .clear
         }
     }
@@ -73,7 +73,7 @@ struct SetupScriptReviewSheet: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(StateTint.failure.color?.opacity(0.4) ?? .secondary))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(Paper.lineFailure))
             }
             ForEach(scripts) { script in
                 VStack(alignment: .leading, spacing: 6) {

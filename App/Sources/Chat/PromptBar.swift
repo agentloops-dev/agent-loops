@@ -1129,6 +1129,7 @@ struct PromptBar: View {
     /// the way to Settings ▸ Agent Runtimes ▸ Auto. The prompt stays in the field.
     private func autoRefusal(_ reasons: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
+            MessageIcon(tone: .failure).appText(.fine)
             Text(reasons)
                 .appText(.fine)
                 .foregroundStyle(.secondary)
@@ -1142,7 +1143,9 @@ struct PromptBar: View {
             .controlSize(.small)
         }
         .padding(10)
-        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        // A message never fills its ground with a tint: the tint is on the icon (#8618).
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
     }
 
     /// The command sandbox, beside the mode it is so often mistaken for (064, FR-004).
@@ -1277,6 +1280,7 @@ struct PromptBar: View {
     private func sandboxRefusal(_ refusal: DaemonAPI.SandboxWillNotStart) -> some View {
         let name = RuntimeCatalog.runtime(id: refusal.runtimeID)?.name ?? refusal.runtimeID
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            MessageIcon(tone: .failure).appText(.fine)
             VStack(alignment: .leading, spacing: 2) {
                 Text(SandboxWords.cardTitle(name)).appText(.fine).fontWeight(.semibold)
                 Text(refusal.detail.split(separator: "\n").first.map(String.init) ?? "")
@@ -1295,7 +1299,9 @@ struct PromptBar: View {
             }
         }
         .padding(10)
-        .background(StateTint.warning.color?.opacity(0.07) ?? .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        // A message never fills its ground with a tint: the tint is on the icon (#8618).
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
     }
 
     private var labelDraft: some View {

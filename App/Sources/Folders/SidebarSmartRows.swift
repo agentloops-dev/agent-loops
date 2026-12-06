@@ -349,7 +349,7 @@ private struct ReviewPullListRow: View {
             .onTapGesture(perform: open)
             .swipeActions(edge: .trailing) {
                 SwipeAction("Dismiss", systemImage: "xmark") { await dismissNow() }
-                    .tint(.gray)
+                    .tint(Paper.edge)
             }
             .contextMenu {
                 Button("Open Pull Request", action: open)

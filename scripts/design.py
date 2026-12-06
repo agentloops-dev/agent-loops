@@ -124,7 +124,10 @@ def comment(token, indent):
 OUTPUTS = {
     # The :root blocks paper.css held before #4602, and the two lines it always had; since #4608
     # also the colours app.css named itself.
-    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type", "web"), "dark": "media", "web": True},
+    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type", "web"), "dark": "media", "web": True,
+                                 # The timeline's feature colours (#8618): the page draws its own on a
+                                 # canvas (WorkTimeline.tsx), so they would only add to its budget (#4784).
+                                 "skip": ("color.timeline.feature",)},
     "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
     "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "material"},
     "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "light-dark"},
@@ -164,7 +167,9 @@ def render_go(source):
 
 
 def render(source, spec):
-    chosen = [t for t in tokens(source) if t[0][0] in spec["groups"]]
+    skip = spec.get("skip", ())
+    chosen = [t for t in tokens(source) if t[0][0] in spec["groups"]
+              and not any(".".join(t[0]).startswith(prefix) for prefix in skip)]
     out = [HEADER, "\n"]
     light_selector = ':root, [data-md-color-scheme="default"]' if spec["dark"] == "material" else ":root"
     out.append(light_selector + " {\n  color-scheme: light dark;\n")

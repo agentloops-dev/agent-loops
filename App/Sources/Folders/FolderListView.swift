@@ -1017,7 +1017,7 @@ struct SessionSidebarRow: View {
                     SwipeAction("Archive", systemImage: "archivebox") {
                         await model.archive(agent.id, andLeave: true)
                     }
-                    .tint(.gray)
+                    .tint(Paper.edge)
                 }
             }
     }

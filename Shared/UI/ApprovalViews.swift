@@ -94,13 +94,13 @@ struct RequestRowLabel: View {
 
 /// The mark every approval row wears: a shield in the attention tint, as a workflow
 /// waiting for an OK has worn (#587); a failed workflow (#989), the triangle its own row
-/// wears on its folder's page.
+/// wears on its folder's page, in the failure tint: it failed, it does not ask (#8618).
 struct ApprovalMark: View {
     var kind: Approval.Kind?
 
     var body: some View {
         Image(icon: kind == .workflowFailed ? "exclamationmark.triangle" : "checkmark.shield")
-            .sidebarMark(StateTint.attention.style(or: .primary))
+            .sidebarMark((kind == .workflowFailed ? StateTint.failure : .attention).style(or: .primary))
             .frame(width: 16)
             .accessibilityHidden(true)
     }
