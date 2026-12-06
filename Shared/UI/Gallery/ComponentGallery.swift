@@ -229,7 +229,9 @@ extension ComponentGallery {
             GalleryEntry("Last update", "just now", height: 36) { LastUpdateText(read: Date()) },
             GalleryEntry("Last update", "minutes", height: 36) { LastUpdateText(read: Date().addingTimeInterval(-5 * 60)) },
             GalleryEntry("Last update", "hours", height: 36) { LastUpdateText(read: Date().addingTimeInterval(-3 * 3_600)) },
-            GalleryEntry("Last update", "days", height: 36) { LastUpdateText(read: Date().addingTimeInterval(-2 * 86_400)) },
+            // Days ago is a date, which would change with today's: a read in another year
+            // (15 Jun 2020, midday UTC, so no time zone moves its day) says the same every day.
+            GalleryEntry("Last update", "days", height: 36) { LastUpdateText(read: Date(timeIntervalSinceReferenceDate: 613_915_200)) },
         ]
     }
 
