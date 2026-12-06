@@ -81,8 +81,10 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
 - **Notices (#5523):** at a budget's warning and at 100%, the people who work on what it covers get
   a notice on every client with the percent used, the amount and currency, when it starts again
   and its holder (the budget's own, else its cost centre's holders). At a Stop budget the prompt
-  bar says why it refuses a new turn and who holds the budget; New Session says the chosen
-  project's budget in one line. `docs/explanation/organisation-policy.md` says how they travel.
+  bar says why it refuses a new turn and who holds the budget. New Session shows the chosen
+  project's budget in one line. At 100%, select **Ask for More** on the notice or the Stop budget
+  line. Enter the amount in the budget's currency and say why you need it. The line shows the
+  request status. `docs/explanation/organisation-policy.md` explains how notices reach each client.
 - **Ask for More of a budget (#5528):** when a Stop budget refuses a turn, the chat's Stopped by a
   policy Ask on the Mac, the Remote and the web has two fields, an amount (in the budget's currency)
   and a reason, and **Ask for More** (`policy/askForMore` with `budget` and `amount`). One ask a

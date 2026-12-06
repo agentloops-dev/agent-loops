@@ -1,3 +1,5 @@
+import { openBudgetAsk, requestForBudget } from "../model/policyAsks";
+import { askedWords, askBudgetHelp, askForMoreTitle } from "../model/policyLayers";
 import { Strip } from "./Strip";
 import { go } from "../route";
 import type { Agent, CostState, PolicySetBy, SandboxChoice } from "../protocol/generated";
@@ -38,11 +40,13 @@ function dayOrAgentAtLimit(agent: Agent, costs: CostState | undefined): boolean 
  *  the top so that every "the agent cannot go on" is in one place (Alex, 2026-11-12). Orange, a warning. */
 export function CostLimitStrip({ agent, costs, goOn }: { agent: Agent; costs: CostState | undefined; goOn: () => void }) {
   if (!costLimitApplies(agent, costs)) return null;
-  // A Stop budget (#5523): why no new turn starts, and who holds the budget. Only its holder or an
-  // admin raises it, so the strip has no button.
   const budget = budgetStopping(costs, agent.project);
   if (budget && !dayOrAgentAtLimit(agent, costs)) {
-    return <Strip tone="warning" name="budget-stop" icon="coins" line={costLimitWords.budgetStopped} detail={budget.words} />;
+    const target = { budget: budget.budget, until: budget.until, words: budget.words };
+    const request = requestForBudget(target);
+    return <Strip tone="warning" name="budget-stop" icon="coins" line={costLimitWords.budgetStopped}
+      detail={request ? askedWords(request) : budget.words}
+      primary={request ? null : { label: askForMoreTitle, title: askBudgetHelp, run: () => (openBudgetAsk.value = target) }} />;
   }
   const limits = costs?.limits;
   const atMoney = isAtMoneyLimit(agent, limits);
