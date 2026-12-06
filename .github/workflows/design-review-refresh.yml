@@ -1,5 +1,7 @@
 # Refresh the original CI check suite. A second run with its own required jobs leaves
 # GitHub looking at both suites, so a green review run cannot clear the original failure.
+# No job waits for CI (#8663): a review given while CI runs is picked up when the CI run
+# completes, by the `ci` workflow_run trigger below.
 name: design-review-refresh
 
 on:
@@ -18,7 +20,7 @@ on:
         type: string
         required: true
   workflow_run:
-    workflows: [design-review-event]
+    workflows: [design-review-event, ci]
     types: [completed]
 
 permissions: {}
@@ -31,12 +33,13 @@ jobs:
   refresh:
     if: >-
       inputs.review_run != '' ||
-      (github.event.workflow_run.event == 'pull_request_review' &&
+      (github.event.workflow_run.name == 'design-review-event' &&
+      github.event.workflow_run.event == 'pull_request_review' &&
       github.event.workflow_run.head_repository.full_name != github.repository &&
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.display_title, 'Design review PR '))
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 5
     permissions:
       actions: write
       pull-requests: read
@@ -67,10 +70,12 @@ jobs:
             exit 1
           fi
 
-          while [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status')" != completed ]]; do
-            sleep 15
-          done
-          [[ "$(gh api "$pulls/$pr" --jq '[.state, .head.sha] | @tsv')" == "$(printf 'open\t%s' "$HEAD_SHA")" ]] || exit 0
+          # A job of a running workflow cannot be rerun. Hold no runner while CI runs: the
+          # `ci-completed` job reruns design-review when that run completes (#8663).
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status')" != completed ]]; then
+            echo "CI is still running. The design review is checked again when it completes."
+            exit 0
+          fi
 
           job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
             --jq '.jobs[] | select(.name == "design-review" and .conclusion != "skipped") | .id')
@@ -79,3 +84,57 @@ jobs:
             exit 1
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/actions/jobs/$job/rerun"
+
+  # A pull request's CI run completed with design-review failed. Rerun it when Alex
+  # approved after that job ended: the review came while CI was still running (#8663).
+  # A failed rerun ends after the approval, so it does not start another.
+  ci-completed:
+    if: >-
+      github.event.workflow_run.name == 'ci' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      # This never checks out the pull request's head. Branch names go in env only.
+      - name: Rerun design-review after a late approval
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+        run: |
+          set -euo pipefail
+
+          job=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "design-review" and .conclusion == "failure") | .completed_at')
+          if [[ -z "$job" ]]; then
+            echo "design-review did not fail in this run."
+            exit 0
+          fi
+
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          pr=$(gh api -X GET "$pulls" -f state=open -f per_page=100 -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+            --jq "[.[] | select(.head.sha == \"$HEAD_SHA\") | .number][0] // empty")
+          if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+            echo "No open pull request has this head."
+            exit 0
+          fi
+
+          # Alex's latest deciding review, as check-design-review.py reads it.
+          approved_at=$(gh api --paginate "$pulls/$pr/reviews?per_page=100" --jq \
+            '.[] | select(.user.login == "alexec" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")) | [.state, .submitted_at] | @tsv' \
+            | tail -n 1)
+          if [[ "${approved_at%%$'\t'*}" != APPROVED || ! "${approved_at#*$'\t'}" > "$job" ]]; then
+            echo "No approval from Alex after design-review ended."
+            exit 0
+          fi
+
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "design-review") | .id')
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/jobs/$id/rerun"
