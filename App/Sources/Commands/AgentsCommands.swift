@@ -391,6 +391,10 @@ struct AgentsCommands: Commands {
                 }
             }
             .disabled(foldersInListOrder.isEmpty)
+            #if DEBUG
+            // Each standard component in each state, light and dark (#8629). Debug builds only.
+            Button(ComponentGallery.title) { openWindow(id: ComponentGallery.id) }
+            #endif
             Divider()
         }
 

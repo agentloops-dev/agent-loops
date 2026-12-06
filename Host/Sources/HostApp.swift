@@ -11,6 +11,11 @@ import SwiftUI
 @main
 enum HostEntry {
     static func main() {
+        #if DEBUG
+        // The host of the Mac's test bundle (#8629): an app with no window, no host and no
+        // login items, so the tests draw the gallery and touch nothing of the person's.
+        if GalleryTestHost.isHostingTests { GalleryTestHost.run() }
+        #endif
         if CommandLine.arguments.contains(ControlLauncher.argument) { ControlLauncher.run() }
         if CommandLine.arguments.contains(DaemonLauncher.argument) { DaemonLauncher.run() }
         // What's wrong with the login items, for a bug report, with no window (#678).
@@ -110,3 +115,26 @@ enum HostMenuWords {
         return parts.isEmpty ? "No agents working" : parts.joined(separator: " · ")
     }
 }
+
+#if DEBUG
+/// The app as the host of `AgentsHostTests` (#8629): a bare `NSApplication` that finishes
+/// launching, which is when XCTest runs the bundle, and draws nothing of its own. Never in a
+/// release build.
+enum GalleryTestHost {
+    /// XCTest sets these in the process it puts the test bundle in.
+    static var isHostingTests: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil
+            || environment["XCTestSessionIdentifier"] != nil
+    }
+
+    static func run() -> Never {
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            app.run()
+        }
+        exit(0)
+    }
+}
+#endif

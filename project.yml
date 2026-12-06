@@ -695,6 +695,30 @@ targets:
           CODE_SIGN_IDENTITY: Apple Development
           PROVISIONING_PROFILE_SPECIFIER: Agents Development
 
+  # The Mac's test bundle (#8629): the component gallery's snapshot tests, hosted by the app
+  # (Debug only; HostEntry starts a bare app when XCTest hosts it, GalleryTestHost), so the
+  # gallery draws with the app's own fonts and icons. The stored pictures are in
+  # App/Tests/Gallery/Snapshots, a design-system path (design/review-paths.txt).
+  AgentsHostTests:
+    type: bundle.unit-test
+    supportedDestinations: [macOS]
+    sources:
+      - path: App/Tests
+        excludes:
+          - "Gallery/Snapshots/**"
+    dependencies:
+      - target: AgentsHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.alexecollins.agents.host.tests
+        PRODUCT_NAME: AgentsHostTests
+        SDKROOT: macosx
+        SUPPORTED_PLATFORMS: macosx
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Dragon Rider.app/Contents/MacOS/Agents Host"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+
   # agentsd's folder watch on a Mac (#1138): one for each folder it watches, saying
   # what FSEvents says changed, which Go cannot hear without cgo.
   agents-watch:
@@ -776,6 +800,11 @@ schemes:
         AgentsHost: all
     run:
       config: Debug
+    # The gallery's snapshot tests (#8629): Nx's mac:test.
+    test:
+      config: Debug
+      targets:
+        - AgentsHostTests
   agents-peer:
     build:
       targets:
