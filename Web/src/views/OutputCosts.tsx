@@ -7,6 +7,7 @@ import type { Store } from "../model/store";
 import type { OutputCounts, OutputQuery, OutputReport, OutputRow, ReportScope } from "../protocol/generated";
 import { routeHash } from "../route";
 import { CallFailed } from "../wire/link";
+import { MessageBanner } from "./MessageKinds";
 
 const dimensions: ReadonlyArray<[OutputQuery["by"], string]> = [
   ["centre", "Cost centre"], ["project", "Project"], ["feature", "Feature"], ["epic", "Epic"],
@@ -166,7 +167,7 @@ export function OutputCosts({ store, scope, admin, down }: { store: Store; scope
           .map(([value, name]) => <option key={value} value={value}>{name}</option>)}
       </select></label>
     </div>
-    {problem.value && <p class="hint" role="alert">{problem.value}</p>}
+    {problem.value && <MessageBanner tone="failure">{problem.value}</MessageBanner>}
     {!shown && !problem.value && <p class="hint" role="status">Loading cost per delivered item…</p>}
     {shown && <>
       {shown.summary.current.merged === 0 && <p class="hint">No pull requests merged in this range. No ratio.</p>}
