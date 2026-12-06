@@ -2,6 +2,7 @@ package sessionadmission
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -57,3 +58,15 @@ func CauseOf(err error) error {
 // Why is what a person reads when project capacity is unavailable: the cause's words,
 // or the general words when no cause is known.
 func Why(err error) string { return CauseOf(err).Error() }
+
+// LimitReached refuses a start by an agent or automation: the project has Count sessions
+// that are not archived, at or over its Limit (helpers.mostNotArchived, #8542). errors.Is
+// finds ErrTotal in it.
+type LimitReached struct{ Limit, Count int }
+
+func (e *LimitReached) Error() string {
+	return fmt.Sprintf("the project has %d sessions that are not archived, and its limit is %d (helpers.mostNotArchived). "+
+		"Agents and automation start no more sessions until one is archived; a person's start is never refused", e.Count, e.Limit)
+}
+
+func (e *LimitReached) Is(target error) bool { return target == ErrTotal }

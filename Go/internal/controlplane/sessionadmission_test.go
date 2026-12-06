@@ -40,7 +40,7 @@ func TestProjectAdmissionUsesRegisteredMachineIdentity(t *testing.T) {
 	}
 	_, err := ask(first, sessionadmission.Request{Operation: sessionadmission.Configure})
 	must(t, err)
-	one := sessionadmission.Limits{Working: 1, Total: 2, Pending: 1}
+	one := sessionadmission.Limits{Working: 1, Total: 1, Pending: 1}
 	a, err := ask(first, sessionadmission.Request{Operation: sessionadmission.Enroll, Limits: one})
 	must(t, err)
 	if !a.Ready || a.Active {
@@ -64,10 +64,12 @@ func TestProjectAdmissionUsesRegisteredMachineIdentity(t *testing.T) {
 		t.Fatalf("the reservation must use the enrolled machine: %#v", a)
 	}
 	first.stop()
-	waiting := reserve(records.NewUUID())
-	a, err = ask(second, waiting)
+	// The disconnected owner still holds its place: an agent's start is refused at the
+	// total, with the limit and the count (#8542).
+	refused := reserve(records.NewUUID())
+	a, err = ask(second, refused)
 	must(t, err)
-	if a.Wait != sessionadmission.ErrWorking.Error() {
-		t.Fatalf("the disconnected owner still holds its working place: %#v", a)
+	if a.Wait != sessionadmission.ErrTotal.Error() || a.Limits.Total != 1 || a.Total != 1 {
+		t.Fatalf("the disconnected owner still holds its place: %#v", a)
 	}
 }

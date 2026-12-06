@@ -14,7 +14,8 @@ import (
 // specs/5897-autopilot/model/validate-trace.sh replays the rows against the model.
 //
 // A lane that Autopilot starts counts against the limits (#8110, the model's CountsOwnLanes
-// = TRUE): with the default running limit of 3, the fourth run starts nothing.
+// = TRUE): with the default total of 5, the sixth run starts nothing. Nothing limits how
+// many run (#8542).
 func TestAutopilotLaneLimitTrace(t *testing.T) {
 	flaky.UnderLoad(t, "#8181")
 	t.Parallel()
@@ -24,8 +25,7 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 	folder := agentsFolder(t, d)
 	d.SettingsDir = t.TempDir()
 
-	running, notArchived, _ := d.helperLimitsIn(folder)
-	notArchived = min(running, notArchived) // the loop stops at the first limit that is full
+	_, notArchived, _ := d.helperLimitsIn(folder)
 	runs := int(notArchived) + 1
 	gh.mu.Lock()
 	for n := 0; n < runs; n++ {
@@ -85,9 +85,9 @@ func TestAutopilotStartRechecksLimit(t *testing.T) {
 		t.Fatalf("the folder starts with room, got %q", why)
 	}
 	// Another starter takes every place between the check and the start.
-	running, notArchived, _ := d.helperLimitsIn(folder)
+	_, notArchived, _ := d.helperLimitsIn(folder)
 	d.queueMu.Lock()
-	d.reservedHelpers = map[string]int{limitScope(folder): int(min(running, notArchived))}
+	d.reservedHelpers = map[string]int{limitScope(folder): int(notArchived)}
 	d.queueMu.Unlock()
 
 	before := len(d.Store.AgentsIn(folder))
