@@ -14,6 +14,8 @@ struct MCPServersView: View {
     /// Nil for the person's own servers, on this Mac.
     var folder: FolderKey?
     @State private var checking = false
+    @State private var reading = true
+    @State private var readProblem: String?
     /// The catalogue, open with what it searches for: Notion from the Docs slot (#3248), or
     /// nothing, and on which marketplace (#3314). An item, so the sheet gets the search it was
     /// opened with.
@@ -37,7 +39,7 @@ struct MCPServersView: View {
         return model.work.mcpServers(in: folder)
     }
 
-    private var problem: String? { snapshot?.problem(in: folder?.folder.path) }
+    private var problem: String? { readProblem ?? snapshot?.problem(in: folder?.folder.path) }
 
     var body: some View {
         ScrollView {
@@ -83,13 +85,17 @@ struct MCPServersView: View {
                 .appText(.fine)
                 .padding(.top, 6)
                 if let problem {
-                    SheetNote(text: problem, reservesSpace: false)
-                        .textSelection(.enabled)
+                    PaneBanner(tone: .failure, "Could not read connectors.", detail: problem) {
+                        Button("Retry") { Task { await load() } }
+                            .disabled(reading)
+                    }
                 }
                 if let removeProblem {
-                    SheetNote(text: removeProblem, reservesSpace: false)
+                    PaneBanner(tone: .failure, removeProblem)
                 }
-                if servers.isEmpty {
+                if reading, snapshot == nil, problem == nil {
+                    WorkPlaceholderRows()
+                } else if servers.isEmpty, problem == nil {
                     Text(folder == nil ? MCPHealthWords.personalEmpty : MCPHealthWords.folderEmpty)
                         .appText(.supporting).foregroundStyle(.secondary)
                         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -124,10 +130,7 @@ struct MCPServersView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle(folderName.map { "\($0) \u{2014} Connectors" } ?? "Connectors")
-        .task(id: host) {
-            await model.refreshHostedMCP()
-            await model.refreshMCPHealth(host)
-        }
+        .task(id: host) { await load() }
         .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { server in
@@ -140,7 +143,7 @@ struct MCPServersView: View {
         .sheet(item: $adding) { search in
             AddMCPSheet(destination: folder.map { .folder(folder: $0.folder.path) } ?? .personal,
                         query: search.words, marketplace: search.marketplace,
-                        onAdded: { Task { await model.refreshMCPHealth(host) } })
+                        onAdded: { Task { await load() } })
         }
     }
 
@@ -151,6 +154,14 @@ struct MCPServersView: View {
     }
 
     /// Its secrets stay: Settings' Remove… is where one is forgotten too.
+    private func load() async {
+        reading = true
+        defer { if !Task.isCancelled { reading = false } }
+        await model.refreshHostedMCP()
+        let problem = await model.refreshMCPHealth(host)
+        if !Task.isCancelled { readProblem = problem }
+    }
+
     private func remove(_ server: DaemonAPI.MCPServerHealth) async {
         let destination: DaemonAPI.SkillDestination = folder.map { .folder(folder: $0.folder.path) } ?? .personal
         removeProblem = await model.mcpRemove(server.name, at: destination, forgetSecret: nil, on: host)

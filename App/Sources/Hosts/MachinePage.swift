@@ -479,6 +479,7 @@ private struct MachineLinkSections: View {
             } header: {
                 Text("\(workspace.providerName): \(workspace.workspaceName)")
             } footer: {
+                if let problem = workspace.problem { PaneBanner(tone: .failure, problem) }
                 if let words = footer(workspace) { Text(words) }
             }
             .confirmationDialog("Unlink \(row.name) from \(workspace.workspaceName)?", isPresented: $unlinking,
@@ -495,7 +496,6 @@ private struct MachineLinkSections: View {
     /// not run while stopped (L8), as its row in Settings ▸ Machines said.
     private func footer(_ workspace: DaemonAPI.MachineWorkspace) -> String? {
         var lines: [String] = []
-        if let problem = workspace.problem { lines.append(problem) }
         if row.state != "online", let wake = OfflineWords.wakeLine(workspace) { lines.append(wake) }
         if row.state == "online", let up = OfflineWords.staysUpLine(workspace) { lines.append(up) }
         if let awake = OfflineWords.keptAwakeLine(workspace) { lines.append(awake) }
