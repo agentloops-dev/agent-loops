@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -566,15 +567,61 @@ func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say 
 		// No runtime to run a session with: the set-up stops here (#8307).
 		return fmt.Errorf("%s", strings.Join(problems, "; "))
 	}
-	detail := line()
-	if len(problems) > 0 {
-		// Some runtimes are ready: the set-up goes on with them, with a warning that names the
-		// others and why (#8307).
-		detail = runtimesWarning(installed, problems)
-	}
+	detail := runtimesDetail(line(), installed, problems, otherRuntimes(d, ids))
 	rep.ranRuntimes(detail, len(problems) > 0)
 	say("Install runtimes: %s", detail)
 	return nil
+}
+
+// runtimesDetail is step 5's done line: the installed runtimes, or a warning that names the
+// ones that did not install (#8307), then every other runtime the host knows (#8553).
+func runtimesDetail(line string, installed, problems, others []string) string {
+	if len(problems) > 0 {
+		// Some runtimes are ready: the set-up goes on with them, with a warning that names the
+		// others and why (#8307).
+		line = runtimesWarning(installed, problems)
+		if len(others) > 0 {
+			return line + ". Others: " + strings.Join(others, " · ")
+		}
+		return line
+	}
+	if len(others) > 0 {
+		return line + " · " + strings.Join(others, " · ")
+	}
+	return line
+}
+
+// otherRuntimes names each runtime the host knows that step 5 did not install, with its
+// version, or "not installed" (#8553): the machine page shows every runtime, not only the
+// ones set-up installs. It is empty when the host does not answer.
+func otherRuntimes(d Deps, installed []string) []string {
+	if d.Call == nil {
+		return nil
+	}
+	raw, err := d.Call(wire.CallRuntimesList.Name, wire.Empty{})
+	if err != nil {
+		return nil
+	}
+	var all []wire.RuntimeStatus
+	if json.Unmarshal(raw, &all) != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range all {
+		if r.Runtime.ID == "" || slices.Contains(installed, r.Runtime.ID) {
+			continue
+		}
+		a := r.Availability
+		switch {
+		case r.Version != nil && *r.Version != "":
+			out = append(out, r.Runtime.ID+" "+*r.Version)
+		case a.Available != nil || a.NeedsSignIn != nil || a.Failed != nil:
+			out = append(out, r.Runtime.ID+" installed")
+		default:
+			out = append(out, r.Runtime.ID+" not installed")
+		}
+	}
+	return out
 }
 
 // runtimesWarning is the runtimes step's detail when some runtimes installed and some did not.

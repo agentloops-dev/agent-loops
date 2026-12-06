@@ -142,6 +142,21 @@ func (m *Methods) policyMethod(ctx context.Context, method string, params json.R
 		}
 		return policyViewFor(kept.policy, user), nil
 	}
+	if method == "policy/raise" {
+		// A budget's holder approves more of it (#5528); a person's budget a day is an admin's.
+		if request, err := require[wire.PolicyRaiseRequest](params, "PolicyRaiseRequest"); err == nil && request.Amount != nil {
+			actor := m.s.actorFor(from.Client)
+			actor.User = user
+			if request.Request == nil {
+				return nil, fail(invalidParams, "Say which request the amount answers.")
+			}
+			answered, err := m.s.answerBudgetAsk(ctx, actor, *request.Request, request.Amount, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			return wire.PolicyKept{Request: &answered}, nil
+		}
+	}
 	if !m.s.isAdmin(user) {
 		return nil, fail(notPermitted, "Only an admin can see or change the organisation's policy.")
 	}
@@ -255,6 +270,7 @@ func (m *Methods) policyRaise(ctx context.Context, params json.RawMessage, actor
 	if err != nil {
 		return nil, err
 	}
+	m.s.auditAs(actor, "policy/raise", "today's budget for "+m.s.shownPerson(request.User))
 	// The person's Ask for More of today, if they asked (#3262), is answered by it.
 	m.s.raisedFor(ctx, actor, raised, time.Now())
 	return kept, nil

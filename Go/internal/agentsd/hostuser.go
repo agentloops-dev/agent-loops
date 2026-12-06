@@ -349,7 +349,9 @@ func (d *Daemon) budgetStopRefusal(folder string) error {
 			covers = project == "" && stop.NoProject != nil && *stop.NoProject || project != "" && slices.Contains(stop.Projects, project)
 		}
 		if covers {
-			return policyRefusal("budget", "budgets."+stop.Budget, stop.Words, &until)
+			// The organisation's layer, as the budget a day has: the chat draws a Stopped by a
+			// policy card, whose Ask for More asks the budget's holder for more (#5528).
+			return policyRefusal("budget", "budgets."+stop.Budget, stop.Words, &until, orgLayerRef(nil))
 		}
 	}
 	return nil

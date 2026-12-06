@@ -33,14 +33,22 @@ func (d *Daemon) nextInLine(e *leaseEntry) int {
 
 // noteUnused notes a grant its holder has not had a turn with yet, with the place it came
 // from. Called with leaseMu held.
-func (d *Daemon) noteUnused(name wire.ResourceName, w waiter) {
+func (d *Daemon) noteUnused(name wire.ResourceName, w *waiter) {
 	if d.unused == nil {
-		d.unused = map[wire.UUID]map[wire.ResourceName]waiter{}
+		d.unused = map[wire.UUID]map[wire.ResourceName]*waiter{}
 	}
 	if d.unused[w.AgentID] == nil {
-		d.unused[w.AgentID] = map[wire.ResourceName]waiter{}
+		d.unused[w.AgentID] = map[wire.ResourceName]*waiter{}
 	}
 	d.unused[w.AgentID][name] = w
+}
+
+// forgetUnused clears the marker when a lease ends or its holder uses it.
+func (d *Daemon) forgetUnused(id wire.UUID, name wire.ResourceName) {
+	delete(d.unused[id], name)
+	if len(d.unused[id]) == 0 {
+		delete(d.unused, id)
+	}
 }
 
 // leasesRefused gives back each lease that came to the agent but that it has not had a turn
@@ -63,7 +71,7 @@ func (d *Daemon) leasesRefused(id wire.UUID, why string) {
 			e.Leases = append(e.Leases[:i:i], e.Leases[i+1:]...)
 			events = append(events, leaseEvent{released: true, lease: l, ending: "refusedByAdmission"})
 			if lineIndex(e, id) < 0 {
-				joinLine(e, w, d.lineRank)
+				joinLine(e, *w, d.lineRank)
 			}
 			events = append(events, d.handOn(name, e)...)
 			d.store(name, e)
@@ -101,7 +109,7 @@ func (d *Daemon) leasesAdmitted(id wire.UUID, waited bool) {
 		for _, ev := range d.handOn(name, e) {
 			if ev.granted && ev.lease.Holder == id {
 				ev.waiter = nil
-				delete(d.unused[id], name)
+				d.forgetUnused(id, name)
 			}
 			events = append(events, ev)
 		}

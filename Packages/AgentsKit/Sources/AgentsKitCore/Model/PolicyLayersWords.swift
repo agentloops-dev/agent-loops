@@ -101,12 +101,46 @@ public enum PolicyLayersWords {
         refusal.reason == "budget" && stopAction(refusal) == .openSpending
     }
 
-    /// Sends Ask for More on the control plane; with none, it cannot be reached.
-    public static func askForMore(on control: DaemonClient?) async throws -> DaemonAPI.BudgetRequest {
+    /// Sends Ask for More on the control plane; with none, it cannot be reached. With a budget
+    /// (#5528), it asks that budget's holder for `amount` more, with the person's reason.
+    public static func askForMore(on control: DaemonClient?, _ ask: DaemonAPI.PolicyAskForMore = .init()) async throws -> DaemonAPI.BudgetRequest {
         guard let control else { throw URLError(.notConnectedToInternet) }
-        return try await control.call(DaemonAPI.Method.policyAskForMore, DaemonAPI.PolicyAskForMore(),
-                                      returning: DaemonAPI.BudgetRequest.self)
+        return try await control.call(DaemonAPI.Method.policyAskForMore, ask, returning: DaemonAPI.BudgetRequest.self)
     }
+
+    // MARK: Ask for More of a budget (#5528)
+
+    /// The budget a Stop refusal names (#5522): its rule is "budgets." and the budget's id, such
+    /// as `budgets.project:p1:month`. Nil for a person's budget a day (`budgets.daily`).
+    public static func budgetOf(_ refusal: DaemonAPI.PolicyRefusal) -> String? {
+        guard refusal.reason == "budget", let rule = refusal.rule, rule.hasPrefix("budgets.") else { return nil }
+        let id = String(rule.dropFirst("budgets.".count))
+        return id.contains(":") ? id : nil
+    }
+
+    public static let askBudgetHelp = "Ask the budget's holder for more this period. They answer on the web."
+    public static let amountTitle = "How much more"
+    public static let amountPrompt = "Amount, in the budget's currency"
+    public static let reasonTitle = "Why"
+    public static let reasonPrompt = "What the extra is for"
+
+    /// The amount typed, when it is more than 0.
+    public static func amount(_ text: String) -> Double? {
+        let typed = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "$"))
+        guard let value = Double(typed), value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    /// An amount in its currency: $500, or 38.20 EUR.
+    public static func money(_ amount: Double, _ currency: String?) -> String {
+        let currency = currency ?? "USD"
+        let text = amount.rounded() == amount ? amount.formatted(.number.precision(.fractionLength(0)))
+            : amount.formatted(.number.precision(.fractionLength(2)))
+        return currency == "USD" ? "$" + text : text + " " + currency
+    }
+
+
 
     /// Why Ask for More did not go: the control plane's words, or that it is older than the ask.
     public static func askRefusal(_ error: any Error) -> String {
@@ -119,6 +153,17 @@ public enum PolicyLayersWords {
     /// The card's line once asked, by where the request stands.
     public static func asked(_ request: DaemonAPI.BudgetRequest) -> String {
         let by = request.decidedBy.map { " by \($0)" } ?? ""
+        if request.budget != nil {
+            let asked = request.amount.map { money($0, request.currency) + " more" } ?? "more"
+            let of = request.budgetName.map { " of \($0)'s budget" } ?? ""
+            switch request.state {
+            case .waiting: return "Asked for \(asked)\(of). Its holder answers on the web."
+            case .raised:
+                let granted = request.granted.map { money($0, request.currency) } ?? "More"
+                return "\(granted) more approved\(by). Send again to go on."
+            case .refused: return "Refused\(by)."
+            }
+        }
         switch request.state {
         case .waiting: return "Asked. An admin can raise today's budget."
         case .raised:
@@ -131,7 +176,8 @@ public enum PolicyLayersWords {
     /// A rule's name on the card: the row's title, or "Budget" for the organisation's whole
     /// budget across machines.
     public static func ruleTitle(_ rule: String) -> String {
-        if rule == "budgets" { return "Budget" }
+        // Or a Stop budget by its id (#5528): budgets.project:p1:month.
+        if rule == "budgets" || rule.hasPrefix("budgets.") && rule.contains(":") { return "Budget" }
         return rows.first { $0.rule == rule }?.title ?? rule
     }
 

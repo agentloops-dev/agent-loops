@@ -163,3 +163,28 @@ test("a folder's helper rule shows the project's limit once the project shares t
   assert.equal(p.projectValue(limits, "workflows.mostOn"), undefined);
   assert.equal(p.projectValue(undefined, "helpers.mostQueued"), undefined);
 });
+
+// #5528: at a Stop budget the card asks its holder for an amount more; the budget is the refusal's rule.
+test("the stop card asks a budget's holder for an amount more", () => {
+  const stop = { reason: "budget", rule: "budgets.project:p1:month", words: "w" };
+  assert.equal(p.budgetOf(stop), "project:p1:month");
+  assert.equal(p.canAskForMore(stop), true);
+  assert.equal(p.budgetOf({ reason: "budget", rule: "budgets.daily", words: "w" }), undefined);
+  assert.equal(p.budgetOf({ reason: "budget", rule: "budgets", words: "w" }), undefined);
+  assert.equal(p.budgetOf({ reason: "policy", rule: "budgets.org:month", words: "w" }), undefined);
+  assert.equal(p.typedAmount(" $1,500 "), 1500);
+  assert.equal(p.typedAmount("0"), undefined);
+  assert.equal(p.typedAmount(""), undefined);
+  assert.equal(p.typedAmount("lots"), undefined);
+  const r = { id: "r", user: "u", userName: "Sam", day: "2026-12-05", at: 1, state: "waiting", budget: "centre:platform:day",
+    budgetName: "Platform", currency: "USD", amount: 10 };
+  assert.match(p.askedWords(r), /^Asked for \$10(\.00)? more of Platform's budget\. Its holder answers on the web\.$/);
+  assert.match(p.askedWords({ ...r, state: "raised", granted: 8, decidedBy: "Bea" }), /^\$8(\.00)? more approved by Bea\. Send again to go on\.$/);
+  assert.equal(p.askedWords({ ...r, state: "refused", decidedBy: "Bea" }), "Refused by Bea.");
+});
+
+test("a Stop budget's rule is called Budget on the card (#5528)", () => {
+  assert.equal(p.stopRuleTitle("budgets.org:day"), "Budget");
+  assert.equal(p.stopRuleTitle("budgets.project:p1:month"), "Budget");
+  assert.equal(p.stopRuleTitle("budgets.daily"), "Per day");
+});

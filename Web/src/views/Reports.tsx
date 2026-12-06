@@ -2,6 +2,7 @@
 // person, project, folder, machine and runtime, added up on the control plane from what each machine
 // sends each hour. Cost ▸ Reports shows the caller's own machines (Me, #2071); Reports ▸ Spend
 // has a scope, Me or the organisation, and names it.
+import { BudgetAsks } from "./BudgetAsks";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { useReadWhenUp } from "../model/linkReads";
 import { signal, useSignal } from "@preact/signals";
@@ -137,6 +138,8 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       <Choice label="By" value={way} options={ways.map((d) => [d, dimensionTitle[d]] as const)} onPick={(d) => { by.value = d; }} />
       <p class="quiet small">{rangeSpan[range.value]}</p>
       {metric === "cost" && scope && shown?.budgets?.map((st) => <BudgetLine key={st.budget.id} status={st} />)}
+      {/* A budget's holder answers Ask for More where they read the budget (#5528). */}
+      {metric === "cost" && scope && <BudgetAsks store={store} />}
       {metric === "cost" && scope && shown?.budgets === undefined && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
       {problem.value && <p class="hint">{problem.value}</p>}
       {!totals && !problem.value && <p class="hint">Loading…</p>}

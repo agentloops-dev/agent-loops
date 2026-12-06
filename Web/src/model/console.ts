@@ -256,6 +256,23 @@ export function raiseDefault(daily: number | undefined): string {
   return daily === undefined ? "" : budgetInput(daily * 2);
 }
 
+/** Whether a request is one this person answers, waiting (#5528): the control plane sends each person the ones they
+ * answer and their own; a member's own is theirs to wait on, not to answer. A member's people list is themselves. */
+export function answersRequest(people: { admin: boolean; people: { id: string }[] } | null, r: BudgetRequest): boolean {
+  if (r.state !== "waiting" || !people) return false;
+  if (people.admin) return true;
+  return r.budget !== undefined && !people.people.some((p) => p.id === r.user);
+}
+
+/** A holder's line for a waiting ask of a budget (#5528): "Sam asks for $500 more of Platform's budget: the release". */
+export function budgetAskWords(r: BudgetRequest): string {
+  const amount = r.amount !== undefined ? `${money(r.amount, r.currency ?? "USD")} more` : "more";
+  return `${r.userName} asks for ${amount} of ${r.budgetName ?? "a"}'s budget${r.why ? `: ${r.why}` : ""}`;
+}
+
+export const approveTitle = "Approve";
+export const askAnswerFoot = "An approved amount is added to the budget until its period ends. The person who asked is told the answer.";
+
 /** The waiting list after a request was made or answered, oldest first. */
 export function withBudgetRequest(list: BudgetRequest[], r: BudgetRequest): BudgetRequest[] {
   const rest = list.filter((x) => x.id !== r.id);

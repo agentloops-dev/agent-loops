@@ -154,6 +154,9 @@ final class PeopleState {
             linksRevision += 1
         case DaemonAPI.Notification.controlGovernanceRequested:
             governanceRevision += 1
+        case DaemonAPI.Notification.controlBudgetRequested:
+            // An answer to this person's Ask for More (#5528): the chat's stop says it.
+            if let request = try? params?.decode(DaemonAPI.BudgetRequest.self) { PolicyStopAsks.shared.heard(request) }
         case DaemonAPI.Notification.controlPolicyChanged, DaemonAPI.Notification.controlStopAll,
              DaemonAPI.Notification.controlOrgRoutesChanged:
             policyRevision += 1
