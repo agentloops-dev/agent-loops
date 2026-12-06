@@ -1308,6 +1308,9 @@ func (d *Daemon) policyStartNote(r *wire.StartRequest, by startedBy) (note strin
 	if err := d.sessionEnvironmentRefusal(store.FolderPath(r.Cwd)); err != nil {
 		return "", err
 	}
+	if err := d.budgetStopRefusal(store.FolderPath(r.Cwd)); err != nil {
+		return "", err
+	}
 	p := d.orgPolicy()
 	// Your layer's own runtimes allowlist (T019) applies whether or not there is an
 	// organisation; runtimeRefusal checks it first, as it did before your layer existed.
@@ -1399,6 +1402,9 @@ func (d *Daemon) policyTurn(l *live, a *wire.Agent) error {
 		return err
 	}
 	if err := d.sessionEnvironmentRefusal(folderPath(a)); err != nil {
+		return err
+	}
+	if err := d.budgetStopRefusal(folderPath(a)); err != nil {
 		return err
 	}
 	p := d.orgPolicy()

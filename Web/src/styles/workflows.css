@@ -39,6 +39,7 @@
 .report-bar { display: block; height: 3px; background: var(--paper-rule); border-radius: var(--radius-track); overflow: hidden; }
 .report-bar span { display: block; height: 100%; background: var(--accent, currentColor); opacity: 0.6; }
 .report-bar.over span { background: var(--tint-failure); opacity: 1; }
+.report-bar.warning span { background: var(--tint-warning); opacity: 1; }
 .report-budget { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card);
   padding: 10px 12px; background: var(--paper-raised); }
 .lens-bar { margin-bottom: 8px; font-size: var(--type-supporting); }

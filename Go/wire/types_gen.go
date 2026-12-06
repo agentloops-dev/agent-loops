@@ -2502,6 +2502,44 @@ type BrowserWindowResult struct {
 	Pid *int64 `json:"pid,omitzero"`
 }
 
+// A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop also makes machines refuse new turns of what it covers until the period ends. A turn already running finishes. Set by an admin in Console ▸ Report Policy.
+type Budget struct {
+	// The control plane's id: scope, of and period, such as project:p1:month. One budget for each.
+	ID string `json:"id"`
+
+	Scope BudgetScope `json:"scope"`
+
+	// The project's or cost centre's id; empty for the organisation.
+	Of *string `json:"of,omitzero"`
+
+	Amount float64 `json:"amount"`
+
+	// ISO 4217; USD. Spend in other currencies is not counted.
+	Currency string `json:"currency"`
+
+	Period BudgetPeriod `json:"period"`
+
+	Mode BudgetMode `json:"mode"`
+
+	// The percentages at which Spend warns: 80 and 100 when absent.
+	WarnAt []int64 `json:"warnAt,omitzero"`
+
+	// The person who answers Ask for More for it (#5528); a cost centre's holders when absent, else the admins.
+	Holder *string `json:"holder,omitzero"`
+}
+
+// Warn only (the default) or Stop (#5522).
+type BudgetMode string
+
+const BudgetModeWarn BudgetMode = "warn"
+const BudgetModeStop BudgetMode = "stop"
+
+// A UTC day or a UTC calendar month.
+type BudgetPeriod string
+
+const BudgetPeriodDay BudgetPeriod = "day"
+const BudgetPeriodMonth BudgetPeriod = "month"
+
 // A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.
 type BudgetRaise struct {
 	User string `json:"user"`
@@ -2557,6 +2595,58 @@ type BudgetRequestState string
 const BudgetRequestStateWaiting BudgetRequestState = "waiting"
 const BudgetRequestStateRaised BudgetRequestState = "raised"
 const BudgetRequestStateRefused BudgetRequestState = "refused"
+
+// What a budget counts: the organisation, a project, or the shares that resolve to a cost centre.
+type BudgetScope string
+
+const BudgetScopeOrg BudgetScope = "org"
+const BudgetScopeProject BudgetScope = "project"
+const BudgetScopeCentre BudgetScope = "centre"
+
+// under: below the first warnAt; warning: at a warnAt below 100; reached: at 100% or more.
+type BudgetState string
+
+const BudgetStateUnder BudgetState = "under"
+const BudgetStateWarning BudgetState = "warning"
+const BudgetStateReached BudgetState = "reached"
+
+// A budget and what its scope spent in the period so far, in its currency (#5522).
+type BudgetStatus struct {
+	Budget Budget `json:"budget"`
+
+	// What it is a budget of: the organisation's, a project's or a cost centre's name.
+	Name string `json:"name"`
+
+	Spent float64 `json:"spent"`
+
+	State BudgetState `json:"state"`
+
+	// When the period ends and the count starts again.
+	Until Date `json:"until"`
+
+	// A Stop budget that is reached: machines refuse new turns of what it covers until then.
+	Stopped bool `json:"stopped"`
+}
+
+// A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.
+type BudgetStop struct {
+	// The budget's id.
+	Budget string `json:"budget"`
+
+	// Why a turn is refused, for the person: the budget, its amount and when it starts again.
+	Words string `json:"words"`
+
+	Until Date `json:"until"`
+
+	// Every turn: the organisation's budget.
+	All *bool `json:"all,omitzero"`
+
+	// The turns in a folder of one of these projects.
+	Projects []string `json:"projects,omitzero"`
+
+	// The turns in a folder of no project.
+	NoProject *bool `json:"noProject,omitzero"`
+}
 
 type BuildOutputRemoved struct {
 	Removed []string `json:"removed"`
@@ -11423,6 +11513,9 @@ type MachineUser struct {
 
 	CapReachedUntil *Date `json:"capReachedUntil,omitzero"`
 
+	// The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.
+	BudgetStops []BudgetStop `json:"budgetStops,omitzero"`
+
 	// For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.
 	Bots []string `json:"bots,omitzero"`
 }
@@ -15401,10 +15494,13 @@ const ReportPageAdoption ReportPage = "adoption"
 const ReportPageWorkflows ReportPage = "workflows"
 const ReportPageValue ReportPage = "value"
 
-// The organisation's budget and seat prices in Reports (#1804, #5524), set by an admin in Console ▸ Report Policy.
+// The budgets and seat prices in Reports (#1804, #5522, #5524), set by an admin in Console ▸ Report Policy.
 type ReportPolicy struct {
-	// A budget for a calendar month in US dollars, by "org" for the organisation.
+	// The organisation's budget for a calendar month in US dollars, by "org": the org monthly budget in budgets, for a client before #5522. When budgets is sent, this is not read.
 	BudgetsUSD map[string]float64 `json:"budgetsUSD"`
+
+	// The budgets (#5522): at most one for each scope, project or cost centre, and period; at most 200.
+	Budgets []Budget `json:"budgets,omitzero"`
 
 	// A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for each person who used the runtime that month. Absent or empty: no seat is priced.
 	SeatsUSD map[string]float64 `json:"seatsUSD,omitzero"`
@@ -19259,6 +19355,9 @@ type UsageReport struct {
 
 	// What the scope spent this calendar month (UTC), in US dollars, beside budgetUSD (#2057); absent when there is no budget.
 	MonthSpentUSD *float64 `json:"monthSpentUSD,omitzero"`
+
+	// The budgets of the lens (#5522): the organisation's and every cost centre's for an admin, a holder's centres', a project's own; with what each spent in its period.
+	Budgets []BudgetStatus `json:"budgets,omitzero"`
 }
 
 // usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.

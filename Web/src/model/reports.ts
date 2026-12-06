@@ -1,7 +1,8 @@
 // Cost ▸ Reports (#1811), as ReportTotals and ReportWords have it on the window and the
 // Remote: a report's rows added up by person, project, folder, machine or runtime, largest first.
-import type { ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportView, UsageReport } from "../protocol/generated";
+import type { BudgetStatus, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportView, UsageReport } from "../protocol/generated";
 import { money } from "./limits";
+import { fromWireDate } from "../protocol/dates";
 import { timeWords } from "./time";
 import { tokenWords } from "./usage";
 
@@ -249,6 +250,34 @@ export function budgetWords(spent: number, budget: number, now: Date = new Date(
   const forecast = forecastUSD(spent, now);
   const over = forecast > budget ? ", over budget" : "";
   return `${money(spent, "USD")} of ${money(budget, "USD")} this month · forecast ${money(forecast, "USD")}${over}`;
+}
+
+/** A budget of the lens on Spend (#5522): "Platform · $2,610 of $4,000 this month · Warn only", with a
+ * forecast for a month's budget in US dollars, and the warning it is at. */
+export function budgetStatusWords(st: BudgetStatus, now: Date = new Date()): string {
+  const b = st.budget;
+  const period = b.period === "day" ? "today" : "this month";
+  const parts = [`${st.name} · ${money(st.spent, b.currency)} of ${money(b.amount, b.currency)} ${period}`];
+  if (b.period === "month" && b.currency === "USD" && st.state === "under") {
+    const forecast = forecastUSD(st.spent, now);
+    parts.push(`forecast ${money(forecast, "USD")}${forecast > b.amount ? ", over budget" : ""}`);
+  }
+  parts.push(budgetModeWords(st));
+  return parts.join(" · ");
+}
+
+/** Warn only or Stop, and where the budget is: "80% used", "Reached", "Stopped until 1 January". */
+export function budgetModeWords(st: BudgetStatus): string {
+  const mode = st.budget.mode === "stop" ? "Stop" : "Warn only";
+  const pct = st.budget.amount > 0 ? Math.floor(st.spent / st.budget.amount * 100) : 0;
+  if (st.stopped) {
+    const until = fromWireDate(st.until);
+    const when = st.budget.period === "day" ? "00:00 UTC" : until.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+    return `${mode} · New turns stopped until ${when}`;
+  }
+  if (st.state === "reached") return `${mode} · Reached`;
+  if (st.state === "warning") return `${mode} · ${pct}% used`;
+  return mode;
 }
 
 // Outcomes and Time (#2019): what the agents did, from the counts each machine adds to its rows

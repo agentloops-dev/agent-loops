@@ -67,6 +67,20 @@ test("scopes (#1804): the ways to add up, a budget's words, a group view (#5278)
   assert.match(r.budgetWords(100, 250, now), /of .*250.* this month · forecast .*310.*, over budget$/);
 });
 
+test("Spend: a budget of the lens, Warn only or Stop (#5522)", () => {
+  const now = new Date(Date.UTC(2026, 9, 11, 0, 0, 0));
+  const until = (Date.UTC(2026, 10, 1) - Date.UTC(2001, 0, 1)) / 1000;
+  const budget = { id: "centre:plat:month", scope: "centre", of: "plat", amount: 4000, currency: "USD", period: "month", mode: "warn" };
+  const under = { budget, name: "Platform", spent: 1000, state: "under", until, stopped: false };
+  assert.match(r.budgetStatusWords(under, now), /^Platform · .*1,000.* of .*4,000.* this month · forecast .*3,100.* · Warn only$/);
+  assert.equal(r.budgetModeWords({ ...under, spent: 3300, state: "warning" }), "Warn only · 82% used");
+  const stopped = { ...under, budget: { ...budget, mode: "stop" }, spent: 4100, state: "reached", stopped: true };
+  assert.equal(r.budgetModeWords(stopped), "Stop · New turns stopped until 1 November");
+  assert.doesNotMatch(r.budgetStatusWords(stopped, now), /forecast/);
+  const day = { ...stopped, budget: { ...stopped.budget, period: "day" } };
+  assert.match(r.budgetStatusWords(day, now), / today · Stop · New turns stopped until 00:00 UTC$/);
+});
+
 test("each scope is named on the pane (#2071)", () => {
   assert.equal(r.scopeNote({ kind: "me" }), "Your machines.");
   assert.equal(r.scopeNote({ kind: "org" }), "Everyone’s machines.");
