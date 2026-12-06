@@ -175,7 +175,7 @@
       "states": ["document", "image", "PDF", "text", "other"],
       "tier": "mac+web",
       "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats."},
-      "web": {"note": "See #5958 for the Mac preview."}
+      "web": {"note": "See #5958 for the Mac preview. The web preview is #8790."}
     },
     {
       "name": "Notice or transcript row",
