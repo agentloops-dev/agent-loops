@@ -952,26 +952,8 @@ func (t *macToolset) installArchive(progress func(string)) error {
 			return err
 		}
 		progress("Unpacking " + name)
-		var out string
-		var err error
-		if tarGz {
-			// A Mac's tar is /usr/bin/tar; a Linux server's may be /bin/tar, so it goes by PATH.
-			tar := "/usr/bin/tar"
-			if serverToolsets {
-				tar = "tar"
-			}
-			out, err = step(installTimeout, part, loginEnvironment(), tar, "-xzf", archive, "-C", part)
-		} else if serverToolsets {
-			if err = unzip(archive, part); errors.Is(err, syscall.ENOSPC) {
-				return err
-			} else if err != nil {
-				out = err.Error()
-			}
-		} else {
-			out, err = step(installTimeout, part, loginEnvironment(), "/usr/bin/ditto", "-x", "-k", archive, part)
-		}
-		if err != nil {
-			return unpackProblem(out, "Installing "+name+" failed: couldn’t unpack it: "+tail(out, 1))
+		if err := unpackArchive(tarGz, archive, part, name); err != nil {
+			return err
 		}
 		os.Remove(archive)
 		if fi, err := os.Stat(filepath.Join(part, p.Command)); err != nil || fi.Mode()&0o111 == 0 {
@@ -986,6 +968,34 @@ func (t *macToolset) installArchive(progress func(string)) error {
 			`d=$(cd "$(dirname "$0")/.." && pwd -P)`,
 			`exec "$d/` + p.Command + `"` + args + ` "$@"`})
 	})
+}
+
+// unpackArchive unpacks a vendor's archive into part: a tar.gz with tar, a zip with ditto
+// on a Mac and with the host itself on a server (#8306).
+func unpackArchive(tarGz bool, archive, part, name string) error {
+	var out string
+	var err error
+	switch {
+	case tarGz:
+		// A Mac's tar is /usr/bin/tar; a Linux server's may be /bin/tar, so it goes by PATH.
+		tar := "/usr/bin/tar"
+		if serverToolsets {
+			tar = "tar"
+		}
+		out, err = step(installTimeout, part, loginEnvironment(), tar, "-xzf", archive, "-C", part)
+	case serverToolsets:
+		if err = unzip(archive, part); errors.Is(err, syscall.ENOSPC) {
+			return err
+		} else if err != nil {
+			out = err.Error()
+		}
+	default:
+		out, err = step(installTimeout, part, loginEnvironment(), "/usr/bin/ditto", "-x", "-k", archive, part)
+	}
+	if err != nil {
+		return unpackProblem(out, "Installing "+name+" failed: couldn’t unpack it: "+tail(out, 1))
+	}
+	return nil
 }
 
 func megabytes(n int64) string { return fmt.Sprintf("%d MB", max(1, (n+500_000)/1_000_000)) }
@@ -1133,9 +1143,9 @@ func unzip(file, dest string) error {
 func unzipEntry(f *zip.File, target, root string) error {
 	mode := f.Mode()
 	if mode.IsDir() {
-		return os.MkdirAll(target, 0o755)
+		return os.MkdirAll(target, 0o750)
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		return err
 	}
 	in, err := f.Open()
@@ -1152,7 +1162,7 @@ func unzipEntry(f *zip.File, target, root string) error {
 		if filepath.IsAbs(to) || !strings.HasPrefix(filepath.Join(filepath.Dir(target), to), root) {
 			return fmt.Errorf("%s links outside the archive", f.Name)
 		}
-		os.Remove(target)
+		_ = os.Remove(target)
 		return os.Symlink(to, target)
 	}
 	// store-bounds: not a store: an install: a file from the runtime's archive.
@@ -1160,7 +1170,11 @@ func unzipEntry(f *zip.File, target, root string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
+	// The zip reader fails an entry longer than its header says, so the size bounds it.
+	_, err = io.CopyN(out, in, int64(f.UncompressedSize64)) //nolint:gosec // G115: a zip64 size fits an int64
+	if err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

@@ -707,7 +707,7 @@ func TestAServerInstallsAntigravityFromItsZip(t *testing.T) {
 	if end.Availability.Available == nil {
 		t.Fatalf("installed as %+v", end.Availability)
 	}
-	out, err := exec.Command(end.Availability.Available.Path, "x").CombinedOutput()
+	out, err := exec.Command(end.Availability.Available.Path, "x").CombinedOutput() //nolint:gosec // G204: the shim this test installed
 	if err != nil || strings.TrimSpace(string(out)) != "--uid= x" {
 		t.Fatalf("the shim ran %q, %v", out, err)
 	}
