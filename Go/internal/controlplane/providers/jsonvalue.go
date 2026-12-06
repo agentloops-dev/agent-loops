@@ -111,6 +111,25 @@ func integer(v any) (int, bool) {
 	return 0, false
 }
 
+// float is a finite number.
+func float(v any) (float64, bool) {
+	var f float64
+	switch n := v.(type) {
+	case json.Number:
+		var err error
+		if f, err = n.Float64(); err != nil {
+			return 0, false
+		}
+	case float64:
+		f = n
+	case int:
+		f = float64(n)
+	default:
+		return 0, false
+	}
+	return f, !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
 // normal is v with every number as a float64, for comparing.
 func normal(v any) any {
 	switch t := v.(type) {

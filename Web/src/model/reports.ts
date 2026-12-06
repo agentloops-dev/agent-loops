@@ -62,6 +62,8 @@ export interface ReportGroup {
   estimated: Record<string, number>;
   /** The part of cost that is a seat's fee spread over use (#5524), by currency. */
   seat: Record<string, number>;
+  /** The part of cost that is machines' hours at their providers' list prices (#5525), by currency; the rest is AI. */
+  compute: Record<string, number>;
 }
 
 /** What a page of rows is ordered and drawn by: Cost's tabs Spend and Tokens (#6884). */
@@ -76,12 +78,18 @@ export interface ReportTotals {
 }
 
 const blank = (id: string, name: string): ReportGroup => ({ id, name, cost: {}, tokens: 0, turns: 0, unpricedTurns: 0, workingSeconds: 0, waitingSeconds: 0,
-  estimated: {}, seat: {} });
+  estimated: {}, seat: {}, compute: {} });
+
+/** Whether a row is a machine's hour (#5525), not an agent's turns. */
+export const isCompute = (r: ReportRow): boolean => r.charge?.kind === "compute";
+/** What a machine's hour is called where a runtime would be (#5525). */
+export const computeName = "Compute";
 
 function add(g: ReportGroup, r: ReportRow) {
   for (const [currency, amount] of Object.entries(r.cost)) g.cost[currency] = (g.cost[currency] ?? 0) + amount;
   for (const [currency, amount] of Object.entries(r.estimatedCost ?? {})) g.estimated[currency] = (g.estimated[currency] ?? 0) + amount;
   for (const [currency, amount] of Object.entries(r.seatCost ?? {})) g.seat[currency] = (g.seat[currency] ?? 0) + amount;
+  if (isCompute(r)) for (const [currency, amount] of Object.entries(r.cost)) g.compute[currency] = (g.compute[currency] ?? 0) + amount;
   g.tokens += r.inputTokens + r.outputTokens + r.thoughtTokens + r.cachedWriteTokens;
   g.turns += r.turns;
   g.unpricedTurns += r.unpricedTurns;
@@ -101,7 +109,7 @@ function key(r: ReportRow, by: ReportDimension, runtimeName: (id: string) => str
     case "project": return [r.project ?? "", r.project ? r.projectName ?? r.project : noProject];
     case "folder": return [r.folder, r.folder || noFolder];
     case "machine": return [r.host, r.hostName || r.host];
-    case "runtime": return [r.runtime, r.runtime ? runtimeName(r.runtime) : noRuntime];
+    case "runtime": return isCompute(r) ? ["~compute", computeName] : [r.runtime, r.runtime ? runtimeName(r.runtime) : noRuntime];
   }
 }
 
@@ -140,9 +148,16 @@ export function share(totals: ReportTotals, g: ReportGroup): number {
 export function line(g: ReportGroup, metric: ReportMetric = "cost"): string {
   const atLeast = g.unpricedTurns > 0 ? "At least " : "";
   const parts = metric === "tokens" ? [] : Object.entries(g.cost).sort(([a], [b]) => a.localeCompare(b)).map(([c, v]) => atLeast + money(v, c));
+  if (metric === "cost") parts.push(...kindParts(g));
   parts.push(`${tokenWords(g.tokens)} tokens`, g.turns === 1 ? "1 turn" : `${g.turns} turns`, `${timeWords(g.workingSeconds)} working`);
   if (metric === "cost") parts.push(...basisMarks(g));
   return parts.join(" · ");
+}
+
+/** Total spend's two parts (#5525): "AI $3.00", "Compute $2.00", for each currency that has compute; none when nothing was a machine's hour. */
+export function kindParts(g: Pick<ReportGroup, "cost" | "compute">): string[] {
+  return Object.entries(g.compute).filter(([, v]) => v > 0).sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([c, v]) => [`AI ${money(Math.max(0, (g.cost[c] ?? 0) - v), c)}`, `${computeName} ${money(v, c)}`]);
 }
 
 /** The marks of a group's cost (#5524), as the wireframes name them (#5540): Estimated, Seat spread, Not priced (N turns). */
@@ -157,8 +172,11 @@ export function basisMarks(g: Pick<ReportGroup, "estimated" | "seat" | "unpriced
 export const markWords = { estimated: "Estimated", seat: "Seat spread", unpriced: "Not priced" } as const;
 
 /** What each mark on the page means, for the marks it shows (#5524); empty when it shows none. */
-export function basisNote(total: Pick<ReportGroup, "estimated" | "seat" | "unpricedTurns">): string {
+export function basisNote(total: Pick<ReportGroup, "estimated" | "seat" | "unpricedTurns"> & Partial<Pick<ReportGroup, "compute">>): string {
   const said: string[] = [];
+  if (Object.values(total.compute ?? {}).some((v) => v > 0)) {
+    said.push("Compute is each machine’s hours at its provider’s list price, split over the work on it by working time; the rest is idle. The provider’s bill can differ.");
+  }
   const marks = basisMarks(total);
   if (marks.includes(markWords.estimated)) said.push("Estimated is from a model price table, not the runtime’s bill.");
   if (marks.includes(markWords.seat)) said.push("Seat spread is a seat’s price a month, spread over the days; final when the month ends.");

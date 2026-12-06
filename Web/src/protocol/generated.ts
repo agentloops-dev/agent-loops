@@ -3305,6 +3305,15 @@ export interface ChannelSender {
   dkim?: ChannelDKIM;
 }
 
+/**
+ * What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's
+ * list price, split over the work that ran on it by working time, with the rest idle. Absent means
+ * ai.
+ */
+export type ChargeKind =
+  | "ai"
+  | "compute";
+
 export type ChargeMethod =
   | "direct"
   | "overhead"
@@ -3319,6 +3328,7 @@ export type ChargeMethod =
 export interface ChargeWork {
   project: string;
   method: ChargeMethod;
+  kind?: ChargeKind;
   /** The runtime account ID. Absent for the runtime's own sign-in. */
   account?: string;
   model?: string;
@@ -10312,6 +10322,11 @@ export interface MachineInfo {
   hostKeyRenews?: boolean;
   cost?: string;
   /**
+   * Its structured list price (#5525), beside the free-text cost: what the control plane banks as
+   * compute spend each hour. Absent when the provider gives none.
+   */
+  price?: MachinePrice;
+  /**
    * The provider stops it by itself after this many minutes with no use, as GitHub stops a
    * codespace (#4803): the machine's page says so.
    */
@@ -10530,6 +10545,19 @@ export interface MachinePolicy {
   policy?: OrgPolicy;
   signature?: PolicySignature;
   none?: boolean;
+}
+
+/**
+ * A machine's list price (#5525): amount in currency for each per, billed while it exists (also
+ * when off) or only while running. A list rate, not the invoice.
+ */
+export interface MachinePrice {
+  /** More than 0. */
+  amount: number;
+  /** ISO 4217, such as USD. */
+  currency: string;
+  per: "hour" | "month";
+  while: "exists" | "running";
 }
 
 /**
@@ -21196,7 +21224,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ChannelLinkRequest: { required: ["request", "channel", "identity", "expires"], optional: ["name", "email", "for", "forName"] },
   ChannelOpen: { required: ["client"], optional: ["device", "fanOut", "fanOutLock", "actor"] },
   ChannelSender: { required: ["channel", "identity"], optional: ["name", "email", "dkim"] },
-  ChargeWork: { required: ["project", "method"], optional: ["account", "model", "node", "epic", "feature"] },
+  ChargeWork: { required: ["project", "method"], optional: ["kind", "account", "model", "node", "epic", "feature"] },
   ChartHint: { required: ["mark", "x", "y"], optional: ["color", "title"] },
   ClientAnnounce: { required: ["id", "publicKey", "name", "kind"], optional: [] },
   ClientConnection: { required: ["client"], optional: [] },
@@ -21720,7 +21748,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
-  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
+  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "price", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
@@ -21737,6 +21765,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
+  MachinePrice: { required: ["amount", "currency", "per", "while"], optional: [] },
   MachineProjects: { required: ["projects"], optional: [] },
   MachineRelease: { required: ["version"], optional: [] },
   MachineRequest: { required: ["host"], optional: ["purge"] },

@@ -591,6 +591,7 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 		s.providers.Start()
 		s.resumePendingJoinDelivery()
 		s.startMachineGroups()
+		s.startCompute()
 	}
 	go s.watchJoinFile()
 	s.log(fmt.Sprintf("listening on %s:%d for %s", s.cfg.Bind, port, s.cfg.URL))

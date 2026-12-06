@@ -3581,6 +3581,12 @@ type ChannelSender struct {
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
 }
 
+// What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.
+type ChargeKind string
+
+const ChargeKindAi ChargeKind = "ai"
+const ChargeKindCompute ChargeKind = "compute"
+
 type ChargeMethod string
 
 const ChargeMethodDirect ChargeMethod = "direct"
@@ -3594,6 +3600,8 @@ type ChargeWork struct {
 	Project string `json:"project"`
 
 	Method ChargeMethod `json:"method"`
+
+	Kind *ChargeKind `json:"kind,omitzero"`
 
 	// The runtime account ID. Absent for the runtime's own sign-in.
 	Account *string `json:"account,omitzero"`
@@ -10857,6 +10865,9 @@ type MachineInfo struct {
 
 	Cost *string `json:"cost,omitzero"`
 
+	// Its structured list price (#5525), beside the free-text cost: what the control plane banks as compute spend each hour. Absent when the provider gives none.
+	Price *MachinePrice `json:"price,omitzero"`
+
 	// The provider stops it by itself after this many minutes with no use, as GitHub stops a codespace (#4803): the machine's page says so.
 	IdleTimeoutMinutes *int64 `json:"idleTimeoutMinutes,omitzero"`
 
@@ -11081,6 +11092,19 @@ type MachinePolicy struct {
 	Signature *PolicySignature `json:"signature,omitzero"`
 
 	None *bool `json:"none,omitzero"`
+}
+
+// A machine's list price (#5525): amount in currency for each per, billed while it exists (also when off) or only while running. A list rate, not the invoice.
+type MachinePrice struct {
+	// More than 0.
+	Amount float64 `json:"amount"`
+
+	// ISO 4217, such as USD.
+	Currency string `json:"currency"`
+
+	Per string `json:"per"`
+
+	While string `json:"while"`
 }
 
 // projects/joined's answer and machine/projects (#2669): the projects that this machine's folders name, with their slots, all of them each time.
