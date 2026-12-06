@@ -983,10 +983,21 @@ func (d *Daemon) startWithinLimits(folder string, r wire.StartRequest) (wire.UUI
 // startWithinLimitsBy is startWithinLimits for the start by (a lead's start through its target
 // carries its reserved ID and target, #8108).
 func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by startedBy) (wire.UUID, error) {
+	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
+	// project admission, which would keep the start pending until the machine has room.
+	if why := d.autopilotCapacityRefusal(); why != "" {
+		return "", Invalid("%s", why)
+	}
+	admitted := d.hasProjectAdmission(folder)
+	if admitted {
+		if why := d.admissionTotalRefusal(folder); why != "" {
+			return "", Invalid("%s", why)
+		}
+	}
 	scope := limitScope(folder)
 	d.queueMu.Lock()
-	if !d.hasProjectAdmission(folder) {
-		if why := d.helperLimitRefusalLocked(folder); why != "" {
+	if !admitted {
+		if why := d.autopilotHelperRefusalLocked(folder); why != "" {
 			d.queueMu.Unlock()
 			return "", Invalid("%s", why)
 		}
