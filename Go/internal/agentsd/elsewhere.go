@@ -322,6 +322,9 @@ func (d *Daemon) heardThere(session wire.UUID, machine, title string, ended *wir
 		}
 	})
 	if ended != nil {
+		if ended.Archived != nil || ended.Gone != nil {
+			d.forgetCounted(session)
+		}
 		d.closeWaits(session, *ended)
 	}
 }

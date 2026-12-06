@@ -50,7 +50,13 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	// and uniqueAgents keeps the first of each id, not thereAgents' guess (#5976).
 	var out []wire.Agent
 	if c, ok := d.projectCountOf(folder); ok {
-		out = append(out, c.helpers...)
+		// The count can be up to projectCountFresh old: a session this machine keeps as archived
+		// is left out of it (#8555), and heardThere forgets one heard archived there.
+		for _, a := range c.helpers {
+			if !archivedHere(d.Store.Agent(a.ID)) {
+				out = append(out, a)
+			}
+		}
 	}
 	out = append(out, d.thereAgents(folder)...)
 	project := projectOfFolder(folder)
@@ -63,6 +69,12 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 		}
 	}
 	return sortedByAge(uniqueAgents(out))
+}
+
+// archivedHere says this machine's store keeps a as archived: a session moved here, or one the
+// count heard of before its archive.
+func archivedHere(a *wire.Agent) bool {
+	return a != nil && a.State == wire.AgentStateArchived
 }
 
 // uniqueAgents is as, each id once: a session this machine's agent started on another
