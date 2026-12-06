@@ -240,6 +240,10 @@ failed in its set-up, started, stopped, deleted, or asking to join. Any agent on
 machines can wait for them, and a workflow can trigger on them. Each one has a `machine`
 filter: `where: {"machine": "machine-3"}`.
 
+The **Fix machine set-up** workflow (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
+`machine.setup_failed`: it runs the failed step again once with `retry_machine_setup`, and
+asks for help when that fails too.
+
 | Event | Filter by | Details | What it means |
 | --- | --- | --- | --- |
 | `machine.created` | machine | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool, the window or the web page. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |

@@ -1152,6 +1152,35 @@
     "title": "Stop a workspace"
   },
   {
+    "description": "Run a machine's failed set-up step again, as Try Again does on its set-up in the window. list_machines says which step failed and why. Fix the cause first: the step runs as it did before. The step's next end raises machine.ready or machine.setup_failed for the machine; wait for one of them. A machine that has not joined yet (its create or join step failed) cannot run its set-up again.",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "Why you are making this call, in one short sentence for the person.",
+          "type": "string"
+        },
+        "host": {
+          "description": "The machine, by its name at the start of its line in list_machines, or by its host's name.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Optional. The machine's provider, by its name or id from list_machines, when two providers have a machine of that name.",
+          "type": "string"
+        },
+        "step": {
+          "description": "Optional. The step to run again, by its id: install, compare, runtimes, projects, signIn, smoke, root or user. Without it, the step that failed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "name": "retry_machine_setup",
+    "title": "Try a machine's set-up again"
+  },
+  {
     "description": "Make a new machine at a provider that can (see list_machines), which joins as             a host of the same name. The person is asked first, on the question card, and             nothing is made without their yes. It may cost money while it runs.",
     "inputSchema": {
       "properties": {

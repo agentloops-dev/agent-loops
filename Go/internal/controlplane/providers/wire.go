@@ -132,6 +132,7 @@ const (
 	MethodHostsListKept            = "machines/listKept"
 	MethodHostsDropKept            = "machines/dropKept"
 	MethodHostsRetryKept           = "machines/retryKept"
+	MethodHostsRetrySetup          = "machines/retrySetup"
 	MethodWorkspacesAgent          = "machines/forAgent"
 	MethodSessionOnMachine         = "machines/startSession"
 	MethodSessionCall              = "machines/sessionCall"
@@ -185,6 +186,7 @@ var AgentWorkspaceMethods = map[string]bool{
 	MethodProvidersCreate: true, MethodHostsDelete: true, MethodSessionOnMachine: true, MethodSessionCall: true,
 	MethodSessionEnded: true, MethodSendFolder: true, MethodProjectFolders: true, MethodProjectSessions: true,
 	MethodPreviewStart: true, MethodBotKey: true, MethodProvidersDeleteWorkspace: true, MethodSetupDeliver: true,
+	MethodHostsRetrySetup: true,
 }
 
 // KeptMethods is DaemonAPI.Method.keptMethods: the only requests that are kept.

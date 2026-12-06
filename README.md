@@ -311,6 +311,14 @@ and npm's caches. It needs no app tools, and goes on until 20% of the disk is fr
 steps run out. It never touches the folder, or a worktree a process works in.
 It too arrives turned off.
 
+**Fix machine set-up** (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
+`machine.setup_failed`, at most once an hour. It reads the failed step and its error on
+every machine whose set-up failed, frees space on a machine whose disk is full (package
+caches only), and runs the step again once with `retry_machine_setup`. When that try fails
+too, or the cause needs a person (a sign-in, the digits, the person's set-up script, a join
+that did not happen), it asks for help with `need_user_help`. It never tries a third time
+(`.agents/skills/fix-machine-setup/SKILL.md`).
+
 **Crash reports** (`.agents/workflows/crash-reports.md`, #392) runs once a day at 07:00. It
 reads the crash reports of Dragon Rider (also under its old names, Agents and Agents Host), `agentsd` and `agents-control` written on
 this Mac since its last run, with the window's crash notes and any of the Remote's reports
