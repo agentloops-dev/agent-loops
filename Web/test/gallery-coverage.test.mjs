@@ -10,7 +10,6 @@ const { samples, tierClients, webComponents, catalog } = await load("test/galler
 /** Components listed for the web that the gallery does not draw yet, each with the issue that
  *  adds it. Only take names out of this list. */
 const knownGaps = {
-  "Machine project choices": "#8782",
   "Stored file preview": "#8782",
 };
 
