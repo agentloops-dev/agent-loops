@@ -274,6 +274,10 @@ type Providers struct {
 	log     func(string)
 
 	mu sync.Mutex
+	// What each provider last said a new machine could be, for forAgent (#8710); bounded by
+	// the providers, and kept for agentOptionsFor.
+	optionsMu   sync.Mutex
+	optionsKept map[string]keptOptions
 	// Held while changed() reads the records and tells the router, so two at once can
 	// never leave the older overlay there (#1296).
 	publishing sync.Mutex
@@ -558,10 +562,7 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 	// No client: the host's own channel.
 	caller := Caller{Session: records.NewUUID(), Client: records.NewUUID(), Kind: "unknown", Person: p.hooks.OwnerOf(host)}
 	if method == MethodWorkspacesAgent {
-		var request wire.AgentMachinesRequest
-		// Params that do not read are the defaults: an older daemon sends {}.
-		_ = decodeJSON(params, &request)
-		return p.forAgent(caller.Person, request.WithoutOptions == nil || !*request.WithoutOptions), nil
+		return p.forAgent(caller.Person, true), nil
 	}
 	var given map[string]any
 	if decodeJSON(params, &given) != nil || given == nil {
@@ -692,8 +693,8 @@ func (p *Providers) agentSees(person string, given map[string]any) bool {
 
 // forAgent is what an agent is shown (US6 AS1): every provider's workspaces and their
 // hosts, and what a new one could be, never a secret or its name. Without withOptions, what a
-// new one could be is left out: asking each provider is slow, and the lifecycle watcher
-// (#8710) looks often.
+// new one could be is left out. What a provider said it could be is kept for
+// agentOptionsFor: asking it is slow, and the lifecycle watcher (#8710) lists every 30 s.
 func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 	hosts := p.records.Hosts()
 	out := AgentMachines{Providers: []AgentProvider{}}
@@ -705,7 +706,7 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 		canMake, canDelete := contains(summary.Capabilities, "create"), contains(summary.Capabilities, "delete")
 		var options any
 		if canMake && withOptions {
-			options, _ = p.providerCall(string(summary.ID), func(c Provider) (any, error) { return c.Options() })
+			options = p.agentOptions(string(summary.ID))
 		}
 		workspaces := []AgentWorkspace{}
 		for _, w := range summary.Workspaces {
@@ -751,6 +752,37 @@ func (p *Providers) agentWorkspace(w MachineInfo, hosts []records.MachineRecord)
 		}
 	}
 	return aw
+}
+
+// agentOptionsFor is how long forAgent keeps what a provider said a new machine could be.
+var agentOptionsFor = 5 * time.Minute
+
+// keptOptions is a provider's options, as it said them at a time.
+type keptOptions struct {
+	options any
+	at      time.Time
+}
+
+// agentOptions is what a new machine at provider id could be: what it said in the last
+// agentOptionsFor, else asked now. A failure is not kept: it is asked again next time.
+func (p *Providers) agentOptions(id string) any {
+	p.optionsMu.Lock()
+	kept, ok := p.optionsKept[id]
+	p.optionsMu.Unlock()
+	if ok && time.Since(kept.at) < agentOptionsFor {
+		return kept.options
+	}
+	options, err := p.providerCall(id, func(c Provider) (any, error) { return c.Options() })
+	if err != nil {
+		return nil
+	}
+	p.optionsMu.Lock()
+	if p.optionsKept == nil {
+		p.optionsKept = map[string]keptOptions{}
+	}
+	p.optionsKept[id] = keptOptions{options: options, at: time.Now()}
+	p.optionsMu.Unlock()
+	return options
 }
 
 func contains(list []string, s string) bool {

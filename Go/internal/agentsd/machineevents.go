@@ -337,7 +337,7 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		return
 	}
 	w.held = true
-	out, err := d.askWorkspacesPatient("", machinesForAgent, wire.AgentMachinesRequest{WithoutOptions: new(true)}, cardCheckPatience)
+	out, err := d.askWorkspacesPatient("", machinesForAgent, map[string]any{}, cardCheckPatience)
 	if err != nil {
 		return
 	}

@@ -623,14 +623,6 @@ export interface AgentMachinesProvider {
   workspaces: AgentMachinesMachine[];
 }
 
-/**
- * machines/forAgent's params. withoutOptions leaves out each provider's options, which the control
- * plane asks the provider for: the lifecycle watcher (#8710) looks every 30 seconds and needs none.
- */
-export interface AgentMachinesRequest {
-  withoutOptions?: boolean;
-}
-
 export type AgentPurpose =
   | { providerDraft: { id: UUID } };
 
@@ -21379,7 +21371,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
   AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup"] },
   AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
-  AgentMachinesRequest: { required: [], optional: ["withoutOptions"] },
   AgentRemovedNotification: { required: ["agentID"], optional: [] },
   AgentRequest: { required: ["agentID"], optional: [] },
   AgentSecretOffer: { required: ["offer", "name", "savedAt", "sealed"], optional: ["needsApproval", "description", "agent"] },

@@ -260,7 +260,7 @@ filter: `where: {"machine": "machine-3"}`.
      `delete_machine` raises the event when the control plane says it is done.
   2. **The watcher.** One of your machines holds the producer lease `machines-lifecycle`
      (as for server polls, [The bus](#the-bus)). Every 30 seconds it reads your machines
-     (`machines/forAgent` with `withoutOptions`, so no provider is asked for its options)
+     (`machines/forAgent`; the control plane keeps what each provider says a new machine could be for 5 minutes, so the watcher does not ask a slow provider every time)
      and compares them with its last look. It raises what changed: a new or a gone machine,
      a state that went from stopped to running or back, a set-up step that failed, a set-up
      that got to ready. Its first look, and the first look after it takes the lease over,

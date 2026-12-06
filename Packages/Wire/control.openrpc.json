@@ -4745,7 +4745,7 @@
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/AgentMachinesRequest"
+            "$ref": "schema/core.schema.json#/definitions/Empty"
           }
         }
       ],

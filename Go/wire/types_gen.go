@@ -557,11 +557,6 @@ type AgentMachinesProvider struct {
 	Workspaces []AgentMachinesMachine `json:"workspaces"`
 }
 
-// machines/forAgent's params. withoutOptions leaves out each provider's options, which the control plane asks the provider for: the lifecycle watcher (#8710) looks every 30 seconds and needs none.
-type AgentMachinesRequest struct {
-	WithoutOptions *bool `json:"withoutOptions,omitzero"`
-}
-
 type AgentPurpose struct {
 	ProviderDraft *AgentPurposeProviderDraft `json:"providerDraft,omitzero"`
 }

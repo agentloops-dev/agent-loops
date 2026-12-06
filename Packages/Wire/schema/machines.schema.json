@@ -178,16 +178,6 @@
       ],
       "additionalProperties": false
     },
-    "AgentMachinesRequest": {
-      "type": "object",
-      "description": "machines/forAgent's params. withoutOptions leaves out each provider's options, which the control plane asks the provider for: the lifecycle watcher (#8710) looks every 30 seconds and needs none.",
-      "properties": {
-        "withoutOptions": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false
-    },
     "AgentsChange": {
       "type": "object",
       "description": "One change in Agents between two versions (#5273): a commit of agentloops-dev/agent-loops, its PR's number when its squash title says one, its title (the first line of its message) and when it was made.",
