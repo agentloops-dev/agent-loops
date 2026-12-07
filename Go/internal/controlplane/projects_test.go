@@ -209,12 +209,17 @@ func TestAProjectsSlotsGoToItsMachines(t *testing.T) {
 		t.Fatalf("%+v", listed)
 	}
 	// Each machine hears its own folders' projects: the Mac this one, the other none.
-	waitFor(t, func() bool {
+	// The send runs on a goroutine. Wait until that send is idle, not for five seconds:
+	// on a loaded runner the send was still going when five seconds ended (go-tasks, 6.22s).
+	if !waitTold(t, p, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		list := heard[mac.member.Host]
 		return len(list) > 0 && len(list[len(list)-1].Projects) == 1 && len(list[len(list)-1].Projects[0].Slots) == 2
-	})
+	}) {
+		mu.Lock()
+		t.Fatalf("the Mac was not told two slots: %+v", heard[mac.member.Host])
+	}
 	mu.Lock()
 	for _, m := range heard[other.member.Host] {
 		if len(m.Projects) != 0 {
@@ -268,6 +273,29 @@ func waitFor(t *testing.T, ok func() bool) {
 	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("not in time")
+		}
+	}
+}
+
+// waitTold waits until the machine-projects send is idle and ok is true. The send runs on
+// its own goroutine, so a few seconds of wall clock can end first on a loaded machine.
+// The test's own timeout is the bound.
+func waitTold(t *testing.T, p *plane, ok func() bool) bool {
+	t.Helper()
+	ctx := t.Context()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		p.s.toldProjects.mu.Lock()
+		running := p.s.toldProjects.running
+		p.s.toldProjects.mu.Unlock()
+		if !running && ok() {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
 		}
 	}
 }
