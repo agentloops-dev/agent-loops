@@ -14,7 +14,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -23,7 +22,6 @@ import (
 // specs/036-resource-leases/model/validate-trace.sh, which replays them against LeaseQueue.
 // Time passing while the daemon is down is the saved deadline moved into the past.
 func TestLeaseQueueTrace(t *testing.T) {
-	flaky.UnderLoad(t, "#8858")
 	fakeRuntimes(t)
 	root := t.TempDir()
 	d, _ := start(t, root)
