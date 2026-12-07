@@ -315,9 +315,9 @@ extension ComponentGallery {
         }
         return [
             GalleryEntry("Request card", "waiting", width: 480, height: 150) { card(answered: false) }
-                .sharpened(width: 560, height: 560) { SharpenedRequestCards.waiting },
+                .sharpened(width: 600, height: 560) { SharpenedRequestCards.waiting },
             GalleryEntry("Request card", "answered", width: 480, height: 170) { card(answered: true).disabled(true) }
-                .sharpened(width: 560, height: 330) { SharpenedRequestCards.answered },
+                .sharpened(width: 600, height: 300) { SharpenedRequestCards.answered },
             GalleryEntry("Request card", "inert", width: 480, height: 150) { card(answered: false).disabled(true) }
                 .sharpened(width: 560, height: 170) { SharpenedRequestCards.question(.loaded).disabled(true) },
         ]
