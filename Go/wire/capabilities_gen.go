@@ -270,6 +270,7 @@ const CapSealing1 = "sealing/1"
 const CapSessionSummary1 = "session-summary/1"
 const CapSessionsAdmission1 = "sessions.admission/1"
 const CapSessionsElsewhere1 = "sessions.elsewhere/1"
+const CapSessionsMoveResolve1 = "sessions.move-resolve/1"
 const CapSessionsMove1 = "sessions.move/1"
 const CapSessionsMoving1 = "sessions.moving/1"
 const CapSessionsOnMachine1 = "sessions.on-machine/1"
@@ -339,6 +340,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/list", "agents/1"},
 	{"agents/move", "agents/1"},
 	{"agents/moveIn", "sessions.move/1"},
+	{"agents/moveResolve", "sessions.move-resolve/1"},
 	{"agents/moveToMachine", "sessions.move/1"},
 	{"agents/moves", "sessions.moving/1"},
 	{"agents/options", "agents/1"},

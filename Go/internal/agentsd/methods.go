@@ -506,8 +506,12 @@ func (d *Daemon) archiveBy(id wire.UUID, by wire.AgentArchivedReason) error {
 // archiveSweeping is archiveBy, with its worktree then removed on the terms of sweep
 // (#3726).
 func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, sweep worktreeSweep) error {
-	if d.Store.Agent(id) == nil {
+	a := d.Store.Agent(id)
+	if a == nil {
 		return &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
+	}
+	if err := d.movingRefusal(a); err != nil {
+		return err
 	}
 	d.admission.mu.Lock()
 	t := now()

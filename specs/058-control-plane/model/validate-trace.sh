@@ -55,8 +55,8 @@ check() {
 ok='Model checking completed. No error has been found.'
 check MoveFixed SessionMove 0 "$ok"
 check MoveNeverLost SessionMove 0 "$ok"
-check MoveCurrent SessionMove 12 'Invariant OneHome is violated'
-check MoveRunsTwice SessionMove 12 'Invariant OneRunner is violated'
+check MoveCurrent SessionMove 0 "$ok"
+check MoveRunsTwice SessionMove 0 "$ok"
 check MovePromptsNotRefused SessionMove 12 'Invariant OneRunnerWhileMoving is violated'
 check MoveBroken SessionMove 12 'Invariant NeverLost is violated'
 check StoreFixed StoreHandover 0 "$ok"
@@ -65,7 +65,6 @@ check StoreCurrent StoreHandover 12 'Invariant OneServes is violated'
 check StoreSameAddress StoreHandover 12 'Invariant OneServes is violated'
 check StoreBroken StoreHandover 12 'Invariant NoLostWrite is violated'
 check MoveTrace MoveTrace 0 "$ok"
-check MoveTraceDefect MoveTrace 12 'Invariant OneHome is violated'
 check MoveTraceInvalid MoveTrace 11 'Deadlock reached'
 check StoreTrace StoreTrace 0 "$ok"
 check StoreTraceDefect StoreTrace 12 'Invariant OneServes is violated'

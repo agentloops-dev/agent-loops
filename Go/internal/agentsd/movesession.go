@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,6 +157,9 @@ func (d *Daemon) moveThere(caller wire.UUID, target *wire.Agent, self bool, mach
 	}
 	if err := d.moveToMachine(target.ID, order, working); err != nil {
 		code, msg := errMessage(err)
+		if d.isMoving(target.ID) {
+			return "", &Error{Code: code, Message: msg}
+		}
 		return "", &Error{Code: code, Message: quotedTitle(target.Title) + " was not moved to " + machine + ": " + msg + " It stays here."}
 	}
 	carries := "It waits there for its next prompt."
@@ -204,7 +206,11 @@ func (d *Daemon) afterTurnMachineMove(id wire.UUID, s wire.AgentState) {
 	d.goAfterTurn("move "+string(id)+" to "+order.machine, func() {
 		if err := d.moveToMachine(id, order, true); err != nil {
 			_, msg := errMessage(err)
-			d.record(id, runtimeNote("Did not move to "+order.machine+": "+msg+" It stays here."))
+			if d.isMoving(id) {
+				d.record(id, runtimeNote(msg))
+			} else {
+				d.record(id, runtimeNote("Did not move to "+order.machine+": "+msg+" It stays here."))
+			}
 		}
 	})
 }
@@ -222,6 +228,9 @@ func (d *Daemon) moveToMachine(id wire.UUID, order machineMove, carry bool) erro
 // carryMove makes the move m began, and says how it ended.
 func (d *Daemon) carryMove(m *moving, order machineMove, carry bool) error {
 	err := d.moveSteps(m, order, carry)
+	if m.pending {
+		return &Error{Code: wire.FailureHostOffline, Message: "The move to " + order.label() + " is still being checked. The session waits until the result is known."}
+	}
 	d.endMove(m, err)
 	return err
 }
@@ -269,18 +278,22 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 		from.Agent = asker.ID
 	}
 	in := wire.SessionMoveIn{Upload: up, Folder: order.folder, From: from, CarryOn: &carry}
-	if err := d.askSend(asker, wire.MachineFolderSend{Host: order.machine, MoveIn: &in}, nil); err != nil {
+	mark := pendingMachineMove{Machine: order.machine, Name: order.label(), Folder: order.folder, Asker: asker.ID, Upload: up}
+	if err := d.saveMachineMove(id, mark); err != nil {
 		return err
 	}
-	if asker.ID != id {
-		title := ""
-		if a.Title != nil {
-			title = *a.Title
-		}
-		d.noteStartedThere(startedThere{Machine: order.machine, Session: id, Starter: asker.ID, Folder: folderPath(asker), There: order.folder, Title: title, At: now()})
+	moveErr := d.askSend(asker, wire.MachineFolderSend{Host: order.machine, MoveIn: &in}, nil)
+	mark.Arrived = moveErr == nil
+	done, err := d.resolveMachineMove(a, &mark)
+	if !done {
+		m.pending = true
+		d.retryMachineMove(m, a, mark)
+		return err
 	}
-	d.letGo(a)
-	return nil
+	if !mark.Arrived && moveErr != nil {
+		return moveErr
+	}
+	return err
 }
 
 // exportForMove writes a's record and transcript as an export and sends it to machine; it is
@@ -303,19 +316,23 @@ func (d *Daemon) exportForMove(asker *wire.Agent, machine string, a wire.Agent) 
 // letGo forgets a session that another machine now has: as a delete does, with nothing
 // erased, since what the runtime keeps here is not the session's any more, and its worktree
 // left as it is.
-func (d *Daemon) letGo(a *wire.Agent) {
+func (d *Daemon) letGo(a *wire.Agent) error {
 	d.forgetLive(a.ID)
-	if err := d.Store.Delete(a.ID); err != nil {
-		log.Printf("move_session: %s is on another machine now, but its files here stay: %v", a.ID, err)
-	}
+	d.agentMu.Lock()
+	err := d.Store.Delete(a.ID)
+	d.agentMu.Unlock()
 	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
 	d.takeActor(a.ID)
 	d.folderChanged(folderPath(a))
+	return err
 }
 
 func (d *Daemon) registerMoveIn() {
 	On(d, wire.CallAgentsMoveIn, func(_ context.Context, _ *Client, r wire.SessionMoveIn) (wire.Empty, error) {
 		return wire.Empty{}, d.moveIn(r)
+	})
+	On(d, wire.CallAgentsMoveResolve, func(_ context.Context, _ *Client, r wire.SessionMoveResolve) (wire.SessionMoveResolved, error) {
+		return d.moveResolve(r)
 	})
 	On(d, wire.CallAgentsMoveToMachine, func(_ context.Context, _ *Client, r wire.MoveToMachineRequest) (wire.MoveToMachineAnswer, error) {
 		return d.personMovesToMachine(r)
@@ -415,6 +432,8 @@ type arrival struct {
 
 // moveIn is agents/moveIn: the session in the uploaded export goes on here, in r.Folder.
 func (d *Daemon) moveIn(r wire.SessionMoveIn) error {
+	d.moveArrivalMu.Lock()
+	defer d.moveArrivalMu.Unlock()
 	path, err := d.incomingFile(r.Upload)
 	if err != nil {
 		return err
