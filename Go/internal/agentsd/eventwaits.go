@@ -1513,14 +1513,18 @@ func (d *Daemon) endWait(agent wire.UUID, by wire.EventWaitEndingCanceller, quie
 	if a == nil || a.EventWait == nil || a.EventWait.Ending != nil {
 		return nil
 	}
-	w := *a.EventWait
-	d.change(agent, func(a *wire.Agent) { a.EventWait = nil })
+	c, ended := d.endOpenWait(agent, a.EventWait.ID, nil, nil)
+	if ended == nil {
+		// A match or a deadline ended it first, and that ending wakes the agent (#8156).
+		return nil
+	}
+	w := *ended
 	// Stop Waiting, or cancel_wait, on a place in a line leaves the line (#2361); a wait
 	// that replaces it keeps the place.
 	if name, ok := lineWaitResource(&w, agent); ok && !quietly && (by == "person" || by == "agent") {
 		d.leaveLine(agent, name)
 	}
-	if c := d.takeOpenWait(agent); c != nil {
+	if c != nil {
 		if quietly {
 			c.answer <- replacedWords(&w)
 		} else {
@@ -1599,21 +1603,18 @@ func (d *Daemon) wakeWait(a wire.Agent, w *wire.EventWait, e wire.Event, burst s
 	if burst != "" {
 		burst = " " + burst
 	}
+	prompt := wire.QueuedPrompt{ID: store.NewUUID(), Text: wakeWords(e, 0) + burst + d.restartNotice(w), QueuedAt: now(), From: wire.PromptOriginApp,
+		Attachments: []wire.Attachment{}}
+	c, ended := d.endOpenWait(a.ID, w.ID, &wire.EventWaitEnding{Matched: &wire.EventWaitEndingMatched{Position: e.Position}}, &prompt)
+	if ended == nil {
+		// A deadline, a cancel or another event ended it after matchWaits read it (#8156).
+		return
+	}
 	d.woke(a.ID, e.Position)
-	if c := d.takeOpenWait(a.ID); c != nil {
+	if c != nil {
 		waited := int(time.Since(c.started).Round(time.Second).Seconds())
-		d.change(a.ID, func(a *wire.Agent) { a.EventWait = nil })
 		c.answer <- matchedWords(e, &waited) + burst + d.restartNotice(w)
 	} else {
-		prompt := wire.QueuedPrompt{ID: store.NewUUID(), Text: wakeWords(e, 0) + burst + d.restartNotice(w), QueuedAt: now(), From: wire.PromptOriginApp,
-			Attachments: []wire.Attachment{}}
-		ended := *w
-		ended.Ending = &wire.EventWaitEnding{Matched: &wire.EventWaitEndingMatched{Position: e.Position}}
-		ended.ResumePromptID = &prompt.ID
-		d.change(a.ID, func(a *wire.Agent) {
-			a.EventWait = &ended
-			a.QueuedPrompts = append(append([]wire.QueuedPrompt{}, a.QueuedPrompts...), prompt)
-		})
 		id, pos := a.ID, e.Position
 		d.goJob("event wake", func() { d.sendEventResume(id, prompt.ID, &pos) })
 	}
@@ -1754,21 +1755,49 @@ func (d *Daemon) waitDeadlinesPassed() {
 // endWaitWithNoMatch ends an open wait as a time-out does, with words: an open call hears
 // them, and an agent whose turn has ended is started again to be told.
 func (d *Daemon) endWaitWithNoMatch(id wire.UUID, w *wire.EventWait, words string) {
-	if c := d.takeOpenWait(id); c != nil {
-		d.change(id, func(a *wire.Agent) { a.EventWait = nil })
-		c.answer <- words + d.restartNotice(w)
-		return
-	}
 	prompt := wire.QueuedPrompt{ID: store.NewUUID(), Text: words + d.restartNotice(w), QueuedAt: now(), From: wire.PromptOriginApp,
 		Attachments: []wire.Attachment{}}
-	ended := *w
-	ended.Ending = &wire.EventWaitEnding{TimedOut: &struct{}{}}
-	ended.ResumePromptID = &prompt.ID
-	d.change(id, func(a *wire.Agent) {
-		a.EventWait = &ended
-		a.QueuedPrompts = append(append([]wire.QueuedPrompt{}, a.QueuedPrompts...), prompt)
+	c, ended := d.endOpenWait(id, w.ID, &wire.EventWaitEnding{TimedOut: &struct{}{}}, &prompt)
+	switch {
+	case ended == nil:
+		// An event or a cancel ended it after this read it (#8156).
+	case c != nil:
+		c.answer <- prompt.Text
+	default:
+		d.goJob("event timeout", func() { d.sendEventResume(id, prompt.ID, nil) })
+	}
+}
+
+// endOpenWait ends the open wait waitID in one write, only when the record still shows it
+// open (#8156): a match, a deadline and a cancel read the record without a common lock, so
+// the check in the write is what lets only one of them end it. A parked call is taken in the
+// same write and the wait cleared; with no call, the wait gets ending and prompt is queued,
+// and with no ending (a cancel) it is cleared. ended is the wait as it was, or nil when
+// another ending came first; c is the call to answer, or nil.
+func (d *Daemon) endOpenWait(id, waitID wire.UUID, ending *wire.EventWaitEnding, prompt *wire.QueuedPrompt) (c *openEventCall, ended *wire.EventWait) {
+	var was wire.EventWait
+	_, err := d.editAgentRecord(id, true, false, func(a *wire.Agent) (bool, error) {
+		if a.EventWait == nil || a.EventWait.ID != waitID || a.EventWait.Ending != nil {
+			return false, nil
+		}
+		was = *a.EventWait
+		ended = &was
+		// waitMu is a leaf lock: nothing that holds it takes agentMu.
+		if c = d.takeOpenWait(id); c != nil || ending == nil {
+			a.EventWait = nil
+			return true, nil
+		}
+		w := was
+		w.Ending, w.ResumePromptID = ending, &prompt.ID
+		a.EventWait = &w
+		a.QueuedPrompts = append(append([]wire.QueuedPrompt{}, a.QueuedPrompts...), *prompt)
+		return true, nil
 	})
-	d.goJob("event timeout", func() { d.sendEventResume(id, prompt.ID, nil) })
+	if err != nil && c == nil {
+		// The write did not save, so nothing is queued to send.
+		return nil, nil
+	}
+	return c, ended
 }
 
 // resumeEventWaits is resumeEventWaitsAfterRestart: no call survives a restart, so every
