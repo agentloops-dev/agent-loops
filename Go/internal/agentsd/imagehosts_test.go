@@ -22,7 +22,6 @@ import (
 	"code.dny.dev/ssrf"
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -543,15 +542,12 @@ func TestTheImageGuard(t *testing.T) {
 }
 
 // slowImageWeb answers each request after a while, and counts the reads that are open at once:
-// from the request until the body is closed. With gate, it answers nothing until gate is true
-// once (#8664): then it is open for good.
+// from the request until the body is closed.
 type slowImageWeb struct {
-	after  time.Duration
-	gate   func() bool
-	mu     sync.Mutex
-	open   int
-	most   int
-	opened bool
+	after time.Duration
+	mu    sync.Mutex
+	open  int
+	most  int
 }
 
 func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -563,10 +559,6 @@ func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
 		w.mu.Lock()
 		w.open--
 		w.mu.Unlock()
-	}
-	if err := w.waitForGate(req.Context()); err != nil {
-		closed()
-		return nil, err
 	}
 	// The host's own time to answer, not a wait of the test's.
 	answer := time.NewTimer(w.after)
@@ -583,25 +575,31 @@ func (w *slowImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-// waitForGate looks at the gate each millisecond until it is true or ctx ends. Nothing tells a
-// host's places when a read asks for one, so the test looks.
-func (w *slowImageWeb) waitForGate(ctx context.Context) error {
-	tick := time.NewTicker(time.Millisecond)
-	defer tick.Stop()
-	for {
-		w.mu.Lock()
-		if w.gate == nil || w.opened || w.gate() {
-			w.opened = true
-			w.mu.Unlock()
-			return nil
+// stuckImageWeb answers its first answered requests at once, and holds each later one until the
+// read ends it (#8832): no answer comes after a time of the host's, so a read that fails failed by
+// its own clock. With waiting, an ended read is held, its place too, until waiting is false.
+type stuckImageWeb struct {
+	answered int
+	waiting  func() bool
+	mu       sync.Mutex
+	asked    int
+}
+
+func (w *stuckImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
+	w.mu.Lock()
+	w.asked++
+	answer := w.asked <= w.answered
+	w.mu.Unlock()
+	if !answer {
+		<-req.Context().Done()
+		for w.waiting != nil && w.waiting() {
+			time.Sleep(time.Millisecond)
 		}
-		w.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-tick.C:
-		}
+		return nil, req.Context().Err()
 	}
+	res := imageAnswer("image/png", pngBytes)()
+	res.Request = req
+	return res, nil
 }
 
 type closeNotice struct {
@@ -656,34 +654,37 @@ func TestTheWaitForAPlaceIsNotPartOfTheLimit(t *testing.T) {
 	}
 }
 
-// The total, the wait for a place included, is bounded, and so is one read. The host answers
-// nothing until all 16 reads ask for a place (#8664), so each read's 500 ms start before the
-// first answer: 4 at a time, 200 ms each, the third and fourth 4 end after 600 ms and fail.
+// The total, the wait for a place included, is bounded, and so is one read. The host answers the
+// first 4 reads at once and holds the rest (#8832): the next 4 hold the 4 places until their limit,
+// and the last 8 wait for a place until theirs (the 4 keep their places while a read waits). So 12
+// of 16 fail, and only 8 reach the host. No answer comes after a time, so only the first 4 reads
+// race the limit.
 func TestAnImageWaitsForAPlaceOnlySoLong(t *testing.T) {
-	flaky.UnderLoad(t, "#8832")
 	t.Parallel()
 	x := newChosenImages(t, nil)
-	web := &slowImageWeb{after: 200 * time.Millisecond}
-	web.gate = func() bool {
+	web := &stuckImageWeb{answered: imageHostConnections}
+	web.waiting = func() bool {
 		x.d.imagePlaces.mu.Lock()
 		defer x.d.imagePlaces.mu.Unlock()
 		h := x.d.imagePlaces.hosts["pics.example.com"]
-		return h != nil && h.users == 16
+		return h != nil && h.users > imageHostConnections
 	}
 	x.d.publicImageTransport = web
-	x.d.imageWait, x.d.imageWaitMost = 10*time.Second, 500*time.Millisecond
+	x.d.imageWait, x.d.imageWaitMost = time.Minute, 3*time.Second
 	x.change(t, "imageHosts/allow", "pics.example.com")
 	failed := readAtOnce(t, x, 16)
-	if len(failed) < 4 || len(failed) > 12 {
-		t.Fatalf("%d of 16 failed, wanted the last ones: %v", len(failed), failed)
+	if len(failed) != 16-imageHostConnections {
+		t.Fatalf("%d of 16 failed, wanted %d: %v", len(failed), 16-imageHostConnections, failed)
 	}
 	for _, f := range failed {
 		if !strings.Contains(f, "it took too long") {
 			t.Fatalf("failed with %q", f)
 		}
 	}
-	web.after = time.Second
-	x.d.imageWait, x.d.imageWaitMost = 100*time.Millisecond, 10*time.Second
+	if web.asked != 2*imageHostConnections {
+		t.Fatalf("the host was asked %d times, wanted %d: the reads that waited for a place were sent", web.asked, 2*imageHostConnections)
+	}
+	x.d.imageWait, x.d.imageWaitMost = 100*time.Millisecond, time.Minute
 	if f := x.mustFail(t, pics); !strings.Contains(f, "it took too long") {
 		t.Fatalf("a slow read failed with %q", f)
 	}
