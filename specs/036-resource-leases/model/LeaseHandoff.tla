@@ -64,6 +64,8 @@ Kick ==
     /\ UNCHANGED <<holders, inLine, logged, wait, prompt, daemon, delivery,
                     taken, replayed, turns, expiredWithoutWake>>
 
+\* The queue takes the prompt and writes the agent Running in one agent record
+\* write (#8161), so taken is on disk: a crash keeps it.
 TakePrompt ==
     /\ Up /\ kicked /\ prompt
     /\ prompt' = FALSE
@@ -84,16 +86,19 @@ Crash ==
     /\ daemon' = "down"
     /\ delivery' = "none"
     /\ kicked' = FALSE
-    /\ taken' = FALSE
-    /\ UNCHANGED <<holders, inLine, logged, wait, prompt, replayed, turns,
-                    expiredWithoutWake>>
+    /\ UNCHANGED <<holders, inLine, logged, wait, prompt, taken, replayed,
+                    turns, expiredWithoutWake>>
 
+\* An agent left Running is picked up (#8161): recovery queues the restart
+\* words, which wake it as the taken prompt would have.
 Reload ==
     /\ daemon = "down"
     /\ daemon' = "reconciling"
-    /\ kicked' = ((wait = "matched") /\ prompt)
-    /\ UNCHANGED <<holders, inLine, logged, wait, prompt, delivery, taken,
-                    replayed, turns, expiredWithoutWake>>
+    /\ prompt' = (prompt \/ taken)
+    /\ taken' = FALSE
+    /\ kicked' = (((wait = "matched") /\ prompt) \/ taken)
+    /\ UNCHANGED <<holders, inLine, logged, wait, delivery, replayed, turns,
+                    expiredWithoutWake>>
 
 \* An open wait for a resource the agent already holds is woken as a grant
 \* would: the grant is in the log (raised now, or already there), the wait
