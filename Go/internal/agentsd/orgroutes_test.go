@@ -437,7 +437,7 @@ func TestTheOrgKeyLeaksNowhere(t *testing.T) {
 		if account == nil {
 			t.Fatalf("%s has no account %s", r.runtime, id)
 		}
-		l, err := d.launchOn(runtimeByID(r.runtime), root, account, "")
+		l, err := d.launchOn(d.ctx, runtimeByID(r.runtime), root, account, "")
 		if err != nil {
 			t.Fatalf("%s %s: %v", r.runtime, r.kind, err)
 		}

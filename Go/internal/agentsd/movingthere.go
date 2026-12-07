@@ -21,8 +21,9 @@ type movesUnderWay struct {
 
 // moving is one move under way: how it goes, and the session's title, for the words.
 type moving struct {
-	n     wire.MoveNotification
-	title *string
+	n       wire.MoveNotification
+	title   *string
+	pending bool // the transfer still needs a reply; the retry job now owns it
 }
 
 // beginMove says that the session id starts to move by order, and refuses a second move of

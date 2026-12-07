@@ -10152,9 +10152,9 @@ export interface MachineFeatureUsage {
  * (#2929), which sends this folder's branch to another of the person's machines first, or of its
  * bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which
  * moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive,
- * facts, pack, read, moveIn and seed; the control plane sends that machine's folders/receiveState,
- * folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead,
- * agents/moveIn or folders/receiveSeed.
+ * facts, pack, read, moveIn, moveResolve and seed; the control plane sends that machine's
+ * folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts,
+ * folders/sendPack, folders/sendRead, agents/moveIn, agents/moveResolve or folders/receiveSeed.
  */
 export interface MachineFolderSend {
   host: string;
@@ -10172,6 +10172,7 @@ export interface MachineFolderSend {
   pack?: SendPackRequest;
   read?: SendReadRequest;
   moveIn?: SessionMoveIn;
+  moveResolve?: SessionMoveResolve;
   /**
    * The step is folders/receiveSeed (#7119). Needs folders.send-seed/1: an older control plane does
    * not know it.
@@ -10191,6 +10192,7 @@ export interface MachineFolderSent {
   pack?: SendPack;
   read?: SendRead;
   seed?: ReceiveSeed;
+  moveResolve?: SessionMoveResolved;
   /**
    * How many parts of one file the sender may have in flight to or from that machine (#7120). None
    * from an older control plane, and for a machine without folders.send-parts/1: one part at a
@@ -16693,6 +16695,19 @@ export interface SessionMoveIn {
   carryOn?: boolean;
 }
 
+/**
+ * Check if the target has the session. If it does not, discard the upload so a late moveIn cannot
+ * apply it.
+ */
+export interface SessionMoveResolve {
+  agentID: UUID;
+  upload: UUID;
+}
+
+export interface SessionMoveResolved {
+  arrived?: boolean;
+}
+
 /** The machine a session moved here from with move_session (#3717), and when. */
 export interface SessionMovedFrom {
   machine: string;
@@ -22087,8 +22102,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineEnroll: { required: [], optional: ["as", "pendingSetup"] },
   MachineEventsPage: { required: ["machine", "machineName", "page"], optional: [] },
   MachineFeatureUsage: { required: ["machine", "machineName", "usage"], optional: [] },
-  MachineFolderSend: { required: ["host"], optional: ["state", "upload", "uploadSigned", "receive", "facts", "pack", "read", "moveIn", "seed"] },
-  MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
+  MachineFolderSend: { required: ["host"], optional: ["state", "upload", "uploadSigned", "receive", "facts", "pack", "read", "moveIn", "moveResolve", "seed"] },
+  MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "moveResolve", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
   MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next", "installCounts", "matched"] },
@@ -22596,6 +22611,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
   SessionLabel: { required: ["value", "owner", "addedAt"], optional: [] },
   SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["carryOn"] },
+  SessionMoveResolve: { required: ["agentID", "upload"], optional: [] },
+  SessionMoveResolved: { required: [], optional: ["arrived"] },
   SessionMovedFrom: { required: ["machine", "at"], optional: [] },
   SessionNotice: { required: ["severity", "title"], optional: ["detail"] },
   SessionParent: { required: ["setAt", "setBy"], optional: ["id"] },

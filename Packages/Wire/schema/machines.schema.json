@@ -2427,7 +2427,7 @@
     },
     "MachineFolderSend": {
       "type": "object",
-      "description": "machines/sendFolder, through machine/machines: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines first, or of its bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn and seed; the control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn or folders/receiveSeed.",
+      "description": "machines/sendFolder, through machine/machines: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines first, or of its bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn, moveResolve and seed; the control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn, agents/moveResolve or folders/receiveSeed.",
       "properties": {
         "host": {
           "type": "string"
@@ -2456,6 +2456,9 @@
         },
         "moveIn": {
           "$ref": "#/definitions/SessionMoveIn"
+        },
+        "moveResolve": {
+          "$ref": "#/definitions/SessionMoveResolve"
         },
         "seed": {
           "$ref": "#/definitions/ReceiveSeedRequest",
@@ -2488,6 +2491,9 @@
         },
         "seed": {
           "$ref": "#/definitions/ReceiveSeed"
+        },
+        "moveResolve": {
+          "$ref": "#/definitions/SessionMoveResolved"
         },
         "partsAtOnce": {
           "type": "integer",
@@ -6273,6 +6279,29 @@
         "folder",
         "from"
       ],
+      "additionalProperties": false
+    },
+    "SessionMoveResolve": {
+      "type": "object",
+      "description": "Check if the target has the session. If it does not, discard the upload so a late moveIn cannot apply it.",
+      "properties": {
+        "agentID": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        },
+        "upload": {
+          "$ref": "core.schema.json#/definitions/UUID"
+        }
+      },
+      "required": ["agentID", "upload"],
+      "additionalProperties": false
+    },
+    "SessionMoveResolved": {
+      "type": "object",
+      "properties": {
+        "arrived": {
+          "type": "boolean"
+        }
+      },
       "additionalProperties": false
     },
     "SessionMovedFrom": {

@@ -10649,7 +10649,7 @@ type MachineFeatureUsage struct {
 	Usage FeatureUsage `json:"usage"`
 }
 
-// machines/sendFolder, through machine/machines: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines first, or of its bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn and seed; the control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn or folders/receiveSeed.
+// machines/sendFolder, through machine/machines: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines first, or of its bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn, moveResolve and seed; the control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn, agents/moveResolve or folders/receiveSeed.
 type MachineFolderSend struct {
 	Host string `json:"host"`
 
@@ -10670,6 +10670,8 @@ type MachineFolderSend struct {
 
 	MoveIn *SessionMoveIn `json:"moveIn,omitzero"`
 
+	MoveResolve *SessionMoveResolve `json:"moveResolve,omitzero"`
+
 	// The step is folders/receiveSeed (#7119). Needs folders.send-seed/1: an older control plane does not know it.
 	Seed *ReceiveSeedRequest `json:"seed,omitzero"`
 }
@@ -10687,6 +10689,8 @@ type MachineFolderSent struct {
 	Read *SendRead `json:"read,omitzero"`
 
 	Seed *ReceiveSeed `json:"seed,omitzero"`
+
+	MoveResolve *SessionMoveResolved `json:"moveResolve,omitzero"`
 
 	// How many parts of one file the sender may have in flight to or from that machine (#7120). None from an older control plane, and for a machine without folders.send-parts/1: one part at a time.
 	PartsAtOnce *int64 `json:"partsAtOnce,omitzero"`
@@ -17461,6 +17465,17 @@ type SessionMoveIn struct {
 	From StartedFrom `json:"from"`
 
 	CarryOn *bool `json:"carryOn,omitzero"`
+}
+
+// Check if the target has the session. If it does not, discard the upload so a late moveIn cannot apply it.
+type SessionMoveResolve struct {
+	AgentID UUID `json:"agentID"`
+
+	Upload UUID `json:"upload"`
+}
+
+type SessionMoveResolved struct {
+	Arrived *bool `json:"arrived,omitzero"`
 }
 
 // The machine a session moved here from with move_session (#3717), and when.
