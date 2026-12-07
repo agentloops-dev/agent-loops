@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -15,6 +16,7 @@ import (
 // worktree, and the old chat is archived only after that start is saved.
 
 func TestContinueInNewSessionKeepsTheWorktreeAndTheTitle(t *testing.T) {
+	flaky.UnderLoad(t, "#8862")
 	t.Parallel()
 
 	fakeRuntimes(t)

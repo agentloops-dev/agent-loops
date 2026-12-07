@@ -1,4 +1,6 @@
 #!/bin/sh
+# The scratch host must not inherit the caller's launchd identity.
+for name in $(env | sed -n 's/^\(XPC_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
 # Mixed versions, as a person meets them while an update rolls out (#1767, after #1748):
 #
 #   1. the last release's agentsd joined to this tree's control plane: it is not
