@@ -183,7 +183,7 @@
       "states": ["normal", "filtered"],
       "tier": "mac+web",
       "apple": {"symbol": "MachineProjectsSection", "file": "Shared/UI/MachineProjectsSection.swift", "note": "In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match."},
-      "web": {"note": "See #7625."}
+      "web": {"symbol": "ProjectChoices", "file": "Web/src/views/NewMachineSheet.tsx", "note": "In the New Machine sheet (#7625): a name filter, pages of eight, and Return selects or clears the one available match."}
     },
     {
       "name": "Stored file preview",
@@ -191,7 +191,7 @@
       "states": ["document", "image", "PDF", "text", "other"],
       "tier": "mac+web",
       "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats."},
-      "web": {"note": "See #5958 for the Mac preview."}
+      "web": {"note": "See #5958 for the Mac preview. The web preview is #8790."}
     },
     {
       "name": "Notice or transcript row",

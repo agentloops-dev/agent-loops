@@ -19,19 +19,26 @@ const defaultHelpersNotArchived = 5
 
 // helperTotalIn reads the total from the effective policy. The tightest layer wins.
 func (d *Daemon) helperTotalIn(folder string) int64 {
+	total, _ := d.helperTotalAndSource(folder)
+	return total
+}
+
+func (d *Daemon) helperTotalAndSource(folder string) (int64, *wire.PolicySetBy) {
 	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
 		var total int64
 		if json.Unmarshal(r.Value, &total) == nil {
-			return total
+			return total, setBy(*r.Decides, string(r.Rule), r.Words)
 		}
 	}
-	return defaultHelpersNotArchived
+	return defaultHelpersNotArchived, nil
 }
 
-// helpersIn is HelperLimit.helpers: started by an agent or by Autopilot as a lane (#8110), not archived, not queued, oldest first.
+// helpersIn is the sessions that count in the total (helpers.mostNotArchived): every session
+// not archived and not queued, oldest first, who ever started it (#8541): a person, an agent,
+// Autopilot, a workflow, a lead too (#8784). Only starts by agents and automation obey the total.
 // The ones its agents started on other machines count here too (#2927), and, for a folder in
 // a project, those in every folder of the project here and on the other machines (#3281),
-// as last counted (countProject). A lead does not count.
+// as last counted (countProject).
 func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	// The project's count goes first: it has each session's state as its machine says it,
 	// and uniqueAgents keeps the first of each id, not thereAgents' guess (#5976).
@@ -49,7 +56,7 @@ func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
 	for _, a := range d.Store.LiveAgents() {
-		if (a.StartedByAgent != nil || isAutopilotLane(&a)) && a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued && !isLead(&a) &&
+		if a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued &&
 			(a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&a) || !d.allowanceDispatchBlocked(&a)) &&
 			inLimitScope(folder, project, projects, &a) {
 			out = append(out, a)

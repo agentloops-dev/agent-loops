@@ -8,24 +8,15 @@ enum HelperLimitWords {
     static let workAtOnce = "Work at Once"
     static let sessions = "Sessions"
 
-    static let helpers = "Helpers"
-    /// Running, queued and total, from the policy (#4377). The web page's is `helpersNow` in
-    /// `Web/src/model/projectSettings.ts`.
-    static func helpersNow(_ limits: (running: Int, notArchived: Int, queued: Int)) -> String {
-        "\(limits.running) running, \(limits.queued) queued, \(limits.notArchived) in total"
+    static let helpers = "Session limit"
+    static func helpersNow(_ summary: DaemonAPI.FolderSummary) -> String {
+        summary.sessionLimit.map { "\($0) in total" } ?? "Total unavailable"
     }
-    static let helpersNote = "Set in Settings ▸ Agents ▸ Policy, or for this project in Policy. "
-        + "Running counts sessions in a turn: one that waits for an event holds no place, and runs again "
-        + "when it wakes. A start past running waits in the queue; a start past queued or total is refused. "
-        + "They count across all the project's folders, on every machine. A lead does not count; "
-        + "the sessions it starts do."
-    /// Under the Helpers line once the project shares its limits (#8321): the numbers are the
-    /// project's, on every machine, and Policy changes them for the whole project.
-    static let projectNote = "The project's limits: they apply on every machine in the project, whatever "
-        + "each machine's own policy says. Change them in Policy; a change there sets them for the whole project. "
-        + "A start past running waits in the queue; a start past queued or total is refused."
-    static func note(_ summary: DaemonAPI.FolderSummary) -> String {
-        summary.projectLimits == nil ? helpersNote : projectNote
+
+    static func source(_ summary: DaemonAPI.FolderSummary) -> String {
+        if summary.projectLimits != nil { return ProjectCapacityWords.projectSource }
+        if let mark = summary.helperLimitsSetBy { return "\(mark.title)." }
+        return summary.folder.helperLimits?.notArchived == nil ? "Default limit." : "Set by this folder."
     }
 
     static let allowance = "Allowance spent"

@@ -219,12 +219,8 @@ export function OrgPolicyPage({ store, down }: { store: Store; down: boolean }) 
       <section aria-labelledby="org-policy-helpers">
         <h3 class="section-head" id="org-policy-helpers">Helpers and Workflows in a Folder</h3>
         <label class="setting">
-          <span>Most running</span>
-          <span class="budget-field"><input type="text" inputMode="numeric" placeholder="No limit" aria-label="Most running" disabled /></span>
-        </label>
-        <label class="setting">
-          <span>Most not archived</span>
-          <span class="budget-field"><input type="text" inputMode="numeric" placeholder="None" aria-label="Most not archived" value={form.mostNotArchived} onInput={text("mostNotArchived")} /></span>
+          <span>Session limit</span>
+          <span class="budget-field"><input type="text" inputMode="numeric" placeholder="None" aria-label="Session limit" value={form.mostNotArchived} onInput={text("mostNotArchived")} /></span>
         </label>
         <label class="setting">
           <span>Workflows turned on</span>

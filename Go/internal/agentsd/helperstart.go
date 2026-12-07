@@ -234,7 +234,7 @@ func (d *Daemon) helperLimitRefusalLocked(folder string) string {
 	if d.agentsMayArchive(folder) {
 		then = "Archive one of yours with archive_session once its work is merged or abandoned, or let the person approve archiving one, to free that place."
 	}
-	return fmt.Sprintf("%s already has %d of %d sessions started by sessions not yet archived (helpers.mostNotArchived)%s%s%s. %s",
+	return fmt.Sprintf("%s already has %d of %d sessions not yet archived (helpers.mostNotArchived)%s%s%s. %s",
 		scopeWords(folder), len(kept)+reserved, notArchived, quotedList(kept), starting, d.countedHereWords(folder), then)
 }
 
@@ -997,7 +997,7 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 	scope := limitScope(folder)
 	d.queueMu.Lock()
 	if !admitted {
-		if why := d.autopilotHelperRefusalLocked(folder); why != "" {
+		if why := d.helperLimitRefusalLocked(folder); why != "" {
 			d.queueMu.Unlock()
 			return "", Invalid("%s", why)
 		}
