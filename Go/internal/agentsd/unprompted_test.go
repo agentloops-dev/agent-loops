@@ -98,6 +98,9 @@ func TestATurnTheRuntimeBeganEndsWhenItGoesQuiet(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer d.Shutdown()
+		// Keep the folder watcher out of the fake clock. On Linux its inotify
+		// reader can still be asleep when the bubble exits.
+		d.stopFolderWatches()
 		a := seeded(t, d, t.TempDir(), nil)
 		l := &live{d: d, id: a.ID, session: &acp.Session{}}
 		l.Update(sdk.SessionNotification{Update: sdk.UpdateAgentMessageText("The build ")})
