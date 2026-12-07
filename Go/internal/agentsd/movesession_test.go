@@ -375,3 +375,51 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 		t.Fatal(steps())
 	}
 }
+
+// A prompt while a session moves would start it here while the machine there starts it too
+// (#8166, the model's MoveRunsTwice): agents/prompt and message_session are refused with
+// where it goes, until the move ends.
+func TestPromptWhileMovingIsRefused(t *testing.T) {
+	t.Parallel()
+
+	hold := make(chan struct{})
+	here, there, c, _ := movingPairHeld(t, hold)
+	src := repo(t)
+	sendGit(t, src, nil, "checkout", "-q", "-b", "fix-login")
+	title := "Fix the login"
+	a := seeded(t, here, src, func(a *wire.Agent) { a.Title = &title })
+	lead := seeded(t, here, src, func(a *wire.Agent) { l := "Lead"; a.Title = &l })
+	folder := filepath.Join(canonical(t.TempDir()), "app")
+
+	c.call(t, 1, "agents/moveToMachine", map[string]any{"agentID": a.ID, "machine": "pc-id", "machineName": "pc", "folder": folder})
+	var last *wire.MoveNotification
+	for last == nil || !last.BranchSent {
+		if last = nextMove(c, 10*time.Second); last == nil {
+			t.Fatal("no move/changed")
+		}
+		if last.Finished {
+			t.Fatal(moveWords(last))
+		}
+	}
+	want := "“Fix the login” is moving to pc. Send this to it there once it has arrived."
+	if msg := c.callError(t, 2, "agents/prompt", map[string]any{"agentID": a.ID, "text": "and the tests", "from": "person"}).Message; msg != want {
+		t.Fatal(msg)
+	}
+	m := appClient(t, here, lead.ID)
+	m.post("initialize", map[string]any{}, 3)
+	if text, isErr := m.tool(4, "message_session", map[string]any{"to": string(a.ID), "message": "Run the tests too"}); !isErr || text != "Nothing was sent: "+want {
+		t.Fatal(text)
+	}
+	if got := here.Store.Agent(a.ID); got == nil || len(got.QueuedPrompts) != 0 || inFlight(got.State) {
+		t.Fatalf("%+v", got)
+	}
+	close(hold)
+	for last == nil || !last.Finished {
+		if last = nextMove(c, 10*time.Second); last == nil {
+			t.Fatal("no finished move/changed")
+		}
+	}
+	if last.Problem != nil || here.Store.Agent(a.ID) != nil || there.Store.Agent(a.ID) == nil {
+		t.Fatal(moveWords(last))
+	}
+}
