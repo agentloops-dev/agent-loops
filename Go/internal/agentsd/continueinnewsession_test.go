@@ -28,22 +28,27 @@ func TestContinueInNewSessionKeepsTheWorktreeAndTheTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.until(t, "stopped", ended(id, wire.AgentStateStopped))
+	// Use the provider's reset so turn cleanup cannot resume an already-due wait.
+	var waiting wire.Agent
+	mustUnmarshal(t, c.call(t, 3, "agents/continueWhenBack", map[string]any{"agentID": id}), &waiting)
+	if waiting.ContinueWhenBack == nil || !waiting.ContinueWhenBack.ResetKnown {
+		t.Fatalf("the stopped chat did not wait for the provider's reset: %+v", waiting.ContinueWhenBack)
+	}
 	title := "Login bug"
 	yes := true
 	d.change(id, func(a *wire.Agent) {
 		a.Title, a.TitleIsPersons = &title, &yes
-		a.ContinueWhenBack = &wire.ContinueWhenBack{At: wire.DateOf(a.CreatedAt.Time()), ResetKnown: true}
 		approve, balanced := wire.PermissionLevelApproveForMe, wire.ModelLevelBalanced
 		a.Levels = &wire.Levels{Model: &balanced, Permission: &approve}
 	})
 	root := store.FolderPath(d.Store.Agent(id).Worktree.Root)
 	req := store.NewUUID()
 	var next wire.UUID
-	if err := json.Unmarshal(c.call(t, 3, "agents/continueInNewSession", map[string]any{"agentID": id, "requestID": req}), &next); err != nil {
+	if err := json.Unmarshal(c.call(t, 4, "agents/continueInNewSession", map[string]any{"agentID": id, "requestID": req}), &next); err != nil {
 		t.Fatal(err)
 	}
 	var again wire.UUID
-	if err := json.Unmarshal(c.call(t, 4, "agents/continueInNewSession", map[string]any{"agentID": id, "requestID": req}), &again); err != nil {
+	if err := json.Unmarshal(c.call(t, 5, "agents/continueInNewSession", map[string]any{"agentID": id, "requestID": req}), &again); err != nil {
 		t.Fatal(err)
 	}
 	if again != next {

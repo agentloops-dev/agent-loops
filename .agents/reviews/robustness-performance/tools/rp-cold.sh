@@ -1,6 +1,7 @@
 #!/bin/bash
 # Restart the scratch host on /tmp/run-rp and time the socket's first answer.
 ROOT=/tmp/run-rp
+for name in ${!XPC_@}; do unset "$name"; done
 P=$(head -1 $ROOT/daemon.lock)
 CMD=$(ps -o command= -p $P | sed 's/ --control-code .*//')
 CODE=$(ps -o command= -p $P | sed 's/.* --control-code //')

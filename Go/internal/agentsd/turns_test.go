@@ -506,10 +506,9 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	// Claude with a background command (#4323): the prompt is answered when the model stops,
 	// and the command's end starts a cycle of the runtime's own, with no prompt in flight.
 	// The cycle says what it found, waits until the file the words name is there, then
-	// ends; "quietly" leaves out the result's usage_update, as a runtime that names no
-	// cycle's origin does.
+	// ends with a usage_update that names the cycle's origin.
 	if _, path, ok := strings.Cut(text, "build in the background, then wait for "); ok {
-		return f.promptBackgroundBuild(p.SessionId, text, path, say)
+		return f.promptBackgroundBuild(p.SessionId, path, say)
 	}
 	if strings.Contains(text, "a form") {
 		return f.form(ctx, p.SessionId, strings.Contains(text, "withdraw"), strings.Contains(text, "before it is asked"), say)
@@ -618,9 +617,8 @@ func (f *fakeRuntime) promptTypedLimit(ctx context.Context, session sdk.SessionI
 
 // promptBackgroundBuild answers as Claude with a background command (#4323). The goroutine
 // it starts is the runtime's own cycle, with no prompt in flight.
-func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, text, path string, say func(string)) (sdk.PromptResponse, error) {
+func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, path string, say func(string)) (sdk.PromptResponse, error) {
 	path = strings.Fields(path)[0]
-	quietly := strings.Contains(text, "quietly")
 	say("Started the build in the background.")
 	go func() {
 		bg := context.Background()
@@ -641,14 +639,12 @@ func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, text, path st
 			}
 		}
 		f.send(bg, sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("All done.")})
-		if !quietly {
-			var u sdk.SessionUpdate
-			if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":10,"size":100,"_meta":{"_claude/origin":{"kind":"task-notification"}}}`), &u); err != nil {
-				fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
-				return
-			}
-			f.send(bg, sdk.SessionNotification{SessionId: session, Update: u})
+		var u sdk.SessionUpdate
+		if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":10,"size":100,"_meta":{"_claude/origin":{"kind":"task-notification"}}}`), &u); err != nil {
+			fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
+			return
 		}
+		f.send(bg, sdk.SessionNotification{SessionId: session, Update: u})
 	}()
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 }

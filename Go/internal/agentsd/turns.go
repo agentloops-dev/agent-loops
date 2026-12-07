@@ -125,8 +125,10 @@ type live struct {
 	noticeTurn atomic.Pointer[wire.UUID]
 	// unprompted is whether the turn in flight is the runtime's own, begun with no prompt
 	// (unprompted.go, #4323), and quiet the timer that ends it when nothing more comes.
-	unprompted bool
-	quiet      *time.Timer
+	unprompted      bool
+	quiet           *time.Timer
+	quietGeneration uint64 // identifies the current timer, even within the same turn
+	quietWork       int    // turn starts and runtime updates still being recorded
 	// answered is whether the prompt in flight has had its answer, while its turn still
 	// ends; late is work the runtime began in that gap, a cycle of its own that begins
 	// once the turn has ended (#4568), and latePrefix the last words it came after.
@@ -1881,17 +1883,19 @@ func configOptions(v any) []wire.ConfigOption {
 
 // Update turns one ACP session update into today's transcript records.
 func (l *live) Update(n sdk.SessionNotification) {
+	l.mu.Lock()
+	l.quietWork++
+	l.mu.Unlock()
+	defer l.finishQuietWork()
+
 	l.lastUpdate.Store(time.Now().UnixNano())
 	l.noticesAnswered()
 	u := n.Update
 	// The runtime working with no prompt in flight is a turn of its own (#4323).
-	if !beginsWork(u) || !l.beginUnprompted() {
-		l.heard()
-		if beginsWork(u) {
+	if beginsWork(u) {
+		if !l.beginUnprompted() {
 			l.noteLate()
 		}
-	}
-	if beginsWork(u) {
 		l.noteFirstOutput()
 	}
 	// What a message chunk held back goes before any other update (#1001).
