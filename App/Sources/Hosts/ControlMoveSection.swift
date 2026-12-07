@@ -32,9 +32,12 @@ struct ControlMoveSection: View {
                         }
                     }
                     if move.phase == .failed {
-                        Button(ControlMoveWords.tryAgain) { asking = true }
-                            .disabled(model.controlMove.running != nil)
-                            .help("Check \(record.name) again, then move the control plane to it")
+                        // The checks are read again first: with a reason, it would fail the same way (#7398).
+                        let reasons = checks?.answer.map { !$0.ok } ?? false
+                        Button(ControlMoveWords.tryAgain) { Task { await tryAgain() } }
+                            .disabled(model.controlMove.running != nil || checks?.checking == true || reasons)
+                            .help(reasons ? "\(record.name) cannot take the control plane now"
+                                          : "Check \(record.name) again, then move the control plane to it")
                     }
                 }
                 .padding(.vertical, 4)
@@ -53,7 +56,8 @@ struct ControlMoveSection: View {
                 if let read = move != nil ? model.controlMove.heardAt : checks?.readAt { LastUpdateText(read: read) }
             }
         }
-        .task(id: host) { await check() }
+        // Read again when a move to it fails, so Try Again… is off while a reason holds.
+        .task(id: CheckKey(host: host, failed: model.controlMove.move(to: record.id)?.phase == .failed)) { await check() }
         .sheet(isPresented: $asking) {
             ControlMoveSheet(host: host, record: record)
         }
@@ -94,6 +98,17 @@ struct ControlMoveSection: View {
         guard let control = model.controlRequests else { return }
         // The moves come when the window connects and by control/moveChanged (#7396).
         await model.controlMove.check(control, page: host, machine: record.id)
+    }
+
+    /// Try Again…: the checks first; the confirmation only when they pass.
+    private func tryAgain() async {
+        await check()
+        if checks?.answer?.ok == true, model.controlMove.running == nil { asking = true }
+    }
+
+    private struct CheckKey: Hashable {
+        let host: MachineRef
+        let failed: Bool
     }
 }
 
@@ -220,11 +235,11 @@ struct ControlMoveStrip: View {
     var body: some View {
         if model.showsControlPlaneMove, let move = model.controlMove.strip {
             let running = ControlMoveWords.running(move)
-            PaneBanner(tone: move.phase == .failed ? .attention : .neutral,
+            PaneBanner(tone: move.phase == .failed ? .failure : .neutral,
                   busy: running,
                   line: ControlMoveWords.line(move),
                   detail: ControlMoveWords.forwarding(move),
-                  primary: StripButton(title: "Show Machine", help: "Its page, with the move's steps") {
+                  primary: StripButton(title: "Show Machine", help: "Its page, with the move’s steps") {
                       // This Mac's page is `.mac`, not its record's id.
                       model.machinePage = move.to == ThisMacHost.resolve(model.controlPlaneHosts) ? .mac : move.to
                   },

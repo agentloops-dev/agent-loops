@@ -11,7 +11,8 @@ import { createContext } from "preact";
 import { useContext, useState } from "preact/hooks";
 import { Icon, type IconName } from "./Icon";
 
-export type StripTone = "neutral" | "warning";
+/** A failure has the failure tint (#7398): one failure, one tone, as its page says it. */
+export type StripTone = "neutral" | "warning" | "failure";
 
 /** The order of a session's strips (SessionStripKind). */
 export const stripOrder = ["host", "folder", "account", "allowance", "limit"] as const;
@@ -37,7 +38,7 @@ export function Strip({ tone, name, icon, busy, line, detail, title, primary, se
   return (
     <div class={`strip tone-${tone}${name ? ` ${name}` : ""}`} role="status">
       {busy ? <span class="strip-glyph spinner" aria-hidden="true" />
-        : <span class="strip-glyph" aria-hidden="true"><Icon name={icon ?? (tone === "warning" ? "triangle-alert" : "info")} /></span>}
+        : <span class="strip-glyph" aria-hidden="true"><Icon name={icon ?? (tone === "warning" ? "triangle-alert" : tone === "failure" ? "circle-x" : "info")} /></span>}
       <span class="strip-words" title={title ?? (typeof line === "string" ? [line, detail].filter(Boolean).join(" · ") : undefined)}>
         {line}{detail && <span class="quiet"> · {detail}</span>}
       </span>
