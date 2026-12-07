@@ -11,9 +11,15 @@
 // takes it (a first version has none), adds the version to an open review submission (or a new
 // one) and submits that. The last line it prints is the build number it submitted.
 //
+// A 409 on the review item is two answers (#8826). When the submission's items already include
+// this version, a previous run stopped before it submitted, and this run submits. Any other 409
+// is a refusal (a missing listing field, for example): the script prints App Store Connect's
+// response and does not submit the empty review submission.
+//
 // It exits 0 when it is submitted, 1 when App Store Connect refuses or the wait runs out, and
 // 2 on a usage or key problem. The key is ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, as for
 // asc-builds.swift; without them, ~/.private_keys/asc.env and the AuthKey_<id>.p8 beside it.
+// lint/swift/asc-submit-selftest.sh sets ASC_SUBMIT_REPLIES to canned replies and makes no request.
 import CryptoKit
 import Foundation
 
@@ -37,23 +43,63 @@ let version = args[0]
 
 let env = ProcessInfo.processInfo.environment
 let whatsNew = String((env["WHATS_NEW"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
-var keyID = env["ASC_KEY_ID"] ?? ""
-var issuerID = env["ASC_ISSUER_ID"] ?? ""
-var keyPath = env["ASC_KEY_PATH"] ?? ""
-let keys = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".private_keys")
-if keyID.isEmpty || issuerID.isEmpty,
-   let file = try? String(contentsOf: keys.appending(path: "asc.env"), encoding: .utf8) {
-    for line in file.split(separator: "\n") {
-        let pair = line.split(separator: "=", maxSplits: 1).map(String.init)
-        guard pair.count == 2 else { continue }
-        if pair[0] == "ASC_KEY_ID", keyID.isEmpty { keyID = pair[1] }
-        if pair[0] == "ASC_ISSUER_ID", issuerID.isEmpty { issuerID = pair[1] }
+typealias JSON = [String: Any]
+
+/// Canned replies for lint/swift/asc-submit-selftest.sh. When ASC_SUBMIT_REPLIES is set, this run
+/// reads no key and makes no request, so a test cannot reach App Store Connect.
+let fixturePath = env["ASC_SUBMIT_REPLIES"] ?? ""
+let fixtureMode = !fixturePath.isEmpty
+// The run is one request at a time. These are not shared across tasks; the script's top-level
+// vars are on the main actor, and perform is not.
+nonisolated(unsafe) var fixtureReplies: [(status: Int, body: Data)] = []
+nonisolated(unsafe) var fixtureLog: URL?
+if fixtureMode {
+    guard let raw = try? Data(contentsOf: URL(fileURLWithPath: fixturePath)),
+          let rows = try? JSONSerialization.jsonObject(with: raw) as? [Any] else {
+        fail("Cannot read ASC_SUBMIT_REPLIES at \(fixturePath)")
     }
+    for (index, row) in rows.enumerated() {
+        guard let row = row as? JSON else { fail("ASC_SUBMIT_REPLIES reply \(index + 1) is not an object") }
+        guard let status = row["status"] as? Int else {
+            fail("ASC_SUBMIT_REPLIES reply \(index + 1) needs an integer status")
+        }
+        let bodyObject = row["body"] ?? JSON()
+        guard JSONSerialization.isValidJSONObject(bodyObject),
+              let encoded = try? JSONSerialization.data(withJSONObject: bodyObject) else {
+            fail("ASC_SUBMIT_REPLIES reply \(index + 1) body is not JSON")
+        }
+        fixtureReplies.append((status, encoded))
+    }
+    if let log = env["ASC_SUBMIT_LOG"], !log.isEmpty { fixtureLog = URL(fileURLWithPath: log) }
 }
-if keyPath.isEmpty { keyPath = keys.appending(path: "AuthKey_\(keyID).p8").path }
-guard !keyID.isEmpty, !issuerID.isEmpty else { fail("No ASC_KEY_ID and ASC_ISSUER_ID, and no ~/.private_keys/asc.env") }
-guard let pem = try? String(contentsOfFile: keyPath, encoding: .utf8),
-      let key = try? P256.Signing.PrivateKey(pemRepresentation: pem) else { fail("Cannot read the key at \(keyPath)") }
+
+var keyID = ""
+var issuerID = ""
+var signingKey: P256.Signing.PrivateKey?
+if !fixtureMode {
+    keyID = env["ASC_KEY_ID"] ?? ""
+    issuerID = env["ASC_ISSUER_ID"] ?? ""
+    var keyPath = env["ASC_KEY_PATH"] ?? ""
+    let keys = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".private_keys")
+    if keyID.isEmpty || issuerID.isEmpty,
+       let file = try? String(contentsOf: keys.appending(path: "asc.env"), encoding: .utf8) {
+        for line in file.split(separator: "\n") {
+            let pair = line.split(separator: "=", maxSplits: 1).map(String.init)
+            guard pair.count == 2 else { continue }
+            if pair[0] == "ASC_KEY_ID", keyID.isEmpty { keyID = pair[1] }
+            if pair[0] == "ASC_ISSUER_ID", issuerID.isEmpty { issuerID = pair[1] }
+        }
+    }
+    if keyPath.isEmpty { keyPath = keys.appending(path: "AuthKey_\(keyID).p8").path }
+    guard !keyID.isEmpty, !issuerID.isEmpty else {
+        fail("No ASC_KEY_ID and ASC_ISSUER_ID, and no ~/.private_keys/asc.env")
+    }
+    guard let pem = try? String(contentsOfFile: keyPath, encoding: .utf8),
+          let key = try? P256.Signing.PrivateKey(pemRepresentation: pem) else {
+        fail("Cannot read the key at \(keyPath)")
+    }
+    signingKey = key
+}
 
 func base64URL(_ data: Data) -> String {
     data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
@@ -68,18 +114,53 @@ func token() throws -> String {
         "iss": issuerID, "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1",
     ] as [String: Any])
     let input = base64URL(header) + "." + base64URL(claims)
+    guard let key = signingKey else { fail("No App Store Connect key", 2) }
     let signature = try key.signature(for: Data(input.utf8))
     return input + "." + base64URL(signature.rawRepresentation)
 }
 
-typealias JSON = [String: Any]
+func appleSaid(_ method: String, _ path: String, _ status: Int, _ data: Data) -> String {
+    "\(method) \(path): App Store Connect said \(status): \(String(decoding: data, as: UTF8.self))"
+}
 
-/// One request; its status and its JSON. A status App Store Connect refuses fails, unless allowed.
-@discardableResult
-func call(_ method: String, _ path: String, _ query: [String: String] = [:], body: JSON? = nil,
-          allow: Set<Int> = []) async throws -> (Int, JSON) {
+/// The requests a fixture run made, one JSON object per line. The token is not written.
+func appendFixtureLog(_ method: String, _ path: String, _ query: [String: String], _ body: JSON?) {
+    guard let fixtureLog else { return }
+    var record: JSON = ["method": method, "path": path]
+    if !query.isEmpty { record["query"] = query }
+    if let body { record["body"] = ["data": body] }
+    guard let line = try? JSONSerialization.data(withJSONObject: record) else { fail("Cannot encode the fixture log", 1) }
+    let payload = line + Data("\n".utf8)
+    if FileManager.default.fileExists(atPath: fixtureLog.path),
+       let handle = try? FileHandle(forWritingTo: fixtureLog) {
+        defer { try? handle.close() }
+        do {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: payload)
+        } catch {
+            fail("Cannot write ASC_SUBMIT_LOG at \(fixtureLog.path)", 1)
+        }
+    } else if (try? payload.write(to: fixtureLog)) == nil {
+        fail("Cannot write ASC_SUBMIT_LOG at \(fixtureLog.path)", 1)
+    }
+}
+
+/// One request's status and body. A fixture run never opens a connection.
+func perform(_ method: String, _ path: String, _ query: [String: String], _ body: JSON?) async throws -> (Int, Data) {
+    if fixtureMode {
+        appendFixtureLog(method, path, query, body)
+        guard !fixtureReplies.isEmpty else { fail("fixture has no reply for \(method) \(path)", 1) }
+        let reply = fixtureReplies.removeFirst()
+        return (reply.status, reply.body)
+    }
+    // Read again so a fixture run cannot reach App Store Connect when fixtureMode was wrong.
+    if !(ProcessInfo.processInfo.environment["ASC_SUBMIT_REPLIES"] ?? "").isEmpty {
+        fail("ASC_SUBMIT_REPLIES is set, so this run does not call App Store Connect", 1)
+    }
     var url = URLComponents(string: "https://api.appstoreconnect.apple.com" + path)!
-    if !query.isEmpty { url.queryItems = query.sorted { $0.key < $1.key }.map { .init(name: $0.key, value: $0.value) } }
+    if !query.isEmpty {
+        url.queryItems = query.sorted { $0.key < $1.key }.map { .init(name: $0.key, value: $0.value) }
+    }
     var request = URLRequest(url: url.url!)
     request.httpMethod = method
     request.setValue("Bearer \(try token())", forHTTPHeaderField: "Authorization")
@@ -88,10 +169,24 @@ func call(_ method: String, _ path: String, _ query: [String: String] = [:], bod
         request.httpBody = try JSONSerialization.data(withJSONObject: ["data": body])
     }
     let (data, response) = try await URLSession.shared.data(for: request)
-    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+}
+
+/// One request; its status and its body. A status App Store Connect refuses fails, unless allowed.
+func exchange(_ method: String, _ path: String, _ query: [String: String] = [:], body: JSON? = nil,
+              allow: Set<Int> = []) async throws -> (Int, Data) {
+    let (status, data) = try await perform(method, path, query, body)
     guard (200..<300).contains(status) || allow.contains(status) else {
-        fail("\(method) \(path): App Store Connect said \(status): \(String(decoding: data, as: UTF8.self))", 1)
+        fail(appleSaid(method, path, status, data), 1)
     }
+    return (status, data)
+}
+
+/// One request; its status and its JSON. A status App Store Connect refuses fails, unless allowed.
+@discardableResult
+func call(_ method: String, _ path: String, _ query: [String: String] = [:], body: JSON? = nil,
+          allow: Set<Int> = []) async throws -> (Int, JSON) {
+    let (status, data) = try await exchange(method, path, query, body: body, allow: allow)
     return (status, (try? JSONSerialization.jsonObject(with: data) as? JSON) ?? [:])
 }
 
@@ -99,6 +194,19 @@ func items(_ json: JSON) -> [JSON] { json["data"] as? [JSON] ?? [] }
 func id(_ item: JSON?) -> String? { item?["id"] as? String }
 func attribute(_ item: JSON, _ name: String) -> String? { (item["attributes"] as? JSON)?[name] as? String }
 func ref(_ type: String, _ id: String) -> JSON { ["data": ["type": type, "id": id]] }
+
+/// The App Store version a review submission item points at, when the item names one.
+func linkedVersion(_ item: JSON) -> String? {
+    guard let relationships = item["relationships"] as? JSON,
+          let version = relationships["appStoreVersion"] as? JSON,
+          let data = version["data"] as? JSON,
+          let found = data["id"] as? String, !found.isEmpty else { return nil }
+    return found
+}
+
+func submissionIncludes(_ json: JSON, _ versionID: String) -> Bool {
+    items(json).contains { linkedVersion($0) == versionID }
+}
 
 /// The newest VALID build of this version on a platform: its id and its build number.
 func build(_ platform: String) async throws -> (id: String, number: String)? {
@@ -158,12 +266,20 @@ func submit(_ versionID: String, _ platform: String) async throws -> String {
         submission = id(made["data"] as? JSON)
     }
     guard let submission else { fail("App Store Connect made no \(platform) review submission", 1) }
-    // 409: the version is in it already, from a run that stopped before it submitted.
-    try await call("POST", "/v1/reviewSubmissionItems", body: [
+    // 409 is two answers. The version is already in the submission when its items include
+    // this version: a run that stopped before it submitted. Any other 409 is a refusal.
+    // Print App Store Connect's response and do not submit the empty review submission.
+    let (status, data) = try await exchange("POST", "/v1/reviewSubmissionItems", body: [
         "type": "reviewSubmissionItems",
         "relationships": ["reviewSubmission": ref("reviewSubmissions", submission),
                           "appStoreVersion": ref("appStoreVersions", versionID)],
     ], allow: [409])
+    if status == 409 {
+        let (_, listed) = try await call("GET", "/v1/reviewSubmissions/\(submission)/items")
+        if !submissionIncludes(listed, versionID) {
+            fail(appleSaid("POST", "/v1/reviewSubmissionItems", status, data), 1)
+        }
+    }
     try await call("PATCH", "/v1/reviewSubmissions/\(submission)", body: [
         "type": "reviewSubmissions", "id": submission, "attributes": ["submitted": true],
     ])
