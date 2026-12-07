@@ -42,6 +42,21 @@ func envValue(env []string, name string) (string, bool) {
 	return found[0], true
 }
 
+func TestRuntimeLaunchDropsLaunchdIdentity(t *testing.T) {
+	t.Setenv("XPC_SERVICE_NAME", "com.alexecollins.agentshost.daemon")
+	t.Setenv("XPC_FLAGS", "0x1")
+	t.Setenv("AGENTS_TEST_8840", "kept")
+	launch, _ := launchOf(t, "grok")
+	for _, kv := range launch.Env {
+		if strings.HasPrefix(kv, "XPC_") {
+			t.Fatalf("runtime inherited %s", strings.SplitN(kv, "=", 2)[0])
+		}
+	}
+	if v, ok := envValue(launch.Env, "AGENTS_TEST_8840"); !ok || v != "kept" {
+		t.Fatal("runtime lost an unrelated variable")
+	}
+}
+
 // Grok takes a deny list, as a profile in _meta, and reads its switches from a file of
 // the app's own, the person's GROK_CONFIG_PATH replaced.
 func TestGroksToolPolicy(t *testing.T) {

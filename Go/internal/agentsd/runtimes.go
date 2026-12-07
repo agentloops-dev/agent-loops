@@ -429,6 +429,8 @@ func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, accoun
 		env = withAccount(env, account)
 	}
 	env = append(env, d.startOpts().runtimeEnv...)
+	// A runtime and its children do not own the host's launchd service (#8840).
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "XPC_") })
 	l := withToolPolicy(acp.Launch{Command: path, Args: args, Env: env, Dir: dir, Name: r.Name, Attach: d.startOpts().attach}, r.ID)
 	for _, f := range toolPolicyFiles[r.ID] {
 		file := filepath.Join(root, "runtimes", f.name)
