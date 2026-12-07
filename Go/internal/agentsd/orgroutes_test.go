@@ -1060,6 +1060,8 @@ func TestAnOrgKeyReplacedAndRemoved(t *testing.T) {
 		var a wire.Agent
 		return method == "agent/changed" && json.Unmarshal(params, &a) == nil && a.ID == moved && a.State == wire.AgentStateRunning
 	})
+	// Running from the take of its words, a moment before they are in the transcript (#8161).
+	waitFor(t, "its first prompt", func() bool { return len(userMessages(d, moved)) > 0 })
 	m := d.Store.Agent(moved)
 	if m.AccountID != nil || store.FolderPath(m.Cwd) != dir || m.RuntimeID != "claude" {
 		t.Fatalf("%+v", m)

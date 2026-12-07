@@ -203,6 +203,8 @@ type Service struct {
 	controlMu      sync.Mutex
 	// moving is the move of the control plane that runs, if any (#6612).
 	moving moveState
+	// taking holds handover/take and handover/refuse in turn, so one wins (#8167).
+	taking sync.Mutex
 	// dialMachine is set by tests; nil opens a TCP connection (control/eligible, #6611).
 	dialMachine func(ctx context.Context, address string) error
 	// lookupMachine is set by tests; nil asks DNS for the domain a machine's control role
@@ -604,6 +606,10 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 // when the store already has its records. Started again after it took over: it serves,
 // as any copy would. A store with records that it never took is a handover that didn't
 // finish. Or it took over, then handed over again and forwards.
+//
+// Since #8167 it serves only records it took: an empty store is marked receiving, and a
+// store with that mark and no took mark receives again, so the old copy can ask how the
+// take went. A store from before the marks keeps the old rule.
 func (s *Service) startReceiving(ctx context.Context) error {
 	s.phase.set(phaseReceiving)
 	object, err := s.cfg.Store.Get(ctx, records.SettingsKey)
@@ -611,7 +617,19 @@ func (s *Service) startReceiving(ctx context.Context) error {
 		return err
 	}
 	if object == nil {
-		return nil
+		return s.putMark(ctx, receivingMarkKey, []byte("{}"))
+	}
+	if took, err := s.hasMark(ctx, tookMarkKey); err != nil || took {
+		if took {
+			s.phase.set(phaseServing)
+		}
+		return err
+	}
+	if receiving, err := s.hasMark(ctx, receivingMarkKey); err != nil || receiving {
+		if receiving {
+			s.log("receives again: the records here were copied, and it did not take over")
+		}
+		return err
 	}
 	var settings records.Settings
 	first := ""
@@ -635,6 +653,9 @@ func (s *Service) takeUpStore(ctx context.Context) error {
 		return err
 	}
 	if err := s.resumeForwardingIfMarked(ctx); err != nil {
+		return err
+	}
+	if err := s.resumeHandingIfMarked(ctx); err != nil {
 		return err
 	}
 	s.noteTeam()

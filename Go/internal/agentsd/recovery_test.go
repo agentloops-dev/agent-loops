@@ -519,3 +519,38 @@ func notices(d *Daemon, id wire.UUID) []string {
 	}
 	return out
 }
+
+// The write that takes a turn's words off the queue also moves the agent to Running
+// (#8161): a host that stops right after it leaves an agent that startup recovery picks up.
+// Before, the take left the agent Finished with an empty queue until a later write, and a
+// stop between the two lost the words (a lease's grant ran out with no turn).
+func TestTakingATurnsWordsLeavesTheAgentToPickUp(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	root := t.TempDir()
+	id := leftWorking(t, root, wire.AgentStateFinished, "fake-session", func(a *wire.Agent) {
+		a.EndedReason = reason(wire.EndedReasonEndTurn)
+	})
+	d, _ := start(t, root)
+	defer d.Shutdown()
+	d.change(id, func(a *wire.Agent) {
+		a.QueuedPrompts = []wire.QueuedPrompt{{ID: store.NewUUID(), Text: "The lease is yours.", From: wire.PromptOriginPerson}}
+	})
+
+	// The host stops here: after the take, before the turn's prompt reaches the runtime.
+	if _, _, ok := d.live(id).takeTurnWords(); !ok {
+		t.Fatal("not taken")
+	}
+	a := d.Store.Agent(id)
+	if a.State != wire.AgentStateRunning || len(a.QueuedPrompts) != 0 {
+		t.Fatalf("%s %+v", a.State, a.QueuedPrompts)
+	}
+	found := false
+	for _, l := range d.recoverLeftWorking() {
+		found = found || l.a.ID == id
+	}
+	if !found {
+		t.Fatal("not picked up after a restart")
+	}
+}

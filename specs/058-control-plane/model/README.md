@@ -51,7 +51,9 @@ Each model has a constant `Fixed` that turns on the fix that its bug proposes. T
 constants make the deliberately broken variants. `SessionMove` also has `RefusePrompts`,
 the fix of #8166 that the code has now: the source refuses prompts and `message_session`
 while its move is under way, and holds what is queued. Every configuration but
-`MovePromptsNotRefused` turns it on.
+`MovePromptsNotRefused` turns it on. In `StoreHandover`, `Fixed` is the fix of #8167, and
+the code has it now: every configuration but `StoreUnfixed` and `StoreUnfixedSameAddress`
+turns it on.
 
 ## Properties
 
@@ -78,10 +80,10 @@ are the counts of the search up to that counterexample.
 | `MoveRunsTwice` | SessionMove | durable move mark and check | `NeverLost` and `OneRunner` hold (exit 0) | 410 | 185 | 11 |
 | `MovePromptsNotRefused` | SessionMove | `RefusePrompts` off, the code before #8166 | `OneRunnerWhileMoving` violated (exit 12) | 72 | 49 | 6 |
 | `MoveBroken` | SessionMove | `LetGoFirst`: delete before the target has it | `NeverLost` violated (exit 12) | 62 | 48 | 6 |
-| `StoreFixed` | StoreHandover | the fix | Both hold (exit 0) | 325 | 159 | 13 |
-| `StoreFixedSameAddress` | StoreHandover | the fix, same address | Both hold (exit 0) | 290 | 141 | 13 |
-| `StoreCurrent` | StoreHandover | none, as the code is | `OneServes` violated (exit 12) | 85 | 52 | 8 |
-| `StoreSameAddress` | StoreHandover | none, same address | `OneServes` violated (exit 12) | 85 | 52 | 8 |
+| `StoreCurrent` | StoreHandover | none, as the code is (#8167 fixed) | Both hold (exit 0) | 311 | 148 | 13 |
+| `StoreSameAddress` | StoreHandover | none, same address | Both hold (exit 0) | 276 | 130 | 12 |
+| `StoreUnfixed` | StoreHandover | `Fixed` off, the code before #8167 | `OneServes` violated (exit 12) | 85 | 52 | 8 |
+| `StoreUnfixedSameAddress` | StoreHandover | `Fixed` off, same address | `OneServes` violated (exit 12) | 85 | 52 | 8 |
 | `StoreBroken` | StoreHandover | `NoFreeze`: copy while it takes writes | `NoLostWrite` violated (exit 12) | 73 | 41 | 7 |
 
 ### Counterexamples
@@ -111,7 +113,7 @@ Only `Fixed` (the durable move mark and the check) refuses it.
 **`MoveBroken`.** The source deletes its record and then sends `agents/moveIn`. The
 target goes offline, and the relay drops the request. The session is on no machine.
 
-**`StoreCurrent` and `StoreSameAddress`, a lost take (#8167).** The old copy
+**`StoreUnfixed` and `StoreUnfixedSameAddress`, a lost take (#8167, fixed).** The old copy
 freezes and copies. The new copy takes over, and the answer to `handover/take` is lost.
 `moveFailed` with `unfreeze` makes the old copy serve again, while the new copy also
 serves. The trace check below reaches the same state in a different way: the old copy
@@ -121,6 +123,17 @@ address there is never a mark ("This one stays frozen" is only in memory), so an
 restart of the old copy after a move makes it serve. Also with the same address, a new
 copy that restarts after the copy and before the take serves records that it did not
 take (`startReceiving`).
+
+The code now has the fix, so `StoreCurrent` and `StoreSameAddress` hold. Before
+`handover/take`, the old copy writes a handing-over mark in its store
+([`handing.go`](../../../Go/internal/controlplane/handing.go)). With the mark, a take with
+no answer and a restart keep the old copy frozen. It asks the new copy
+(`handover/status`) whether it took over. When the new copy still receives, the old copy
+tells it to refuse a later take (`handover/refuse`), and only then serves again. The
+forwarding mark ends the handing-over mark. With the same address, nothing ends it, so the
+old copy stays frozen after a restart. The new copy writes a took mark when it takes over.
+When it starts again with copied records and no took mark, it receives again and does not
+serve.
 
 **`StoreBroken`.** The old copy copies while it still serves. A member writes to the old
 copy after the copy has read the store. The new copy takes over without that write.
@@ -140,10 +153,11 @@ copy after the copy has read the store. The new copy takes over without that wri
 | `PromptHere`, `PromptThere` | A prompt to the session. With `RefusePrompts`, [`movingRefusal`](../../../Go/internal/agentsd/movingthere.go) refuses `agents/prompt`, `sendNow` and `message_session` while `moves.by` has the session, and the turn loop (`live.run`) holds what is queued until `endMove`. |
 | `Receive` | [`runMove`](../../../Go/internal/controlplane/controlmove.go): `moveReceive` asks the machine to start an empty copy with `--receive`. |
 | `Freeze`, `Copy`, `StepFails` | `setFrozen(true)` and `phaseFrozen` (memory only), then `copyStoreReporting`. `moveFailed(…, true)` unfreezes. |
-| `SendTake`, `Take`, `TakeAnswered` | `link.Call("handover/take")`. [`handoverTake`](../../../Go/internal/controlplane/handover.go) runs `takeUp` and `setEndpoints` to its own address, and serves. An error unfreezes the old copy. |
+| `SendTake`, `Take`, `TakeAnswered` | `markHanding`, then `link.Call("handover/take")`. [`handoverTake`](../../../Go/internal/controlplane/handover.go) runs `takeUp` and `setEndpoints` to its own address, writes the took mark, and serves. A refused copy takes nothing. An error goes to `Check`. |
+| `Check` | [`settleTake`](../../../Go/internal/controlplane/handing.go): `handover/status`, and `handover/refuse` when the new copy still receives. The old copy stays frozen until the new copy answers. |
 | `SetEndpoints`, `MarkForwarding` | `forwardTo`: `changeEndpoints` writes the settings, then the phase, then `markForwarding` writes the mark. With the same address there is no step. |
-| `CrashOld`, `RestartOld` | Startup's `takeUpStore`, then [`resumeForwardingIfMarked`](../../../Go/internal/controlplane/handover.go). Without a mark, the copy serves. |
-| `CrashNew`, `RestartNew` | [`startReceiving`](../../../Go/internal/controlplane/service.go). A copy of records whose first endpoint is not its own refuses to start. With the same address, it serves. |
+| `CrashOld`, `RestartOld` | Startup's `takeUpStore`, then [`resumeForwardingIfMarked`](../../../Go/internal/controlplane/handover.go) and `resumeHandingIfMarked`. With a handing-over mark, the copy stays frozen and goes to `Check`. Without either mark, it serves. |
+| `CrashNew`, `RestartNew` | [`startReceiving`](../../../Go/internal/controlplane/service.go). With the took mark, the copy serves. With the receiving mark and no took mark, it receives again. A store from before the marks keeps the old rule: a copy of records whose first endpoint is not its own refuses to start, and with the same address it serves. |
 
 ## Scope
 
@@ -185,21 +199,21 @@ answer."
 **`TestControlMoveRestartTrace`** (`Go/internal/controlplane/controlmovetrace_test.go`)
 uses the move rig. The old copy's store refuses the settings write after the take, so
 `forwardTo` stops before `changeEndpoints` is on disk, as a crash at that point would.
-Then the test starts the old copy again on its own store, at its own address.
+Then the test starts the old copy again on its own store, at its own address. Since the
+fix (#8167), the old copy finds its handing-over mark, stays frozen and forwards.
 
 | Go observation | Model actions |
 | --- | --- |
 | The old copy serves. There is no new copy. | `Init` |
 | The old copy is frozen. The new copy took over and serves. There is no mark, and no new endpoints in the old store. | `Receive`, `Freeze`, `Copy`, `SendTake`, `Take`, `TakeAnswered` |
-| The old copy starts again and serves. The new copy also serves. | `CrashOld`, `RestartOld` |
+| The old copy starts again, forwards to the new copy and writes the mark. The new copy serves. | `CrashOld`, `RestartOld`, `Check`, `SetEndpoints`, `MarkForwarding` |
 
-For each trace, the script runs three checks:
+The script runs these checks on the traces:
 
 | Check | Expected result |
 | --- | --- |
 | `MoveTrace`, `StoreTrace` | The model admits every row (exit 0). |
-| `StoreTraceDefect` | `OneServes` fails on the last row (exit 12). |
 | `MoveTraceInvalid`, `StoreTraceInvalid` | A row that cannot happen is appended. TLC must reject it after it accepts the recorded rows (deadlock, exit 11). |
 
-The session trace checks recovery from a lost reply. The store trace still records
-the behaviour before its fix.
+The session trace checks `NeverLost` after a lost reply. The store trace checks
+`OneServes` after the old copy restarts.

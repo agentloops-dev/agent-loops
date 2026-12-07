@@ -1541,12 +1541,7 @@ func (d *Daemon) endWait(agent wire.UUID, by wire.EventWaitEndingCanceller, quie
 func (d *Daemon) matchWaits(e wire.Event) {
 	for _, a := range d.Store.LiveAgents() {
 		w := a.EventWait
-		// An agent's own events do not wake it, but for its own grant, which is the one
-		// thing its place in a line waits for (#2361), and the end of its own background
-		// commands, which wakes only it (#4577).
-		own := e.Details["agent"] == string(a.ID)
-		if w == nil || !d.inScope(e, &a) || !waitMatches(w, e) || own && e.Name != "lease.granted" && e.Name != backgroundEndedEvent ||
-			!own && e.Name == backgroundEndedEvent {
+		if w == nil || !d.wakesOn(&a, w, e) {
 			continue
 		}
 		if w.Ending == nil {
@@ -1562,6 +1557,15 @@ func (d *Daemon) matchWaits(e wire.Event) {
 			d.countExtraWakeMatch(a, w, m, e)
 		}
 	}
+}
+
+// wakesOn is whether e answers the agent's wait w. An agent's own events do not wake it,
+// but for its own grant, which is the one thing its place in a line waits for (#2361), and
+// the end of its own background commands, which wakes only it (#4577).
+func (d *Daemon) wakesOn(a *wire.Agent, w *wire.EventWait, e wire.Event) bool {
+	own := e.Details["agent"] == string(a.ID)
+	return d.inScope(e, a) && waitMatches(w, e) && (!own || e.Name == "lease.granted" || e.Name == backgroundEndedEvent) &&
+		(own || e.Name != backgroundEndedEvent)
 }
 
 // countExtraWakeMatch counts e in the wake prompt of a wait that was woken by the match m
@@ -1818,9 +1822,13 @@ func (d *Daemon) resumeEventWaits() {
 					a.EventWait = &w
 				}
 			})
+			w = d.Store.Agent(a.ID).EventWait
+		}
+		if w.Ending == nil {
+			d.rematchWait(a.ID, w)
 			continue
 		}
-		if w.Ending != nil && w.ResumePromptID != nil && len(a.QueuedPrompts) > 0 && a.QueuedPrompts[0].ID == *w.ResumePromptID {
+		if w.ResumePromptID != nil && len(a.QueuedPrompts) > 0 && a.QueuedPrompts[0].ID == *w.ResumePromptID {
 			var pos *int64
 			if m := w.Ending.Matched; m != nil {
 				p := m.Position
@@ -1830,6 +1838,39 @@ func (d *Daemon) resumeEventWaits() {
 		}
 	}
 	d.waitDeadlinesPassed()
+}
+
+// rematchWait wakes an open wait on the first logged event that answers it (#8157): the
+// last host logged the event and stopped before matchWaits ran. An event after the
+// deadline does not count, as the deadline would have ended the wait first.
+func (d *Daemon) rematchWait(id wire.UUID, w *wire.EventWait) {
+	a := d.Store.Agent(id)
+	if a == nil || a.State == wire.AgentStateArchived {
+		return
+	}
+	var hits []wire.Event
+	d.eventMu.Lock()
+	for _, e := range d.eventList {
+		if w.Deadline != nil && e.At.Time().After(w.Deadline.Time()) {
+			continue
+		}
+		if d.wakesOn(a, w, e) {
+			hits = append(hits, copyEvent(e))
+		}
+	}
+	d.eventMu.Unlock()
+	if len(hits) == 0 {
+		return
+	}
+	d.wakeWait(*a, w, hits[0], "")
+	for _, e := range hits[1:] {
+		a := d.Store.Agent(id)
+		if a == nil || a.EventWait == nil || a.EventWait.ID != w.ID || a.EventWait.Ending == nil ||
+			a.EventWait.Ending.Matched == nil || a.EventWait.ResumePromptID == nil {
+			return
+		}
+		d.countExtraWakeMatch(*a, a.EventWait, a.EventWait.Ending.Matched, e)
+	}
 }
 
 func (d *Daemon) stopEventWaits() {
