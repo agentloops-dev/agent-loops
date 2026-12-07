@@ -302,6 +302,9 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
 	d.setupWake = make(chan struct{}, 1)
+	// Made before any goroutine runs: a resumed session's event can kick it before
+	// startAutopilot, which only reads it (#8858).
+	d.autopilotKick = make(chan struct{}, 1)
 	d.removedConnectors = d.openRemovedConnectors()
 	d.repoAliases = d.openRepoAliases()
 	d.optionCache = d.openOptionCache()
