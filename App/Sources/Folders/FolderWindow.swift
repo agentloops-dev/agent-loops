@@ -347,8 +347,10 @@ struct FolderWindowColumns: View {
 /// A folder's window's sidebar (#1089): New Session, Pinned and Needs You of this
 /// folder only, its sessions, workflows and pages, and Folder Settings… at the foot.
 /// No Status, no Usage and no other folders: those are the main window's. A project's
-/// window (#8729) lists each of the project's folders the same way.
+/// window (#8729) lists each of the project's folders the same way, and has the project's
+/// own search, Needs you with the machine and account cards, and every smart group (#8731).
 private struct FolderWindowSidebar: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
@@ -357,24 +359,44 @@ private struct FolderWindowSidebar: View {
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".folderWindow")
     @State private var picked: Set<SidebarItem> = []
     @FocusState private var listFocused: Bool
+    /// A project window's search field (#8731): its own, so the main window's is not moved.
+    @State private var query = ""
+    /// What the folds filter by: the field's words once typing pauses (#176).
+    @State private var searched = ""
 
-    /// Pinned and Needs You, as Settings ▸ Sidebar has them on: Working and Unread are
-    /// this folder's sessions, so they stay in its list (#1089).
+    private var isProject: Bool { window.project != nil }
+
+    /// A folder's window: Pinned and Needs You, as Settings ▸ Sidebar has them on: Working and
+    /// Unread are this folder's sessions, so they stay in its list (#1089). A project's window:
+    /// every group Settings ▸ Sidebar has on, as the main window has them (#8731).
     private var smartGroups: Set<SidebarSmartRow> {
-        SidebarSmartRow.on(off: smartOff).intersection([.pinned, .needsYou])
+        let on = SidebarSmartRow.on(off: smartOff)
+        return isProject ? on : on.intersection([.pinned, .needsYou])
     }
 
     private var folders: [DaemonAPI.FolderSummary] { [summary] + others }
 
+    /// A secret offer shows here when this project has a folder on its machine, or when no
+    /// project has (#8731).
+    private func showsOffer(_ offer: DaemonAPI.SecretOffer) -> Bool {
+        ProjectWindowCards.showsOffer(on: offer.machine, projectMachines: model.machineIDs(of: folders),
+                                      machinesWithFolders: model.machineIDs(of: model.liveFolders))
+    }
+
     var body: some View {
         List(selection: $picked) {
+            if isProject {
+                // The machine and account cards, the same in every window (#8731).
+                AccountCards(showsOffer: showsOffer, inProjectWindow: true)
+            }
             ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
-                SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: "")
+                SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
             }
             // A project's folders are one group, as the main window's sidebar has them (#3278).
-            FolderFold(summary: summary, folds: folds, query: "", smartGroups: smartGroups, inWindow: true,
+            FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
                        others: others)
         }
+        .modifier(ProjectSearch(isOn: isProject, query: $query, searched: $searched))
         .listStyle(.sidebar)
         .focused($listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
@@ -410,6 +432,29 @@ private struct FolderWindowSidebar: View {
     }
 }
 
+/// A project window's search (#8731): the project's sessions only, filtered as the main
+/// window's sidebar filters what it holds, once typing pauses (#176). A folder's window has none.
+private struct ProjectSearch: ViewModifier {
+    let isOn: Bool
+    @Binding var query: String
+    @Binding var searched: String
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content
+                .searchable(text: $query, placement: .sidebar, prompt: SessionSearchWords.prompt)
+                .task(id: query) {
+                    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+                    guard !Task.isCancelled, words != searched else { return }
+                    searched = words
+                }
+        } else {
+            content
+        }
+    }
+}
+
 /// New Session over a folder's window's sidebar (#5447; was the list's first row): in this
 /// folder, with no menu of others, as the main window's New (#7903) has it with the rest.
 private struct FolderNewSessionButton: View {
@@ -441,7 +486,9 @@ private struct FolderWindowToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
-            let elsewhere = model.needingYou(besides: Set(([summary] + others).map(\.key)))
+            // A project's window counts only its project (#8731): no other project's sessions.
+            let elsewhere = window.project == nil ? model.needingYou(besides: Set(([summary] + others).map(\.key)))
+                : (count: 0, first: nil)
             if elsewhere.count > 0 {
                 Button {
                     guard let agent = elsewhere.first else { return }

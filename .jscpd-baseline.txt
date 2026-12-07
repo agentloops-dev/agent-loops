@@ -26,14 +26,12 @@ App/Sources/ContentView.swift <-> App/Sources/Folders/FolderWindow.swift
 App/Sources/Control/ControlProvidersPage.swift <-> App/Sources/Control/ControlProvidersPage.swift
 App/Sources/Elicitation/ElicitationView.swift <-> Remote/Sources/Elicitation/ElicitationSheet.swift
 App/Sources/Elicitation/ElicitationView.swift <-> Remote/Sources/Elicitation/FormPages.swift
+App/Sources/Folders/AccountCards.swift <-> Remote/Sources/Sidebar/RemoteSidebar.swift
 App/Sources/Folders/ArchivedPages.swift <-> Remote/Sources/Folders/ArchivedPages.swift
 App/Sources/Folders/ArchivedPages.swift <-> Remote/Sources/Folders/ArchivedPages.swift
 App/Sources/Folders/ArchivedPages.swift <-> Remote/Sources/Folders/ArchivedPages.swift
 App/Sources/Folders/ArchivedPages.swift <-> Remote/Sources/Folders/ArchivedPages.swift
 App/Sources/Folders/ArchivedPages.swift <-> Remote/Sources/Folders/ArchivedPages.swift
-App/Sources/Folders/FolderListView.swift <-> Remote/Sources/Sidebar/RemoteSidebar.swift
-App/Sources/Folders/FolderListView.swift <-> Remote/Sources/Sidebar/RemoteSidebar.swift
-App/Sources/Folders/FolderListView.swift <-> Remote/Sources/Sidebar/RemoteSidebar.swift
 App/Sources/Folders/FolderRow.swift <-> Remote/Sources/Sidebar/FolderRow.swift
 App/Sources/Folders/FolderRow.swift <-> Remote/Sources/Sidebar/FolderRow.swift
 App/Sources/Folders/FolderRow.swift <-> Remote/Sources/Sidebar/FolderRow.swift
