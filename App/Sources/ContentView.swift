@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var columns = NavigationSplitViewVisibility.all
     /// Meeting mode (#7585): a meeting's session has the Transcript | Chat switch.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
+    /// One window per project (#8728): this window is Welcome to Dragon Rider then (#8733).
+    @AppStorage(FeatureFlag.projectWindows.key, store: WindowDefaults.store) private var projectWindowsOn = false
 
     /// Put the file the selected agent asked about in front of the user.
     ///
@@ -378,6 +380,10 @@ struct ContentView: View {
                 // After Submit: the plan page, with the first-build session's chat, until
                 // Open Agents (#5053, spec 5048 section 5).
                 FirstBuildPlanView()
+            } else if projectWindowsOn {
+                // One window per project (#8728): this window is Welcome to Dragon Rider, the
+                // no-project window (#8733). A project's sessions are in its own window.
+                WelcomeView(requests: requests)
             } else {
                 // Two columns (#145): the one sidebar, then what is being read, with the
                 // inspector beside a chat.
@@ -443,7 +449,9 @@ struct ContentView: View {
             model.open(fileURL, on: model.selectedFolderHost)
             return .handled
         })
-        .task { await model.stayConnected() }
+        // With project windows on, the model keeps it: the main window is Welcome to Dragon
+        // Rider then, which closes when a project window opens (#8733).
+        .task { if projectWindowsOn { model.keepConnected() } else { await model.stayConnected() } }
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {

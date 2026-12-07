@@ -91,7 +91,11 @@ struct ProjectWindow: View {
             .followsPick(window: $window, chat: $chat)
             // Where a machine's or an account's notification opens (#8735): the window last
             // opened or brought to the front.
-            .onAppear { if let key { model.lastProjectWindow = key } }
+            .onAppear {
+                if let key { model.lastProjectWindow = key }
+                // Restored with no main window, it is what connects (#8733).
+                model.keepConnected()
+            }
             .onChange(of: appearsActive) {
                 if appearsActive, let key { model.lastProjectWindow = key }
             }

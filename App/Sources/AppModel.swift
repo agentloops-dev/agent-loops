@@ -1133,8 +1133,26 @@ final class AppModel {
     /// the window was closed, waiting for the window's state.
     @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
     /// The project window last in front (#8735): where a machine's or an account's
-    /// notification opens.
-    @ObservationIgnored var lastProjectWindow: ProjectWindowKey?
+    /// notification opens, and what a Dock click with no window opens again (#8733). Kept
+    /// for the next start-up.
+    @ObservationIgnored var lastProjectWindow: ProjectWindowKey? = WindowDefaults.store
+        .string(forKey: AppModel.lastProjectWindowKey).flatMap(ProjectWindowKey.init(stored:)) {
+        didSet {
+            guard lastProjectWindow != oldValue else { return }
+            WindowDefaults.store.set(lastProjectWindow?.stored, forKey: Self.lastProjectWindowKey)
+        }
+    }
+    static let lastProjectWindowKey = "lastProjectWindow"
+    /// Whether the connection is kept by the model rather than by the main window (#8733):
+    /// with `project-windows` on, every window can close and the app stays connected.
+    @ObservationIgnored private var connectionKept = false
+
+    /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
+    func keepConnected() {
+        guard !connectionKept else { return }
+        connectionKept = true
+        Task { await stayConnected() }
+    }
 
     func scrollToEnd() { scrollToEndToken += 1 }
 
