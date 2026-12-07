@@ -6,6 +6,9 @@
 # Everything else in this skill takes the root as its first argument.
 set -euo pipefail
 
+# A scratch process must leave the parent host's launchd identity behind.
+for name in ${!XPC_@}; do unset "$name"; done
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 # Debug, always, for a walk: its scratch hooks (AGENTS_TEST_*, -open-agent, events/raise)
 # are Debug-only. --config Live is for timing what ship-app puts live (#220).
