@@ -68,6 +68,10 @@ func movingPairWith(t *testing.T, hold chan struct{}, lose bool) (here, there *D
 			var f wire.FolderSummary
 			f, err = there.receive(*s.Receive)
 			out.Folder = &f
+		case s.MoveResolve != nil:
+			step = "moveResolve"
+			resolved, resolveErr := there.moveResolve(*s.MoveResolve)
+			out.MoveResolve, err = &resolved, resolveErr
 		case s.MoveIn != nil:
 			if hold != nil {
 				<-hold
@@ -421,5 +425,51 @@ func TestPromptWhileMovingIsRefused(t *testing.T) {
 	}
 	if last.Problem != nil || here.Store.Agent(a.ID) != nil || there.Store.Agent(a.ID) == nil {
 		t.Fatal(moveWords(last))
+	}
+}
+
+func TestSessionMoveResolveFencesLateArrival(t *testing.T) {
+	t.Parallel()
+
+	here, there, _, _ := movingPair(t)
+	folder := repo(t)
+	a := seeded(t, here, folder, nil)
+	up, err := here.exportForMove(&a, "pc", a)
+	must(t, err)
+
+	check := wire.SessionMoveResolve{AgentID: a.ID, Upload: up}
+	for range 2 {
+		got, err := there.moveResolve(check)
+		must(t, err)
+		if got.Arrived == nil || *got.Arrived {
+			t.Fatalf("expected a confirmed cancellation, got %+v", got)
+		}
+	}
+	in := wire.SessionMoveIn{Upload: up, Folder: folder, From: wire.StartedFrom{Machine: "mac"}}
+	if err := there.moveIn(in); err == nil {
+		t.Fatal("the late move restored the cancelled upload")
+	}
+	if here.Store.Agent(a.ID) == nil || there.Store.Agent(a.ID) != nil {
+		t.Fatal("the source must keep the only copy")
+	}
+}
+
+func TestSessionMoveMarkBlocksPromptsAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	here, _ := start(t, root)
+	a := seeded(t, here, repo(t), nil)
+	must(t, here.saveMachineMove(a.ID, pendingMachineMove{Machine: "pc-id", Name: "pc", Upload: a.ID}))
+	here.Shutdown()
+
+	again, c := start(t, root)
+	moves := again.movesUnderWay()
+	if len(moves) != 1 || moves[0].AgentID != a.ID || moves[0].MachineName != "pc" {
+		t.Fatalf("move guard missing after restart: %+v", moves)
+	}
+	err := c.callError(t, 1, "agents/prompt", map[string]any{"agentID": a.ID, "text": "continue", "from": "person"})
+	if !strings.Contains(err.Message, "is moving to pc") {
+		t.Fatal(err)
 	}
 }

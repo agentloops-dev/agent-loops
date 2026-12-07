@@ -31,6 +31,7 @@ var CallAgentsLabelVocabulary = Method[LabelVocabularyRequest, []string]{"agents
 var CallAgentsList = Method[ListRequest, []Agent]{"agents/list"}
 var CallAgentsMove = Method[MoveRequest, MoveAnswer]{"agents/move"}
 var CallAgentsMoveIn = Method[SessionMoveIn, Empty]{"agents/moveIn"}
+var CallAgentsMoveResolve = Method[SessionMoveResolve, SessionMoveResolved]{"agents/moveResolve"}
 var CallAgentsMoveToMachine = Method[MoveToMachineRequest, MoveToMachineAnswer]{"agents/moveToMachine"}
 var CallAgentsMoves = Method[Empty, []MoveNotification]{"agents/moves"}
 var CallAgentsOptions = Method[OptionsRequest, OptionsResponse]{"agents/options"}
