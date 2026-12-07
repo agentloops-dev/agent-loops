@@ -145,7 +145,7 @@ struct PromptsList: View {
                         isLoadingEarlier = false
                     }
                 }
-                .buttonStyle(.borderless)
+                .paperLink()
             }
         }
         .appText(.supporting)
@@ -182,7 +182,7 @@ private struct PromptsListRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityHint("Goes to this prompt in the chat")
             #if os(iOS)
             // A touch screen has no right click: the row's menu is one tap away too.
@@ -193,7 +193,7 @@ private struct PromptsListRow: View {
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             #endif
         }
         .appText(.supporting)

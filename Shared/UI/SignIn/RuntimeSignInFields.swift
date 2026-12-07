@@ -35,7 +35,7 @@ struct SignInLinkRow: View {
             .accessibilityLabel(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyLink)
         }
         // In a form's row on the phone, a tap on one must not press the other.
-        .buttonStyle(.borderless)
+        .paperIconButton(.borderless)
         .task(id: copies) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -93,7 +93,7 @@ struct PastedCodeField: View {
         } label: {
             Image(icon: "doc.on.clipboard")
         }
-        .buttonStyle(.borderless)
+        .paperIconButton(.borderless)
         .help(RuntimeSignInWords.pasteCodeLabel)
         .accessibilityLabel(RuntimeSignInWords.pasteCodeLabel)
         #else

@@ -126,7 +126,7 @@ struct WorkPlanningSplit: View {
                         .background { if record.id == selectedID { PaperSelectionRow() } }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .paperRowButton()
                     .accessibilityAddTraits(record.id == selectedID ? .isSelected : [])
                 }
             }
@@ -289,7 +289,7 @@ private struct WorkPlanningIssueRow: View {
             .padding(.horizontal, 8).padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .paperRow()
         .contextMenu { menu }
         .accessibilityHint("Opens the issue")

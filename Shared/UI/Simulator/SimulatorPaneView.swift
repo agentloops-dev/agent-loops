@@ -151,7 +151,7 @@ struct SimulatorPaneView: View {
             .accessibilityLabel("List the simulators again")
         }
         .appText(.supporting)
-        .buttonStyle(.borderless)
+        .paperIconButton(.borderless)
         .heldAlert(
             "Shut down \(askingShutDown?.name ?? "the simulator")?",
             isPresented: Binding(get: { askingShutDown != nil }, set: { if !$0 { askingShutDown = nil } }),
