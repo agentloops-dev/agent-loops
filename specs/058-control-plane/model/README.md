@@ -48,7 +48,10 @@ over. Members can write to the old copy whenever it serves. With `SameAddress`, 
 copy answers at the old copy's address, so the old copy does not forward.
 
 Each model has a constant `Fixed` that turns on the fix that its bug proposes. The other
-constants make the deliberately broken variants.
+constants make the deliberately broken variants. `SessionMove` also has `RefusePrompts`,
+the fix of #8166 that the code has now: the source refuses prompts and `message_session`
+while its move is under way, and holds what is queued. Every configuration but
+`MovePromptsNotRefused` turns it on.
 
 ## Properties
 
@@ -57,6 +60,7 @@ constants make the deliberately broken variants.
 | SessionMove | `NeverLost` | The session is on a machine, or a request carries it to one. |
 | SessionMove | `OneHome` | Both machines list the session only while the source knows that it moves. |
 | SessionMove | `OneRunner` | The session never runs on two machines at the same time. |
+| SessionMove | `OneRunnerWhileMoving` | The session never runs on two machines at the same time while the source's move is under way. |
 | StoreHandover | `OneServes` | At most one copy serves. |
 | StoreHandover | `NoLostWrite` | The old copy accepts no write after the copy read its store, once the new copy has taken over. |
 
@@ -69,10 +73,11 @@ are the counts of the search up to that counterexample.
 | Configuration | Model | What changes | Verdict | Generated | Distinct | Depth |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | `MoveFixed` | SessionMove | the fix | All three hold (exit 0) | 410 | 185 | 11 |
-| `MoveNeverLost` | SessionMove | none, as the code is | `NeverLost` holds (exit 0) | 460 | 186 | 11 |
-| `MoveCurrent` | SessionMove | none, as the code is | `OneHome` violated (exit 12) | 73 | 50 | 6 |
-| `MoveRunsTwice` | SessionMove | none, as the code is | `OneRunner` violated (exit 12) | 72 | 49 | 6 |
-| `MoveBroken` | SessionMove | `LetGoFirst`: delete before the target has it | `NeverLost` violated (exit 12) | 77 | 55 | 6 |
+| `MoveNeverLost` | SessionMove | none, as the code is | `NeverLost` and `OneRunnerWhileMoving` hold (exit 0) | 325 | 148 | 10 |
+| `MoveCurrent` | SessionMove | none, as the code is | `OneHome` violated (exit 12) | 56 | 42 | 6 |
+| `MoveRunsTwice` | SessionMove | none, as the code is | `OneRunner` violated (exit 12) | 102 | 69 | 7 |
+| `MovePromptsNotRefused` | SessionMove | `RefusePrompts` off, the code before #8166 | `OneRunnerWhileMoving` violated (exit 12) | 72 | 49 | 6 |
+| `MoveBroken` | SessionMove | `LetGoFirst`: delete before the target has it | `NeverLost` violated (exit 12) | 62 | 48 | 6 |
 | `StoreFixed` | StoreHandover | the fix | Both hold (exit 0) | 325 | 159 | 13 |
 | `StoreFixedSameAddress` | StoreHandover | the fix, same address | Both hold (exit 0) | 290 | 141 | 13 |
 | `StoreCurrent` | StoreHandover | none, as the code is | `OneServes` violated (exit 12) | 85 | 52 | 8 |
@@ -88,10 +93,18 @@ session and starts it again. Both machines list the session, and neither knows a
 other. A source crash between the target's answer and `letGo` gives the same state,
 because the move is kept only in memory (`moves.by`).
 
-**`MoveRunsTwice`, a prompt during the move (#8166).** While `agents/moveIn` is
-on its way, the target restores the working session and starts it again. A prompt to the
-source (from the person or from `message_session`) starts its runtime again too. Nothing
-refuses a prompt while a move is under way, so the session runs on both machines.
+**`MovePromptsNotRefused`, a prompt during the move (#8166, fixed).** While
+`agents/moveIn` is on its way, the target restores the working session and starts it
+again. A prompt to the source (from the person or from `message_session`) starts its
+runtime again too, so the session runs on both machines. The code now refuses the prompt
+while the move is under way (`movingRefusal`), and the source's turn loop holds what is
+queued until the move ends, so `MoveNeverLost` checks that `OneRunnerWhileMoving` holds.
+
+**`MoveRunsTwice`, a prompt after a lost answer (#8165).** With prompts refused during
+the move, the session still runs twice after the move ends: the target restores it and
+starts it again, its answer is lost, and the source says "It stays here." A prompt to the
+source is not refused then, because the source does not know that the target has it.
+Only `Fixed` (the durable move mark and the check) refuses it.
 
 **`MoveBroken`.** The source deletes its record and then sends `agents/moveIn`. The
 target goes offline, and the relay drops the request. The session is on no machine.
@@ -121,7 +134,7 @@ copy after the copy has read the store. The new copy takes over without that wri
 | `DropRequest`, `LoseReply`, `Timeout` | `deliverPeer` gives nil: "… did not answer." `endMove` says "It stays here." |
 | `Answer` | `letGo` deletes the record here (`Store.Delete`) and broadcasts `agent/removed`. |
 | `CrashSource`, `RestartSource` | The record is on disk, so startup lists the session again. `moves.by` and `machineMoves` are lost. |
-| `PromptHere`, `PromptThere` | A prompt to the session. Nothing checks `alreadyMoving`, except a second move. |
+| `PromptHere`, `PromptThere` | A prompt to the session. With `RefusePrompts`, [`movingRefusal`](../../../Go/internal/agentsd/movingthere.go) refuses `agents/prompt`, `sendNow` and `message_session` while `moves.by` has the session, and the turn loop (`live.run`) holds what is queued until `endMove`. |
 | `Receive` | [`runMove`](../../../Go/internal/controlplane/controlmove.go): `moveReceive` asks the machine to start an empty copy with `--receive`. |
 | `Freeze`, `Copy`, `StepFails` | `setFrozen(true)` and `phaseFrozen` (memory only), then `copyStoreReporting`. `moveFailed(…, true)` unfreezes. |
 | `SendTake`, `Take`, `TakeAnswered` | `link.Call("handover/take")`. [`handoverTake`](../../../Go/internal/controlplane/handover.go) runs `takeUp` and `setEndpoints` to its own address, and serves. An error unfreezes the old copy. |

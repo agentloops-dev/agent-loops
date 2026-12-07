@@ -13,16 +13,20 @@ import (
 )
 
 // The helper limits count across the project (#3281): in every folder of it on this
-// machine, and on the person's other machines through the control plane; a lead does not
-// count, and a machine the control plane does not answer counts alone and says so.
+// machine, and on the person's other machines through the control plane; every session not
+// archived counts, a lead's and a person's too (#8784), and a machine the control plane does
+// not answer counts alone and says so.
 
 func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
-	d, _ := start(t, t.TempDir())
+	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	mine, clone, other := projectFolder(t, "p-agents"), projectFolder(t, "p-agents"), projectFolder(t, "p-other")
+	// Every session counts in the total (#8784): leave room for the ones this test makes.
+	nine := int64(9)
+	c.call(t, 1, "policy/setYours", wire.SetYourPolicyRequest{Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &nine}}, Revision: 1})
 	me := seeded(t, d, mine, func(a *wire.Agent) {
 		a.State, a.EndedReason, a.Title = wire.AgentStateRunning, nil, new("Plans lead")
 		a.Labels = []wire.SessionLabel{{Value: "lead", Owner: wire.SessionLabelOwnerPerson, AddedAt: now()}}
@@ -36,15 +40,15 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 		})
 	}
 	helper(clone, "lane in the clone", wire.AgentStateRunning)
-	// A lead started by another session does not count; another project's helper neither.
+	// A lead started by another session counts too; another project's helper does not.
 	helper(clone, "a second lead", wire.AgentStateRunning, "lead")
 	helper(other, "another project's", wire.AgentStateRunning)
 
 	// No control plane: this machine's folders of the project, and no words about it.
-	if p := d.helperPlaces(mine); p != "1 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(mine); p != "3 running, 3 of 9 not archived" {
 		t.Fatal(p)
 	}
-	if p := d.helperPlaces(other); p != "1 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(other); p != "1 running, 1 of 9 not archived" {
 		t.Fatal(p)
 	}
 
@@ -81,13 +85,13 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	})
 	d.countProject(mine)
 	d.countProject(clone) // the same project: the count is fresh, so not asked again
-	if p := d.helperPlaces(mine); p != "2 running, 2 of 5 not archived, 1 queued (laptop did not answer, so its helpers are not in it)" {
+	if p := d.helperPlaces(mine); p != "6 running, 6 of 9 not archived, 1 queued (laptop did not answer, so its helpers are not in it)" {
 		t.Fatal(p)
 	}
 	if asked != 1 {
 		t.Fatalf("asked %d times", asked)
 	}
-	if p := d.helperPlaces(other); p != "1 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(other); p != "1 running, 1 of 9 not archived" {
 		t.Fatal(p)
 	}
 
@@ -97,7 +101,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	m := appClient(t, d, me.ID)
 	m.post("initialize", map[string]any{}, 1)
 	text, _ := m.tool(2, "start_session", map[string]any{"prompt": "wait for me"})
-	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.Contains(text, "This project now has 4 running, 4 of 5 not archived, 1 queued "+
+	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.Contains(text, "This project now has 8 running, 8 of 9 not archived, 1 queued "+
 		"(laptop did not answer, so its helpers are not in it).") {
 		t.Fatal(text)
 	}
@@ -105,7 +109,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	// At the total the next is refused, never queued, and the refusal names the
 	// limit and the count.
 	text, isErr := m.tool(3, "start_session", map[string]any{"prompt": "Too many"})
-	if !isErr || !strings.Contains(text, "this project already has 5 of 5 sessions started by sessions not yet archived (helpers.mostNotArchived)") ||
+	if !isErr || !strings.Contains(text, "this project already has 9 of 9 sessions not yet archived (helpers.mostNotArchived)") ||
 		!strings.Contains(text, "“lane on the pc (on pc)”") {
 		t.Fatal(text)
 	}
@@ -118,7 +122,7 @@ func TestHelperLimitsCountAcrossTheProject(t *testing.T) {
 	delete(d.projectCounts.last, "p-agents")
 	d.projectCounts.mu.Unlock()
 	d.countProject(mine)
-	if p := d.helperPlaces(mine); p != "4 running, 4 of 5 not archived (counted on this machine only: "+
+	if p := d.helperPlaces(mine); p != "6 running, 6 of 9 not archived (counted on this machine only: "+
 		"the control plane did not answer, so the project's other machines are not in it)" {
 		t.Fatal(p)
 	}
@@ -141,7 +145,7 @@ func TestHelperLimitsOfAFolderInNoProject(t *testing.T) {
 		return nil, errors.New("no")
 	})
 	d.countProject(dir)
-	if p := d.helperPlaces(dir); p != "0 running, 0 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "0 running, 1 of 5 not archived" {
 		t.Fatal(p)
 	}
 	if w := scopeTitle(dir); w != "This folder" {

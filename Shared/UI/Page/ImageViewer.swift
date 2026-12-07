@@ -101,7 +101,7 @@ struct ImageViewer: View {
                 .background(Self.arrowFill, in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .paperIconButton()
         .help("\(name) (\(key))")
         .accessibilityLabel(name)
         .opacity(target == nil ? 0 : 1)
@@ -146,7 +146,7 @@ struct ImageViewer: View {
                     .help("Zoom In (⌘+)")
                     .accessibilityLabel("Zoom In")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             Button("Done") { dismiss() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.paperProminent)

@@ -60,14 +60,13 @@ check Trace LeaseTrace 0 'Model checking completed. No error has been found.'
 check Invalid LeaseTrace 11 'Deadlock reached'
 grep -Fxq '/\ step = 6' Invalid.log
 
-# The lease queue (#8041). QueueFaithful is the Go code as it is: it finds
-# the lost lease timer after a restart (#8160). Swap its expectation
-# for exit 0 when that bug is fixed and ArmTimerOnLoad describes Go.
-check QueueFaithful LeaseQueue 13 'Temporal properties were violated'
+# The lease queue (#8041). QueueFaithful is the Go code as it is: since
+# #8160, reading the book arms the lease timer (ArmTimerOnLoad).
+check QueueFaithful LeaseQueue 0 'Model checking completed. No error has been found.'
 check QueueFixed LeaseQueue 0 'Model checking completed. No error has been found.'
 check QueueBrokenExtend LeaseQueue 13 'Temporal properties were violated'
 check QueueBrokenOrder LeaseQueue 12 'Invariant InOrder is violated'
 check QueueBrokenPlaces LeaseQueue 12 'Invariant WithinPlaces is violated'
 check QueueTrace QueueTrace 0 'Model checking completed. No error has been found.'
 check QueueInvalid QueueTrace 11 'Deadlock reached'
-grep -Fxq '/\ step = 15' QueueInvalid.log
+grep -Fxq '/\ step = 14' QueueInvalid.log

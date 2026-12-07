@@ -63,7 +63,11 @@ func TestALocalHelperStartIsRefusedOnlyAtTheTotal(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
-		"helpers": map[string]any{"mostNotArchived": 2}}})
+		"helpers": map[string]any{"mostNotArchived": 3}}})
+	if d.hasProjectAdmission(dir) {
+		t.Fatal("this folder must have no project admission")
+	}
+	// A person started the lead: it counts in the total too (#8784).
 	lead := seeded(t, d, dir, nil)
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
@@ -78,18 +82,51 @@ func TestALocalHelperStartIsRefusedOnlyAtTheTotal(t *testing.T) {
 		started = append(started, id)
 	}
 	text, isErr := m.tool(5, "start_session", map[string]any{"prompt": "wait for me"})
-	if !isErr || !strings.HasPrefix(text, "Nothing was started: ") || !strings.Contains(text, "2 of 2 sessions started by sessions not yet archived (helpers.mostNotArchived)") {
+	if !isErr || !strings.HasPrefix(text, "Nothing was started: ") || !strings.Contains(text, "3 of 3 sessions not yet archived (helpers.mostNotArchived)") {
 		t.Fatal(text)
 	}
 	if q := d.helperQueue(dir); len(q) != 0 {
 		t.Fatalf("a refused start must not queue: %+v", q)
 	}
-	// A person is never refused.
+	// A person is never refused, at or over the total, and their session counts in it.
 	mine := startAgent(t, c, 6, dir, "mine")
 	waitFor(t, "the person's start", func() bool { a := d.Store.Agent(mine); return a != nil && a.State != wire.AgentStateQueued })
+	if got := len(d.helpersIn(dir)); got != 4 {
+		t.Fatalf("%d sessions counted in the total, want 4 (two people's and two helpers)", got)
+	}
+	if places := d.helperPlaces(dir); !strings.Contains(places, "4 of 3 not archived") {
+		t.Fatalf("places %q", places)
+	}
 	for i, id := range started {
 		c.call(t, 7+i, "agents/stop", map[string]any{"agentID": id})
 	}
+}
+
+// With no project admission, the sessions people start fill the total for an agent's start
+// (#8784): a person with three sessions open leaves an agent no place at a total of three.
+func TestPeoplesSessionsFillTheTotalForAnAgent(t *testing.T) {
+	fakeRuntimes(t)
+	fakeCapacity(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostNotArchived": 3}}})
+	caller := seeded(t, d, dir, nil)
+	seeded(t, d, dir, nil)
+	seeded(t, d, dir, nil)
+	m := appClient(t, d, caller.ID)
+	m.post("initialize", map[string]any{}, 1)
+	text, isErr := m.tool(3, "start_session", map[string]any{"prompt": "wait for me"})
+	if !isErr || !strings.Contains(text, "3 of 3 sessions not yet archived (helpers.mostNotArchived)") {
+		t.Fatal(text)
+	}
+	if why := d.autopilotLimitRefusal(dir); !strings.Contains(why, "3 of 3 sessions not yet archived") {
+		t.Fatalf("Autopilot's refusal %q", why)
+	}
+	// A person's start still goes ahead.
+	mine := startAgent(t, c, 4, dir, "mine")
+	waitFor(t, "the person's start", func() bool { a := d.Store.Agent(mine); return a != nil && a.State != wire.AgentStateQueued })
 }
 
 func (m *mcpClient) mustTool(t *testing.T, id int, name string, args map[string]any) string {

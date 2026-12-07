@@ -32,7 +32,11 @@ func newRequestsFixture(t *testing.T) *requestsFixture {
 	d.SettingsDir = t.TempDir()
 	must(t, os.WriteFile(filepath.Join(d.SettingsDir, "client-permissions.json"),
 		[]byte(`{"cursor":"alwaysApprove","grok":"alwaysApprove","opencode":"alwaysApprove"}`), 0o600))
-	return &requestsFixture{t: t, d: d, c: c, dir: folder(t, c, 1), call: 10}
+	dir := folder(t, c, 1)
+	// Every lead it seeds counts in the total (#8784): leave room for all of them.
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostNotArchived": 100}}})
+	return &requestsFixture{t: t, d: d, c: c, dir: dir, call: 10}
 }
 
 // lead is a person's own session on the runtime, in mode when it has one.

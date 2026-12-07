@@ -275,7 +275,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
         if let id = selection, let item = items.first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 0) {
                 Button { selection = nil } label: { Label(SecretsPage.title, icon: "chevron.left") }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .keyboardShortcut(.cancelAction)
@@ -584,7 +584,7 @@ private struct SecretDetail: View {
                             } label: {
                                 Text(account.address.map { "\(account.service) (\($0))" } ?? account.service)
                             }
-                            .buttonStyle(.borderless)
+                            .paperLink()
                         }
                     }
                 }

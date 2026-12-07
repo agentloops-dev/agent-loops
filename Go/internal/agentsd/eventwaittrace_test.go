@@ -20,7 +20,7 @@ import (
 // as it is. validate-trace.sh checks the logged rows with TLC.
 
 // TestEventWaitRaceTrace: a deadline ends the wait between matchWaits' snapshot and its
-// write, and the match still wakes the agent (#8156).
+// write, and the match does not wake the agent a second time (#8156).
 func TestEventWaitRaceTrace(t *testing.T) {
 	tr := newEventWaitTrace(t, "race")
 	d, _ := start(t, t.TempDir())
@@ -34,9 +34,9 @@ func TestEventWaitRaceTrace(t *testing.T) {
 	d.wakeWait(snap, snap.EventWait, e, "")
 	tr.record(d, "MatchWrite")
 	turns := tr.deliver(d)
-	// #8156: two turns, a time-out and a match, for one wait. When it is fixed, one.
-	if turns != 2 {
-		t.Fatalf("expected the two turns of #8156, got %d: %q", turns, tr.deliveries)
+	// #8156: one turn, the time-out; the match's write finds the wait ended.
+	if turns != 1 {
+		t.Fatalf("expected one turn for one wait (#8156), got %d: %q", turns, tr.deliveries)
 	}
 }
 
@@ -179,4 +179,31 @@ func (tr *eventWaitTrace) record(d *Daemon, action string) {
 	tr.t.Logf("%s %s agent=%s wait=%s state=%s logged=%d queued=%v", tr.scenario, action, tr.agent, tr.wait, state, logged, a.QueuedPrompts)
 	tr.t.Log("TLC row " + tr.scenario + " [action |-> " + strconv.Quote(action) + ", waitState |-> " + strconv.Quote(state) +
 		", logged |-> " + strconv.Itoa(logged) + ", queued |-> " + strconv.Itoa(queued) + "]")
+}
+
+// TestEndOpenWaitOnlyOnce: the write that ends a wait checks the record it changes, so a
+// cancel or a match that read the wait open before a time-out ended it changes nothing
+// and queues nothing (#8156).
+func TestEndOpenWaitOnlyOnce(t *testing.T) {
+	tr := newEventWaitTrace(t, "once")
+	d, _ := start(t, t.TempDir())
+	tr.seed(d)
+	timedOut := wire.QueuedPrompt{ID: "timed-out", Text: "timed out", From: wire.PromptOriginApp, Attachments: []wire.Attachment{}}
+	if _, ended := d.endOpenWait(tr.agent, tr.wait, &wire.EventWaitEnding{TimedOut: &struct{}{}}, &timedOut); ended == nil {
+		t.Fatal("the first ending did not end the open wait")
+	}
+	matched := wire.QueuedPrompt{ID: "matched", Text: "matched", From: wire.PromptOriginApp, Attachments: []wire.Attachment{}}
+	if _, ended := d.endOpenWait(tr.agent, tr.wait, &wire.EventWaitEnding{Matched: &wire.EventWaitEndingMatched{}}, &matched); ended != nil {
+		t.Fatal("a match ended a wait that had timed out")
+	}
+	if _, ended := d.endOpenWait(tr.agent, tr.wait, nil, nil); ended != nil {
+		t.Fatal("a cancel ended a wait that had timed out")
+	}
+	a := d.Store.Agent(tr.agent)
+	if a.EventWait == nil || a.EventWait.Ending == nil || a.EventWait.Ending.TimedOut == nil {
+		t.Fatalf("expected the time-out to stay, got %+v", a.EventWait)
+	}
+	if len(a.QueuedPrompts) != 1 || a.QueuedPrompts[0].ID != "timed-out" {
+		t.Fatalf("expected only the time-out's prompt, got %+v", a.QueuedPrompts)
+	}
 }

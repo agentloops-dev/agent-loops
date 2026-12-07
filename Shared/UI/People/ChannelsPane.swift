@@ -55,7 +55,7 @@ struct ChannelsPane: View {
                             }
                             Spacer()
                             Button("Remove…", role: .destructive) { removing = link }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.paper)
                         }
                     }
                 } footer: {

@@ -28,7 +28,7 @@ func TestALeadStartsSessionsAndTheyQueue(t *testing.T) {
 		t.Fatal(text)
 	}
 	text, _ := m.tool(4, "start_session", map[string]any{"prompt": "wait for me", "labels": []string{"helper"}})
-	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.HasSuffix(text, "This project now has 1 running, 1 of 5 not archived.") {
+	if !strings.HasPrefix(text, "Started “wait for me” (id ") || !strings.HasSuffix(text, "This project now has 1 running, 2 of 5 not archived.") {
 		t.Fatal(text)
 	}
 	first := wire.UUID(strings.Fields(text)[5][:36])

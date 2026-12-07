@@ -80,7 +80,7 @@ struct WorkPrioritySection: View {
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .paperRowButton()
         .menuIndicator(.hidden)
         .disabled(busy)
         .help("Set the priority")

@@ -791,8 +791,9 @@ func (l *live) run() {
 		a := l.d.Store.Agent(l.id)
 		// A queued record's words wait for its place: only startQueued takes it out of the
 		// queue, on the runtime Auto picks then (#4380). A day rolling over or a message
-		// kicks it too.
-		if a == nil || a.State == wire.AgentStateQueued || l.d.allowanceDispatchBlocked(a) || !hasTurn(a) {
+		// kicks it too. While it moves to another machine, what is queued waits too (#8166):
+		// endMove kicks it again when it stays here.
+		if a == nil || a.State == wire.AgentStateQueued || l.d.allowanceDispatchBlocked(a) || !hasTurn(a) || l.d.isMoving(l.id) {
 			l.running = false
 			l.mu.Unlock()
 			return

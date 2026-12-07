@@ -63,7 +63,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 	d.noteStartedThere(startedThere{Machine: "pc", Session: there, Starter: a.ID, Folder: dir, There: "/home/me/app", Title: "Check the Windows bug", At: now()})
 
 	// It is counted where its starter is.
-	if p := d.helperPlaces(dir); p != "1 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "2 running, 2 of 5 not archived" {
 		t.Fatal(p)
 	}
 	if text, _ := m.tool(2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text,
@@ -101,7 +101,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 		r := d.Store.Agent(a.ID).Report
 		return r != nil && r.Block != nil && len(r.Block.Waits) == 1 && r.Block.Waits[0].Ending != nil
 	})
-	if p := d.helperPlaces(dir); p != "0 running, 1 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "1 running, 2 of 5 not archived" {
 		t.Fatal(p)
 	}
 
@@ -113,7 +113,7 @@ func TestTheStarterReachesItsSessionOnAnotherMachine(t *testing.T) {
 		!strings.Contains(text, "on pc (id "+string(there)+"): archived") {
 		t.Fatal(text)
 	}
-	if p := d.helperPlaces(dir); p != "0 running, 0 of 5 not archived" {
+	if p := d.helperPlaces(dir); p != "1 running, 1 of 5 not archived" {
 		t.Fatal(p)
 	}
 }

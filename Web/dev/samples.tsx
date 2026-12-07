@@ -4,11 +4,13 @@ import { useEffect } from "preact/hooks";
 import type { Tone } from "../src/model/messageKinds";
 import type { Store } from "../src/model/store";
 import { toWireDate } from "../src/protocol/dates";
-import type { Agent, ControlMachine, MachineRef, TranscriptEntryKind, URLString, UUID } from "../src/protocol/generated";
+import type { Agent, ControlMachine, MachineRef, Project, TranscriptEntryKind, URLString, UUID } from "../src/protocol/generated";
 import { Ask } from "../src/views/Ask";
 import { EntryRow } from "../src/views/chat/Rows";
+import { Icon } from "../src/views/Icon";
 import { LastUpdate } from "../src/views/LastUpdate";
 import { MachinePicker } from "../src/views/MachinePicker";
+import { ProjectChoices } from "../src/views/NewMachineSheet";
 import { Alerts, ask, FieldNote, MessageBanner, Toast } from "../src/views/MessageKinds";
 import { SessionRow } from "../src/views/SessionRow";
 
@@ -42,6 +44,35 @@ const entries: Record<string, TranscriptEntryKind> = {
   failure: { toolCall: { _0: { title: "Run swift test", status: "failed", content: [], locations: [] } } },
 };
 
+function galleryProject(id: string, name: string, repo: string): Project {
+  return {
+    id, name, owner: "example", folders: [], mayChange: true,
+    repository: { url: `https://github.com/example/${repo}.git`, branch: "main" },
+  };
+}
+
+const machineProjects = [
+  galleryProject("p1", "payments-api", "payments-api"),
+  galleryProject("p2", "shop-web", "shop-web"),
+  galleryProject("p3", "data-pipeline", "data-pipeline"),
+];
+
+function MachineProjectChoicesSample({ state }: { state: string }) {
+  const filtered = state === "filtered";
+  return (
+    <div class="connect-sheet">
+      <div class="token-form">
+        <fieldset class="pool-projects">
+          <legend>Projects to pull</legend>
+          <ProjectChoices projects={machineProjects} picked={new Set(["p1"])} setPicked={nothing}
+            term={filtered ? "shop" : ""} setTerm={nothing} page={0} setPage={nothing} />
+          <p class="small quiet">The machine pulls each one from its Git address, then runs its .agents/setup.sh.</p>
+        </fieldset>
+      </div>
+    </div>
+  );
+}
+
 function AlertSample() {
   useEffect(() => { void ask("Delete the draft?\n\nThis removes the draft from the project."); }, []);
   return <Alerts />;
@@ -51,6 +82,13 @@ export const samples: Record<string, (state: string) => ComponentChild> = {
   Button: (state) => <button disabled={state === "disabled"}>Save draft</button>,
   "Prominent button": (state) => <button class="prominent" disabled={state === "disabled"}>Save draft</button>,
   "Card button": (state) => <button class="gallery-wrap" disabled={state === "disabled"}>Save a copy of the draft</button>,
+  "Icon button": (state) => (
+    <span class="gallery-icons">
+      <button type="button" class="icon" aria-label="Close" title="Close" disabled={state === "disabled"}><Icon name="x" /></button>
+      <button type="button" class="icon" aria-label="Reload" title="Reload" disabled={state === "disabled"}><Icon name="refresh-cw" /></button>
+    </span>
+  ),
+  "Inline link": (state) => <button type="button" class="link" disabled={state === "disabled"}>Show Logs</button>,
   Row: () => <SessionRow agent={agent} onPick={nothing} chosen={false} />,
   "Selection row": (state) => <SessionRow agent={agent} onPick={nothing} chosen={state === "chosen"} inSidebar />,
   "Request card": (state) => (
@@ -91,5 +129,6 @@ export const samples: Record<string, (state: string) => ComponentChild> = {
   ),
   Chip: (state) => <span class={state === "attention" ? "chip attention" : "chip"}>{state === "attention" ? "Update" : "Draft"}</span>,
   "Last update": (state) => <LastUpdate at={time - ages[state]! * 60_000} />,
+  "Machine project choices": (state) => <MachineProjectChoicesSample state={state} />,
   "Notice or transcript row": (state) => <EntryRow entry={{ id, at, kind: entries[state]! }} />,
 };

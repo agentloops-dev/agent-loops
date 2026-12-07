@@ -622,7 +622,23 @@ jobs:
           echo "NX_CACHE_DIRECTORY=$RUNNER_TEMP/nx/cache" >> "$GITHUB_ENV"
           echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
       # The pull request's own commit, as in `go` (#5584).
+      # A short runner DNS outage can outlast checkout's own retries (#8392).
+      - &wait-for-github
+        name: Wait for GitHub on the runner
+        timeout-minutes: 3
+        run: |
+          for attempt in {1..8}; do
+            if curl --disable --silent --show-error --head --max-time 5 --output /dev/null https://github.com/; then
+              exit 0
+            fi
+            if [[ "$attempt" != 8 ]]; then
+              sleep 10
+            fi
+          done
+          echo "::error title=macOS runner network failure::The runner could not reach github.com over HTTPS before checkout. Check its DNS and network connection."
+          exit 1
       - uses: actions/checkout@v6
+        id: checkout
         with:
           fetch-depth: 1
           ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
@@ -827,7 +843,7 @@ jobs:
           path: ${{ runner.temp }}/nx
           key: nx-apps-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
       - name: Prune old Nx caches for this ref
-        if: ${{ (env.APPS != 'skip' && (always() && !cancelled())) && !inputs.sha }}
+        if: ${{ (env.APPS != 'skip' && (always() && steps.checkout.outcome == 'success' && !cancelled())) && !inputs.sha }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-ci-caches.sh "nx-apps-" "nx-apps-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
@@ -836,7 +852,7 @@ jobs:
       # and only a cache that grew (#5740); it keeps its newest, and a part keeps the full one.
       - name: Did the Go build cache grow
         id: go-grew
-        if: ${{ env.APPS != 'skip' && always() && !cancelled() && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
+        if: ${{ env.APPS != 'skip' && always() && steps.checkout.outcome == 'success' && !cancelled() && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
         run: bash scripts/ci-cache-grew.sh check go ~/Library/Caches/go-build ~/go/pkg/mod
       # Only what a run used in the last 6 hours, under a cap, and no module zips (#5837): the
       # cache grew by every run's dead entries, and the Go caches then pushed the Xcode
@@ -910,7 +926,7 @@ jobs:
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
       - name: Step times
-        if: always()
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.clock.outputs.start }}
@@ -960,7 +976,9 @@ jobs:
         run: |
           echo "NX_CACHE_DIRECTORY=$RUNNER_TEMP/nx/cache" >> "$GITHUB_ENV"
           echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
+      - *wait-for-github
       - uses: actions/checkout@v6
+        id: checkout
         with:
           fetch-depth: 1
           ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
@@ -1118,7 +1136,7 @@ jobs:
       # every Swift change started it beside this job. It runs here also when the tests failed,
       # and inside the 3 minutes the budget step above keeps back.
       - name: SwiftLint
-        if: ${{ always() && !cancelled() && env.SWIFTLINT != 'skip' }}
+        if: ${{ always() && steps.checkout.outcome == 'success' && !cancelled() && env.SWIFTLINT != 'skip' }}
         timeout-minutes: 3
         run: scripts/nx.sh run swift-lint:lint --output-style=stream
       - name: Save the Nx cache
@@ -1128,7 +1146,7 @@ jobs:
           path: ${{ runner.temp }}/nx
           key: nx-macos-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
       - name: Prune old Nx caches for this ref
-        if: ${{ (always() && !cancelled()) && !inputs.sha }}
+        if: ${{ (always() && steps.checkout.outcome == 'success' && !cancelled()) && !inputs.sha }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-ci-caches.sh "nx-macos-" "nx-macos-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
@@ -1172,7 +1190,7 @@ jobs:
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
       - name: Step times
-        if: always()
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.clock.outputs.start }}
@@ -1214,7 +1232,9 @@ jobs:
           echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
           # go:test keeps each shard's log and its summary here (#6008).
           echo "GO_TEST_LOG_DIR=$RUNNER_TEMP/go-test-logs" >> "$GITHUB_ENV"
+      - *wait-for-github
       - uses: actions/checkout@v6
+        id: checkout
         with:
           fetch-depth: 1
           ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
@@ -1344,13 +1364,13 @@ jobs:
           path: ${{ runner.temp }}/nx
           key: nx-gomac-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
       - name: Prune old Nx caches for this ref
-        if: ${{ (always() && !cancelled()) && !inputs.sha }}
+        if: ${{ (always() && steps.checkout.outcome == 'success' && !cancelled()) && !inputs.sha }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-ci-caches.sh "nx-gomac-" "nx-gomac-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
       - name: Did the Go build cache grow
         id: go-grew
-        if: ${{ always() && !cancelled() && env.GO != 'skip' && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
+        if: ${{ always() && steps.checkout.outcome == 'success' && !cancelled() && env.GO != 'skip' && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
         run: bash scripts/ci-cache-grew.sh check go ~/Library/Caches/go-build ~/go/pkg/mod
       # Only what a run used in the last 6 hours, under a cap, and no module zips (#5837): the
       # cache grew by every run's dead entries, and the Go caches then pushed the Xcode
@@ -1377,7 +1397,7 @@ jobs:
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
       - name: Step times
-        if: always()
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.clock.outputs.start }}

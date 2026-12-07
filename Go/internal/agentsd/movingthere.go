@@ -59,6 +59,32 @@ func (d *Daemon) alreadyMoving(a *wire.Agent) error {
 	return nil
 }
 
+// movingRefusal refuses new words for a while a move of it is under way (#8166): the target
+// can start it at any time from agents/moveIn, so a turn here would run it on two machines.
+// The words say where it goes.
+func (d *Daemon) movingRefusal(a *wire.Agent) error {
+	if name, ok := d.movingTo(a.ID); ok {
+		return Invalid("%s is moving to %s. Send this to it there once it has arrived.", quotedTitle(a.Title), name)
+	}
+	return nil
+}
+
+// isMoving is whether a move of id is under way.
+func (d *Daemon) isMoving(id wire.UUID) bool {
+	_, ok := d.movingTo(id)
+	return ok
+}
+
+// movingTo is the name of the machine that id is moving to, while a move of it is under way.
+func (d *Daemon) movingTo(id wire.UUID) (string, bool) {
+	d.moves.mu.Lock()
+	defer d.moves.mu.Unlock()
+	if m, ok := d.moves.by[id]; ok {
+		return m.n.MachineName, true
+	}
+	return "", false
+}
+
 // moveChanged changes how m goes, and says so.
 func (d *Daemon) moveChanged(m *moving, change func(*wire.MoveNotification)) {
 	d.moves.mu.Lock()
@@ -83,6 +109,12 @@ func (d *Daemon) endMove(m *moving, err error) {
 	n := m.n
 	d.moves.mu.Unlock()
 	Broadcast(d, wire.NotifyMoveChanged, n)
+	// What was queued held while it moved (#8166): it goes here now, when it stays here.
+	if err != nil {
+		if a := d.Store.Agent(m.n.AgentID); a != nil && hasTurn(a) {
+			d.live(a.ID).kick()
+		}
+	}
 }
 
 // movesUnderWay are the moves under way, the oldest first.

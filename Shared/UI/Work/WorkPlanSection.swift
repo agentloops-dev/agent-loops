@@ -326,7 +326,7 @@ struct WorkPlanSection: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityLabel("\(title), \(words)")
         .accessibilityValue(isFolded ? "folded" : "open")
         .help(isFolded ? "Show \(title)" : "Fold \(title)")
@@ -404,7 +404,7 @@ struct WorkPlanSection: View {
                 Button { adding = true; childFocused = true } label: {
                     Label("Add child", icon: "plus").foregroundStyle(.tint).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help("Open a new issue as a child of the epic, or make an issue that is there one")
             }
             if let said {
@@ -573,13 +573,13 @@ private struct WorkPlanRow<BlockedBy: View>: View {
                 // One element with one label, inside the button so it keeps its role: the chips have their own.
                 label.contentShape(Rectangle()).accessibilityElement(children: .ignore).accessibilityLabel(accessibilityWords)
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .focused($focused)
             .help("Open \(ref)'s page")
             if !compact {
                 Menu { menu } label: { Image(icon: "ellipsis") }
                     .menuStyle(.button)
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .opacity(hovered || focused ? 1 : 0)
