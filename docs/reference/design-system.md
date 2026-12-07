@@ -298,7 +298,7 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 | Inline link | Navigation, help, or showing more in a line of text. | `paperLink` (`PaperControls.swift`). A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
 | Row | One item in a list. | `paperRow` (`Paper.swift`). `.paperRow()`. Use `.paperRowButton()` on a `Button` with a row label that draws its own surface or selection. `.paperRowButton(pressed: true)` for a list row that shows the wash while a tap opens it on the Remote. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests. | normal, hover | Core |
 | Selection row | A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events. | `PaperSelectionRow` (`PaperControls.swift`). `PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. | `SessionRow` (`SessionRow.tsx`). `chosen` marks the chosen row. | normal, hover, chosen, focused | Core |
-| Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
+| Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. With `paper-sharpened` (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
 | Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
 | Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
 | Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
@@ -452,6 +452,14 @@ hand-off, sandbox and policy stops).
 - **VoiceOver:** the state first, then title, source and body; actions as custom actions;
   codes spelt out.
 - **Needs you:** at most 3 cards (1 on a phone); the rest fold under "N more requests".
+- **Built on the Mac (#8723), behind `paper-sharpened`:** `AskCard` draws this look while
+  the flag is on: `size: .sidebar` is the compact size; `.askKind(.notice(.failure))` makes
+  a Notice; `.askAnswer(.answering(verb:))`, `.failed(_:)` and `.answeredElsewhere(_:)`
+  (with `onSettled`, which takes the card away after 4 s) are the states; answered here
+  and dismissed are a `Toast`. `.askVoiceOverActions(_:)` gives the rotor the foot's
+  actions; `AskCode` is a code to compare. The gallery's sharpened Request card pictures
+  show each size, kind and state. The sidebar cards and the chat's asks move to it in #8559
+  and the chat epic.
 
 ### Chat (Approved, #8582, #8586)
 

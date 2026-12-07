@@ -62,7 +62,7 @@
       "need": "A question or an approval.",
       "states": ["waiting", "answered", "inert"],
       "tier": "core",
-      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last."},
+      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. With `paper-sharpened` (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."},
       "web": {"symbol": "Ask", "file": "Web/src/views/Ask.tsx", "note": "See the question and approval cards in `Cards.tsx`."}
     },
     {

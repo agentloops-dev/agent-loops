@@ -28,6 +28,15 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     let content: Content
     let decline: Decline
     let buttons: Buttons
+    /// Ask or Notice (#8581). Only the sharpened look draws it: today every card is an Ask.
+    var kind = AskCardKind.ask
+    /// Where the answer is (#8581). Only the sharpened look draws it.
+    var answer = AskCardAnswer.loaded
+    /// The foot's actions again, in its order (Deny, Later, Approve), for the VoiceOver rotor.
+    var voiceOverActions: [AskCardAction] = []
+    /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
+    var onSettled: (@MainActor () -> Void)?
+    private var sharpened = PaperSharpened()
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -44,6 +53,15 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     }
 
     var body: some View {
+        if sharpened.isOn {
+            sharp
+        } else {
+            today
+        }
+    }
+
+    /// Today's look, while `paper-sharpened` is off and on the Remote.
+    private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
             // own under it, and Later goes to the card's foot.
@@ -113,7 +131,300 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
             row
         }
     }
+    // MARK: The sharpened look (#8723, `docs/reference/design-system.md`, "Cards (Approved, #8581)")
+
+    private var compact: Bool { size == .sidebar }
+
+    /// The card on the sharpened look: `radius.card`, `raised` with a 1 pt `rule`, no shadow,
+    /// the 3 pt edge of its kind. Compact in the sidebar (`space.m` inside, `supporting`
+    /// title), full in the chat (`space.l`, `reading` title, at most `reading.width`).
+    @ViewBuilder private var sharp: some View {
+        let shape = RoundedRectangle(cornerRadius: Paper.Radius.card)
+        let inside = compact ? Paper.Space.m : Paper.Space.l
+        Group {
+            if case .answeredElsewhere(let line) = answer {
+                AskSettledLine(line: line, onSettled: onSettled)
+            } else {
+                VStack(alignment: .leading, spacing: compact ? Paper.Space.s : Paper.Space.m) {
+                    sharpHead
+                    content
+                        .lineLimit(compact ? 3 : nil)
+                    if case .failed(let words) = answer {
+                        SheetNote(tone: .failure, text: words, reservesSpace: false)
+                    }
+                    if hasFoot {
+                        sharpFoot
+                    } else if let accessory {
+                        Divider().overlay(Paper.rule)
+                        accessory
+                    }
+                }
+            }
+        }
+        .lineLimit(nil)
+        .padding(inside)
+        // The edge takes 3 pt of the leading padding's room.
+        .padding(.leading, 3)
+        .frame(maxWidth: compact ? .infinity : Paper.Size.readingWidth, alignment: .leading)
+        .background(Paper.raised, in: shape)
+        .overlay(shape.strokeBorder(Paper.rule))
+        .paperEdge(edge, cornerRadius: Paper.Radius.card)
+        .clipShape(shape)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(voiceOverLabel)
+        .accessibilityActions {
+            ForEach(voiceOverActions) { action in
+                Button(action.title, action: action.action)
+            }
+        }
+        .onChange(of: answer) { _, now in
+            if let words = now.announcement { AccessibilityNotification.Announcement(words).post() }
+        }
+    }
+
+    /// Yellow while it waits on the person (an Ask, also after a failed answer); the plain
+    /// `rule` for a Notice and once it is settled, as yellow is only "needs you" (#5016).
+    private var edge: Color {
+        if case .answeredElsewhere = answer { return Paper.rule }
+        switch kind {
+        case .ask: return StateTint.attention.color ?? Paper.rule
+        case .notice: return Paper.rule
+        }
+    }
+
+    private var iconTint: StateTint {
+        switch kind {
+        case .ask: .attention
+        case .notice(let tint): tint
+        }
+    }
+
+    private var sharpHead: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            Image(icon: icon)
+                .frame(width: 16, height: 16)
+                .tinted(iconTint)
+                .foregroundStyle(Paper.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text((try? AttributedString(markdown: title)) ?? AttributedString(title))
+                    .appText(compact ? .supporting : .reading).fontWeight(.semibold)
+                    .foregroundStyle(Paper.ink)
+                    .lineLimit(compact ? 2 : nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let asker {
+                    Text(asker)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// One foot (#8581): the ways to say no or not now as links on the left, at most two
+    /// buttons on the right, the primary last. While it answers, a spinner and the verb take
+    /// the links' place and the buttons are off; the foot keeps its size.
+    @ViewBuilder private var sharpFoot: some View {
+        Divider().overlay(Paper.rule)
+        let links = HStack(spacing: Paper.Space.s) { decline }
+            .appText(.fine)
+            .opacity(answering == nil ? 1 : 0)
+            .allowsHitTesting(answering == nil)
+            .accessibilityHidden(answering != nil)
+            .overlay(alignment: .leading) {
+                if let answering {
+                    HStack(spacing: Paper.Space.xs) {
+                        SyncedSpinner(diameter: 12, color: Paper.secondary)
+                        Text(answering).appText(.fine).foregroundStyle(Paper.secondary)
+                    }
+                    .fixedSize()
+                }
+            }
+        // Under 480 pt (the sidebar, a narrow chat, a large text size) the buttons go under
+        // the links.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Paper.Space.s) {
+                links
+                Spacer(minLength: Paper.Space.s)
+                if let accessory { accessory }
+                buttons.disabled(answering != nil)
+            }
+            VStack(alignment: .trailing, spacing: Paper.Space.s) {
+                links.frame(maxWidth: .infinity, alignment: .leading)
+                if let accessory { accessory }
+                HStack(spacing: Paper.Space.s) { buttons }.disabled(answering != nil)
+            }
+        }
+    }
+
+    private var answering: String? {
+        if case .answering(let verb) = answer { return verb }
+        return nil
+    }
+
+    /// The state first, then the title and the source (#8581): "Needs you. build-01 wants to
+    /// join as you. Linux machine." The body's own words follow as the card's children.
+    private var voiceOverLabel: String {
+        let state: String = switch (kind, answer) {
+        case (_, .answeredElsewhere): AskCardAnswer.settledWord
+        case (.notice, _): AskCardKind.noticeWord
+        case (.ask, _): WaitingForYouLabel.words
+        }
+        let plainTitle = (try? AttributedString(markdown: title)).map { String($0.characters) } ?? title
+        return [state, plainTitle, asker].compactMap { $0 }.map(Self.sentence).joined(separator: " ")
+    }
+
+    private static func sentence(_ words: String) -> String {
+        let trimmed = words.trimmingCharacters(in: .whitespaces)
+        guard let last = trimmed.last, !".?!…".contains(last) else { return trimmed }
+        return trimmed + "."
+    }
 }
+
+extension AskCard {
+    /// This card as an Ask or a Notice (#8581).
+    func askKind(_ kind: AskCardKind) -> Self {
+        var card = self
+        card.kind = kind
+        return card
+    }
+
+    /// This card in one state of its answer (#8581). `onSettled` takes the card away once an
+    /// answer made elsewhere has shown for its 4 s.
+    func askAnswer(_ answer: AskCardAnswer, onSettled: (@MainActor () -> Void)? = nil) -> Self {
+        var card = self
+        card.answer = answer
+        card.onSettled = onSettled
+        return card
+    }
+
+    /// The foot's actions as VoiceOver custom actions, in the foot's order (#8581).
+    func askVoiceOverActions(_ actions: [AskCardAction]) -> Self {
+        var card = self
+        card.voiceOverActions = actions
+        return card
+    }
+}
+
+/// The two kinds of card (#8581). An Ask waits on the person: a yellow edge, and it counts in
+/// the Sessions badge, the Dock badge and the Needs you header. A Notice asks no answer (cap
+/// reached, an achievement, a secret offer with nothing to choose): a plain edge, its icon in
+/// its own tint, and it never counts.
+enum AskCardKind: Equatable, Sendable {
+    case ask
+    case notice(StateTint)
+
+    /// The word VoiceOver says first on a Notice.
+    static let noticeWord = "Notice"
+
+    /// Whether it counts in the badges and the Needs you header.
+    var counts: Bool { self == .ask }
+}
+
+/// Where a card's answer is (#8581). Answered here and dismissed are not states of the card:
+/// it leaves, and the place shows a `Toast` ("Denied build-01.", "Dismissed." with Undo).
+enum AskCardAnswer: Equatable, Sendable {
+    /// As drawn: it waits.
+    case loaded
+    /// The answer is on its way: a spinner and the verb ("Approving…") in the links' place,
+    /// the buttons off.
+    case answering(verb: String)
+    /// The answer did not get there: a sheet note above the foot, what happened then what to
+    /// do. The same buttons try again, and the edge stays yellow.
+    case failed(String)
+    /// Answered on another device, or seen on a reload: one settled line for 4 s
+    /// ("build-01 joined as you · Approved on Sam's iPhone"), then it leaves.
+    case answeredElsewhere(String)
+
+    /// The word VoiceOver says first on a settled line.
+    static let settledWord = "Answered"
+
+    /// What VoiceOver announces when the card comes to this state.
+    var announcement: String? {
+        switch self {
+        case .loaded: nil
+        case .answering(let verb): verb
+        case .failed(let words): words
+        case .answeredElsewhere(let line): line
+        }
+    }
+}
+
+/// One of the foot's actions, again as a VoiceOver custom action.
+struct AskCardAction: Identifiable {
+    let title: String
+    let action: () -> Void
+    var id: String { title }
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+}
+
+/// A code to compare (#8581): mono bold in a `well` chip, `radius.code`, never broken over
+/// lines, and spelt out one character at a time by VoiceOver.
+struct AskCode: View {
+    let code: String
+    /// The lock's digits: large.
+    var large = false
+
+    init(_ code: String, large: Bool = false) {
+        self.code = code
+        self.large = large
+    }
+
+    var body: some View {
+        Text(code)
+            .appText(large ? .title : .code).fontWeight(.bold)
+            .monospaced()
+            .foregroundStyle(Paper.ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, large ? Paper.Space.m : 6)
+            .padding(.vertical, large ? Paper.Space.s : 2)
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.code))
+            .speechSpellsOutCharacters()
+    }
+}
+
+/// An answer made elsewhere (#8581): a green check and one line, for 4 s, then
+/// `onSettled` takes the card away. The seconds wait while the pointer, the focus or
+/// VoiceOver is on it, so a card does not go from under a click.
+private struct AskSettledLine: View {
+    let line: String
+    let onSettled: (@MainActor () -> Void)?
+
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @AccessibilityFocusState private var focused: Bool
+    @State private var hovering = false
+
+    private var held: Bool { voiceOver || focused || hovering }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            Image(icon: "checkmark.circle")
+                .frame(width: 16, height: 16)
+                .tinted(.vouched)
+                .accessibilityHidden(true)
+            Text(line)
+                .appText(.supporting)
+                .foregroundStyle(Paper.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityFocused($focused)
+        .onHover { hovering = $0 }
+        .task(id: held) {
+            guard let onSettled, !held else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { onSettled() }
+        }
+    }
+}
+
 
 extension AskCard where Decline == EmptyView {
     init(icon: String, title: String, asker: String? = nil, size: Size = .chat,

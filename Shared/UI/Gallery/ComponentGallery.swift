@@ -101,6 +101,90 @@ enum GalleryLook: String, CaseIterable, Identifiable, Sendable {
 /// A fixed moment, so a time in a picture is the same on every run.
 private let galleryNow = Date(timeIntervalSinceReferenceDate: 818_000_000)
 
+/// The request cards on the sharpened look (#8723): two sizes, two kinds and the answer's
+/// states, with the words of the card spec (#8581).
+@MainActor private enum SharpenedRequestCards {
+    /// The sidebar list's width less `space.s` at each side (`sidebar.width` 290).
+    static let compactWidth = Paper.Size.sidebarWidth - 2 * Paper.Space.s
+
+    /// The full size, in the chat: an agent's question.
+    static func question(_ answer: AskCardAnswer) -> some View {
+        AskCard(icon: "questionmark.circle", title: "Which retry policy should the webhooks use?",
+                asker: "Webhook retry policy · Claude") {
+            Text("The webhook sender retries a failed delivery. Fixed waits are simpler; backoff is kinder to a slow server.")
+                .appText(.reading).foregroundStyle(Paper.ink)
+        } decline: {
+            AskDecline(AskDecline.dismiss, action: nothing)
+            AskDecline("Later", action: nothing)
+        } buttons: {
+            Button("Fixed 30 s", action: nothing).buttonStyle(.paper)
+            Button("Exponential Backoff", action: nothing).buttonStyle(.paperProminent)
+        }
+        .askAnswer(answer)
+    }
+
+    /// The compact size, in the sidebar: a machine that asks to join, an Ask.
+    static func join(_ answer: AskCardAnswer) -> some View {
+        AskCard(icon: "desktopcomputer", title: "build-01 wants to join as you", asker: "Linux machine",
+                size: .sidebar) {
+            HStack(spacing: Paper.Space.xs) {
+                Text("Check that the machine shows").appText(.supporting).foregroundStyle(Paper.ink)
+                AskCode("4F7-2KQ")
+            }
+        } decline: {
+            AskDecline("Deny", action: nothing)
+        } buttons: {
+            Button("Approve", action: nothing).buttonStyle(.paperProminent)
+        }
+        .askAnswer(answer)
+        .frame(width: compactWidth)
+    }
+
+    /// The compact size, a Notice: a bot at its cap.
+    static var cap: some View {
+        AskCard(icon: "dollarsign.circle", title: "review-bot stopped at its cap", asker: "Bots", size: .sidebar) {
+            Text("It spent $20.00 of $20.00 today. It starts work again at midnight UTC.")
+                .appText(.supporting).foregroundStyle(Paper.ink)
+        } decline: {
+            AskDecline(AskDecline.dismiss, action: nothing)
+        } buttons: {
+            Button("Group and Cap…", action: nothing).buttonStyle(.paper)
+        }
+        .askKind(.notice(.failure))
+        .frame(width: compactWidth)
+    }
+
+    /// Loaded: the full Ask, the compact Ask and Notice, and an answer that failed (it still waits).
+    static var waiting: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.m) {
+            question(.loaded)
+            HStack(alignment: .top, spacing: Paper.Space.m) {
+                VStack(spacing: Paper.Space.m) {
+                    join(.loaded)
+                    cap
+                }
+                join(.failed("Could not approve it: the control plane did not answer. Try again."))
+            }
+        }
+        .padding(Paper.Space.s)
+    }
+
+    /// Answering, answered elsewhere, and answered here or dismissed (the card leaves; a toast).
+    static var answered: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.m) {
+            HStack(alignment: .top, spacing: Paper.Space.m) {
+                join(.answering(verb: "Approving…"))
+                join(.answeredElsewhere("build-01 joined as you · Approved on Sam's iPhone"))
+            }
+            Toast(tone: .success, text: "build-01 joined as you.", id: "answered", dismiss: nothing)
+            Toast(tone: .neutral, text: "Dismissed.", id: "dismissed", undo: true, dismiss: nothing) {
+                Button("Undo", action: nothing)
+            }
+        }
+        .padding(Paper.Space.s)
+    }
+}
+
 // MARK: - The entries
 
 extension ComponentGallery {
@@ -230,9 +314,12 @@ extension ComponentGallery {
             }
         }
         return [
-            GalleryEntry("Request card", "waiting", width: 480, height: 150) { card(answered: false) },
-            GalleryEntry("Request card", "answered", width: 480, height: 170) { card(answered: true).disabled(true) },
-            GalleryEntry("Request card", "inert", width: 480, height: 150) { card(answered: false).disabled(true) },
+            GalleryEntry("Request card", "waiting", width: 480, height: 150) { card(answered: false) }
+                .sharpened(width: 560, height: 560) { SharpenedRequestCards.waiting },
+            GalleryEntry("Request card", "answered", width: 480, height: 170) { card(answered: true).disabled(true) }
+                .sharpened(width: 560, height: 330) { SharpenedRequestCards.answered },
+            GalleryEntry("Request card", "inert", width: 480, height: 150) { card(answered: false).disabled(true) }
+                .sharpened(width: 560, height: 170) { SharpenedRequestCards.question(.loaded).disabled(true) },
         ]
     }
 
