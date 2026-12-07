@@ -459,7 +459,7 @@ func TestListSessionsShowsProjectPlacesAndPendingStarts(t *testing.T) {
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = title("Lead") })
 	m := appClient(t, d, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 running, 0 of 5 not archived") {
+	if text := m.mustTool(t, 2, "list_sessions", map[string]any{"started_by": "me"}); !strings.Contains(text, "0 running, 1 of 5 not archived") {
 		t.Fatalf("with no admission the helper limits stay: %s", text)
 	}
 

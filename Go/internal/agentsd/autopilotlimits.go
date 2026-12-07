@@ -2,11 +2,9 @@ package agentsd
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/capacity"
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // Autopilot starts nothing while the machine is near or at capacity, or while the project is at
@@ -15,9 +13,9 @@ import (
 // (startWithinLimitsBy), so a start between the two cannot take Autopilot over.
 //
 // The total is the project's helpers.mostNotArchived. Where project admission governs, its
-// ledger counts it, every session not archived. Elsewhere the folder's helper limits count it,
-// and for Autopilot its leads count too: the total counts every session not archived (#8541),
-// and a lead that counted in no limit let Autopilot start one for every ready epic.
+// ledger counts it, every session not archived. Elsewhere helpersIn counts it the same way,
+// a person's session and a lead too (#8541, #8784): a lead that counted in no limit let
+// Autopilot start one for every ready epic.
 
 // autopilotLimitRefusal is why the project has no place for a session Autopilot starts, or "".
 func (d *Daemon) autopilotLimitRefusal(folder string) string {
@@ -26,7 +24,7 @@ func (d *Daemon) autopilotLimitRefusal(folder string) string {
 	}
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
-	return d.autopilotHelperRefusalLocked(folder)
+	return d.helperLimitRefusalLocked(folder)
 }
 
 // autopilotCapacityRefusal is "capacity near" or "capacity full" with the machine's words, or ""
@@ -53,45 +51,4 @@ func (d *Daemon) admissionTotalRefusal(folder string) string {
 			scopeWords(folder), answer.Total, answer.Limits.Total)
 	}
 	return ""
-}
-
-// autopilotHelperRefusalLocked is helperLimitRefusalLocked with the leads counted too.
-// queueMu is held.
-func (d *Daemon) autopilotHelperRefusalLocked(folder string) string {
-	if why := d.helperLimitRefusalLocked(folder); why != "" {
-		return why
-	}
-	total := d.helperTotalIn(folder)
-	helpers, leads := len(d.helpersIn(folder)), d.leadsIn(folder)
-	n := helpers + len(leads) + d.reservedInLocked(limitScope(folder))
-	if int64(n) < total {
-		return ""
-	}
-	var names []string
-	for _, a := range leads {
-		names = append(names, quotedTitle(a.Title))
-	}
-	return fmt.Sprintf("%s already has %d of %d sessions not yet archived, counting its leads (helpers.mostNotArchived) — %s",
-		scopeWords(folder), n, total, strings.Join(names, ", "))
-}
-
-// leadsIn is the leads not archived in folder's limit scope: here, and on the project's other
-// machines as last counted.
-func (d *Daemon) leadsIn(folder string) []wire.Agent {
-	var out []wire.Agent
-	if c, ok := d.projectCountOf(folder); ok {
-		for _, s := range c.leads {
-			if !archivedHere(d.Store.Agent(s.Session.ID)) {
-				out = append(out, s.Session)
-			}
-		}
-	}
-	project := projectOfFolder(folder)
-	projects := projectsOfFolders{folder: project}
-	for _, a := range d.Store.LiveAgents() {
-		if isLead(&a) && a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued && inLimitScope(folder, project, projects, &a) {
-			out = append(out, a)
-		}
-	}
-	return uniqueAgents(out)
 }
