@@ -31,15 +31,20 @@ reported a temporal violation.
 
 | Configuration | Verdict | Generated | Distinct | States left | Depth | Elapsed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Faithful | `NoSilentExpiry` violated (exit 12): a crash between `TakePrompt` and `SendPrompt` (#8161) | 83 | 60 | 9 | 10 | 0.60 s |
+| Faithful | `NoSilentExpiry` holds (exit 0) since the #8161 fix | 87 | 56 | 0 | 11 | 0.5 s |
 | Broken | `NoSilentExpiry` violated (exit 12) | 13 | 13 | 5 | 5 | 0.57 s |
-| Progress | Exclusive ownership and at most one turn pass. Progress after restart: not re-run since the #8031 fix. | 102 | 72 | 0 | 11 | 0.59 s |
+| Progress | Exclusive ownership, at most one turn and progress after restart pass (exit 0), since the #8161 fix | 87 | 56 | 0 | 11 | 0.5 s |
 
-**Faithful expiry trace (#8161, found in #8041).** The waiter's resume prompt is
-queued and the queue takes it (`takeTurnWords` saves the queue without it). The
-daemon stops before the turn writes the agent Running. After the restart the
-queue is empty, the wait is matched and recovery does not pick the agent up,
-because it was not working. The lease expires with zero turns.
+**Faithful expiry trace (fixed, #8161, found in #8041).** The waiter's resume
+prompt is queued and the queue takes it. The daemon stops before the prompt
+reaches the runtime. Before the fix, `takeTurnWords` saved the queue without the
+prompt and a later write made the agent Running: a stop between the two left an
+empty queue, a matched wait and an agent that recovery did not pick up, and the
+lease expired with zero turns. Now the take writes the agent Running in the same
+write, so `TakePrompt`'s `taken` survives `Crash`, and `Reload` picks the agent
+up: its restart words wake it as the taken prompt would have. The Faithful and
+Progress checks pass. The Faithful and Progress times are from TLC in a
+container (Java 21, colima), not the machine of the first runs.
 
 **Reconciliation trace (fixed, #8031).** The holder releases the resource and
 the lease book records the waiter as the new holder. The daemon crashes before
@@ -68,8 +73,8 @@ wait cleared. The lease expires and the system can remain in that state.
 | `AppendGrant` | [`settle`](../../../Go/internal/agentsd/leases.go#L389) calls [`raiseLeaseEvent`](../../../Go/internal/agentsd/events.go#L886). `raiseEnveloped` appends the grant to the host log before it calls `matchWaits`. |
 | `MatchGrant`, `ReplayGrant` | [`matchWaits` and `wakeWait`](../../../Go/internal/agentsd/eventwaits.go#L1523) end the wait and append its resume prompt in one agent record write. A duplicate can update the pending prompt's text after a match. It cannot enqueue a second one through the same wait. The replay input repeats delivery to `matchWaits`. |
 | `Kick` | [`sendEventResume`](../../../Go/internal/agentsd/eventwaits.go#L1622) checks that the agent can run and signals its queue. The signal is in memory. |
-| `TakePrompt`, `SendPrompt` | [`takeTurnWords` and `promptRuntime`](../../../Go/internal/agentsd/turns.go#L825) remove the queued prompt in an agent record write, then send it to the runtime. |
-| `Crash`, `Reload` | [Daemon startup](../../../Go/internal/agentsd/daemon.go#L324) loads the event log without running its matches again. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go#L1763) can signal the queue when the ending wait still has its resume prompt. |
+| `TakePrompt`, `SendPrompt` | [`takeTurnWords` and `promptRuntime`](../../../Go/internal/agentsd/turns.go) remove the queued prompt and write the agent Running in one agent record write (#8161), then send it to the runtime. |
+| `Crash`, `Reload` | [Daemon startup](../../../Go/internal/agentsd/daemon.go#L324) loads the event log without running its matches again. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go#L1763) can signal the queue when the ending wait still has its resume prompt. [`recoverLeftWorking` and `pickUp`](../../../Go/internal/agentsd/recovery.go) queue the restart words for an agent left Running, which a taken prompt leaves it (#8161). |
 | `Reconcile` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go#L94) loads the lease book. If the open wait is for a resource the agent already holds, `wakeSavedGrant` wakes it as a grant would: it uses the grant event already in the log, or raises it, and `wakeWait` ends the wait and queues one resume prompt in one write (#8031). |
 | `Expire` | [`lapse` and the timer in `leasesChanged`](../../../Go/internal/agentsd/leases.go#L297) remove the expired holder and save the lease book. `loadLeases` aims this timer whenever it reads the book (#8160). |
 
@@ -80,8 +85,8 @@ schedulable agent and no competing prompts. It collapses event position
 reservation and log bookkeeping into the grant append. It excludes enrollment
 crashes, grant expiry while the daemon is down, wait deadlines, cancellation,
 and the wake path for an agent with no matching wait. Queue consumption and
-the runtime send are separate steps so a crash can lose in-memory work between
-them.
+the runtime send are separate steps, so a crash can come between them; the
+consumption is saved with the agent's Running state, so recovery picks it up.
 
 Weak fairness requires each continuously enabled handoff, recovery, scheduling
 or expiry step to run. A crash and a replay are optional. The expiry step gives
@@ -245,4 +250,4 @@ local copy of the jar and a Java runtime:
 TLA2TOOLS_JAR=/path/to/tla2tools.jar specs/036-resource-leases/model/validate-trace.sh
 ```
 
-When #8161 is fixed, expect exit 0 for `Faithful`.
+`Faithful` expects exit 0 since the #8161 fix.

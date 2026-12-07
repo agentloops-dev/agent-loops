@@ -52,11 +52,9 @@ check() {
     fi
 }
 
-# Faithful finds a resume prompt lost when the daemon stops after the queue
-# takes it and before the agent is written Running (#8161).
-# Swap its expectation for exit 0 when that bug is fixed.
-check Faithful LeaseHandoff 12 'Invariant NoSilentExpiry is violated'
-grep -q 'TakePrompt' Faithful.log && grep -q '<Crash' Faithful.log
+# Faithful: the queue takes the prompt and writes the agent Running in one
+# write, so a daemon that stops between them loses no resume prompt (#8161).
+check Faithful LeaseHandoff 0 'Model checking completed. No error has been found.'
 check Broken LeaseHandoff 12 'Invariant NoSilentExpiry is violated'
 check Trace LeaseTrace 0 'Model checking completed. No error has been found.'
 check Invalid LeaseTrace 11 'Deadlock reached'

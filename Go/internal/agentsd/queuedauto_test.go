@@ -48,7 +48,8 @@ func TestAQueuedAutoSessionPicksItsRuntimeWhenItStarts(t *testing.T) {
 	d.startFromQueue(dir)
 	waitFor(t, "the second out of the queue", func() bool {
 		s := d.Store.Agent(second).State
-		return s != wire.AgentStateQueued && s != wire.AgentStateStarting
+		// Running from the take of its words, a moment before they are in the transcript (#8161).
+		return s != wire.AgentStateQueued && s != wire.AgentStateStarting && (s != wire.AgentStateRunning || len(userMessages(d, second)) > 0)
 	})
 	a := d.Store.Agent(second)
 	if a.State == wire.AgentStateStopped || a.Auto == nil || a.RuntimeID == autoRuntimeID {

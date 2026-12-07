@@ -904,11 +904,11 @@ func (l *live) turn() bool {
 		return false
 	}
 	l.forgetTools()
-	l.holdBlockForTurn(from)
 	if hook := d.turnGoesRunning; hook != nil {
 		hook(l.id)
 	}
-	d.setState(l.id, wire.AgentStateRunning)
+	// Running since the take (#8161); said here, after the prompt, as before.
+	d.saidState(l.id, wire.AgentStateRunning, notices.moved, notices.started)
 	// Archived after the turn read it, before halt ended its context (#8388): the archive
 	// stands, and the turn ends as a stop while it got ready.
 	if cur := d.Store.Agent(l.id); cur == nil || cur.State == wire.AgentStateArchived {
@@ -975,14 +975,22 @@ func (l *live) resetForTurn(cancel context.CancelFunc) (noSession, early bool) {
 }
 
 // turnNotices is what a turn tells of parent changes (#7538), and the entry of its prompt.
+// moved and started are what the take's move to Running did (#8161), said once the prompt
+// is in the transcript.
 type turnNotices struct {
-	entry wire.UUID
-	text  string
+	entry          wire.UUID
+	text           string
+	moved, started bool
 }
 
 // takeTurnWords takes the next turn's words off the queue, now the runtime is there to
 // take them, and the parent notices with them in the same write. False when nothing may go
 // now.
+//
+// The same write moves the agent to Running (#8161): a host that stops after it leaves an
+// agent that startup recovery picks up. Taken in one write and Running in a later one, a
+// stop between the two lost the words, and nothing woke the agent again (a lease's grant
+// ran out with no turn).
 func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 	d := l.d
 	var q wire.QueuedPrompt
@@ -990,12 +998,15 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 	tn := turnNotices{entry: store.NewUUID()}
 	var told []wire.ParentNotice
 	var more int64
+	var held *wire.WorkReport
 	if d.change(l.id, func(a *wire.Agent) {
 		if d.allowanceDispatchBlocked(a) {
 			return
 		}
 		q, a.QueuedPrompts, taken = nextTurn(a.QueuedPrompts)
 		if taken {
+			held = blockToHold(a, q)
+			tn.moved, tn.started = moveAgentState(a, wire.AgentStateRunning)
 			if a.PredecessorID != nil && q.ID == a.ID {
 				started := true
 				a.HandoffDispatchStarted = &started
@@ -1014,6 +1025,11 @@ func (l *live) takeTurnWords() (wire.QueuedPrompt, turnNotices, bool) {
 	}
 	if !taken {
 		return q, tn, false
+	}
+	if held != nil {
+		l.mu.Lock()
+		l.heldBlock = held
+		l.mu.Unlock()
 	}
 	if len(told) > 0 {
 		tn.text = d.noticeText(l.id, told, more)
@@ -1090,17 +1106,16 @@ func (l *live) clearForTurn(from wire.PromptOrigin) {
 	l.mu.Unlock()
 }
 
-// holdBlockForTurn keeps the open block of the agent's wait while words that are not the
+// blockToHold is the open block of the agent's wait to keep while words that are not the
 // person's are answered: only the person's words carry an agent on past its wait
 // (dropBlock); another agent's message, or the app's, is answered in a turn and the wait
-// goes on after it (#3173).
-func (l *live) holdBlockForTurn(from wire.PromptOrigin) {
-	if a := l.d.Store.Agent(l.id); a != nil && from != wire.PromptOriginPerson && isOpenBlock(a.Report) && a.Report.Block != nil {
-		held := *a.Report
-		l.mu.Lock()
-		l.heldBlock = &held
-		l.mu.Unlock()
+// goes on after it (#3173). Read before the move to Running clears the report.
+func blockToHold(a *wire.Agent, q wire.QueuedPrompt) *wire.WorkReport {
+	if q.From == "" || q.From == wire.PromptOriginPerson || !isOpenBlock(a.Report) || a.Report.Block == nil {
+		return nil
 	}
+	held := *a.Report
+	return &held
 }
 
 // turnPrefaceBlocks puts the notes before the prompt's blocks: the page edits, the undo
@@ -1485,23 +1500,38 @@ func (d *Daemon) setState(id wire.UUID, s wire.AgentState) {
 func (d *Daemon) moveState(id wire.UUID, s wire.AgentState, from *wire.AgentState) {
 	changed, started := false, false
 	d.change(id, func(a *wire.Agent) {
-		if a.State == s || a.State == wire.AgentStateArchived || from != nil && a.State != *from {
+		if from != nil && a.State != *from {
 			return
 		}
-		changed, started = true, a.State == wire.AgentStateStarting && s == wire.AgentStateRunning
-		answered := a.State == wire.AgentStateWaitingOnUser
-		a.State = s
-		a.EndedReason, a.EndedMessage = nil, nil
-		a.ArchivedReason = nil
-		if s == wire.AgentStateRunning && !answered {
-			a.Report = nil
-			a.RunningTool = nil // a new turn begins thinking (#1902)
-		}
+		changed, started = moveAgentState(a, s)
 	})
+	d.saidState(id, s, changed, started)
+}
+
+// moveAgentState is moveState's edit of the record: whether it moved, and whether the move
+// began the first turn.
+func moveAgentState(a *wire.Agent, s wire.AgentState) (changed, started bool) {
+	if a.State == s || a.State == wire.AgentStateArchived {
+		return false, false
+	}
+	started = a.State == wire.AgentStateStarting && s == wire.AgentStateRunning
+	answered := a.State == wire.AgentStateWaitingOnUser
+	a.State = s
+	a.EndedReason, a.EndedMessage = nil, nil
+	a.ArchivedReason = nil
+	if s == wire.AgentStateRunning && !answered {
+		a.Report = nil
+		a.RunningTool = nil // a new turn begins thinking (#1902)
+	}
+	return true, started
+}
+
+// saidState says a move moveAgentState made: in the transcript, and as agent.started when
+// it began the first turn (042).
+func (d *Daemon) saidState(id wire.UUID, s wire.AgentState, changed, started bool) {
 	if changed {
 		d.record(id, stateChanged(s, nil))
 	}
-	// Its first turn has begun (042).
 	if started {
 		d.raiseAgentEvent("agent.started", id, "started working.", nil)
 	}

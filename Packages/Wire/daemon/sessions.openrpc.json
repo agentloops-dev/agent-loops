@@ -831,6 +831,27 @@
       }
     },
     {
+      "name": "agents/moveResolve",
+      "x-capability": "sessions.move-resolve/1",
+      "description": "Resolve an uncertain session move. Check for the session and discard its upload in the same step so a late moveIn cannot restore it.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/SessionMoveResolve"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/SessionMoveResolved"
+        }
+      }
+    },
+    {
       "name": "agents/moveToMachine",
       "x-capability": "sessions.move/1",
       "description": "Move to Machine… (#3790): the person moves a session to another of their machines, as move_session does (#3717). Its turn stops if one runs, its branch goes there with its uncommitted changes, and it goes on there with the same id; this machine lets it go. It checks the move and answers at once (#4641): move/changed says how it goes, and the session stays here until that machine has it.",
