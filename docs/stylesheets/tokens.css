@@ -7,6 +7,8 @@
   --paper-ground: #fcfbf9;
   /* The folders column, one small step from the page; a rule sets it apart. */
   --paper-sidebar: #f8f7f4;
+  /* The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it. */
+  --paper-rail: #f3f2ee;
   /* Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow. */
   --paper-raised: #ffffff;
   /* What is set into the page: code, your own message, a filled field. */
@@ -51,6 +53,8 @@
   --label-pull: #6c3cae;
   /* What is drawn on a filled mark: a state's badge, a swipe's action. */
   --paper-on-fill: #ffffff;
+  /* The words on the accent's fill: the primary button. 4.5:1 or more on the accent, light and dark. */
+  --paper-on-accent: #ffffff;
   /* Behind a sheet or a viewer, mixed with transparent to the strength it needs. */
   --paper-scrim: #000000;
   /* Open; a check that passed; running. */
@@ -105,6 +109,12 @@
   --code-property: #52627a;
   /* Punctuation and operators. */
   --code-punctuation: #5e6470;
+  /* Every one-series chart, Input, the Timeline's bands. */
+  --chart-1: #2a78d6;
+  /* Output. */
+  --chart-2: #eb6834;
+  /* Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view. */
+  --chart-3: #1baf7a;
   /* The plot behind the lines. */
   --timeline-plot: #ffffff;
   /* The axis's marks. */
@@ -149,6 +159,8 @@
   --focus-gap: 2px;
   /* Code, inline and in a block. */
   --radius-code: 5px;
+  /* A row, and the rail's chosen item. */
+  --radius-row: 6px;
   /* Chips, the rail, inputs. */
   --radius-control: 7px;
   /* Rows, wells, cards. */
@@ -179,6 +191,30 @@
   --sheet-width-regular: 520px;
   /* A sheet with a list or a long form: settings pages, a picker of many items. */
   --sheet-width-wide: 640px;
+  /* A sheet with a rail: Project Settings. */
+  --sheet-width-settings: 820px;
+  /* A one-line row in the sidebar or a list. */
+  --size-row-height: 28px;
+  /* A row with a second line: a request, a machine. */
+  --size-row-height-two-line: 46px;
+  /* The section rail. */
+  --size-rail-width: 56px;
+  /* A rail button: icon 20, the label under it in fine. */
+  --size-rail-item-width: 40px;
+  /* A rail button's height. */
+  --size-rail-item-height: 44px;
+  /* The sidebar column. */
+  --size-sidebar-width: 290px;
+  /* The narrowest the sidebar column gets. */
+  --size-sidebar-width-min: 240px;
+  /* The widest the sidebar column gets. */
+  --size-sidebar-width-max: 360px;
+  /* The widest a transcript, a doc or a page's column gets. */
+  --size-reading-width: 760px;
+  /* Hover, press, a badge that changes. */
+  --motion-quick: 120ms ease-out;
+  /* A group that folds, a rail section that changes (a cross-fade, no slide), a banner that comes or goes, a settled card that leaves. */
+  --motion-standard: 200ms ease-in-out;
   /* Atkinson Hyperlegible Next (SIL OFL 1.1, design/fonts/), for everything a person reads; the system's sans-serif where it is not loaded. Nothing is loaded from another origin (#4975). */
   --font-text: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   /* Atkinson Hyperlegible Mono (SIL OFL 1.1, design/fonts/), for code; the system's monospace where it is not loaded. */
@@ -191,6 +227,8 @@
   --type-supporting: 0.875rem;
   /* A timestamp, a count. */
   --type-fine: 0.75rem;
+  /* A group header in a list, a card's state line: semibold, in sentence case, never upper case. */
+  --type-label: 0.75rem;
   /* Code, paths, commands, in the monospace. */
   --type-code: 0.875rem;
   /* www's hero title. */
@@ -208,6 +246,7 @@
 [data-md-color-scheme="slate"] {
   --paper-ground: #1a1a19;
   --paper-sidebar: #171716;
+  --paper-rail: #141413;
   --paper-raised: #212120;
   --paper-well: #262625;
   --paper-wash: #2e2e2c;
@@ -230,6 +269,7 @@
   --label-issue: #73cbe0;
   --label-pull: #bea3f2;
   --paper-on-fill: #ffffff;
+  --paper-on-accent: #1a1918;
   --paper-scrim: #000000;
   --forge-open: #3fb950;
   --forge-done: #a371f7;
@@ -257,6 +297,9 @@
   --code-function: #b3a6f0;
   --code-property: #bac5d7;
   --code-punctuation: #a9b2bd;
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
   --timeline-plot: #0d1429;
   --timeline-faint: #999999;
   --timeline-trunk: #e7e8ea;
