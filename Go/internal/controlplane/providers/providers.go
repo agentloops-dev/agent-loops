@@ -2044,13 +2044,20 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	}
 	// The install line holds a host code: passed on, never logged.
 	// The workspace's machine is the starter's (FR-028).
+	// A make that fails from here on, before its provider is asked, keeps a failed row that
+	// says why (#7511): the person said yes to it, and a make that just ends says nothing.
+	failedBefore := func(err error) error {
+		p.log(fmt.Sprintf("workspace: create %s at %s by %s: failed before asking: %s", name, provider.Name, who, errorWords(err)))
+		p.failed(id, name, person, errorWords(err))
+		return err
+	}
 	command, madeHost, expires, err := p.hooks.HostCommand(person, provider.preset() == "digitalocean-api")
 	if err != nil {
 		var f *Failure
 		if errors.As(err, &f) {
-			return nil, f
+			return nil, failedBefore(f)
 		}
-		return nil, fail(CodeInternalError, "%s", errorWords(err))
+		return nil, failedBefore(fail(CodeInternalError, "%s", errorWords(err)))
 	}
 	firstBoot := command + " " + shellQuoted(name)
 	began := time.Now()
@@ -2065,10 +2072,10 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	used := valueOf(rawOf(options))
 	options, clones, err := p.withRepository(id, trimSpaces(deref(request.Repository)), options)
 	if err != nil {
-		return nil, err
+		return nil, failedBefore(err)
 	}
 	if err := p.keepPulls(madeHost, person, request.Projects, request.Clones, clones); err != nil {
-		return nil, err
+		return nil, failedBefore(err)
 	}
 	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
@@ -2438,11 +2445,13 @@ func (p *Providers) rootStep(host, provider string, root rootSent) {
 	p.hooks.SetupStep(host, report)
 }
 
-// addMaking shows a make its provider has not answered yet (#6073).
+// addMaking shows a make its provider has not answered yet (#6073), and tells the clients
+// at once (#7511): the row is there from the person's yes on, not from the next change.
 func (p *Providers) addMaking(provider, name, host string) {
 	p.mu.Lock()
 	p.makingNow[provider] = append(p.makingNow[provider], makingRow{name: name, host: host})
 	p.mu.Unlock()
+	p.changed()
 }
 
 // dropMaking takes the row away once the provider answered: the listed one, joining, or the
