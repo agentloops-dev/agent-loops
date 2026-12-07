@@ -17,6 +17,7 @@ enum ProjectWindowScene {
 struct ProjectWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.appearsActive) private var appearsActive
     /// The project, as the window was opened with it and is restored with it.
     let key: ProjectWindowKey?
     @State private var window: FolderWindowState?
@@ -61,9 +62,19 @@ struct ProjectWindow: View {
             guard let key, let main = group?.main.key, window?.project != key else { return }
             if let window { model.closeFolderWindowState(window) }
             window = model.openProjectWindowState(key, main: main)
-            model.openFolderWindow = model.folderWindowOpener(openWindow)
+            model.keepWindowOpeners(openWindow)
         }
         .followsPick(window: $window, chat: $chat)
+        // Where a machine's or an account's notification opens (#8735): the window last
+        // opened or brought to the front.
+        .onAppear { if let key { model.lastProjectWindow = key } }
+        .onChange(of: appearsActive) {
+            if appearsActive, let key { model.lastProjectWindow = key }
+        }
+        // A budget's Ask for More, when its notification opened this window (#8735).
+        .modifier(BudgetAskPresentation(window: key?.stored ?? "") { [model] ask in
+            try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
+        })
     }
 
     private struct TaskKey: Equatable {
@@ -94,6 +105,8 @@ struct ProjectWindow: View {
             return model.work.workflows(in: key.folder).first { $0.workflow.id == id }?.workflow.name
         case .pin(let path, let key):
             return model.work.pinOrView(path, in: key.folder)?.title
+        case .machine(let host):
+            return model.hosts.label(host)
         default:
             return nil
         }

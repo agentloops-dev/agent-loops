@@ -105,7 +105,7 @@ struct MachinePage: View {
                 .onChange(of: model.leases(on: host)?.resources.count) { scroll(proxy) }
             }
         }
-        .navigationTitle(name)
+        .pageTitle(name)
         .heldProblem("The script cannot be opened", problem: { scriptProblem }, dismiss: { scriptProblem = nil })
         .sheet(item: $rootSheet) { shown in
             switch shown {

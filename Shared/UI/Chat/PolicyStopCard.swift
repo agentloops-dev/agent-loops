@@ -107,17 +107,24 @@ struct BudgetAskTarget: Identifiable {
     let budget: String
     let until: Date
     let words: String
+    /// The window it shows over, by `BudgetAskPresentation.window` (#8735); nil is the main window.
+    var window: String?
 
     var id: String { "\(budget)#\(until.timeIntervalSinceReferenceDate)" }
 }
 
 /// The same Ask opens from the reached notice and the session's budget strip.
 struct BudgetAskPresentation: ViewModifier {
+    /// Which window this is (#8735): it shows only the Ask meant for it. Nil is the main window.
+    var window: String?
     let askForMore: @MainActor (DaemonAPI.PolicyAskForMore) async throws -> DaemonAPI.BudgetRequest
 
     func body(content: Content) -> some View {
-        @Bindable var asks = PolicyStopAsks.shared
-        content.sheet(item: $asks.openBudget) { target in
+        let asks = PolicyStopAsks.shared
+        // Read here, so the body follows it.
+        let open = asks.openBudget.flatMap { $0.window == window ? $0 : nil }
+        let here = Binding(get: { open }, set: { asks.openBudget = $0 })
+        content.sheet(item: here) { target in
             VStack {
                 if let request = asks.request(for: target) {
                     Text(PolicyLayersWords.asked(request)).appText(.reading)

@@ -31,7 +31,7 @@ struct ControlPlanePage: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .navigationTitle(title)
+        .pageTitle(title)
         .task(id: host) { await ControlCapacityFigures.follow(model) }
     }
 
