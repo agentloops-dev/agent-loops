@@ -124,7 +124,7 @@ struct WorkSearchField: View {
                 .accessibilityLabel(prompt)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(icon: "xmark.circle.fill") }
-                    .paperIconButton()
+                    .paperIconButton(.inField)
                     .foregroundStyle(.secondary)
                     .help("Clear")
                     .accessibilityLabel("Clear")

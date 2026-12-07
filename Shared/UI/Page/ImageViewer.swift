@@ -101,7 +101,7 @@ struct ImageViewer: View {
                 .background(Self.arrowFill, in: Circle())
                 .contentShape(Circle())
         }
-        .paperIconButton()
+        .paperIconButton(.inField)
         .help("\(name) (\(key))")
         .accessibilityLabel(name)
         .opacity(target == nil ? 0 : 1)

@@ -138,7 +138,7 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                         #endif
                     if !search.isEmpty {
                         Button { search = "" } label: { Image(icon: "xmark.circle.fill") }
-                            .paperIconButton(.borderless)
+                            .paperIconButton(.inField)
                             .accessibilityLabel(EnvironmentPage.clearSearch)
                     }
                 }
