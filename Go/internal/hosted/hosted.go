@@ -63,6 +63,9 @@ type Config struct {
 	WebPush controlplane.WebPusher
 	// The built web app (Web/dist) each control plane serves; "" serves none (tests).
 	Web string
+	// Where each account's control plane keeps release files (AGENTS_CONTROL_RELEASES,
+	// #5786). "" keeps none, and a machine then takes its release from the public releases.
+	ReleaseFolder string
 	// The views' sandbox proxy's domain for the copies' pages; "" draws no views.
 	ViewsDomain string
 	// The proxies in front of this service (Caddy), whose X-Forwarded-For is believed.

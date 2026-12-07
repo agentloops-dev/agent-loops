@@ -58,6 +58,22 @@
       "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "`chosen` marks the chosen row."}
     },
     {
+      "name": "Paper row",
+      "need": "One item in a list, after the Mac redesign (#8722): the sidebar's session, folder and request rows, and the folder page's and Work's item rows at the reading size. It takes the place of Row and Selection row as each surface changes to it.",
+      "states": ["normal", "hover", "selected", "selected, window behind", "unread", "place and marks", "needs you", "indented", "drop target", "machine offline", "folder missing", "reading size"],
+      "tier": "mac",
+      "apple": {"symbol": "PaperRow", "file": "Shared/UI/PaperRow.swift", "note": "`PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()` and `.paperRowDropTarget()` from the list; `size: .reading` for a page's list."},
+      "web": {"note": "Not yet: the port epic of #8718."}
+    },
+    {
+      "name": "Group header",
+      "need": "The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you.",
+      "states": ["project", "folder", "smart group", "needs you", "folded", "folded, needs you", "hover", "pinned", "machine offline", "folder missing", "drop target", "focused"],
+      "tier": "mac",
+      "apple": {"symbol": "PaperGroupHeader", "file": "Shared/UI/PaperRow.swift", "note": "`PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups."},
+      "web": {"note": "Not yet: the port epic of #8718."}
+    },
+    {
       "name": "Request card",
       "need": "A question or an approval.",
       "states": ["waiting", "answered", "inert"],
@@ -192,6 +208,22 @@
       "tier": "mac+web",
       "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats."},
       "web": {"note": "See #5958 for the Mac preview. The web preview is #8790."}
+    },
+    {
+      "name": "Settings section",
+      "need": "A group of settings with a heading, on a settings page.",
+      "states": ["normal"],
+      "tier": "mac",
+      "apple": {"symbol": "PaperSettingsSection", "file": "Shared/UI/PaperSettings.swift", "note": "In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. Mac first: the tier goes to Core in the port epic of #8718."},
+      "web": {"note": "Not yet: the port epic of #8718."}
+    },
+    {
+      "name": "Settings row",
+      "need": "One setting: the label on the left, a help line under it, the control on the right.",
+      "states": ["off", "on", "focused", "locked", "saving", "failed", "checkbox", "radio group", "segmented"],
+      "tier": "mac",
+      "apple": {"symbol": "PaperSettingsRow", "file": "Shared/UI/PaperSettings.swift", "note": "A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). Mac first: the tier goes to Core in the port epic of #8718."},
+      "web": {"note": "Not yet: the port epic of #8718."}
     },
     {
       "name": "Notice or transcript row",

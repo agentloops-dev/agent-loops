@@ -832,6 +832,13 @@ jobs:
         run: |
           source scripts/ci-clean-retry.sh
           nx_apps() {
+            # scripts/gallery-snapshots.sh starts by deleting build/gallery-snapshots: keep the
+            # pictures an earlier run drew, so that a retry that fails or times out does not lose
+            # them (#8871).
+            if [[ -d build/gallery-snapshots ]]; then
+              rm -rf build/gallery-snapshots-first-run
+              mv build/gallery-snapshots build/gallery-snapshots-first-run
+            fi
             if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
               scripts/nx.sh affected -t build,test --exclude='*,!mac,!remote' --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
             else
@@ -840,13 +847,16 @@ jobs:
           }
           clean_retry "$RESTORED" build/DerivedData -- nx_apps
       # A gallery picture that differs (#8629): the new one beside the stored one, to look at or
-      # to commit after Alex approves.
+      # to commit after Alex approves. gallery-snapshots-first-run/ has the pictures of the run
+      # before a retry from clean, and gallery-snapshots/ those of the retry (#8871).
       - name: Keep the gallery's pictures
-        if: ${{ env.APPS != 'skip' && failure() && hashFiles('build/gallery-snapshots/*.png') != '' }}
+        if: ${{ env.APPS != 'skip' && failure() && hashFiles('build/gallery-snapshots/*.png', 'build/gallery-snapshots-first-run/*.png') != '' }}
         uses: actions/upload-artifact@v5
         with:
           name: gallery-snapshots-${{ github.run_attempt }}
-          path: build/gallery-snapshots
+          path: |
+            build/gallery-snapshots
+            build/gallery-snapshots-first-run
           retention-days: 7
       - name: Save the Nx cache
         if: ${{ (env.APPS != 'skip' && (always() && !cancelled())) && !inputs.sha }}

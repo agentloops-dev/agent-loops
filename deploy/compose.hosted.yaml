@@ -68,6 +68,9 @@ services:
       AGENTS_HOSTED_GOOGLE_SECRET: ${AGENTS_HOSTED_GOOGLE_SECRET:-}
       # The web page each control plane serves, built into the image.
       AGENTS_HOSTED_WEB: /web
+      # Release files for every account's control plane (#5786, #8835), in the data volume.
+      # With no folder, an account's control plane serves no release file.
+      AGENTS_CONTROL_RELEASES: /data/releases
       AGENTS_HOSTED_VIEWS_DOMAIN: ${AGENTS_HOSTED_VIEWS_DOMAIN:-}
       # Who may sign up, and the limits (#2152, docs/how-to/run-the-hosted-service.md).
       AGENTS_HOSTED_SIGNUP: ${AGENTS_HOSTED_SIGNUP:-invite}

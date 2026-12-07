@@ -167,8 +167,16 @@ func start(t testing.TB, root string) (*Daemon, *conn) {
 // startWith is start on a context of the test's, as main's that a signal ends.
 func startWith(t testing.TB, ctx context.Context, root string) (*Daemon, *conn) {
 	t.Helper()
+	return startSetUp(t, ctx, root, Setup{})
+}
+
+// startSetUp is startWith with the command's Setup, as main gives it (#8841).
+func startSetUp(t testing.TB, ctx context.Context, root string, s Setup) (*Daemon, *conn) {
+	t.Helper()
 	hooks := testHooksOf(t)
-	d, err := newWith(ctx, root, hooks.options())
+	opts := hooks.options()
+	opts.setup = s
+	d, err := newWith(ctx, root, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
