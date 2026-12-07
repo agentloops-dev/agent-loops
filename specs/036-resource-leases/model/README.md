@@ -71,7 +71,7 @@ wait cleared. The lease expires and the system can remain in that state.
 | `TakePrompt`, `SendPrompt` | [`takeTurnWords` and `promptRuntime`](../../../Go/internal/agentsd/turns.go#L825) remove the queued prompt in an agent record write, then send it to the runtime. |
 | `Crash`, `Reload` | [Daemon startup](../../../Go/internal/agentsd/daemon.go#L324) loads the event log without running its matches again. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go#L1763) can signal the queue when the ending wait still has its resume prompt. |
 | `Reconcile` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go#L94) loads the lease book. If the open wait is for a resource the agent already holds, `wakeSavedGrant` wakes it as a grant would: it uses the grant event already in the log, or raises it, and `wakeWait` ends the wait and queues one resume prompt in one write (#8031). |
-| `Expire` | [`lapse` and the timer in `leasesChanged`](../../../Go/internal/agentsd/leases.go#L297) remove the expired holder and save the lease book. Reconciliation arms this timer when it finds the orphaned wait. |
+| `Expire` | [`lapse` and the timer in `leasesChanged`](../../../Go/internal/agentsd/leases.go#L297) remove the expired holder and save the lease book. `loadLeases` aims this timer whenever it reads the book (#8160). |
 
 ## Scope
 
@@ -185,7 +185,7 @@ book, the lease timer and restarts.
 
 | Configuration | Changes | Verdict | Generated | Distinct | Depth | Elapsed |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `QueueFaithful` | none: Go today | `NoStarvation` violated (exit 13), #8160 | 39,949 | 9,793 | n/a | 3.7 s |
+| `QueueFaithful` | Go today: `ArmTimerOnLoad` since the #8160 fix | all hold (exit 0) | 587,677 | 64,538 | 16 | 53 s (TLC time, Linux container) |
 | `QueueFixed` | `ArmTimerOnLoad`: reading the book arms the timer | all hold (exit 0) | 587,677 | 64,538 | 16 | 1 min 20 s |
 | `QueueBrokenExtend` | fixed, and an extension ignores the line's ceiling | `NoStarvation` violated (exit 13) | 31,699 | 7,850 | n/a | 3.7 s |
 | `QueueBrokenOrder` | fixed, and loading the book reverses each line | `InOrder` violated (exit 12) | 10,069 | 3,022 | 7 | 0.77 s |
@@ -194,13 +194,16 @@ book, the lease timer and restarts.
 TLC 2.16 (`cdddf55`), one worker, Java 21.0.13.1 on macOS. Elapsed times include
 Java startup.
 
-**The defect (#8160).** `a1` holds `x` and `a2` waits in its line. The daemon
-stops before anything runs out. At startup `reconcileLineWaits` reads the book
-for `a2`'s open wait, but `lapse` ends nothing and grants nothing, so there is
-no orphan and `leasesChanged` does not run: no timer is armed. `a1`'s lease
-runs out and `Lapse` is never enabled. `a2` waits until some other lease call
-arms the timer. `QueueFixed` shows that arming the timer whenever the book is
-read gives every waiter its turn.
+**The defect (#8160, fixed).** `a1` holds `x` and `a2` waits in its line. The
+daemon stops before anything runs out. At startup `reconcileLineWaits` reads
+the book for `a2`'s open wait, but `lapse` ends nothing and grants nothing, so
+there is no orphan and `leasesChanged` does not run: no timer was armed.
+`a1`'s lease ran out and `Lapse` was never enabled. `a2` waited until some
+other lease call armed the timer. Before the fix, `QueueFaithful`
+(`ArmTimerOnLoad = FALSE`) found this: `NoStarvation` violated (exit 13),
+39,949 generated, 9,793 distinct states, 3.7 s. Now `loadLeases` aims the
+timer each time it reads the book, so `QueueFaithful` sets `ArmTimerOnLoad`
+and is the same as `QueueFixed`.
 
 **The broken variants.** An extension that ignores the line lets a holder keep
 the resource for ever. A load that reorders a line grants out of order. A
@@ -214,8 +217,8 @@ capacity line served when full puts three holders on `y`.
 | `Release` | [`releaseResource`](../../../Go/internal/agentsd/leasecalls.go): `handOn` for that resource. |
 | `Lapse` | The timer in [`leasesChanged`](../../../Go/internal/agentsd/leases.go) runs `lapse`, which ends what ran out and runs `handOn` on every resource. |
 | `Serve` | [`serveCapacityLine`](../../../Go/internal/agentsd/leasecapacity.go): one grant a look while the level is ok. `heldByCapacity` and `ciHeld` are the gate. |
-| `LoadByCall` | A first call after a start that reads the book (`resourcesSnapshotNow`); `loadLeases` runs `lapse`. |
-| `Start` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go): reads the book only when a line wait is open, and runs `leasesChanged` only for an orphan. |
+| `LoadByCall` | A first call after a start that reads the book (`resourcesSnapshotNow`); `loadLeases` runs `lapse` and aims the timer. |
+| `Start` | [`reconcileLineWaits`](../../../Go/internal/agentsd/leasewaits.go): reads the book only when a line wait is open; `loadLeases` aims the timer, and `leasesChanged` runs for an orphan. |
 | `Crash` | The in-memory book and `leaseTick` are lost; `leases.json` stays. |
 | `TickDue`, `TickSpent` | The wall clock passing `ExpiresAt` and `GrantedAt` plus the ceiling. |
 
@@ -227,12 +230,13 @@ real daemon on a scratch store: `a1` leases `x`, `a2` and `a3` join its line,
 moves into the past (time passing while down), and the next start gives `x`
 to `a2` with `a3` next. Releases hand `x` to `a3` and free a place of `y`. Then
 `a1` joins `x`'s line and the daemon stops and starts again with nothing run
-out: the last row records `d.leaseTick` nil (#8160). Each row has the saved
-holders and lines of both resources and whether the timer is armed.
-`QueueTrace.tla` replays the rows: 14 distinct states, 0.65 s, exit 0. The
-invalid control adds `a3`'s lease running out and the timer handing `x` to
-`a1`. TLC accepts the first and rejects the second at step 15 (exit 11),
-because no timer is armed.
+out: the last row records the timer armed for `a3`'s lease (#8160; before the
+fix, `d.leaseTick` was nil there, and the test now fails if it is). Each row
+has the saved holders and lines of both resources and whether the timer is
+armed. `QueueTrace.tla` replays the rows: 14 distinct states, under 1 s,
+exit 0. The invalid control adds the timer handing `x` to `a1` before `a3`'s
+lease has run out. TLC rejects it after the recorded prefix, at step 14
+(exit 11).
 
 `validate-trace.sh` runs both Go trace tests and all the checks above. With a
 local copy of the jar and a Java runtime:
@@ -241,6 +245,4 @@ local copy of the jar and a Java runtime:
 TLA2TOOLS_JAR=/path/to/tla2tools.jar specs/036-resource-leases/model/validate-trace.sh
 ```
 
-When #8160 is fixed, set `ArmTimerOnLoad = TRUE` in `QueueFaithful.cfg` and
-`QueueTrace.cfg`, and expect exit 0 for `QueueFaithful`. When #8161 is fixed,
-expect exit 0 for `Faithful`.
+When #8161 is fixed, expect exit 0 for `Faithful`.
