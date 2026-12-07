@@ -99,7 +99,7 @@ no value is left out. The lines come in this order:
 | `Runtime` | The runtime's name: `claude-code`, `codex`, `opencode`, … |
 | `Model` | The model's id, without Claude's `claude-` prefix: `opus-5-5`. Another runtime's model keeps its id as it is (`gpt-6-luna`). Left out when the model is not known. |
 | `Session` | The session's id. Not its web address, which would put the Mac's hardware id and the person's home folder in public history. |
-| `Fixes` | One line for each issue the session is labelled with (`#n`) and each issue the PR fixes. With no `pr`, `Refs`: a commit on a branch closes nothing. |
+| `Fixes` | One line for each issue the PR closes: the forge's read of the PR (GitHub's `closingIssuesReferences`, from its body or branch), else the issues its body names. An epic (label `epic`, also a standing epic) is never `Fixes` (#8838). Each other issue the session is labelled with (`#n`), or the PR names, is a `Refs` line. With no `pr`, every one is `Refs`: a commit on a branch closes nothing. |
 | `Epic` | The first issue's parent: lineage's part-of link, else one read of the issue from the forge cache. |
 | `Requested-by` | The login of the person's forge connection. |
 | `Approved-by` | Each login whose newest review of the PR approves it: one read of the PR from the forge cache. Only with `pr`. |
