@@ -68,6 +68,15 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_240, height: 760)
 
+        // A project's main window (#8729, behind `project-windows`): one per project, from
+        // everything that opens a folder's window while the flag is on. Opening one already
+        // open brings it forward.
+        WindowGroup(id: ProjectWindowScene.id, for: ProjectWindowKey.self) { $key in
+            ProjectWindow(key: key)
+                .environment(model)
+        }
+        .defaultSize(width: 1_240, height: 760)
+
         // The Dashboard in a window of its own (#5772), from Open in New Window on its sidebar row or
         // Window ▸ Open Dashboard in New Window. One only: opening it again brings it forward. Saved and
         // opened again at launch. A `Window`, so a second one cannot be made.

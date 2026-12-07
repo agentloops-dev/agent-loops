@@ -129,7 +129,7 @@ struct MCPServersView: View {
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle(folderName.map { "\($0) \u{2014} Connectors" } ?? "Connectors")
+        .pageTitle(folderName.map { "\($0) \u{2014} Connectors" } ?? "Connectors")
         .task(id: host) { await load() }
         .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

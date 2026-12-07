@@ -13,7 +13,11 @@ enum FolderWindowScene {
 /// window is open, so a notification or the "elsewhere" button can open a session in it.
 @MainActor @Observable
 final class FolderWindowState {
+    /// The folder: for a project's window (#8729), the project's main folder when it opened,
+    /// where its new sessions start and whose settings it shows.
     let key: FolderKey
+    /// The project, when this is a project's window (#8729) and not a folder's own.
+    let project: ProjectWindowKey?
     /// What its sidebar has picked: a session, the new session, a workflow or a page.
     var pick: SidebarItem?
     /// A session just started here: its chat opens without the inspector (#358).
@@ -27,9 +31,10 @@ final class FolderWindowState {
     let webHolders = WebHolders()
     @ObservationIgnored fileprivate var windows = 0
 
-    init(key: FolderKey) {
+    init(key: FolderKey, project: ProjectWindowKey? = nil) {
         self.key = key
-        frame = SidebarFrame(keyedBy: "folder.\(key.stored)")
+        self.project = project
+        frame = SidebarFrame(keyedBy: project.map { "project.\($0.stored)" } ?? "folder.\(key.stored)")
     }
 
     func show(started id: UUID) {
@@ -50,25 +55,72 @@ extension AppModel {
     /// Its window has closed. The last one lets it go.
     func closeFolderWindowState(_ window: FolderWindowState) {
         window.windows -= 1
-        guard window.windows <= 0, folderWindows[window.key] === window else { return }
-        folderWindows[window.key] = nil
+        guard window.windows <= 0 else { return }
+        if let project = window.project {
+            guard projectWindows[project] === window else { return }
+            projectWindows[project] = nil
+        } else {
+            guard folderWindows[window.key] === window else { return }
+            folderWindows[window.key] = nil
+        }
         if composingWindow == window.key { composingWindow = nil }
     }
 
-    /// A session in its folder's own window, when one is open (#1089): what a
-    /// notification and "elsewhere" do. False when there is none, for the main window.
+    /// A project's window has opened (#8729): one state per project, its main folder `main`.
+    func openProjectWindowState(_ project: ProjectWindowKey, main: FolderKey) -> FolderWindowState {
+        let window = projectWindows[project] ?? FolderWindowState(key: main, project: project)
+        window.windows += 1
+        if projectWindows[project] == nil { projectWindows[project] = window }
+        return window
+    }
+
+    /// Whether one main window per project is on (#8729, the `project-windows` flag).
+    var projectWindowsOn: Bool { FeatureFlag.projectWindows.isOn(in: WindowDefaults.store) }
+
+    /// The project a folder is in, as its window goes by (#8729).
+    func projectWindowKey(of key: FolderKey) -> ProjectWindowKey {
+        liveFolders.first { $0.key == key }.map(ProjectWindowKey.init) ?? .folder(key)
+    }
+
+    /// The window of its own that a folder's sessions show in: its project's window with
+    /// `project-windows` on (#8729), else the folder's own window (#1089). Nil with none open.
+    func ownWindow(of key: FolderKey) -> FolderWindowState? {
+        projectWindowsOn ? projectWindows[projectWindowKey(of: key)] : folderWindows[key]
+    }
+
+    /// Opens a folder in a window of its own, or brings it forward: its project's window
+    /// with `project-windows` on (#8729), so a project never has a second one; else the
+    /// folder's own window (#1089).
+    func openWindow(forFolder key: FolderKey, opening openWindow: OpenWindowAction) {
+        if projectWindowsOn {
+            openWindow(id: ProjectWindowScene.id, value: projectWindowKey(of: key))
+        } else {
+            openWindow(id: FolderWindowScene.id, value: key)
+        }
+    }
+
+    /// What `openFolderWindow` is: the scene's own action, for what is not a view (a
+    /// notification, the Dock). It holds the model weakly, as the model holds it.
+    func folderWindowOpener(_ openWindow: OpenWindowAction) -> (FolderKey) -> Void {
+        { [weak self] key in self?.openWindow(forFolder: key, opening: openWindow) }
+    }
+
+    /// A session in its folder's own window, or its project's, when one is open (#1089,
+    /// #8729): what a notification and "elsewhere" do. False when there is none, for the
+    /// main window.
     @discardableResult
     func showInFolderWindow(_ id: UUID) -> Bool {
-        guard let agent = work.agent(id),
-              let window = folderWindows[FolderKey(host: agent.host, folder: agent.folderPath)] else { return false }
+        guard let agent = work.agent(id) else { return false }
+        let key = FolderKey(host: agent.host, folder: agent.folderPath)
+        guard let window = ownWindow(of: key) else { return false }
         window.pick = .session(id)
-        openFolderWindow?(window.key)
+        openFolderWindow?(key)
         return true
     }
 
     /// The sessions in other folders that need the person (#1089): what "elsewhere" counts.
-    func needingYou(besides key: FolderKey) -> (count: Int, first: Agent?) {
-        let others = liveFolders.map(\.key).filter { $0 != key }
+    func needingYou(besides keys: Set<FolderKey>) -> (count: Int, first: Agent?) {
+        let others = liveFolders.map(\.key).filter { !keys.contains($0) }
         let on = SidebarSmartRow.on(off: WindowDefaults.store.string(forKey: SidebarSmartRow.offDefaultsKey)
             ?? SidebarSmartRow.offAtFirst)
         let first = SidebarSmartRow.needsYou.agents(in: work, folders: others, query: "", on: on).first
@@ -82,7 +134,6 @@ extension AppModel {
 struct FolderWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.appearsActive) private var appearsActive
     /// The folder, as the window was opened with it and is restored with it.
     let key: FolderKey?
     @State private var window: FolderWindowState?
@@ -117,19 +168,39 @@ struct FolderWindow: View {
             guard let key, window?.key != key else { return }
             if let window { model.closeFolderWindowState(window) }
             window = model.openFolderWindowState(key)
-            model.openFolderWindow = { [openWindow] in openWindow(id: FolderWindowScene.id, value: $0) }
+            model.openFolderWindow = model.folderWindowOpener(openWindow)
         }
-        .onChange(of: window?.pick) { _, pick in follow(pick) }
-        .onChange(of: window != nil) { follow(window?.pick) }
-        .onChange(of: appearsActive, initial: true) {
-            if let chat { model.popout(chat.id, isInFront: appearsActive) }
-        }
-        .onDisappear {
-            if let chat { model.closePopout(chat) }
-            chat = nil
-            if let window { model.closeFolderWindowState(window) }
-            window = nil
-        }
+        .followsPick(window: $window, chat: $chat)
+    }
+
+    /// "this Mac", or the server's name: where the folder is.
+    private func place(_ summary: DaemonAPI.FolderSummary) -> String {
+        model.isOnThisMac(summary.host) ? "this Mac" : model.hosts.label(summary.host)
+    }
+}
+
+/// What a folder's own window and a project's window (#8729) both do with their pick: a
+/// session picked opens its own page of the transcript, anything else lets it go, and the
+/// window's state goes when the window does.
+private struct FollowsPick: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.appearsActive) private var appearsActive
+    @Binding var window: FolderWindowState?
+    @Binding var chat: PoppedChat?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: window?.pick) { _, pick in follow(pick) }
+            .onChange(of: window != nil) { follow(window?.pick) }
+            .onChange(of: appearsActive, initial: true) {
+                if let chat { model.popout(chat.id, isInFront: appearsActive) }
+            }
+            .onDisappear {
+                if let chat { model.closePopout(chat) }
+                chat = nil
+                if let window { model.closeFolderWindowState(window) }
+                window = nil
+            }
     }
 
     /// A session picked opens its own page of the transcript; anything else lets it go.
@@ -150,25 +221,30 @@ struct FolderWindow: View {
             if model.meetings.meeting(for: id) == nil { window?.frame.isOpen = false }
         }
     }
+}
 
-    /// "this Mac", or the server's name: where the folder is.
-    private func place(_ summary: DaemonAPI.FolderSummary) -> String {
-        model.isOnThisMac(summary.host) ? "this Mac" : model.hosts.label(summary.host)
+extension View {
+    /// The pick of a window of its own (#1089, #8729), followed: see `FollowsPick`.
+    func followsPick(window: Binding<FolderWindowState?>, chat: Binding<PoppedChat?>) -> some View {
+        modifier(FollowsPick(window: window, chat: chat))
     }
 }
 
-/// The two columns of a folder's window: its sidebar and what is picked in it.
-private struct FolderWindowColumns: View {
+/// The two columns of a folder's window, or a project's (#8729): its sidebar and what is
+/// picked in it.
+struct FolderWindowColumns: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
+    /// A project's other folders, in its window (#8729): listed under the main one.
+    var others: [DaemonAPI.FolderSummary] = []
     let chat: PoppedChat?
     @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            FolderWindowSidebar(window: window, summary: summary)
+            FolderWindowSidebar(window: window, summary: summary, others: others)
                 .columnFloor()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
         } detail: {
@@ -183,7 +259,7 @@ private struct FolderWindowColumns: View {
             }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
             .toolbar {
-                FolderWindowToolbar(window: window, summary: summary, showsChat: chat != nil,
+                FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
                                      agent: chat.flatMap { model.work.agent($0.id) })
             }
         }
@@ -270,11 +346,13 @@ private struct FolderWindowColumns: View {
 
 /// A folder's window's sidebar (#1089): New Session, Pinned and Needs You of this
 /// folder only, its sessions, workflows and pages, and Folder Settings… at the foot.
-/// No Status, no Usage and no other folders: those are the main window's.
+/// No Status, no Usage and no other folders: those are the main window's. A project's
+/// window (#8729) lists each of the project's folders the same way.
 private struct FolderWindowSidebar: View {
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
+    let others: [DaemonAPI.FolderSummary]
     /// Its own folds: Sessions folded here leaves the main window's folder open.
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".folderWindow")
     @State private var picked: Set<SidebarItem> = []
@@ -286,12 +364,16 @@ private struct FolderWindowSidebar: View {
         SidebarSmartRow.on(off: smartOff).intersection([.pinned, .needsYou])
     }
 
+    private var folders: [DaemonAPI.FolderSummary] { [summary] + others }
+
     var body: some View {
         List(selection: $picked) {
             ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
-                SmartFold(row: row, folders: [summary.key], folds: folds, query: "")
+                SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: "")
             }
-            FolderFold(summary: summary, folds: folds, query: "", smartGroups: smartGroups, inWindow: true)
+            // A project's folders are one group, as the main window's sidebar has them (#3278).
+            FolderFold(summary: summary, folds: folds, query: "", smartGroups: smartGroups, inWindow: true,
+                       others: others)
         }
         .listStyle(.sidebar)
         .focused($listFocused)
@@ -352,13 +434,14 @@ private struct FolderWindowToolbar: ToolbarContent {
     @Environment(\.openWindow) private var openWindow
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
+    let others: [DaemonAPI.FolderSummary]
     let showsChat: Bool
     /// The session whose chat the window shows.
     let agent: Agent?
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
-            let elsewhere = model.needingYou(besides: summary.key)
+            let elsewhere = model.needingYou(besides: Set(([summary] + others).map(\.key)))
             if elsewhere.count > 0 {
                 Button {
                     guard let agent = elsewhere.first else { return }
@@ -397,6 +480,25 @@ extension EnvironmentValues {
     @Entry var windowOpen: WindowOpener? = nil
     /// What a folder's own window has picked (#1090), for its pages' lists to light.
     @Entry var windowPick: SidebarItem? = nil
+    /// Whether the window's title is its own and not its pages' (#8729): a project's window
+    /// is titled by the project, whatever page it shows.
+    @Entry var windowTitleIsFixed = false
+}
+
+extension View {
+    /// A page's title for the window, unless the window's title is fixed (#8729).
+    func pageTitle(_ title: String) -> some View {
+        modifier(PageTitle(title: title))
+    }
+}
+
+private struct PageTitle: ViewModifier {
+    @Environment(\.windowTitleIsFixed) private var fixed
+    let title: String
+
+    func body(content: Content) -> some View {
+        if fixed { content } else { content.navigationTitle(title) }
+    }
 }
 
 extension FocusedValues {

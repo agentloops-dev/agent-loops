@@ -21,7 +21,7 @@ it next (#4600).
 
 This page has two kinds of content:
 
-- **Built:** the token tables (Colour, Shape, Space, Reading spacing, Fonts, Type) and the
+- **Built:** the token tables (Colour, Shape, Space, Sizes, Motion, Reading spacing, Fonts, Type) and the
   Components table. `scripts/design.sh gen` makes them from `design/tokens.json` and
   `design/components.json`, and `scripts/design.sh check` checks that they agree with those
   files. They are what the clients draw now.
@@ -523,6 +523,7 @@ Mac window and the iPhone and iPad app hold the same value.
 |---|---|---|---|---|---|
 | ground | `--paper-ground` | `Paper.ground` | `#fcfbf9` | `#1a1a19` | The page every column sits on: near-white paper. |
 | sidebar | `--paper-sidebar` | `Paper.sidebar` | `#f8f7f4` | `#171716` | The folders column, one small step from the page; a rule sets it apart. |
+| rail | `--paper-rail` | `Paper.rail` | `#f3f2ee` | `#141413` | The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it. |
 | raised | `--paper-raised` | `Paper.raised` | `#ffffff` | `#212120` | Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow. |
 | well | `--paper-well` | `Paper.well` | `#f6f5f2` | `#262625` | What is set into the page: code, your own message, a filled field. |
 | wash | `--paper-wash` | `Paper.wash` | `#f1f0ec` | `#2e2e2c` | Hover; a pressed quiet button. |
@@ -545,6 +546,7 @@ Mac window and the iPhone and iPad app hold the same value.
 | label.issue | `--label-issue` | `Paper.issue` | `#0c6278` | `#73cbe0` | A label naming an issue, #12. |
 | label.pull | `--label-pull` | `Paper.pull` | `#6c3cae` | `#bea3f2` | A label naming a pull request, P#12. |
 | on-fill | `--paper-on-fill` | `none: SwiftUI's Color.white` | `#ffffff` | `#ffffff` | What is drawn on a filled mark: a state's badge, a swipe's action. |
+| on-accent | `--paper-on-accent` | `Paper.onAccent` | `#ffffff` | `#1a1918` | The words on the accent's fill: the primary button. 4.5:1 or more on the accent, light and dark. |
 | scrim | `--paper-scrim` | `none: SwiftUI's Color.black` | `#000000` | `#000000` | Behind a sheet or a viewer, mixed with transparent to the strength it needs. |
 | forge.open | `--forge-open` | `Paper.forgeOpen` | `#1a7f37` | `#3fb950` | Open; a check that passed; running. |
 | forge.done | `--forge-done` | `Paper.forgeDone` | `#8250df` | `#a371f7` | A closed issue, a merged pull request. |
@@ -572,6 +574,9 @@ Mac window and the iPhone and iPad app hold the same value.
 | code.function | `--code-function` | `InkValues.function` | `#5b4bb5` | `#b3a6f0` | A function. |
 | code.property | `--code-property` | `InkValues.property` | `#52627a` | `#bac5d7` | A property. |
 | code.punctuation | `--code-punctuation` | `InkValues.punctuation` | `#5e6470` | `#a9b2bd` | Punctuation and operators. |
+| chart.1 | `--chart-1` | `Paper.chart1` | `#2a78d6` | `#3987e5` | Every one-series chart, Input, the Timeline's bands. |
+| chart.2 | `--chart-2` | `Paper.chart2` | `#eb6834` | `#d95926` | Output. |
+| chart.3 | `--chart-3` | `Paper.chart3` | `#1baf7a` | `#199e70` | Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view. |
 | timeline.plot | `--timeline-plot` | `none: WorkTimelinePane.plot` | `#ffffff` | `#0d1429` | The plot behind the lines. |
 | timeline.faint | `--timeline-faint` | `none: WorkTimelinePane.faint` | `#8c8c8c` | `#999999` | The axis's marks. |
 | timeline.trunk | `--timeline-trunk` | `none: WorkTimelinePane's trunk` | `#999999` | `#e7e8ea` | The trunk every feature leaves from. |
@@ -593,13 +598,10 @@ Mac window and the iPhone and iPad app hold the same value.
 
 ### New colours (Approved, #8580, #8584, #8585)
 
-| Token | Light | Dark | For |
-|---|---|---|---|
-| **rail** | `#f3f2ee` | `#141413` | The section rail: one step darker than the sidebar, with a rule between them. Every text colour must clear 4.5:1 on it (`DesignTokensTests`). |
-| **chart.1** | `#2a78d6` | `#3987e5` | Every one-series chart, Input, the Timeline bands. |
-| **chart.2** | `#eb6834` | `#d95926` | Output. |
-| **chart.3** | `#1baf7a` | `#199e70` | Cache writes. Under 3:1 on `ground` in light, so its chart has a legend and a table view. |
-| **on-accent** | — | — | The words on the primary button's accent fill. The build sets the value: it must clear 4.5:1 on `accent` in light and dark (today's `on-fill` white does not, on the dark accent `#86b4ff`). |
+`rail`, `chart.1`–`chart.3` and `on-accent` are in the Colour table above (#8719).
+`DesignTokensTests` checks that every text colour clears 4.5:1 on `rail`, and that
+`on-accent` clears 4.5:1 on `accent` in light and dark: it is white in light and the ink's
+`#1a1918` in dark, because white on the dark accent `#86b4ff` is only 2.1:1.
 
 The chart colours pass the `dataviz` validator on `ground` and `raised`, light and dark
 (worst colour-blind pair ΔE 9.1 light, 8.4 dark). After these land, the `timeline.*`
@@ -611,6 +613,7 @@ colours go: the Timeline draws in `chart.1`.
 | Token | CSS | Swift | Value | For |
 |---|---|---|---|---|
 | code | `--radius-code` | `Paper.Radius.code` | `5px` | Code, inline and in a block. |
+| row | `--radius-row` | `Paper.Radius.row` | `6px` | A row, and the rail's chosen item. |
 | control | `--radius-control` | `Paper.Radius.control` | `7px` | Chips, the rail, inputs. |
 | card | `--radius-card` | `Paper.Radius.card` | `10px` | Rows, wells, cards. |
 | floating | `--radius-floating` | `Paper.Radius.floating` | `16px` | Sheets, menus, and the prompt bar. |
@@ -622,8 +625,9 @@ colours go: the Timeline draws in `chart.1`.
 | focus.gap | `--focus-gap` | `Paper.Focus.gap` | `2px` | The gap between the control and the ring. |
 <!-- /design.sh gen -->
 
-**Approved (#8580):** add **`radius.row` 6** for rows and the rail's chosen item. `card` 10
-is then for cards and wells only, not rows; `control` 7 is also for every button.
+**Approved (#8580):** **`radius.row` 6** (in the table above, #8719) is for rows and the
+rail's chosen item. `card` 10 is then for cards and wells only, not rows; `control` 7 is
+also for every button.
 
 ### Edges
 
@@ -662,19 +666,27 @@ from its content.
 | sheet-width.narrow | `--sheet-width-narrow` | `Paper.SheetWidth.narrow` | `420px` | A sheet that asks one thing: a confirmation, a name, one field. |
 | sheet-width.regular | `--sheet-width-regular` | `Paper.SheetWidth.regular` | `520px` | A sheet with a form: set-up, a connector, a new session. |
 | sheet-width.wide | `--sheet-width-wide` | `Paper.SheetWidth.wide` | `640px` | A sheet with a list or a long form: settings pages, a picker of many items. |
+| sheet-width.settings | `--sheet-width-settings` | `Paper.SheetWidth.settings` | `820px` | A sheet with a rail: Project Settings. |
 <!-- /design.sh gen -->
 
-### New sizes (Approved, #8580, #8585)
+### Sizes (Approved, #8580, #8585)
 
-| Token | Value | For |
-|---|---|---|
-| **row.height** | 28 | A one-line row in the sidebar or a list. |
-| **row.height-two-line** | 46 | A row with a second line (a request, a machine). |
-| **rail.width** | 56 | The section rail. |
-| **rail.item** | 40 (× 44) | A rail button: icon 20, the label under it in `fine`. |
-| **sidebar.width** | 290 (min 240, max 360) | The sidebar column. |
-| **reading.width** | 760 | The widest a transcript, a doc or a page's column gets. |
-| **sheet-width.settings** | 820 | A sheet with a rail: Project Settings. |
+The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…)`.
+`sheet-width.settings` (820, a sheet with a rail: Project Settings) is in the Space table above.
+
+<!-- design.sh gen: size -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| row.height | `--size-row-height` | `Paper.Size.rowHeight` | `28px` | A one-line row in the sidebar or a list. |
+| row.height-two-line | `--size-row-height-two-line` | `Paper.Size.rowHeightTwoLine` | `46px` | A row with a second line: a request, a machine. |
+| rail.width | `--size-rail-width` | `Paper.Size.railWidth` | `56px` | The section rail. |
+| rail.item-width | `--size-rail-item-width` | `Paper.Size.railItemWidth` | `40px` | A rail button: icon 20, the label under it in fine. |
+| rail.item-height | `--size-rail-item-height` | `Paper.Size.railItemHeight` | `44px` | A rail button's height. |
+| sidebar.width | `--size-sidebar-width` | `Paper.Size.sidebarWidth` | `290px` | The sidebar column. |
+| sidebar.width-min | `--size-sidebar-width-min` | `Paper.Size.sidebarWidthMin` | `240px` | The narrowest the sidebar column gets. |
+| sidebar.width-max | `--size-sidebar-width-max` | `Paper.Size.sidebarWidthMax` | `360px` | The widest the sidebar column gets. |
+| reading.width | `--size-reading-width` | `Paper.Size.readingWidth` | `760px` | The widest a transcript, a doc or a page's column gets. |
+<!-- /design.sh gen -->
 
 The window's break points are rules, not tokens: under **860 pt** the list hides; under
 **1060 pt** the inspector opens over the chat; under **700 pt** a split page (Goals, Lanes)
@@ -710,11 +722,15 @@ help tag.
 
 Few and short; nothing moves without a reason. No bounce, no spring overshoot.
 
-| Token | Value | For |
-|---|---|---|
-| **motion.quick** | 120 ms, ease-out | Hover, press, a badge that changes. |
-| **motion.standard** | 200 ms, ease-in-out | A group that folds, a rail section that changes (a cross-fade of the list, no slide), a banner that comes or goes, a settled card that leaves. |
-| **motion.sheet** | the system's | Sheets, popovers, the inspector. |
+<!-- design.sh gen: motion -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| motion.quick | `--motion-quick` | `Paper.Motion.quick` | `120ms ease-out` | Hover, press, a badge that changes. |
+| motion.standard | `--motion-standard` | `Paper.Motion.standard` | `200ms ease-in-out` | A group that folds, a rail section that changes (a cross-fade, no slide), a banner that comes or goes, a settled card that leaves. |
+<!-- /design.sh gen -->
+
+**motion.sheet** is the system's own motion for sheets, popovers and the inspector, so it
+has no token: draw them with the platform's presentation and add no animation of your own.
 
 **Reduce motion** (the system setting, CSS `prefers-reduced-motion`): no movement and no
 change of size; a change that moved becomes a cross-fade of `motion.quick` or less, or no
@@ -783,17 +799,16 @@ the website only.
 | reading | `--type-reading` | `.title3` | `.body` | `1rem` | Prose: what everything is read at unless there is a reason otherwise. |
 | supporting | `--type-supporting` | `.body` | `.subheadline` | `0.875rem` | A row's second line. |
 | fine | `--type-fine` | `.subheadline` | `.footnote` | `0.75rem` | A timestamp, a count. |
+| label | `--type-label` | `.callout` | `.footnote` | `0.75rem` | A group header in a list, a card's state line: semibold, in sentence case, never upper case. |
 | code | `--type-code` | `.body` | `.subheadline` | `0.875rem` | Code, paths, commands, in the monospace. |
 | display.1 | `--type-display-1` | — | — | `clamp(2rem, 5vw, 3.2rem)` | www's hero title. |
 | display.2 | `--type-display-2` | — | — | `1.8rem` | www's section titles. |
 <!-- /design.sh gen -->
 
-**Approved (#8580):** add one step, and `supporting` is also a row's title and a card's
-body.
-
-| Step | Mac | iPhone and iPad | Web | For |
-|---|---|---|---|---|
-| **label** | `.callout` (12) semibold | `.footnote` semibold | `0.75rem` / 600 | A group header in a list, a card's state line. Sentence case, never upper case. |
+**Approved (#8580):** the `label` step (in the table above, #8719) is semibold on every
+client: `TextStep.label` sets the weight on the Mac and the Remote, and the web sets
+`font-weight: 600` with `var(--type-label)`. `supporting` is also a row's title and a
+card's body.
 
 ## Messages
 
