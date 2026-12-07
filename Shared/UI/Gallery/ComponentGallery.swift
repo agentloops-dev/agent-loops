@@ -371,7 +371,7 @@ extension ComponentGallery {
             }
             .paperForm()
         }
-        return [
+        return paperRows + groupHeaders + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
             preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
@@ -389,6 +389,120 @@ extension ComponentGallery {
     }
 
     #if os(macOS)
+    /// `PaperRow` (#8722) in each state of the approved row spec (#8583), at the sidebar's width.
+    @MainActor private static var paperRows: [GalleryEntry] {
+        let name = "Paper row"
+        func entry(_ state: String, height: CGFloat = 40, width: CGFloat = 300,
+                   @ViewBuilder _ row: () -> some View) -> GalleryEntry {
+            GalleryEntry(name, state, width: width, height: height) {
+                row().padding(.horizontal, Paper.Space.s).frame(maxHeight: .infinity).background(Paper.sidebar)
+            }
+        }
+        let attention = StateTint.attention.color
+        let pin = PaperRowMark(icon: "pin", name: "Pinned")
+        let muted = PaperRowMark(icon: "bell.slash", name: "Muted")
+        let workflow = PaperRowMark(icon: "bolt", name: "Started by a workflow")
+        let agent = PaperRowMark(icon: "sparkles", name: "Started by an agent")
+        return [
+            entry("normal") { PaperRow("Retry failed Stripe webhooks", icon: "checkmark", tint: Paper.accent, time: "4 min") },
+            entry("hover") {
+                PaperRow("Retry failed Stripe webhooks", icon: "checkmark", tint: Paper.accent, time: "4 min")
+                    .environment(\.paperInteraction, .hover)
+            },
+            entry("selected") {
+                PaperRow("Fix the checkout total rounding", icon: "checkmark", tint: Paper.accent, time: "2 h")
+                    .paperRowSelected()
+            },
+            entry("selected, window behind") {
+                PaperRow("Fix the checkout total rounding", icon: "checkmark", tint: Paper.accent, time: "2 h")
+                    .paperRowSelected()
+                    .environment(\.appearsActive, false)
+            },
+            entry("unread") {
+                PaperRow("Add Apple Pay to checkout", isUnread: true, icon: "checkmark", tint: Paper.accent, time: "now")
+            },
+            entry("place and marks") {
+                PaperRow("Move the cache to Redis and drop the old store", place: "payments-api",
+                         marks: [pin, muted, workflow, agent], icon: "pause.circle", tint: Paper.accent, time: "Tue")
+            },
+            entry("needs you", height: 58) {
+                PaperRow("Which database for the cache?", detail: "Question · shop", state: "Needs you",
+                         startsWithState: true, icon: "questionmark.circle", tint: attention, time: "4 min")
+            },
+            entry("indented", height: 128) {
+                VStack(spacing: 0) {
+                    PaperRow("Checkout epic", level: 0, icon: "checkmark", tint: Paper.accent, time: "1 h")
+                    PaperRow("Card form", level: 1, icon: "checkmark", tint: Paper.accent, time: "1 h")
+                    PaperRow("Card form tests", level: 2, icon: "checkmark", tint: Paper.accent, time: "2 h")
+                    PaperRow("Snapshot fixtures", level: 3, icon: "checkmark", tint: Paper.accent, time: "3 h")
+                }
+            },
+            entry("drop target") {
+                PaperRow("Retry failed Stripe webhooks", icon: "checkmark", tint: Paper.accent, time: "4 min")
+                    .paperRowDropTarget()
+            },
+            entry("machine offline") {
+                PaperRow("Rotate the deploy keys", availability: .offline(machine: "build-01"),
+                         icon: "checkmark", tint: Paper.accent, time: "3 Dec")
+            },
+            entry("folder missing") {
+                PaperRow("Clean up the docs site", availability: .folderMissing,
+                         icon: "checkmark", tint: Paper.accent, time: "3 Dec")
+            },
+            entry("reading size", height: 96, width: 480) {
+                PaperRow("Add Apple Pay to checkout", detail: "The card form now offers Apple Pay when the browser supports it, and the tests cover both paths.",
+                         size: .reading, icon: "checkmark", tint: Paper.accent, time: "4 min")
+            },
+        ]
+    }
+
+    /// `PaperGroupHeader` (#8722) in each state of the approved row spec (#8583).
+    @MainActor private static var groupHeaders: [GalleryEntry] {
+        let name = "Group header"
+        func entry(_ state: String, @ViewBuilder _ header: () -> some View) -> GalleryEntry {
+            GalleryEntry(name, state, width: 300, height: 40) {
+                header().padding(.horizontal, Paper.Space.s).frame(maxHeight: .infinity).background(Paper.sidebar)
+            }
+        }
+        func folderMenu() -> some View {
+            Button("Rename Folder…", action: nothing)
+        }
+        return [
+            entry("project") { PaperGroupHeader("Shop", kind: .project, isExpanded: .constant(true), count: 15) },
+            entry("folder") { PaperGroupHeader("shop-web", kind: .folder, isExpanded: .constant(true), count: 6) },
+            entry("smart group") { PaperGroupHeader("Working", kind: .smart, isExpanded: .constant(true), count: 3) },
+            entry("needs you") { PaperGroupHeader("Needs you", kind: .needsYou, isExpanded: .constant(true), count: 4) },
+            entry("folded") {
+                PaperGroupHeader("infra", kind: .project, isExpanded: .constant(false), count: 6,
+                                 summary: "1 working · 1 unread")
+            },
+            entry("folded, needs you") {
+                PaperGroupHeader("infra", kind: .project, isExpanded: .constant(false), count: 6,
+                                 summary: "1 working", needsYouCount: 2)
+            },
+            entry("hover") {
+                PaperGroupHeader("shop-web", kind: .folder, isExpanded: .constant(true), count: 6,
+                                 onNewSession: nothing) { folderMenu() }
+                    .environment(\.paperInteraction, .hover)
+            },
+            entry("pinned") {
+                PaperGroupHeader("payments-api", kind: .folder, isExpanded: .constant(true), count: 3, isPinned: true)
+            },
+            entry("machine offline") {
+                PaperGroupHeader("data-pipeline", kind: .folder, isExpanded: .constant(true), count: 2,
+                                 availability: .offline(machine: "build-01"))
+            },
+            entry("folder missing") {
+                PaperGroupHeader("docs-site", kind: .folder, isExpanded: .constant(true), count: 1,
+                                 availability: .folderMissing)
+            },
+            entry("drop target") {
+                PaperGroupHeader("Pinned", kind: .smart, isExpanded: .constant(true), count: 2).paperRowDropTarget()
+            },
+            GalleryEntry.system(name, "focused", "The list draws the focus ring of the header that has the keyboard."),
+        ]
+    }
+
     @MainActor private static func preview(_ state: String, type: String, title: String, _ data: Data,
                                            notDrawn: String? = nil) -> GalleryEntry {
         let layer = GalleryPictures.layer(type: type, title: title, data: data)

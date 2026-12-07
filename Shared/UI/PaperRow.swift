@@ -1,0 +1,573 @@
+import SwiftUI
+
+// The row and the group header of every list (#8722, epic #8718), from the approved row spec
+// (#8583 in #8556; `docs/reference/design-system.md`, "Approved (#8556)"). `PaperRow` takes the
+// place of `.paperRow()` and `PaperSelectionRow`; each surface changes to it in its own epic.
+
+/// How tall a `PaperRow` is.
+enum PaperRowSize: Sendable {
+    /// A list row: one line (`row.height` 28), or two (`row.height-two-line` 46) when it has a
+    /// second line. The sidebar's session, folder and request rows.
+    case list
+    /// The reading size: 46 or more, the title in `reading`, the second line in `supporting` on
+    /// up to two lines, and a third line for chips. The folder page's and Work's item rows.
+    case reading
+}
+
+/// What the row's machine and folder let it show. Words and an icon, never opacity or red (#8620).
+enum PaperRowAvailability: Equatable, Sendable {
+    case available
+    /// The machine is offline: the lead is `cloud-off`, the title secondary, the time "build-01 offline".
+    case offline(machine: String)
+    /// The folder is not on its machine: the lead is `folder-x`, the time "Folder is missing".
+    case folderMissing
+
+    /// The words in the trailing place, or nil when the row is available.
+    var words: String? {
+        switch self {
+        case .available: nil
+        case .offline(let machine): "\(machine) offline"
+        case .folderMissing: "Folder is missing"
+        }
+    }
+
+    /// The icon in the lead's place, or nil when the row is available.
+    var icon: String? {
+        switch self {
+        case .available: nil
+        case .offline: "icloud.slash"
+        case .folderMissing: "folder.badge.minus"
+        }
+    }
+}
+
+/// A mark after a row's title (icon 12, tertiary): pin, muted, started by a workflow or an
+/// agent, a file to see, a priority. `name` is what the help tag and VoiceOver say.
+struct PaperRowMark: Hashable, Sendable {
+    let icon: String
+    let name: String
+}
+
+/// The row's lead: one icon of 16 for its state, in a tint or tertiary.
+struct PaperRowIcon: View {
+    let icon: String
+    var tint: Color?
+
+    var body: some View {
+        Image(icon: icon)
+            .foregroundStyle(tint ?? Paper.tertiary)
+    }
+}
+
+/// The row's time: `fine`, tertiary, monospaced digits, never cut.
+struct PaperRowTime: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .appText(.fine)
+                .monospacedDigit()
+                .foregroundStyle(Paper.tertiary)
+        }
+    }
+}
+
+/// One row in a list (#8722): a lead mark of 16, the title, the place, at most 3 marks and a
+/// trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
+/// the 3 pt accent bar (tertiary when the window is behind); a drop target draws a 2 pt accent
+/// line inside the edge. One VoiceOver element: the title, then the state, place and time.
+///
+///     PaperRow("Add Apple Pay to checkout", place: "shop-web", icon: "checkmark", time: "4 min")
+///         .paperRowSelected(isSelected)
+struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
+    let title: String
+    var place: String?
+    var detail: String?
+    var marks: [PaperRowMark]
+    var isUnread: Bool
+    var level: Int
+    var size: PaperRowSize
+    var availability: PaperRowAvailability
+    /// What VoiceOver says after the title (the state); the row adds the place and the time.
+    var state: String?
+    /// Says the second line first, as a card does: a row that waits on you (#8581).
+    var startsWithState: Bool
+    let lead: Lead
+    let trailing: Trailing
+    let footer: Footer
+    /// For VoiceOver: the trailing words, when the trailing view is not `PaperRowTime`.
+    var trailingWords: String?
+
+    @Environment(\.paperRowSelected) private var isSelected
+    @Environment(\.paperRowDropTarget) private var isDropTarget
+    @Environment(\.paperInteraction) private var interaction
+    #if os(macOS)
+    @Environment(\.appearsActive) private var appearsActive
+    #endif
+    @State private var hovering = false
+
+    /// The most marks a row shows; the others are in its help tag.
+    static var maxMarks: Int { 3 }
+    /// The most levels a row goes in (#835).
+    static var maxLevel: Int { 3 }
+    /// One level's indent.
+    static var indent: CGFloat { 16 }
+
+    init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
+         isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
+         availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
+         trailingWords: String? = nil,
+         @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
+        self.title = title
+        self.place = place
+        self.detail = detail
+        self.marks = marks
+        self.isUnread = isUnread
+        self.level = level
+        self.size = size
+        self.availability = availability
+        self.state = state
+        self.startsWithState = startsWithState
+        self.trailingWords = trailingWords
+        self.lead = lead()
+        self.trailing = trailing()
+        self.footer = footer()
+    }
+
+    private var isHovered: Bool { hovering || interaction == .hover }
+    private var isReading: Bool { size == .reading }
+    private var shownMarks: [PaperRowMark] { Array(marks.prefix(Self.maxMarks)) }
+    private var clampedLevel: Int { min(max(level, 0), Self.maxLevel) }
+
+    var body: some View {
+        HStack(alignment: isReading || detail != nil ? .top : .center, spacing: 6) {
+            leadMark
+            VStack(alignment: .leading, spacing: isReading ? Paper.Space.xs : 2) {
+                HStack(spacing: Paper.Space.s) {
+                    PaperRowTitleLine(placeShare: 0.4) {
+                        Text(title)
+                            .appText(isReading ? .reading : .supporting)
+                            .fontWeight(isUnread ? .semibold : .regular)
+                            .foregroundStyle(availability == .available ? Paper.ink : Paper.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let place {
+                            Text(place)
+                                .appText(.fine)
+                                .foregroundStyle(Paper.tertiary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                    }
+                    .layoutPriority(0)
+                    if !shownMarks.isEmpty {
+                        HStack(spacing: Paper.Space.xs) {
+                            ForEach(shownMarks, id: \.self) { mark in
+                                Image(icon: mark.icon)
+                                    .glyph(size: 12)
+                                    .foregroundStyle(Paper.tertiary)
+                            }
+                        }
+                        .fixedSize()
+                    }
+                    Spacer(minLength: 0)
+                    trailingPart
+                        .fixedSize()
+                        .layoutPriority(1)
+                }
+                if let detail {
+                    Text(detail)
+                        .appText(isReading ? .supporting : .fine)
+                        .foregroundStyle(Paper.secondary)
+                        .lineLimit(isReading ? 2 : 1)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                footer
+            }
+        }
+        .padding(.leading, isReading ? 10 : Paper.Space.s)
+        .padding(.leading, CGFloat(clampedLevel) * Self.indent)
+        .padding(.trailing, isReading ? 10 : Paper.Space.s)
+        .padding(.top, isReading ? Paper.Space.s : (detail == nil ? 0 : 6))
+        .padding(.bottom, isReading ? Paper.Space.s : (detail == nil ? 0 : 6))
+        .frame(minHeight: minHeight, alignment: detail == nil && !isReading ? .center : .top)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { surface }
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: Paper.Radius.row)
+                    .strokeBorder(Paper.accent, lineWidth: 2)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        .onHover { inside in
+            // `motion.quick` in, no animation out.
+            if inside {
+                withAnimation(Paper.Motion.quick) { hovering = true }
+            } else {
+                hovering = false
+            }
+        }
+        .help(helpTag)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityWords)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var minHeight: CGFloat {
+        isReading || detail != nil ? Paper.Size.rowHeightTwoLine : Paper.Size.rowHeight
+    }
+
+    @ViewBuilder private var leadMark: some View {
+        Group {
+            if let icon = availability.icon {
+                PaperRowIcon(icon: icon)
+            } else {
+                lead
+            }
+        }
+        .glyph(size: 16)
+        .frame(width: Paper.SidebarRow.mark, height: isReading ? 20 : 16)
+    }
+
+    @ViewBuilder private var trailingPart: some View {
+        if let words = availability.words {
+            PaperRowTime(text: words)
+        } else {
+            trailing
+        }
+    }
+
+    @ViewBuilder private var surface: some View {
+        if isSelected {
+            Paper.selection
+                .overlay(alignment: .leading) {
+                    selectionBar.frame(width: 3)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        } else if isHovered {
+            RoundedRectangle(cornerRadius: Paper.Radius.row).fill(Paper.wash)
+        }
+    }
+
+    /// The accent, or tertiary when the window is behind.
+    private var selectionBar: Color {
+        #if os(macOS)
+        appearsActive ? Paper.accent : Paper.tertiary
+        #else
+        Paper.accent
+        #endif
+    }
+
+    private var helpTag: String {
+        let hidden = marks.dropFirst(Self.maxMarks).map(\.name)
+        return ([title] + hidden).joined(separator: "\n")
+    }
+
+    private var accessibilityWords: String {
+        var parts = [title]
+        if let state { parts.append(state) }
+        if let detail { parts.append(detail) }
+        parts += marks.map(\.name)
+        if let place { parts.append(place) }
+        switch availability {
+        case .available: break
+        case .offline(let machine): parts.append("machine \(machine) offline")
+        case .folderMissing: parts.append("folder is missing")
+        }
+        if let trailingWords { parts.append(trailingWords) }
+        if startsWithState, let state {
+            parts.removeAll { $0 == state }
+            parts.insert(state, at: 0)
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension PaperRow where Footer == EmptyView {
+    /// A row with a lead and a trailing view of its own (a lead's fold count, a ring).
+    init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
+         isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
+         availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
+         trailingWords: String? = nil,
+         @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
+        self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
+                  availability: availability, state: state, startsWithState: startsWithState,
+                  trailingWords: trailingWords, lead: lead, trailing: trailing, footer: { EmptyView() })
+    }
+}
+
+extension PaperRow where Trailing == PaperRowTime, Footer == EmptyView {
+    /// A row whose trailing place is its last activity: "now", "4 min", "Tue".
+    init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
+         isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
+         availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
+         time: String?, @ViewBuilder lead: () -> Lead) {
+        self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
+                  availability: availability, state: state, startsWithState: startsWithState, trailingWords: time,
+                  lead: lead, trailing: { PaperRowTime(text: time) }, footer: { EmptyView() })
+    }
+}
+
+extension PaperRow where Lead == PaperRowIcon, Trailing == PaperRowTime, Footer == EmptyView {
+    /// The usual row: an icon for its state (`tint` nil is tertiary) and the time.
+    init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
+         isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
+         availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
+         icon: String, tint: Color? = nil, time: String?) {
+        self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
+                  availability: availability, state: state, startsWithState: startsWithState, time: time,
+                  lead: { PaperRowIcon(icon: icon, tint: tint) })
+    }
+}
+
+/// The title and the place on one line: the place keeps at most `placeShare` of the width, and
+/// the title takes the rest and is cut at its end (#936).
+private struct PaperRowTitleLine: Layout {
+    let placeShare: CGFloat
+    var spacing: CGFloat = Paper.Space.s
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = place(in: proposal.width, subviews: subviews)
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: frames.reduce(0) { $0 + $1 } + (subviews.count > 1 ? spacing : 0), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = place(in: bounds.width, subviews: subviews)
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+
+    /// The widths of the title and the place.
+    private func place(in width: CGFloat?, subviews: Subviews) -> [CGFloat] {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        guard let width, width.isFinite else { return ideal }
+        guard ideal.count > 1 else { return [min(ideal.first ?? 0, width)] }
+        let room = max(width - spacing, 0)
+        let place = min(ideal[1], room * placeShare)
+        let title = min(ideal[0], room - place)
+        return [title, place]
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by the list on its chosen row: `selection` and the 3 pt accent bar.
+    @Entry var paperRowSelected = false
+    /// Set by the list on the row a drag is over: the 2 pt accent line.
+    @Entry var paperRowDropTarget = false
+}
+
+extension View {
+    /// Draws a `PaperRow` (or a `PaperGroupHeader`) as the chosen row.
+    func paperRowSelected(_ isSelected: Bool = true) -> some View {
+        environment(\.paperRowSelected, isSelected)
+    }
+
+    /// Draws a `PaperRow` or a `PaperGroupHeader` as the place a drag would drop on.
+    func paperRowDropTarget(_ isTarget: Bool = true) -> some View {
+        environment(\.paperRowDropTarget, isTarget)
+    }
+}
+
+// MARK: - Group header
+
+/// A group header in a list (#8722): 28 pt, the `label` step, a chevron of 12 in the 16 pt lead
+/// column, the count on the right, sentence case. Projects in `ink`, folders and smart groups in
+/// `secondary`, Needs you in `tint.attention` (the only yellow header; it never folds). On hover,
+/// New Session (+) and the menu (…) take the count's place. Folded, its contents show on one line.
+/// Put `PaperGroupHeader.gap` between groups.
+struct PaperGroupHeader<MenuItems: View>: View {
+    enum Kind: Sendable {
+        case project, folder, smart, needsYou
+    }
+
+    let title: String
+    let kind: Kind
+    @Binding var isExpanded: Bool
+    var count: Int?
+    /// What a folded group holds, on one line: "1 working · 1 unread".
+    var summary: String?
+    /// How many of its sessions wait on you: the hand and the number, first, when folded.
+    var needsYouCount: Int
+    var isPinned: Bool
+    var availability: PaperRowAvailability
+    var onNewSession: (() -> Void)?
+    let menu: MenuItems
+
+    @Environment(\.paperRowDropTarget) private var isDropTarget
+    @Environment(\.paperInteraction) private var interaction
+    @State private var hovering = false
+
+    /// Between one group and the next.
+    static var gap: CGFloat { Paper.Space.s }
+
+    init(_ title: String, kind: Kind, isExpanded: Binding<Bool>, count: Int? = nil, summary: String? = nil,
+         needsYouCount: Int = 0, isPinned: Bool = false, availability: PaperRowAvailability = .available,
+         onNewSession: (() -> Void)? = nil, @ViewBuilder menu: () -> MenuItems) {
+        self.title = title
+        self.kind = kind
+        _isExpanded = isExpanded
+        self.count = count
+        self.summary = summary
+        self.needsYouCount = needsYouCount
+        self.isPinned = isPinned
+        self.availability = availability
+        self.onNewSession = onNewSession
+        self.menu = menu()
+    }
+
+    private var isHovered: Bool { hovering || interaction == .hover }
+    private var folds: Bool { kind != .needsYou }
+    private var isFolded: Bool { folds && !isExpanded }
+    private var hasMenu: Bool { MenuItems.self != EmptyView.self }
+
+    private var titleColour: Color {
+        switch kind {
+        case .project: Paper.ink
+        case .folder, .smart: Paper.secondary
+        case .needsYou: StateTint.attention.color ?? Paper.ink
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Group {
+                if folds {
+                    Image(icon: "chevron.right")
+                        .glyph(size: 12)
+                        .foregroundStyle(Paper.tertiary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+            }
+            .frame(width: Paper.SidebarRow.mark)
+            Text(title)
+                .appText(.label)
+                .foregroundStyle(titleColour)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if isFolded, let summary {
+                Text(summary)
+                    .appText(.fine)
+                    .foregroundStyle(Paper.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            Spacer(minLength: Paper.Space.s)
+            trailing
+                .fixedSize()
+        }
+        .padding(.horizontal, Paper.Space.s)
+        .frame(height: Paper.Size.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if isHovered {
+                RoundedRectangle(cornerRadius: Paper.Radius.row).fill(Paper.wash)
+            }
+        }
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: Paper.Radius.row)
+                    .strokeBorder(Paper.accent, lineWidth: 2)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        .onTapGesture { toggle() }
+        .onHover { inside in
+            if inside {
+                withAnimation(Paper.Motion.quick) { hovering = true }
+            } else {
+                hovering = false
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityWords)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityAction { toggle() }
+    }
+
+    private func toggle() {
+        guard folds else { return }
+        withAnimation(Paper.Motion.standard) { isExpanded.toggle() }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if isHovered, onNewSession != nil || hasMenu {
+            HStack(spacing: Paper.Space.xs) {
+                if let onNewSession {
+                    Button(action: onNewSession) {
+                        Label("New Session", icon: "plus").labelStyle(.iconOnly)
+                    }
+                    .help("New Session")
+                }
+                if hasMenu {
+                    Menu {
+                        menu
+                    } label: {
+                        Label("More", icon: "ellipsis").labelStyle(.iconOnly)
+                    }
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More")
+                }
+            }
+            .paperIconButton()
+            .glyph(size: 12)
+            .foregroundStyle(Paper.secondary)
+        } else {
+            HStack(spacing: Paper.Space.xs) {
+                if let words = availability.words, let icon = availability.icon {
+                    Image(icon: icon).glyph(size: 12)
+                    Text(words).appText(.fine)
+                } else {
+                    if isFolded, needsYouCount > 0 {
+                        HStack(spacing: 2) {
+                            Image(icon: "hand.raised").glyph(size: 12)
+                            Text("\(needsYouCount)").appText(.fine).monospacedDigit()
+                        }
+                        .foregroundStyle(StateTint.attention.color ?? Paper.tertiary)
+                    }
+                    if isPinned {
+                        Image(icon: "pin").glyph(size: 12)
+                    }
+                    if let count {
+                        Text("\(count)").appText(.fine).monospacedDigit()
+                    }
+                }
+            }
+            .foregroundStyle(Paper.tertiary)
+        }
+    }
+
+    private var accessibilityWords: String {
+        var parts = [title]
+        if let count { parts.append(count == 1 ? "1 session" : "\(count) sessions") }
+        if isFolded, needsYouCount > 0 { parts.append("\(needsYouCount) need you") }
+        if let summary { parts.append(summary.replacingOccurrences(of: " · ", with: ", ")) }
+        if isPinned { parts.append("pinned") }
+        switch availability {
+        case .available: break
+        case .offline(let machine): parts.append("machine \(machine) offline")
+        case .folderMissing: parts.append("folder is missing")
+        }
+        if folds { parts.append(isExpanded ? "expanded" : "collapsed") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension PaperGroupHeader where MenuItems == EmptyView {
+    /// A header with no menu: a smart group that has none.
+    init(_ title: String, kind: Kind, isExpanded: Binding<Bool>, count: Int? = nil, summary: String? = nil,
+         needsYouCount: Int = 0, isPinned: Bool = false, availability: PaperRowAvailability = .available,
+         onNewSession: (() -> Void)? = nil) {
+        self.init(title, kind: kind, isExpanded: isExpanded, count: count, summary: summary,
+                  needsYouCount: needsYouCount, isPinned: isPinned, availability: availability,
+                  onNewSession: onNewSession, menu: { EmptyView() })
+    }
+}
