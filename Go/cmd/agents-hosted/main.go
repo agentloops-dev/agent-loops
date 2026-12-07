@@ -30,6 +30,8 @@
 //	AGENTS_HOSTED_VIEWS_DOMAIN     the views' sandbox proxy's name, or none
 //	AGENTS_HOSTED_PORT             the port to listen on, 8795
 //	AGENTS_CONTROL_TRUSTED_PROXIES the proxies in front, whose X-Forwarded-For is believed
+//	AGENTS_CONTROL_RELEASES        where each account's control plane keeps release files
+//	                               (#5786). With none, it serves no release file (#8835)
 //	AGENTS_WEBPUSH_KEY_FILE        the VAPID key every account's control plane sends Web Push
 //	                               to a browser with (#1486, #3515); none, or an empty file, sends none
 //	AGENTS_WEBPUSH_SUBJECT         the mailto: or https: address a push service may write to about it
@@ -143,7 +145,8 @@ func hostedConfig(where string, st store.Store, logf func(string)) (hosted.Confi
 		AppleKeyID: os.Getenv("AGENTS_HOSTED_APPLE_KEY_ID"), AppleKey: []byte(os.Getenv("AGENTS_HOSTED_APPLE_KEY")),
 		GoogleClientID: os.Getenv("AGENTS_HOSTED_GOOGLE_CLIENT_ID"), GoogleSecret: os.Getenv("AGENTS_HOSTED_GOOGLE_SECRET"),
 		ViewsDomain: os.Getenv("AGENTS_HOSTED_VIEWS_DOMAIN"), TrustedProxies: trusted, Log: logf,
-		SignUp: strings.ToLower(os.Getenv("AGENTS_HOSTED_SIGNUP")), IdleAccounts: strings.ToLower(os.Getenv("AGENTS_HOSTED_IDLE_ACCOUNTS")),
+		ReleaseFolder: os.Getenv("AGENTS_CONTROL_RELEASES"),
+		SignUp:        strings.ToLower(os.Getenv("AGENTS_HOSTED_SIGNUP")), IdleAccounts: strings.ToLower(os.Getenv("AGENTS_HOSTED_IDLE_ACCOUNTS")),
 		StripeKey: os.Getenv("AGENTS_HOSTED_STRIPE_KEY"), StripePrice: os.Getenv("AGENTS_HOSTED_STRIPE_PRICE"),
 		StripeWebhookSecret: os.Getenv("AGENTS_HOSTED_STRIPE_WEBHOOK_SECRET"),
 		TurnstileSiteKey:    os.Getenv("AGENTS_HOSTED_TURNSTILE_SITE_KEY"), TurnstileSecret: os.Getenv("AGENTS_HOSTED_TURNSTILE_SECRET")}
