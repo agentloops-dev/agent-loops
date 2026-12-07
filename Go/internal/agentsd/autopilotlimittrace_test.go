@@ -2,9 +2,9 @@ package agentsd
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -17,7 +17,6 @@ import (
 // = TRUE): with the default total of 5, the sixth run starts nothing. Nothing limits how
 // many run (#8542).
 func TestAutopilotLaneLimitTrace(t *testing.T) {
-	flaky.UnderLoad(t, "#8181")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -55,6 +54,25 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 			t.Fatalf("run %d: %d lanes, %d counted, refused %t; want %d lanes counted, refused once the limit is reached",
 				run, len(lanes), counted, refused, wantLanes)
 		}
+	}
+
+	// A lane that ends its turn keeps its place: only the total of sessions not archived
+	// refuses (#8542, #8543). Under the old running limit, a lane that ended its turn freed a
+	// place, so run 4 saw no refusal under load (#8181). Wait for that state, then ask again.
+	waitFor(t, "a lane ended its turn", func() bool {
+		for _, a := range d.Store.AgentsIn(folder) {
+			if a.State != wire.AgentStateStarting && a.State != wire.AgentStateRunning {
+				return true
+			}
+		}
+		return false
+	})
+	if why := d.helperLimitRefusal(folder); !strings.Contains(why, "helpers.mostNotArchived") {
+		t.Fatalf("after a lane ended its turn, refusal %q; want the total's", why)
+	}
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+	if got := len(d.Store.AgentsIn(folder)); got != int(notArchived) {
+		t.Fatalf("after a lane ended its turn: %d lanes, want %d", got, notArchived)
 	}
 }
 
