@@ -32,7 +32,10 @@ func (d *Daemon) saveMachineMove(id wire.UUID, mark pendingMachineMove) error {
 	if err != nil {
 		return err
 	}
-	// store-bounds: one small record per agent, removed with the agent or on refusal.
+	if len(data) > 64<<10 {
+		return Invalid("The move record is larger than 64 KiB.")
+	}
+	// store-bounds: kind=key-value; count=1 per agent; size=64KiB; age=until-deleted; applied=refused on write, cleared when the move ends
 	return store.WriteAtomically(d.machineMovePath(id), data, 0o600)
 }
 
