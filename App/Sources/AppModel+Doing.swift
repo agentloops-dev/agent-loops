@@ -436,7 +436,7 @@ extension AppModel {
             // window under it stays where it was; the new row in the sidebar says it started.
             if inBackground {
                 startedInBackground?(id)
-            } else if let window = composingWindow.flatMap({ folderWindows[$0] }) {
+            } else if let window = composingWindow.flatMap({ ownWindow(of: $0) }) {
                 window.show(started: id)
             } else {
                 justStarted = id

@@ -18,6 +18,8 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case machineScripts = "machine-scripts"
     /// Meeting mode (#7327).
     case meetingMode = "meeting-mode"
+    /// Project windows (#8729).
+    case projectWindows = "project-windows"
     /// Session parents (#7535).
     case sessionParents = "session-parents"
     /// Session work and capacity (#7932).
@@ -39,6 +41,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .laneLeads: "Lane and issue leads"
         case .machineScripts: "Machine scripts"
         case .meetingMode: "Meeting mode"
+        case .projectWindows: "Project windows"
         case .sessionParents: "Session parents"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
@@ -57,6 +60,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
         case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
+        case .projectWindows: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front."
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
@@ -75,6 +79,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .laneLeads: 7946
         case .machineScripts: 7151
         case .meetingMode: 7327
+        case .projectWindows: 8729
         case .sessionParents: 7535
         case .sessionRefs: 7932
         case .sessionSummary: 7318
