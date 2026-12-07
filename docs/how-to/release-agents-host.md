@@ -12,7 +12,7 @@ the App Store. Pushing a version tag on main publishes a release. The tag starts
 `release` workflow, which:
 
 - builds Dragon Rider, with agentsd and agents-control inside it;
-- signs it with Developer ID and puts `Dragon Rider.app` in `Agent-Loops-<version>.dmg`.
+- signs it with Developer ID and puts `Dragon Rider.app` in `Dragon-Rider-<version>.dmg`.
   It notarizes and staples the disk image.
 - staples the same app and zips it as `Agent-Loops-<version>.zip`, for Macs that cannot
   mount a disk image;
@@ -41,7 +41,7 @@ the App Store. Pushing a version tag on main publishes a release. The tag starts
   runs the new copy; a host with neither does not update itself. A new copy that does not
   stay up gives `bin/current` back to the old one. Keep the tarball's names flat, as the
   server folder's;
-- creates the release, titled **Agent Loops <version>**, with these files and a
+- creates the release, titled **Dragon Rider <version>**, with these files and a
   `SHA256SUMS`, which its `sign` job signs as `SHA256SUMS.sig`. Agent Loops on a Mac updates itself from them (#2178): agentsd downloads
   `SHA256SUMS` and `Agent-Loops-<version>.zip`, first from its control plane
   (`GET /v1/releases/<version>/<file>`), and from the public releases
@@ -334,7 +334,7 @@ host's log says why. `install.sh` stops on the same files.
 Developer ID identity in your keychain, and `ASC_KEY_ID`,
 `ASC_ISSUER_ID` and `ASC_KEY_PATH` set. It needs the Linux agentsd in `App/Resources/servers`,
 from `scripts/build-linux-agentsd.sh`, and Go installed (`brew install go`) for the Go
-programs Agent Loops carries. It writes `Agent-Loops-0.2.0.dmg`, `Agent-Loops-0.2.0.zip`,
+programs Agent Loops carries. It writes `Dragon-Rider-0.2.0.dmg`, `Agent-Loops-0.2.0.zip`,
 `Agents-0.2.0.zip`, `Agents-Host-0.2.0.zip`, the Linux tarballs and `SHA256SUMS` into `build/release/`.
 
 `scripts/release-host.sh --dry-run 0.2.0` needs none of that. It signs ad hoc and doesn't
