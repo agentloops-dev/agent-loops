@@ -382,13 +382,58 @@ extension ComponentGallery {
                     notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
             preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
             preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ]
+        ] + settings
         #else
         return []
         #endif
     }
 
     #if os(macOS)
+    /// The settings section and row (#8725), with each state of the switch.
+    @MainActor private static var settings: [GalleryEntry] {
+        func row(_ isOn: Bool, _ state: PaperSettingState = .ready) -> some View {
+            PaperSettingsSection("Notifications") {
+                PaperSettingsRow("Ask before a push", help: "An agent waits for you before it pushes a branch.",
+                                 isOn: .constant(isOn), state: state)
+            }
+        }
+        let regions = [(value: "nyc3", title: "New York 3"), (value: "ams3", title: "Amsterdam 3"),
+                       (value: "sfo3", title: "San Francisco 3")]
+        let looks = [(value: "system", title: "System"), (value: "light", title: "Light"), (value: "dark", title: "Dark")]
+        return [
+            GalleryEntry("Settings section", "normal", width: 480, height: 230) {
+                PaperSettingsSection("Agents", note: "These apply to every project in this window.") {
+                    PaperSettingsRow("Keep the Mac awake", help: "While an agent works.", isOn: .constant(true))
+                    PaperSettingsRow("Show costs", isOn: .constant(false))
+                }
+            },
+            GalleryEntry("Settings row", "off", width: 480, height: 110) { row(false) },
+            GalleryEntry("Settings row", "on", width: 480, height: 110) { row(true) },
+            GalleryEntry.system("Settings row", "focused", "The system draws the focus ring round the switch."),
+            GalleryEntry("Settings row", "locked", width: 480, height: 126) { row(true, .locked(by: "Set by the policy of Acme")) },
+            GalleryEntry("Settings row", "saving", width: 480, height: 110) { row(true, .saving) },
+            GalleryEntry("Settings row", "failed", width: 480, height: 136) {
+                row(false, .failed("Could not save: the control plane is offline."))
+            },
+            GalleryEntry("Settings row", "checkbox", width: 480, height: 110) {
+                PaperSettingsSection("Projects") {
+                    PaperSettingsRow("payments-api", help: "The machine pulls it after its set-up.", checked: .constant(true))
+                }
+            },
+            GalleryEntry("Settings row", "radio group", width: 480, height: 130) {
+                PaperSettingsSection("Machines") {
+                    PaperSettingsRow("Region", help: "Where new machines start.", selection: .constant("nyc3"),
+                                     choices: regions, style: .radioGroup)
+                }
+            },
+            GalleryEntry("Settings row", "segmented", width: 480, height: 110) {
+                PaperSettingsSection("This app") {
+                    PaperSettingsRow("Appearance", selection: .constant("system"), choices: looks, style: .segmented)
+                }
+            },
+        ]
+    }
+
     @MainActor private static func preview(_ state: String, type: String, title: String, _ data: Data,
                                            notDrawn: String? = nil) -> GalleryEntry {
         let layer = GalleryPictures.layer(type: type, title: title, data: data)
