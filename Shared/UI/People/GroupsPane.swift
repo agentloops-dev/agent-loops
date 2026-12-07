@@ -50,7 +50,7 @@ struct GroupsPane: View {
                             Text(GroupWords.orgLine(group, provider: state.providerName(source.scim)))
                                 .appText(.fine).foregroundStyle(.secondary)
                             if admin, let console {
-                                Button(PeopleWords.editInConsole) { openURL(console) }.buttonStyle(.borderless)
+                                Button(PeopleWords.editInConsole) { openURL(console) }.paperLink()
                             }
                         }
                         GroupLine(title: "People", words: GroupWords.members(group, people: people))
@@ -65,7 +65,7 @@ struct GroupsPane: View {
                                 Spacer()
                                 Button("Remove…", role: .destructive) { removing = group }
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.paper)
                         }
                     }
                     .paperListRow()

@@ -72,7 +72,7 @@ struct WorkMergeBox: View {
                 #if os(iOS)
                 if phone, row.kind == .checks, !checks.isEmpty {
                     Button { checksPage = true } label: { rowView(row) }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         .accessibilityHint("Opens the checks")
                 } else {
                     rowView(row)
@@ -480,7 +480,7 @@ struct WorkFilesChanged: View {
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .background(RoundedRectangle(cornerRadius: Paper.Radius.card).fill(Paper.well))
         } else {
             Button { showFiles() } label: {
@@ -567,7 +567,7 @@ struct WorkLabelsPicker: View {
                             .padding(.horizontal, 12).padding(.vertical, 5)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .paperIconButton()
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
@@ -845,12 +845,12 @@ struct WorkChecksPage: View {
         .contentShape(Rectangle())
         if logs {
             Button { Task { await readLog(check.name) } } label: { line }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .disabled(busy != nil)
                 .accessibilityHint("Opens the end of its log")
         } else if let url {
             Button { openURL(url) } label: { line }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .accessibilityHint(WorkList.openOnWords(node.ref))
         } else {
             line

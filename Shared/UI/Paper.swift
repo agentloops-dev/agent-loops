@@ -492,21 +492,30 @@ extension ButtonStyle where Self == PaperProminentButtonStyle<RoundedRectangle> 
 
 extension View {
     /// Keep the row label's hit area and selection treatment when a Button opens the row.
-    func paperRowButton() -> some View {
-        buttonStyle(.plain)
+    /// `pressed`: a list row on the Remote shows the wash while a tap opens it (lists.md section 3);
+    /// the Mac's list draws the selection, so there the row stays plain.
+    @ViewBuilder func paperRowButton(pressed: Bool = false) -> some View {
+        if pressed {
+            buttonStyle(PaperPressedRowStyle())
+        } else {
+            buttonStyle(.plain)
+        }
     }
 
-    #if os(macOS)
-    /// An inline link with a local action, such as opening a pane or showing more rows.
-    func paperLink() -> some View {
+    /// An inline link with a local action, such as opening a pane or showing more rows. iOS has
+    /// no link style: there it is a borderless button, which draws its label in the tint.
+    @ViewBuilder func paperLink() -> some View {
+        #if os(macOS)
         buttonStyle(.link)
+        #else
+        buttonStyle(.borderless)
+        #endif
     }
 
     /// An icon control keeps its own label, hit area and accessibility modifiers.
     func paperIconButton(_ appearance: PaperIconButton = .plain) -> some View {
         modifier(appearance)
     }
-    #endif
 
     /// For buttons that share one Form or List row (#2065). On iOS a tap anywhere in a row with
     /// automatic-style buttons fires every one of them, so here each is borderless and takes only
@@ -531,7 +540,18 @@ extension View {
     }
 }
 
-#if os(macOS)
+/// A list row's button that shows the wash while pressed on iOS, out to the row's insets.
+struct PaperPressedRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        #if os(iOS)
+        configuration.label
+            .background((configuration.isPressed ? Paper.wash : Color.clear).padding(.horizontal, -16).padding(.vertical, -4))
+        #else
+        configuration.label
+        #endif
+    }
+}
+
 enum PaperIconButton: ViewModifier {
     case plain
     case borderless
@@ -545,7 +565,6 @@ enum PaperIconButton: ViewModifier {
         }
     }
 }
-#endif
 
 /// A picked sidebar row (Paper v2, #4977, #4993): the selection grey with a 3px bar in the
 /// accent at its leading edge, inset as the system's sidebar selection is. The row's text

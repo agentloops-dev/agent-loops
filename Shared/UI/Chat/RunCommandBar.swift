@@ -29,7 +29,7 @@ struct RunCommandBar: View {
                 }
             }
             .appText(.supporting)
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             #if os(iOS)
             .frame(minHeight: 44)
             #endif

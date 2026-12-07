@@ -45,7 +45,7 @@ struct PolicyRuleRow: View {
                     .appText(.fine).foregroundStyle(.secondary)
             }
             Button(PolicyLayersWords.whereFrom) { showsSource = true }
-                .buttonStyle(.borderless)
+                .paperLink()
                 .appText(.fine)
                 .disabled(rule == nil)
                 .popover(isPresented: $showsSource) {
@@ -106,7 +106,7 @@ struct PolicyRuleRow: View {
     private var countStepper: some View {
         HStack(spacing: 8) {
             if yours != nil, projectLine == nil {
-                Button(notSetWords) { set(nil) }.buttonStyle(.borderless).appText(.fine)
+                Button(notSetWords) { set(nil) }.paperLink().appText(.fine)
             }
             Stepper(value: Binding(get: { yours?.intValue ?? defaultCount },
                                    set: { set(.int($0)) }), in: 1...capLimit) {

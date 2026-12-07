@@ -98,7 +98,7 @@ private struct AppViewInline: View {
             case .ready:
                 if host.isFullscreen {
                     Button("Showing full screen. Back to the chat") { host.setFullscreen(false) }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .appText(.supporting)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 60)
@@ -299,7 +299,7 @@ private struct AppViewMenu: View {
                     .accessibilityLabel("View menu")
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .paperIconButton()
             .menuIndicator(.hidden)
             .fixedSize()
             .foregroundStyle(.secondary)
@@ -323,7 +323,7 @@ private struct AppViewAsks: View {
                 Text("With your next message the agent is told: \(context)")
                     .appText(.fine).foregroundStyle(.secondary).lineLimit(2)
                 Spacer(minLength: 0)
-                Button("Do not Tell") { host.dropContext() }.buttonStyle(.plain).appText(.fine).foregroundStyle(.secondary)
+                Button("Do not Tell") { host.dropContext() }.paperLink().appText(.fine).foregroundStyle(.secondary)
             }
         }
     }

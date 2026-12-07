@@ -7,6 +7,7 @@ import { toWireDate } from "../src/protocol/dates";
 import type { Agent, ControlMachine, MachineRef, TranscriptEntryKind, URLString, UUID } from "../src/protocol/generated";
 import { Ask } from "../src/views/Ask";
 import { EntryRow } from "../src/views/chat/Rows";
+import { Icon } from "../src/views/Icon";
 import { LastUpdate } from "../src/views/LastUpdate";
 import { MachinePicker } from "../src/views/MachinePicker";
 import { Alerts, ask, FieldNote, MessageBanner, Toast } from "../src/views/MessageKinds";
@@ -51,6 +52,13 @@ export const samples: Record<string, (state: string) => ComponentChild> = {
   Button: (state) => <button disabled={state === "disabled"}>Save draft</button>,
   "Prominent button": (state) => <button class="prominent" disabled={state === "disabled"}>Save draft</button>,
   "Card button": (state) => <button class="gallery-wrap" disabled={state === "disabled"}>Save a copy of the draft</button>,
+  "Icon button": (state) => (
+    <span class="gallery-icons">
+      <button type="button" class="icon" aria-label="Close" title="Close" disabled={state === "disabled"}><Icon name="x" /></button>
+      <button type="button" class="icon" aria-label="Reload" title="Reload" disabled={state === "disabled"}><Icon name="refresh-cw" /></button>
+    </span>
+  ),
+  "Inline link": (state) => <button type="button" class="link" disabled={state === "disabled"}>Show Logs</button>,
   Row: () => <SessionRow agent={agent} onPick={nothing} chosen={false} />,
   "Selection row": (state) => <SessionRow agent={agent} onPick={nothing} chosen={state === "chosen"} inSidebar />,
   "Request card": (state) => (

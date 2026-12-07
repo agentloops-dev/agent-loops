@@ -720,7 +720,7 @@ struct WorkTimelinePane: View {
                         Button { open(line) } label: {
                             epicRow(row, colour: Drawing.colour(line, night: night), working: line.working > 0)
                         }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         .accessibilityLabel(WorkTimeline.spoken([line], now: now).first?.words ?? line.title)
                         .accessibilityHint("Opens the epic")
                         .workWindowMenu(place(line))

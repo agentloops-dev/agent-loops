@@ -29,24 +29,24 @@
       "name": "Icon button",
       "need": "A compact action with an icon and an accessible name.",
       "states": ["normal", "pressed", "disabled", "focused"],
-      "tier": "mac",
-      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/Paper.swift", "note": "On Mac, use `.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment."},
-      "web": {"note": "Use a native button with an accessible name."}
+      "tier": "core",
+      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/Paper.swift", "note": "`.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment."},
+      "web": {"symbol": "button.icon", "file": "Web/src/styles/status-marks.css", "note": "`<button class=\"icon\">` with an `Icon` and an `aria-label`."}
     },
     {
       "name": "Inline link",
       "need": "Navigation, help, or showing more in a line of text.",
       "states": ["normal", "disabled", "focused"],
-      "tier": "mac",
-      "apple": {"symbol": "paperLink", "file": "Shared/UI/Paper.swift", "note": "On Mac, use a SwiftUI `Link` for a URL or `.paperLink()` on a `Button` that needs a local action."},
-      "web": {"note": "Use an anchor for a URL."}
+      "tier": "core",
+      "apple": {"symbol": "paperLink", "file": "Shared/UI/Paper.swift", "note": "A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint."},
+      "web": {"symbol": "button.link", "file": "Web/src/styles/status-marks.css", "note": "An anchor for a URL, or `<button class=\"link\">` for a local action."}
     },
     {
       "name": "Row",
       "need": "One item in a list.",
       "states": ["normal", "hover"],
       "tier": "core",
-      "apple": {"symbol": "paperRow", "file": "Shared/UI/Paper.swift", "note": "`.paperRow()`. Use `.paperRowButton()` on a `Button` with a row label that draws its own surface or selection. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`)."},
+      "apple": {"symbol": "paperRow", "file": "Shared/UI/Paper.swift", "note": "`.paperRow()`. Use `.paperRowButton()` on a `Button` with a row label that draws its own surface or selection. `.paperRowButton(pressed: true)` for a list row that shows the wash while a tap opens it on the Remote. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`)."},
       "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests."}
     },
     {
