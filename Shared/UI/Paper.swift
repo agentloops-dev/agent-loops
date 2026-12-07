@@ -41,6 +41,9 @@ import UIKit
 enum Paper {
     static let ground = Color(light: 0xFCFBF9, dark: 0x1A1A19)
     static let sidebar = Color(light: 0xF8F7F4, dark: 0x171716)
+    /// The section rail (#8719): a step darker than the sidebar, with a rule between them.
+    /// Every text colour is 4.5:1 or more on it.
+    static let rail = Color(light: 0xF3F2EE, dark: 0x141413)
     static let raised = Color(light: 0xFFFFFF, dark: 0x212120)
     static let well = Color(light: 0xF6F5F2, dark: 0x262625)
     static let wash = Color(light: 0xF1F0EC, dark: 0x2E2E2C)
@@ -59,6 +62,9 @@ enum Paper {
     /// The cobalt, from the asset catalogue rather than a hex here, so a control and
     /// the system's own focus rings and selections agree. The one place a view reaches it.
     static let accent = Color.accentColor
+    /// The words on the accent's fill (#8719): the primary button. White on the light
+    /// cobalt, the ink on the dark one, so it is 4.5:1 or more in both.
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x1A1918)
     /// A label chip's hue by what the label names (`SessionLabel.Kind`, #2958): not the
     /// state tints, so a label never reads as a session needing someone or failing.
     static let issue = Color(light: 0x0C6278, dark: 0x73CBE0)
@@ -118,11 +124,19 @@ enum Paper {
     static let timelineRed = Color(light: 0xFF3B30, dark: 0xFF3B30)
     static let timelineGrey = Color(light: 0x8E8E93, dark: 0x8E8E93)
 
-    /// Corner radii: a chart's bar, code, control (chips, rail), card (rows, wells), and a
-    /// pill for a state badge.
+    /// A chart's series (`design/tokens.json`'s `color.chart`, #8719): `chart1` for every
+    /// one-series chart and Input, `chart2` Output, `chart3` cache writes. `chart3` is under
+    /// 3:1 on the ground in light, so its chart has a legend and a table view.
+    static let chart1 = Color(light: 0x2A78D6, dark: 0x3987E5)
+    static let chart2 = Color(light: 0xEB6834, dark: 0xD95926)
+    static let chart3 = Color(light: 0x1BAF7A, dark: 0x199E70)
+
+    /// Corner radii: a chart's bar, code, row (a row, the rail's chosen item; #8719),
+    /// control (chips, rail), card (rows, wells), and a pill for a state badge.
     enum Radius {
         static let bar: CGFloat = 2
         static let code: CGFloat = 5
+        static let row: CGFloat = 6
         static let control: CGFloat = 7
         static let card: CGFloat = 10
         static let floating: CGFloat = 16
@@ -168,6 +182,37 @@ enum Paper {
         static let regular: CGFloat = 520
         /// A list or a long form: settings pages, a picker of many items.
         static let wide: CGFloat = 640
+        /// A sheet with a rail: Project Settings (#8719).
+        static let settings: CGFloat = 820
+    }
+
+    /// The sizes of the window's parts (#8719). The break points are rules, not tokens.
+    enum Size {
+        /// A one-line row in the sidebar or a list.
+        static let rowHeight: CGFloat = 28
+        /// A row with a second line: a request, a machine.
+        static let rowHeightTwoLine: CGFloat = 46
+        /// The section rail.
+        static let railWidth: CGFloat = 56
+        /// A rail button: icon 20, the label under it in `fine`.
+        static let railItemWidth: CGFloat = 40
+        static let railItemHeight: CGFloat = 44
+        /// The sidebar column, and the narrowest and widest it gets.
+        static let sidebarWidth: CGFloat = 290
+        static let sidebarWidthMin: CGFloat = 240
+        static let sidebarWidthMax: CGFloat = 360
+        /// The widest a transcript, a doc or a page's column gets.
+        static let readingWidth: CGFloat = 760
+    }
+
+    /// Motion (#8719): few and short, no bounce. Sheets, popovers and the inspector use the
+    /// system's own. With Reduce Motion, a change that moved becomes a cross-fade of `quick`
+    /// or less, or none.
+    enum Motion {
+        /// Hover, press, a badge that changes.
+        static let quick = Animation.easeOut(duration: 0.12)
+        /// A group that folds, a rail section that changes, a banner that comes or goes.
+        static let standard = Animation.easeInOut(duration: 0.2)
     }
 
     /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have

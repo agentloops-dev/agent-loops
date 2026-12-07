@@ -42,6 +42,7 @@ SOURCE = ROOT / "design" / "tokens.json"
 COMPONENTS = ROOT / "design" / "components.json"
 DARK = "dev.agentloops.dark"
 ALPHA = "dev.agentloops.alpha"
+EASING = "dev.agentloops.easing"
 HEADER = "/* Made by scripts/design.sh gen from design/tokens.json (#4602). Do not edit: change the\n   JSON and run gen again. */\n"
 
 
@@ -63,12 +64,12 @@ def tokens(tree, path=()):
 def name(path):
     """A token's custom property: colours are --paper-*, but for the accent and the groups
     named for what they draw (the tints, the labels, the forge's states, code's inks, the
-    timeline), which keep the names the web page has always used."""
+    timeline, the charts), which keep the names the web page has always used."""
     head, rest = path[0], path[1:]
     if head == "web":
         return "--" + "-".join(rest)
     if head == "color":
-        if rest[0] in ("tint", "label", "forge", "code", "timeline", "line"):
+        if rest[0] in ("tint", "label", "forge", "code", "timeline", "line", "chart"):
             return "--" + "-".join(rest)
         if rest == ("accent",):
             return "--accent"
@@ -112,6 +113,9 @@ def css(token, kind, dark=False):
         return colour(value, extensions.get(ALPHA))
     if dark:
         return None
+    if kind == "duration":
+        # A motion token is its duration and its curve, so `transition: opacity var(--motion-quick)` reads whole.
+        return f"{dimension(value)} {extensions[EASING]}" if EASING in extensions else dimension(value)
     if kind == "fontFamily":
         return ", ".join(f'"{f}"' if " " in f else f for f in value)
     if isinstance(value, dict):
@@ -128,16 +132,16 @@ def comment(token, indent):
 OUTPUTS = {
     # The :root blocks paper.css held before #4602, and the two lines it always had; since #4608
     # also the colours app.css named itself.
-    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type", "web"), "dark": "media", "web": True,
+    "Web/src/theme/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type", "web"), "dark": "media", "web": True,
                                  # The timeline's feature colours (#8618): the page draws its own on a
                                  # canvas (WorkTimeline.tsx), so they would only add to its budget (#4784).
                                  "skip": ("color.timeline.feature",)},
-    "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
-    "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "material"},
-    "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "light-dark"},
+    "www/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "media"},
+    "docs/stylesheets/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "material"},
+    "Go/internal/forgepages/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "light-dark"},
     # Pages a person opens in any browser, so the dark is a media query, not light-dark() (#4617).
-    "Go/internal/paperpage/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
-    "deploy/site/www/oauth/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "font", "type"), "dark": "media"},
+    "Go/internal/paperpage/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "media"},
+    "deploy/site/www/oauth/tokens.css": {"groups": ("color", "shadow", "focus", "radius", "space", "sheet-width", "size", "motion", "font", "type"), "dark": "media"},
 }
 
 
@@ -262,6 +266,16 @@ def tables(source):
             value += f"; dark `{css(token, kind, dark=True)}`"
         shape.append(f"| {'.'.join(path)} | `{name(path)}` | {code(swift)} | {value} | "
                      f"{cell(token.get('$description', ''))} |")
+    sizes = ["| Token | CSS | Swift | Value | For |", "|---|---|---|---|---|"]
+    for path, token in group("size"):
+        swift = token.get("$extensions", {}).get("dev.agentloops.swift")
+        sizes.append(f"| {'.'.join(path[1:])} | `{name(path)}` | {code(swift)} | {size(token)} | "
+                     f"{cell(token.get('$description', ''))} |")
+    motion = ["| Token | CSS | Swift | Value | For |", "|---|---|---|---|---|"]
+    for path, token in group("motion"):
+        swift = token.get("$extensions", {}).get("dev.agentloops.swift")
+        motion.append(f"| {'.'.join(path)} | `{name(path)}` | {code(swift)} | `{css(token, 'duration')}` | "
+                      f"{cell(token.get('$description', ''))} |")
     fonts = ["| Token | CSS | Stack | For |", "|---|---|---|---|"]
     for path, token in group("font"):
         stack = ", ".join(token["$value"])
@@ -278,7 +292,8 @@ def tables(source):
         steps.append(f"| {'.'.join(path[1:])} | `{name(path)}` | {code(extensions.get('dev.agentloops.mac'))} | "
                      f"{code(extensions.get('dev.agentloops.ios'))} | {size(token)} | "
                      f"{cell(token.get('$description', ''))} |")
-    return {"colour": colour, "shape": shape, "space": space, "font": fonts, "type": steps, "spacing": spacing}
+    return {"colour": colour, "shape": shape, "space": space, "size": sizes, "motion": motion, "font": fonts,
+            "type": steps, "spacing": spacing}
 
 
 # A component's file as the Components table shows it: these folders are named once above it.
@@ -390,6 +405,7 @@ def selftest():
                   "ground": {"$value": "#ffffff", "$extensions": {DARK: "#000000"}},
                   "shadow": {"$value": "#20242a", "$extensions": {DARK: "#000000", ALPHA: 0.1}},
                   "tint": {"failure": {"$value": "#b4232b", "$extensions": {DARK: "#f08086"}}},
+                  "chart": {"1": {"$value": "#2a78d6", "$extensions": {DARK: "#3987e5"}}},
                   "forge": {"fill": {"open": {"$value": "#1f883d", "$extensions": {DARK: "#238636"}}}}},
         "shadow": {"$type": "shadow", "floating": {"$value": {"color": "#1a1918", "alpha": 0.1,
                    "offsetX": {"value": 0, "unit": "px"}, "offsetY": {"value": 4, "unit": "px"},
@@ -398,6 +414,8 @@ def selftest():
         "radius": {"$type": "dimension", "card": {"$value": {"value": 10, "unit": "px"}}},
         "space": {"$type": "dimension", "m": {"$value": {"value": 12, "unit": "px"}}},
         "sheet-width": {"$type": "dimension", "narrow": {"$value": {"value": 420, "unit": "px"}}},
+        "size": {"$type": "dimension", "row": {"height": {"$value": {"value": 28, "unit": "px"}}}},
+        "motion": {"$type": "duration", "quick": {"$value": {"value": 120, "unit": "ms"}, "$extensions": {EASING: "ease-out"}}},
         "type": {"leading": {"reading": {"$type": "number", "$value": 1.5}}},
         "font": {"$type": "fontFamily", "mono": {"$value": ["ui-monospace", "SF Mono"]}},
     }
@@ -405,7 +423,8 @@ def selftest():
     for want in ("--paper-ground: #ffffff;", "--paper-shadow: rgb(32 36 42 / 10%);",
                  "--tint-failure: #f08086;", "--forge-fill-open: #238636;", "--radius-card: 10px;", "--space-m: 12px;", "--sheet-width-narrow: 420px;", '--font-mono: ui-monospace, "SF Mono";',
                  "--shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);", "--shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);",
-                 "--type-leading-reading: 1.5;", "@media (prefers-color-scheme: dark)"):
+                 "--type-leading-reading: 1.5;", "--chart-1: #3987e5;", "--size-row-height: 28px;",
+                 "--motion-quick: 120ms ease-out;", "@media (prefers-color-scheme: dark)"):
         assert want in web, (want, web)
     assert "--radius-card" not in web.split("@media")[1], web
     pairs = render(source, OUTPUTS["Go/internal/forgepages/tokens.css"])
@@ -424,6 +443,8 @@ def selftest():
     assert "| card | `--radius-card` | — | `10px` |  |" in blocks["shape"], blocks
     assert "| space.m | `--space-m` | — | `12px` |  |" in blocks["space"], blocks
     assert "| sheet-width.narrow | `--sheet-width-narrow` | — | `420px` |  |" in blocks["space"], blocks
+    assert "| row.height | `--size-row-height` | — | `28px` |  |" in blocks["size"], blocks
+    assert "| motion.quick | `--motion-quick` | — | `120ms ease-out` |  |" in blocks["motion"], blocks
     page = "# P\n<!-- design.sh gen: colour -->\nold\n<!-- /design.sh gen -->\nafter\n"
     small = {"colour": ["| new |"]}
     assert splice(page, small) == "# P\n<!-- design.sh gen: colour -->\n| new |\n<!-- /design.sh gen -->\nafter\n"

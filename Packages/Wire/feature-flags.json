@@ -44,6 +44,12 @@
       "issue": 7327
     },
     {
+      "name": "paper-sharpened",
+      "title": "Paper, sharpened",
+      "about": "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718).",
+      "issue": 8718
+    },
+    {
       "name": "session-parents",
       "title": "Session parents",
       "about": "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac.",

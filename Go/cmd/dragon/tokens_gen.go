@@ -9,6 +9,8 @@ var paletteTokens = []paletteToken{
 	{"ground", "#fcfbf9", "#1a1a19"},
 	// The folders column, one small step from the page; a rule sets it apart.
 	{"sidebar", "#f8f7f4", "#171716"},
+	// The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it.
+	{"rail", "#f3f2ee", "#141413"},
 	// Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow.
 	{"raised", "#ffffff", "#212120"},
 	// What is set into the page: code, your own message, a filled field.
@@ -53,6 +55,8 @@ var paletteTokens = []paletteToken{
 	{"label.pull", "#6c3cae", "#bea3f2"},
 	// What is drawn on a filled mark: a state's badge, a swipe's action.
 	{"on-fill", "#ffffff", "#ffffff"},
+	// The words on the accent's fill: the primary button. 4.5:1 or more on the accent, light and dark.
+	{"on-accent", "#ffffff", "#1a1918"},
 	// Behind a sheet or a viewer, mixed with transparent to the strength it needs.
 	{"scrim", "#000000", "#000000"},
 	// Open; a check that passed; running.
@@ -107,6 +111,12 @@ var paletteTokens = []paletteToken{
 	{"code.property", "#52627a", "#bac5d7"},
 	// Punctuation and operators.
 	{"code.punctuation", "#5e6470", "#a9b2bd"},
+	// Every one-series chart, Input, the Timeline's bands.
+	{"chart.1", "#2a78d6", "#3987e5"},
+	// Output.
+	{"chart.2", "#eb6834", "#d95926"},
+	// Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view.
+	{"chart.3", "#1baf7a", "#199e70"},
 	// The plot behind the lines.
 	{"timeline.plot", "#ffffff", "#0d1429"},
 	// The axis's marks.

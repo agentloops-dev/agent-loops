@@ -197,7 +197,35 @@ struct DesignTokensTests {
                     "Shared/UI/Paper.swift: \(swift) is not design/tokens.json's \(token.path), \(value)")
             checked += 1
         }
-        #expect(checked == 10, "the scan found \(checked) space and sheet-width tokens")
+        #expect(checked == 11, "the scan found \(checked) space and sheet-width tokens")
+    }
+
+    @Test("Paper's sizes and motion are the tokens' (#8719)")
+    func sizesAndMotion() throws {
+        let paper = try Self.source("Shared/UI/Paper.swift")
+        let sizes = Self.block(paper, from: "enum Size {", to: "    }")
+        let motion = Self.block(paper, from: "enum Motion {", to: "    }")
+        // A CSS curve and the SwiftUI animation that draws it.
+        let curves = ["ease-out": "easeOut", "ease-in-out": "easeInOut", "ease-in": "easeIn", "linear": "linear"]
+        var checked = 0
+        for token in try Self.tokens() where token.path.hasPrefix("size.") || token.path.hasPrefix("motion.") {
+            let swift = try #require(token.string("dev.agentloops.swift"),
+                                     "design/tokens.json: \(token.path) names no Swift home (dev.agentloops.swift)")
+            let name = try #require(swift.split(separator: ".").last.map(String.init))
+            let value = try #require((token.fields["$value"] as? [String: Any])?["value"] as? Int)
+            if token.path.hasPrefix("size.") {
+                #expect(sizes?.contains("static let \(name): CGFloat = \(value)\n") == true,
+                        "Shared/UI/Paper.swift: \(swift) is not design/tokens.json's \(token.path), \(value)")
+            } else {
+                let easing = try #require(token.string("dev.agentloops.easing"), "design/tokens.json: \(token.path) has no easing")
+                let curve = try #require(curves[easing], "design/tokens.json: \(token.path)'s easing \(easing) has no SwiftUI curve here")
+                let want = "static let \(name) = Animation.\(curve)(duration: \(Double(value) / 1000))\n"
+                #expect(motion?.contains(want) == true,
+                        "Shared/UI/Paper.swift: \(swift) is not design/tokens.json's \(token.path): want `\(want)`")
+            }
+            checked += 1
+        }
+        #expect(checked == 11, "the scan found \(checked) size and motion tokens")
     }
 
     /// The text style a step draws in on one platform, from TypeScale's `font` switch:
@@ -235,9 +263,17 @@ struct DesignTokensTests {
                 #expect(styles[step] == want,
                         "Shared/UI/TypeScale.swift: \(step) on \(platform) is \(styles[step] ?? "missing"); design/tokens.json's \(token.path) is \(want ?? "missing")")
             }
+            // A step with a weight of its own (`label`, 600) carries it in both `font` cases.
+            let lines = text.components(separatedBy: "\n").filter { $0.contains("case .\(step): return ") }
+            let semibold = lines.filter { $0.contains(".weight(.semibold)") }.count
+            if token.extensions["dev.agentloops.weight"] as? Int == 600 {
+                #expect(semibold == 2, "Shared/UI/TypeScale.swift: \(step) is semibold in design/tokens.json; give both `font` cases .weight(.semibold)")
+            } else {
+                #expect(semibold == 0, "Shared/UI/TypeScale.swift: \(step) has a weight design/tokens.json does not give it")
+            }
             checked += 1
         }
-        #expect(checked == 5)
+        #expect(checked == 6)
     }
 
     @Test("Paper's shadows, focus ring and TypeScale's reading spacing are the tokens'")
@@ -300,7 +336,7 @@ struct DesignTokensTests {
             let token = try #require(byPath["color.\(path)"], "design/tokens.json has no color.\(path)")
             return try #require(dark ? token.string("dev.agentloops.dark") : token.fields["$value"] as? String)
         }
-        let surfaces = ["ground", "sidebar", "raised", "well", "wash", "selection"]
+        let surfaces = ["ground", "sidebar", "rail", "raised", "well", "wash", "selection"]
         let texts = ["ink", "secondary", "tertiary", "accent", "tint.attention", "tint.warning", "tint.failure", "tint.vouched",
                      "label.issue", "label.pull"]
         var low: [String] = []
@@ -315,6 +351,11 @@ struct DesignTokensTests {
                 let edge = Self.contrast(try value("edge", dark: dark), ground)
                 if edge < 3 { low.append("edge on \(surface), \(look): \(String(format: "%.2f", edge)):1, under 3:1") }
             }
+        }
+        // The words on the accent's fill: the primary button (#8719).
+        for dark in [false, true] {
+            let ratio = Self.contrast(try value("on-accent", dark: dark), try value("accent", dark: dark))
+            if ratio < 4.5 { low.append("on-accent on accent, \(dark ? "dark" : "light"): \(String(format: "%.2f", ratio)):1, under 4.5:1") }
         }
         #expect(low.isEmpty, "design/tokens.json:\n\(low.joined(separator: "\n"))")
         // The ratio is WCAG's: black on white is 21:1.
