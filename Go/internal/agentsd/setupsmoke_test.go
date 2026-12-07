@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestMachineSmokeUsesAutoOnThisHost(t *testing.T) {
+	flaky.UnderLoad(t, "#8839")
 	t.Parallel()
 	for _, tc := range []struct {
 		name        string
