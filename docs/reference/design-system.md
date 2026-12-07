@@ -317,6 +317,8 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 | Last update | How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is). | `LastUpdateText` (`LastUpdateText.swift`). | `LastUpdate` (`LastUpdate.tsx`). `HeadWithUpdate` for a page's heading. | just now, minutes, hours, days | Core |
 | Machine project choices | The projects a machine gets. | `MachineProjectsSection` (`MachineProjectsSection.swift`). In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | `ProjectChoices` (`NewMachineSheet.tsx`). In the New Machine sheet (#7625): a name filter, pages of eight, and Return selects or clears the one available match. | normal, filtered | Mac + web |
 | Stored file preview | A file that the project keeps. | `StoredArtifactPreview` (`Page/StoredArtifactPreview.swift`). On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. The web preview is #8790. | document, image, PDF, text, other | Mac + web |
+| Settings section | A group of settings with a heading, on a settings page. | `PaperSettingsSection` (`PaperSettings.swift`). In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. Mac first: the tier goes to Core in the port epic of #8718. | Not yet: the port epic of #8718. | normal | Mac only |
+| Settings row | One setting: the label on the left, a help line under it, the control on the right. | `PaperSettingsRow` (`PaperSettings.swift`). A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). Mac first: the tier goes to Core in the port epic of #8718. | Not yet: the port epic of #8718. | off, on, focused, locked, saving, failed, checkbox, radio group, segmented | Mac only |
 | Notice or transcript row | One entry in a chat. | `TranscriptRow` (`Chat/TranscriptRows.swift`). `TranscriptRow` and `TurnView`. | `EntryRow` (`chat/Rows.tsx`). `EntryRow` and `TurnView`. | normal, working, failure | Core |
 <!-- /design.sh gen -->
 
@@ -384,6 +386,10 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
   after it), failed (it goes back, and a field note says why).
 - **Checkbox** (`.checkbox`): to pick items in a list. **Radio group**: one of 2–5 choices
   that need words. **Segmented**: at most one in a toolbar.
+- **Built on the Mac (#8725):** `PaperSettingsSection` and `PaperSettingsRow`
+  (`Shared/UI/PaperSettings.swift`) draw a settings page's groups and rows: a switch, a
+  checkbox, a radio group or a segmented control, each with a `PaperSettingState` (locked,
+  saving, failed). The settings epic moves Settings to them, behind `paper-sharpened`.
 - **Field:** 26 high, the label always shown, checked on blur or on the primary; a failed
   field has the failure edge and a field note.
 - **Menus** are the system's own. An item that cannot run is off, not hidden.

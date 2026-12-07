@@ -210,6 +210,22 @@
       "web": {"note": "See #5958 for the Mac preview. The web preview is #8790."}
     },
     {
+      "name": "Settings section",
+      "need": "A group of settings with a heading, on a settings page.",
+      "states": ["normal"],
+      "tier": "mac",
+      "apple": {"symbol": "PaperSettingsSection", "file": "Shared/UI/PaperSettings.swift", "note": "In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. Mac first: the tier goes to Core in the port epic of #8718."},
+      "web": {"note": "Not yet: the port epic of #8718."}
+    },
+    {
+      "name": "Settings row",
+      "need": "One setting: the label on the left, a help line under it, the control on the right.",
+      "states": ["off", "on", "focused", "locked", "saving", "failed", "checkbox", "radio group", "segmented"],
+      "tier": "mac",
+      "apple": {"symbol": "PaperSettingsRow", "file": "Shared/UI/PaperSettings.swift", "note": "A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). Mac first: the tier goes to Core in the port epic of #8718."},
+      "web": {"note": "Not yet: the port epic of #8718."}
+    },
+    {
       "name": "Notice or transcript row",
       "need": "One entry in a chat.",
       "states": ["normal", "working", "failure"],
