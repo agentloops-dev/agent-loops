@@ -60,7 +60,7 @@ struct AuditPane: View {
                 }
                 if list.more {
                     Button("Show more") { Task { await loadOlder() } }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                         .paperListRow()

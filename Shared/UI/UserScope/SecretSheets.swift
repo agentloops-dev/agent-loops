@@ -19,7 +19,7 @@ struct SecretShowButtons: View {
                 Button { Task { await show.toggle(row, account: account, on: control) } } label: {
                     Image(icon: shown ? "eye.slash" : "eye")
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .help(shown ? UserScopeWords.hide : UserScopeWords.reveal)
                 .accessibilityLabel("\(shown ? UserScopeWords.hide : UserScopeWords.reveal) \(row.name)")
                 .disabled(off)
@@ -27,7 +27,7 @@ struct SecretShowButtons: View {
             Button { Task { await show.copy(row, account: account, on: control) } } label: {
                 Image(icon: show.copied?.name == row.name && show.copied?.part == nil ? "checkmark" : "doc.on.doc")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .help(UserScopeWords.copy)
             .accessibilityLabel("\(UserScopeWords.copy) \(row.name)")
             .disabled(off)
@@ -56,7 +56,7 @@ struct SecretShownValue: View {
                         Button { Task { await show.copy(row, part: part, account: account, on: control) } } label: {
                             Image(icon: show.copied == .init(name: row.name, part: part) ? "checkmark" : "doc.on.doc")
                         }
-                        .buttonStyle(.borderless)
+                        .paperIconButton(.borderless)
                         .help(UserScopeWords.copy)
                         .accessibilityLabel("\(UserScopeWords.copy) \(UserScopeWords.partLabel(part)) of \(row.name)")
                     }

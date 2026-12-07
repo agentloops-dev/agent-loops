@@ -217,7 +217,7 @@ struct ShownOnceCaption: View {
         Button { Task { await remote.page.allow(host, from: url, machineName: remote.machineName) } } label: {
             Text(verbatim: ImageHostsWords.allow(host)).lineLimit(1).truncationMode(.middle)
         }
-        .buttonStyle(.plain)
+        .paperLink()
         .foregroundStyle(Paper.accent)
         .help(ImageHostsWords.allowFull(host))
         .accessibilityLabel(ImageHostsWords.allowFull(host))

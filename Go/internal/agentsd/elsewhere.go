@@ -756,12 +756,11 @@ func (d *Daemon) messageFromStarter(t *wire.Agent, from wire.StartedFrom, text s
 		starter := d.holderName(*t.StartedByAgent)
 		return "", refusedMessage(name + " was started by " + starter + ", and a session started by another session takes messages only from it. Send this to " + starter + ".")
 	}
-	if err := d.refuseToRun(t); err != nil {
-		msg := err.Error()
-		if e, ok := err.(*Error); ok {
-			msg = e.Message
+	for _, refusal := range []func(*wire.Agent) error{d.refuseToRun, d.movingRefusal} {
+		if err := refusal(t); err != nil {
+			_, msg := errMessage(err)
+			return "", refusedMessage(msg)
 		}
-		return "", refusedMessage(msg)
 	}
 	sender := wire.MessageSender{AgentID: from.Agent, Title: from.Who + " on " + from.Machine}
 	preface := "A message from the session that started you, “" + from.Who + "” on " + from.Machine + " (session " + string(from.Agent) +

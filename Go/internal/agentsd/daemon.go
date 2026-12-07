@@ -88,7 +88,8 @@ type Daemon struct {
 	// ends (move_session, #3717), by agent.
 	machineMoves sync.Map
 	// moves are the moves to another machine under way, whoever asked (#4641).
-	moves movesUnderWay
+	moves         movesUnderWay
+	moveArrivalMu sync.Mutex
 
 	// largeChat asks the retention sweep to trim conversations before the hour (#6706).
 	largeChat chan struct{}
@@ -341,6 +342,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	d.beginMCPApprovals()
 	d.removeOldSignInFiles()
 	d.joinedControl.Store(d.ownHostID() != "")
+	d.recoverMachineMoves()
 	d.recover()
 	d.goJob("recover work ref links", d.recoverSessionRefLinks)
 	// A session archived or deleted while the host was not running loses its secrets (#3548).

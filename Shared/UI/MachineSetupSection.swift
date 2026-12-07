@@ -126,11 +126,7 @@ struct MachineSetupSection<SignIn: View>: View {
             stepStatus(step, now: now)
             if let onOpenScript, let script = MachineSetupWords.script(step) {
                 Button("\(script).sh") { onOpenScript(script) }
-                    #if os(macOS)
-                    .buttonStyle(.link)
-                    #else
-                    .buttonStyle(.borderless)
-                    #endif
+                    .paperLink()
                     .help("Open \(script).sh to edit it. It does not run.")
                     .accessibilityLabel("Edit \(script).sh")
             }

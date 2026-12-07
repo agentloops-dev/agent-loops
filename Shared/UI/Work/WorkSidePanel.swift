@@ -48,7 +48,7 @@ struct WorkSideSection<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let edit {
                     Button(action: edit) { Image(icon: "chevron.right") }
-                        .buttonStyle(.plain).foregroundStyle(.tertiary)
+                        .paperIconButton().foregroundStyle(.tertiary)
                         .accessibilityLabel("Edit \(title.lowercased())")
                 }
             }
@@ -66,7 +66,7 @@ struct WorkSideSection<Content: View>: View {
                         // Faint until the pointer is on the section, never hidden: VoiceOver and
                         // the keyboard find a control at no opacity only by chance (#4400).
                         Button(action: edit) { Image(icon: "gearshape") }
-                            .buttonStyle(.plain)
+                            .paperIconButton()
                             .foregroundStyle(hovered ? AnyShapeStyle(.secondary) : AnyShapeStyle(.quaternary))
                             .help("Edit \(title.lowercased())")
                             .accessibilityLabel("Edit \(title.lowercased())")
@@ -118,7 +118,7 @@ struct WorkSideLinked: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(open == nil)
     }
 }
@@ -140,7 +140,7 @@ struct WorkSideSession: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(title == nil)
         .accessibilityLabel([title ?? "A session on another machine", runs ? "running" : nil].compactMap { $0 }.joined(separator: ", "))
     }

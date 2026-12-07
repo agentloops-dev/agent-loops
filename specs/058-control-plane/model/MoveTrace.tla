@@ -24,6 +24,7 @@ Apply(a) ==
       [] a = "Deliver"     -> Deliver
       [] a = "LoseReply"   -> LoseReply
       [] a = "Timeout"     -> Timeout
+      [] a = "Check"       -> Check
       [] a = "Answer"      -> Answer
       [] a = "PromptHere"  -> PromptHere
       [] a = "PromptThere" -> PromptThere

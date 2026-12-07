@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -8,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -45,36 +46,49 @@ func TestAllowancesOnAServer(t *testing.T) {
 // starts one login shell a minute at most, and reads an account's sign-in file only when it
 // changed (#2251).
 func TestAllowancesLocateOnceAndReadSignInOnce(t *testing.T) {
-	flaky.UnderLoad(t, "#7441")
-	personalHomeFor(t, t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	var shells, located atomic.Int64
+	var shells atomic.Int64
+	shellPath.Lock()
 	oldShell := loginShellPath
 	loginShellPath = func(string) []string { shells.Add(1); return []string{"/nowhere"} }
-	shellPath.Lock()
 	shellPath.key = ""
 	shellPath.Unlock()
-	oldLocate := locateFor
-	locateFor = func(r *runtimeDef) (string, []string, []string) { located.Add(1); return oldLocate(r) }
-	t.Cleanup(func() { loginShellPath, locateFor = oldShell, oldLocate })
+	t.Cleanup(func() {
+		shellPath.Lock()
+		loginShellPath, shellPath.key = oldShell, ""
+		shellPath.Unlock()
+	})
 
-	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
+	st, err := store.Open(t.TempDir())
+	must(t, err)
+	// Adding an account queues an allowance broadcast. Use a daemon with no jobs
+	// so only the calls below can update the counts.
+	d := &Daemon{Store: st, jobBook: jobBook{jobsDone: true}}
+	located := make(map[string]int)
+	d.opts.Store(&startOptions{
+		namedHome: t.TempDir(),
+		locate: func(r *runtimeDef) (string, []string, []string) {
+			located[r.ID]++
+			return locateMadeByATest(context.Background(), r)
+		},
+	})
 	var folders []string
-	for i, name := range []string{"One", "Two", "Three"} {
-		var p wire.AccountProfile
-		mustUnmarshal(t, c.call(t, i+1, "runtimes/addAccount", map[string]any{"runtimeID": "claude", "name": name}), &p)
+	for _, name := range []string{"One", "Two", "Three"} {
+		p, err := d.addAccount(wire.AddAccountRequest{RuntimeID: "claude", Name: name})
+		must(t, err)
 		folders = append(folders, accountFolder(p))
 		must(t, os.WriteFile(filepath.Join(accountFolder(p), ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"a@example.com"}}`), 0o600))
 	}
 
 	d.runtimeAllowances()
 	shells.Store(0)
-	located.Store(0)
+	clear(located)
 	reads := d.signIns.reads.Load()
 	out := d.runtimeAllowances()
-	if n := located.Load(); n != int64(len(catalog)) {
-		t.Fatalf("located %d times for %d runtimes and 3 accounts", n, len(catalog))
+	for _, r := range catalog {
+		if n := located[r.ID]; n != 1 {
+			t.Fatalf("located %s %d times in one allowance pass, want 1", r.ID, n)
+		}
 	}
 	if n := shells.Load(); n != 0 {
 		t.Fatalf("%d login shells within a minute of the last", n)

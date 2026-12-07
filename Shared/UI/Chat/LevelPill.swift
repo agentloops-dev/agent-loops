@@ -120,7 +120,7 @@ struct LevelPill: View, Equatable {
             .contentShape(Capsule())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .paperRowButton()
         .menuIndicator(.hidden)
         .appText(.fine)
         .fixedSize()

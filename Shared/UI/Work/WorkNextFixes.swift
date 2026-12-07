@@ -67,7 +67,7 @@ private struct PlacesList: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .paperLink()
                     .help("Open the session")
                 }
             } else {

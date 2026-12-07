@@ -271,6 +271,7 @@ public enum Capability {
     public static let sessionSummary1 = "session-summary/1"
     public static let sessionsAdmission1 = "sessions.admission/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
+    public static let sessionsMoveResolve1 = "sessions.move-resolve/1"
     public static let sessionsMove1 = "sessions.move/1"
     public static let sessionsMoving1 = "sessions.moving/1"
     public static let sessionsOnMachine1 = "sessions.on-machine/1"
@@ -340,6 +341,7 @@ public enum Capability {
         "agents/list": "agents/1",
         "agents/move": "agents/1",
         "agents/moveIn": "sessions.move/1",
+        "agents/moveResolve": "sessions.move-resolve/1",
         "agents/moveToMachine": "sessions.move/1",
         "agents/moves": "sessions.moving/1",
         "agents/options": "agents/1",

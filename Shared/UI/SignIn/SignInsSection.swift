@@ -40,7 +40,7 @@ struct SignInsSection: View {
                     Spacer()
                     if SignInProviderName.isOutside(signIn.provider), signIn.account != nil {
                         Button("Remove…", role: .destructive) { removing = signIn }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.paper)
                     }
                 }
             }

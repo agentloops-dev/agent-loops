@@ -29,7 +29,7 @@ struct MachineLabelsSection: View {
                     } label: {
                         Image(icon: "xmark.circle").accessibilityLabel("Remove \(label)")
                     }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                 }
             }
             TextField("Add a label", text: $typed)

@@ -273,7 +273,7 @@ private struct WorkDeployCard: View {
         let words = WorkDeploys.versionWords(live.deploy.version)
         if let release = live.release {
             Button(words) { model.showWork(WorkPlace(kind: .release, ref: release)) }
-                .buttonStyle(.plain)
+                .paperLink()
                 .appText(.reading)
                 .fontWeight(.semibold)
                 .help("Open the release’s page")

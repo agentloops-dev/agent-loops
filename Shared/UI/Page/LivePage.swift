@@ -312,7 +312,7 @@ struct LivePage: View {
         } label: {
             text.contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(!actions.canEdit)
     }
 

@@ -97,7 +97,8 @@ func TestHelpersLeaveOutSessionsArchivedSinceTheCount(t *testing.T) {
 	d.noteStartedThere(startedThere{Machine: "pc", Session: there, Starter: me.ID, Folder: mine, There: "/home/me/agents",
 		Title: "lane on the pc", At: now()})
 	d.heardThere(there, "pc", "", &wire.WaitEndingHow{Archived: &struct{}{}})
-	if h := d.helpersIn(mine); len(h) != 0 {
+	// Only the lead is left in the total (#8784).
+	if h := d.helpersIn(mine); len(h) != 1 || h[0].ID != me.ID {
 		t.Fatalf("helpers %+v", h)
 	}
 	room := d.autopilotRoomOf(t.Context(), mine)

@@ -96,7 +96,11 @@ func toolsetShim(folder, executable string) string {
 // the app's own toolset in the root's cache (macToolsHome) is the only copy of a runtime
 // that uses the app's copy, is looked for first for one that prefers it (#4512), and after
 // the person's PATH for the others.
-func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
+func (r *runtimeDef) locate() (string, []string, []string) {
+	return r.locateContext(context.Background())
+}
+
+func (r *runtimeDef) locateContext(ctx context.Context) (path string, args []string, lookedIn []string) {
 	if dir := testRuntimes(); dir != "" {
 		p := filepath.Join(dir, filepath.Base(r.Executable))
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
@@ -134,7 +138,7 @@ func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
 		}
 		return "", nil, []string{r.Executable}
 	}
-	dirs := searchPaths()
+	dirs := searchPathsContext(ctx)
 	for _, d := range dirs {
 		p := filepath.Join(d, r.Executable)
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
@@ -350,14 +354,18 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 func testRuntimes() string { return os.Getenv("AGENTS_TEST_RUNTIMES") }
 
 // locateFor finds a runtime; a test sets it to start a fake one.
-var locateFor = func(r *runtimeDef) (string, []string, []string) { return r.locate() }
+var locateFor = func(ctx context.Context, r *runtimeDef) (string, []string, []string) { return r.locateContext(ctx) }
 
 // locate is locateFor, or the daemon's own locator when a test gave it one (#5926).
 func (d *Daemon) locate(r *runtimeDef) (string, []string, []string) {
+	return d.locateContext(d.hostCtx(), r)
+}
+
+func (d *Daemon) locateContext(ctx context.Context, r *runtimeDef) (string, []string, []string) {
 	if locate := d.startOpts().locate; locate != nil {
 		return locate(r)
 	}
-	return locateFor(r)
+	return locateFor(ctx, r)
 }
 
 func (d *Daemon) launchFor(r *runtimeDef, dir string) (acp.Launch, error) {
@@ -366,19 +374,25 @@ func (d *Daemon) launchFor(r *runtimeDef, dir string) (acp.Launch, error) {
 
 // launchAs is launchFor on an added account (#840), nil for the runtime's own sign-in.
 func (d *Daemon) launchAs(r *runtimeDef, dir string, account *wire.AccountProfile) (acp.Launch, error) {
-	return d.launchOn(r, dir, account, "")
+	return d.launchOn(d.hostCtx(), r, dir, account, "")
 }
 
 // launchOn is launchAs for a session: an org account's relay counts the session's tokens
 // (#999). An org account uses the model relay.
-func (d *Daemon) launchOn(r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
-	path, args, looked := d.locate(r)
+func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
+	path, args, looked := d.locateContext(ctx, r)
+	if err := ctx.Err(); err != nil {
+		return acp.Launch{}, err
+	}
 	// Until the app's copy is whole, the person's own (npx) still runs this session.
 	installing := d.installOnFirstUse(r, path)
 	if path == "" {
 		return acp.Launch{}, &Error{Code: CodeRuntimeNotFound, Message: d.notInstalled(r, installing, looked)}
 	}
-	env := loginEnvironment()
+	env := loginEnvironmentContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return acp.Launch{}, err
+	}
 	// Under "the org path only", nothing of the person's own way to the model reaches the
 	// runtime (#999, D9), also for a handshake on the own sign-in.
 	if account == nil && d.signInRefusedHere(r.ID) {

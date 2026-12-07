@@ -18,7 +18,7 @@ func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/",
-		"rules": map[string]any{"helpers": map[string]any{"mostNotArchived": 2}}})
+		"rules": map[string]any{"helpers": map[string]any{"mostNotArchived": 3}}})
 	title := "Lead"
 	level := wire.PermissionLevelApproveForMe
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = &title; a.Levels = &wire.Levels{Permission: &level} })
@@ -48,9 +48,9 @@ func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	if a := d.Store.Agent(queued[0]); a.State != wire.AgentStateQueued {
 		t.Fatalf("the second left the queue too: %s", a.State)
 	}
-	// Two of two not archived: the second may not go past the total.
+	// Three of three not archived, the lead too (#8784): the second may not go past the total.
 	e := c.callError(t, 11, "agents/startNow", map[string]any{"agentID": queued[0]})
-	if e == nil || e.Code != wire.FailureNotAllowed || !strings.Contains(e.Message, "2 of 2 sessions not archived") {
+	if e == nil || e.Code != wire.FailureNotAllowed || !strings.Contains(e.Message, "3 of 3 sessions not archived") {
 		t.Fatalf("%+v", e)
 	}
 	if a := d.Store.Agent(queued[0]); a.State != wire.AgentStateQueued {

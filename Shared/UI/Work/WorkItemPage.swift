@@ -467,7 +467,7 @@ struct WorkItemPage: View {
                 .help("Next item (⌥⌘↓)")
                 .accessibilityLabel("Next")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
         }
     }
 

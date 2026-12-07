@@ -14,11 +14,14 @@
 \*               prompts while the mark stands, and on a lost answer or a
 \*               restart asks the target whether it has the session (and has
 \*               it refuse a late agents/moveIn when it does not).
+\*   RefusePrompts  the fix of #8166, in the code: the source refuses prompts
+\*               (and holds what is queued) while its move is under way. Fixed
+\*               needs it.
 \*   LetGoFirst  a deliberately broken variant: the source deletes its record
 \*               before the target has the session.
 EXTENDS Naturals
 
-CONSTANTS Carry, Fixed, LetGoFirst
+CONSTANTS Carry, Fixed, RefusePrompts, LetGoFirst
 
 VARIABLES srcHas, dstHas, srcRun, dstRun, src, dst, pc, req, reply, mark,
           cancelled, srcCrashed, dstWentOffline
@@ -162,11 +165,12 @@ TargetOnline ==
     /\ UNCHANGED <<srcHas, dstHas, srcRun, dstRun, src, pc, req, reply, mark,
                    cancelled, srcCrashed, dstWentOffline>>
 
-\* A prompt from the person or message_session. The code refuses none while a
-\* move is under way; Fixed refuses it while the mark stands.
+\* A prompt from the person or message_session. RefusePrompts refuses it while a
+\* move is under way (moves.by); Fixed refuses it also while the mark stands.
 PromptHere ==
     /\ SrcUp /\ srcHas /\ ~srcRun
-    /\ ~(Fixed /\ (mark \/ pc \in {"sending", "released", "asked", "checking"}))
+    /\ ~(RefusePrompts /\ pc \in {"sending", "released", "asked", "checking"})
+    /\ ~(Fixed /\ mark)
     /\ srcRun' = TRUE
     /\ UNCHANGED <<srcHas, dstHas, dstRun, src, dst, pc, req, reply, mark,
                    cancelled, srcCrashed, dstWentOffline>>
@@ -193,5 +197,10 @@ OneHome == (srcHas /\ dstHas) => (mark \/ pc = "asked")
 
 \* It never runs on two machines at once.
 OneRunner == ~(srcRun /\ dstRun)
+
+\* It never runs on two machines at once while the source's move is under way.
+\* RefusePrompts gives this; only Fixed gives OneRunner after a lost answer.
+OneRunnerWhileMoving ==
+    (pc \in {"sending", "released", "asked", "checking"}) => ~(srcRun /\ dstRun)
 
 =============================================================================

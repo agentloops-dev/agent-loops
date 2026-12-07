@@ -64,6 +64,8 @@ func (d *Daemon) signedDelivery(agent wire.UUID, method string, params any) *wir
 			deliver, out = "folders/sendRead", p.Read
 		case p.Seed != nil:
 			deliver, out = wire.CallFoldersReceiveSeed.Name, p.Seed
+		case p.MoveResolve != nil:
+			deliver, out = wire.CallAgentsMoveResolve.Name, p.MoveResolve
 		case p.MoveIn != nil:
 			in := *p.MoveIn
 			in.From.Machine, in.From.Who = name, who
