@@ -1119,6 +1119,8 @@ final class AppModel {
     @ObservationIgnored var popoutInFront: UUID?
     /// The folders open in windows of their own (#1089), each with what it shows.
     var folderWindows: [FolderKey: FolderWindowState] = [:]
+    /// The projects open in windows of their own (#8729, `project-windows`), each with what it shows.
+    var projectWindows: [ProjectWindowKey: FolderWindowState] = [:]
     /// The folder whose window's prompt the draft is for, while one is (#1089): there is
     /// one draft, and it follows the window last composing in.
     var composingWindow: FolderKey?

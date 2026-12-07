@@ -74,7 +74,7 @@ struct WorkflowPage: View {
                     .padding(.top, 60)
             }
         }
-        .navigationTitle(summary?.workflow.name ?? "Workflow")
+        .pageTitle(summary?.workflow.name ?? "Workflow")
         // What you do to a workflow, in the window's toolbar (Alex, #495), as a chat's
         // are, rather than on the page's title line.
         .toolbar {

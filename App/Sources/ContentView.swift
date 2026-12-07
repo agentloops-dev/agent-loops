@@ -456,7 +456,7 @@ struct ContentView: View {
         .onAppear {
             BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
             AgentsAppDelegate.model = model
-            model.openFolderWindow = { [openWindow] in openWindow(id: FolderWindowScene.id, value: $0) }
+            model.openFolderWindow = model.folderWindowOpener(openWindow)
         }
         // An agent asking to be looked at is the one thing that opens this column by
         // itself. Here rather than in the sidebar, because the sidebar may be shut,

@@ -1,0 +1,117 @@
+import Foundation
+
+/// Which project a Mac project window shows (#8729, epic #8728): one main window per project.
+/// A folder in a project goes by the project's id, so every folder of it, on every machine,
+/// opens the same window. A folder in no project is a project alone, by its folder key, as
+/// the sidebar's groups have it (`SidebarProjects`).
+public enum ProjectWindowKey: Hashable, Sendable, CustomStringConvertible {
+    case project(String)
+    case folder(FolderKey)
+
+    /// The window of the project that `summary` is in.
+    public init(_ summary: DaemonAPI.FolderSummary) {
+        if let project = summary.project, !project.isEmpty {
+            self = .project(project)
+        } else {
+            self = .folder(summary.key)
+        }
+    }
+
+    /// Whether `summary` is one of this project's folders.
+    public func holds(_ summary: DaemonAPI.FolderSummary) -> Bool { ProjectWindowKey(summary) == self }
+
+    /// This project's group of the sidebar's groups, or nil when no folder of it is known.
+    public func group(in groups: [SidebarProjects.Group]) -> SidebarProjects.Group? {
+        groups.first { holds($0.main) }
+    }
+
+    /// How it is kept, and restored with: `project:<id>` or `folder:<host|path>`.
+    public var stored: String {
+        switch self {
+        case .project(let id): "project:\(id)"
+        case .folder(let key): "folder:\(key.stored)"
+        }
+    }
+
+    public init?(stored: String) {
+        if stored.hasPrefix("project:") {
+            let id = String(stored.dropFirst("project:".count))
+            guard !id.isEmpty else { return nil }
+            self = .project(id)
+        } else if stored.hasPrefix("folder:"), let key = FolderKey(stored: String(stored.dropFirst("folder:".count))) {
+            self = .folder(key)
+        } else {
+            return nil
+        }
+    }
+
+    public var description: String { stored }
+}
+
+/// As its `stored` form, one string: what a project window is restored with.
+extension ProjectWindowKey: Codable {
+    public init(from decoder: Decoder) throws {
+        let text = try decoder.singleValueContainer().decode(String.self)
+        guard let key = ProjectWindowKey(stored: text) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                    debugDescription: "Not project:<id> or folder:<host|path>: \(text)"))
+        }
+        self = key
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(stored)
+    }
+}
+
+/// The words of a project window's title bar (#8729): the title is the project, and the
+/// subtitle is "section · page" (`docs/reference/design-system.md`, Windows).
+public enum ProjectWindowTitle {
+    /// One of the rail's five places (the design system's word list).
+    public enum Section: String, Sendable, CaseIterable {
+        case sessions = "Sessions"
+        case work = "Work"
+        case machines = "Machines"
+        case reports = "Reports"
+        case status = "Status"
+    }
+
+    /// The section that a pick in a project window is in. A session, the new session, a
+    /// folder's pages and its archive are Sessions; workflows are Work; artifacts are
+    /// Reports; connectors are Status (#8584, #8588).
+    public static func section(of pick: SidebarItem?) -> Section {
+        switch pick {
+        case .workflow, .archivedWorkflows, .work, .docs, .messages: .work
+        case .projectArtifacts, .spending, .tokens, .time, .velocity, .cycletime, .achievements, .dashboard: .reports
+        case .machine, .allMachines, .resources: .machines
+        case .folderMCPServers, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus: .status
+        case nil, .folder, .session, .pin, .archivedSessions, .review: .sessions
+        }
+    }
+
+    /// The page of a pick, for the pages that have a fixed name. Nil for a session, a
+    /// workflow and a pinned page, whose names come from the model.
+    public static func fixedPage(of pick: SidebarItem?) -> String? {
+        switch pick {
+        case nil, .folder: newSession
+        case .archivedSessions: "Archived Sessions"
+        case .archivedWorkflows: "Archived Workflows"
+        case .projectArtifacts: "Artifacts"
+        case .folderMCPServers: "Connectors"
+        case .review: "Review"
+        default: nil
+        }
+    }
+
+    /// "Sessions · Fix the login bug", or the section alone when the page has no name.
+    public static func subtitle(section: Section, page: String?) -> String {
+        guard let page = page?.trimmingCharacters(in: .whitespacesAndNewlines), !page.isEmpty else {
+            return section.rawValue
+        }
+        return "\(section.rawValue) · \(page)"
+    }
+
+    /// The page of a project window with nothing picked: a new session in the project.
+    public static let newSession = "New Session"
+}

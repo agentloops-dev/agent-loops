@@ -869,7 +869,7 @@ struct FolderFold: View {
             // No tag: the row is not something to open (#375). The folder's
             // `.folder` item is its New session row.
             // A double-click opens the folder in a window of its own (#1089).
-            .simultaneousGesture(TapGesture(count: 2).onEnded { openWindow(id: FolderWindowScene.id, value: key) })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { model.openWindow(forFolder: key, opening: openWindow) })
     }
 
     /// A server's folder says which server (Alex, #145): no heading for each host, so
@@ -1099,7 +1099,7 @@ private struct FolderMenu: View {
 
     var body: some View {
         // The folder alone, in a window of its own (#1089); its key is the Window menu's.
-        Button("Open in New Window") { openWindow(id: FolderWindowScene.id, value: summary.key) }
+        Button("Open in New Window") { model.openWindow(forFolder: summary.key, opening: openWindow) }
             .keyboardShortcut("o", modifiers: [.command, .option])
         Divider()
         Button("New session") {
