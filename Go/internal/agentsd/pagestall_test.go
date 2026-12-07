@@ -61,8 +61,8 @@ func TestAStalledPageDoesNotHoldAnAgentChange(t *testing.T) {
 	select {
 	case took := <-burst:
 		t.Logf("page stall: %d changes in %s", n, took)
-	case <-time.After(30 * time.Second):
-		t.Fatal("an agent change waited on a page that reads nothing")
+	case <-afterLimit(t):
+		waitFailed(t, "an agent change waited on a page that reads nothing")
 	}
 	select {
 	case <-out.done:
