@@ -51,7 +51,7 @@ func TestGitTrailersWritesTheBlockByTheRule(t *testing.T) {
 		askedMu.Lock()
 		defer askedMu.Unlock()
 		asked = append(asked, n)
-		return wire.ForgeItemDetail{Reviewers: []wire.ForgeReviewer{
+		return wire.ForgeItemDetail{Closes: []wire.ForgeLinked{{Node: issue}}, Reviewers: []wire.ForgeReviewer{
 			{Login: "alexec", State: wire.ForgeReviewerStateApproved}, {Login: "bob", State: wire.ForgeReviewerStateCommented}}}, nil
 	}
 	defer func() { trailerItem = was }()
@@ -118,6 +118,86 @@ func TestGitTrailersWritesTheBlockByTheRule(t *testing.T) {
 		"Cost: $0.50",
 		"Duration: 7m",
 	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+// Fixes with a PR (#8838) is only the issues the PR closes, as the forge's read of it says
+// (closingIssuesReferences), never an epic; the session's other refs (its epic, the parent
+// issue) are Refs. A lane on #7, under parent #6, under standing epic #5, opens a PR that
+// closes #7 and #9 (not a session ref) and names #5 by mistake.
+//
+// Not parallel: it replaces trailerItem.
+func TestGitTrailersFixesOnlyWhatThePRCloses(t *testing.T) {
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	setRepos(d, map[string]forgeRepo{dir: {"github", "alexec/agents"}})
+	repo := forgeRepo{"github", "alexec/agents"}
+	epic, parent, child, other, pr := repo.issue(5), repo.issue(6), repo.issue(7), repo.issue(9), repo.pr(10)
+
+	a := seeded(t, d, dir, func(a *wire.Agent) {
+		a.Labels = []wire.SessionLabel{{Value: "#5", Owner: wire.SessionLabelOwnerAgent},
+			{Value: "#6", Owner: wire.SessionLabelOwnerAgent}, {Value: "#7", Owner: wire.SessionLabelOwnerAgent}}
+	})
+	d.resolvedFromForge([]wire.ForgeItem{
+		{Node: epic, Title: "Bugs", State: "open", Labels: []wire.ForgeLabel{{Name: "epic"}, {Name: "standing"}}},
+		{Node: parent, Title: "Parent", State: "open", Labels: []wire.ForgeLabel{{Name: "story"}}},
+		{Node: child, Title: "Child", State: "open", Labels: []wire.ForgeLabel{{Name: "bug"}}},
+	})
+	d.lineageDo(func() {
+		d.link(child, parent, lineage.RelPartOf, lineage.SourceForge)
+		d.link(parent, epic, lineage.RelPartOf, lineage.SourceForge)
+	})
+	d.lineageSettle(5 * time.Second)
+	// The ledger's body names say otherwise; the forge's read wins while it answers.
+	d.workMu.Lock()
+	d.costLedgerLocked().Nodes[costKey(pr)] = wire.LineageCostNode{Node: pr, Fixes: []string{parent.Ref, child.Ref}}
+	d.workMu.Unlock()
+
+	read := true
+	was := trailerItem
+	trailerItem = func(_ context.Context, _ *Daemon, kind string, n wire.LineageNode) (wire.ForgeItemDetail, error) {
+		if kind != lineage.KindPR || !read {
+			return wire.ForgeItemDetail{}, context.DeadlineExceeded
+		}
+		return wire.ForgeItemDetail{Closes: []wire.ForgeLinked{{Node: child}, {Node: other}, {Node: epic}}}, nil
+	}
+	defer func() { trailerItem = was }()
+
+	lines := func(id int, params map[string]any) []string {
+		t.Helper()
+		var got wire.GitTrailers
+		if err := json.Unmarshal(c.call(t, id, "git/trailers", params), &got); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, l := range got.Lines {
+			if k, _, _ := strings.Cut(l, ": "); k == "Fixes" || k == "Refs" || k == "Epic" {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+
+	got := lines(2, map[string]any{"session": a.ID, "pr": 10})
+	want := []string{"Fixes: #7", "Fixes: #9", "Refs: #5", "Refs: #6", "Epic: #5"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+
+	// The forge does not answer: the ledger's body names, still never an epic.
+	read = false
+	got = lines(3, map[string]any{"session": a.ID, "pr": 10})
+	want = []string{"Fixes: #6", "Fixes: #7", "Refs: #5", "Epic: #5"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+
+	// No PR: every ref is Refs.
+	got = lines(4, map[string]any{"session": a.ID})
+	want = []string{"Refs: #5", "Refs: #6", "Refs: #7", "Epic: #5"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
