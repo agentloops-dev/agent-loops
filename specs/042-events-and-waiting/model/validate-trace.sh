@@ -48,7 +48,7 @@ check "$scratch" Broken EventWaits 12 'Invariant AtMostOneWake is violated'
 
 # Each recorded run: the model as Go is admits it; the fixed model stops at the step
 # where Go differs from the fix, or admits it too (0) once Go has that fix.
-for scenario in race:0 restart:4; do
+for scenario in race:0 restart:0; do
     name=${scenario%%:*}
     stop=${scenario#*:}
     dir="$scratch/$name"

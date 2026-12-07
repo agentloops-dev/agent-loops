@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ func TestEventWaitRaceTrace(t *testing.T) {
 }
 
 // TestEventWaitRestartTrace: the host stops after the event is in the log and before
-// matchWaits, and the restarted host leaves the wait open until its deadline (#8157).
+// matchWaits, and the restarted host matches the open wait against the log (#8157).
 func TestEventWaitRestartTrace(t *testing.T) {
 	tr := newEventWaitTrace(t, "restart")
 	root := t.TempDir()
@@ -52,12 +53,30 @@ func TestEventWaitRestartTrace(t *testing.T) {
 	tr.record(d, "Crash")
 	restarted, _ := start(t, root)
 	tr.record(restarted, "Reload")
+	// #8157: the one turn is the event, not the time-out at the deadline.
+	if turns := tr.deliver(restarted); turns != 1 || !strings.HasPrefix(tr.deliveries[0], "The event you were waiting for happened.") {
+		t.Fatalf("expected one turn for the event, got %d: %q", turns, tr.deliveries)
+	}
+}
+
+// TestRematchSkipsEventAfterDeadline: an event logged after the wait's deadline does not
+// wake it at startup; the deadline ended it first (#8157).
+func TestRematchSkipsEventAfterDeadline(t *testing.T) {
+	tr := newEventWaitTrace(t, "late")
+	root := t.TempDir()
+	d, _ := start(t, root)
+	tr.seed(d)
 	tr.pastDeadline()
-	restarted.waitDeadlinesPassed()
-	tr.record(restarted, "DeadlineWrite")
-	// #8157: the one turn is the time-out, not the event. When it is fixed, the event.
-	if turns := tr.deliver(restarted); turns != 1 {
-		t.Fatalf("expected one turn, got %d: %q", turns, tr.deliveries)
+	tr.raise(d)
+	d.Shutdown()
+	restarted, _ := start(t, root)
+	a := restarted.Store.Agent(tr.agent)
+	if a.EventWait == nil || a.EventWait.Ending == nil || a.EventWait.Ending.TimedOut == nil {
+		t.Fatalf("expected the wait to time out, got %+v", a.EventWait)
+	}
+	tr.record(restarted, "Reload")
+	if turns := tr.deliver(restarted); turns != 1 || strings.HasPrefix(tr.deliveries[0], "The event you were waiting for happened.") {
+		t.Fatalf("expected one turn for the time-out, got %d: %q", turns, tr.deliveries)
 	}
 }
 
