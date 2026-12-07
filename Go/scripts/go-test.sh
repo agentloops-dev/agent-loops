@@ -8,8 +8,15 @@
 # stood idle for the rest. Every test still runs once: the shards are the package's own
 # `go test -list` at this commit, dealt out in turn, and a name that no shard ran is an error.
 #
+# Go's -timeout (10m) holds for each shard's process. All shards share the machine's cores, so a
+# shard's time follows its share of the work, not its package's size: internal/agentsd in three
+# shards on CI's 3-core Mac took up to 601 s and timed out (#8801). So agentsd has more, smaller
+# shards, and at most GO_TEST_JOBS `go test` processes run at once; the others wait in line and
+# their clock starts when they do. A real hang still fails its shard after 10m.
+#
 #   Go/scripts/go-test.sh -race            # what go:test runs (Go/project.json)
 #   GO_TEST_SHARDS=1 Go/scripts/go-test.sh # no split
+#   GO_TEST_JOBS=3 Go/scripts/go-test.sh   # at most 3 go test processes at once (default 6)
 #   GO_TEST_LOG_DIR=dir Go/scripts/go-test.sh -race  # keep each shard's log and summary.txt in dir
 #
 # After each shard's log, and again at the end, it prints a summary of each shard: its exit code
@@ -28,9 +35,13 @@ go_sh="$here/go.sh"
 # custom setting, so its value can track the files without changing the binaries.
 external_inputs=$(python3 "$here/go-test-inputs.py")
 export GODEBUG="${GODEBUG:+$GODEBUG,}agentsgotestinputs=$external_inputs"
-shards=${GO_TEST_SHARDS:-3}
-# The packages to split, slowest first (add one when it sets the step's time).
-slow_pkgs=(./internal/agentsd ./internal/controlplane)
+# GO_TEST_SHARDS, when set, is every slow package's shard count.
+shards=${GO_TEST_SHARDS:-}
+jobs=${GO_TEST_JOBS:-6}
+# The packages to split, slowest first, each with its shard count (add one when it sets the
+# step's time). Keep each shard of a package well under 10m on CI's Mac (#8801).
+slow_pkgs=(./internal/agentsd:8 ./internal/controlplane:3)
+args=("$@")
 
 if [[ -n ${GO_TEST_LOG_DIR:-} ]]; then
 	out=$GO_TEST_LOG_DIR
@@ -41,7 +52,7 @@ else
 	trap 'rm -rf "$out"' EXIT
 fi
 
-slow_paths=$("$go_sh" list "${slow_pkgs[@]}")
+slow_paths=$("$go_sh" list "${slow_pkgs[@]%:*}")
 rest=()
 while IFS= read -r pkg; do
 	grep -qxF "$pkg" <<<"$slow_paths" || rest+=("$pkg")
@@ -76,6 +87,8 @@ if [[ -n ${GO_TEST_LOG_DIR:-} ]]; then
 fi
 
 pids=() logs=() shard_names=() codes=()
+# Shards that wait for a place: their names, packages and -run patterns.
+queued_names=() queued_pkgs=() queued_parts=()
 start() { # name, then the go test arguments
 	local name=$1 log="$out/$1.log"
 	shard_names+=("$1")
@@ -84,6 +97,25 @@ start() { # name, then the go test arguments
 	"$go_sh" test "$@" >"$log" 2>&1 &
 	pids+=("$!")
 	logs+=("$log")
+}
+
+# How many shards still run. bash reaps a child as it ends, so `kill -0` fails for it.
+running() {
+	local n=0 pid
+	for pid in "${pids[@]}"; do
+		kill -0 "$pid" 2>/dev/null && n=$((n + 1))
+	done
+	echo "$n"
+}
+
+# Start queued shards, in order, while fewer than $jobs run.
+start_queued() {
+	while ((${#queued_names[@]} > 0)) && (($(running) < jobs)); do
+		start "${queued_names[0]}" ${args[@]+"${args[@]}"} -run "^(${queued_parts[0]})\$" "${queued_pkgs[0]}"
+		queued_names=("${queued_names[@]:1}")
+		queued_pkgs=("${queued_pkgs[@]:1}")
+		queued_parts=("${queued_parts[@]:1}")
+	done
 }
 
 # The lines that say how a shard ended. `go test` prints them at the start of a line, except
@@ -107,7 +139,9 @@ shard_summary() { # index
 start rest "$@" "${rest[@]}"
 
 n=0
-for pkg in "${slow_pkgs[@]}"; do
+for entry in "${slow_pkgs[@]}"; do
+	pkg=${entry%:*}
+	k=${shards:-${entry##*:}}
 	# The test binary is built here, with the same flags, so the shards find it in the cache.
 	if ! list=$("$go_sh" test "$@" -list '.*' "$pkg"); then
 		wait "${pids[@]}" || true
@@ -122,18 +156,26 @@ for pkg in "${slow_pkgs[@]}"; do
 	fi
 	listed=$(wc -l <<<"$names" | tr -d ' ')
 	dealt=0
-	for ((s = 0; s < shards; s++)); do
-		part=$(awk -v s="$s" -v k="$shards" 'NR % k == s' <<<"$names" | paste -sd '|' -)
+	for ((s = 0; s < k; s++)); do
+		part=$(awk -v s="$s" -v k="$k" 'NR % k == s' <<<"$names" | paste -sd '|' -)
 		[[ -z $part ]] && continue
 		dealt=$((dealt + $(tr '|' '\n' <<<"$part" | wc -l)))
 		n=$((n + 1))
-		start "$(basename "$pkg")-$n" "$@" -run "^($part)\$" "$pkg"
+		queued_names+=("$(basename "$pkg")-$n")
+		queued_pkgs+=("$pkg")
+		queued_parts+=("$part")
 	done
+	start_queued
 	if ((dealt != listed)); then
 		echo "go-test.sh: $pkg listed $listed tests but dealt $dealt" >&2
 		wait "${pids[@]}" || true
 		exit 1
 	fi
+done
+
+while ((${#queued_names[@]} > 0)); do
+	sleep 2
+	start_queued
 done
 
 failed=0
