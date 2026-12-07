@@ -125,14 +125,28 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          apps=run swift=run go=run marks=run swiftlint=run
+          apps=run swift=run go=run marks=run swiftlint=run gomac=run
           if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             projects=$(scripts/nx.sh show projects --affected --base="$BASE" --head=HEAD --json)
             echo "Affected: $projects"
             has() { jq -e --arg p "$1" 'index($p) != null' <<<"$projects" >/dev/null; }
-            has mac || has remote || apps=skip
             has agentskit || has agentskit-repo || has codetext || swift=skip
             has go || go=skip
+            # `show projects` follows project dependencies even if no task reads the change.
+            # Use the same targets and exclusions as each macOS job. Start the job if Nx
+            # cannot produce a task graph. The marks and SwiftLint have their own selectors.
+            no_tasks() {
+              local graph="$RUNNER_TEMP/affected-tasks.json"
+              rm -f "$graph" || return 1
+              scripts/nx.sh affected -t "$1" --exclude="$2" --base="$BASE" --head=HEAD --graph="$graph" &&
+                jq -e '.tasks.tasks | type == "object" and length == 0' "$graph" >/dev/null
+            }
+            if { ! has mac && ! has remote; } || no_tasks build,test '*,!mac,!remote'; then
+              apps=skip
+            fi
+            if [[ "$go" == skip ]] || no_tasks gen,build,vet,test 'web,tag:xcode'; then
+              gomac=skip
+            fi
             changed=$(git diff --name-only "$BASE" HEAD)
             # The marks (#4615): a mark, its source or this file.
             grep -qE '^(design/logo/blob/final/|scripts/design\.sh$|App/Resources/Assets\.xcassets/|Remote/Resources/Assets\.xcassets/AppIcon|Web/assets/|docs/assets/|docs/favicon\.ico$|www/assets/|\.github/workflows/ci\.yml$)' <<<"$changed" || marks=skip
@@ -141,8 +155,6 @@ jobs:
             # every change, so its own files say when.
             grep -qE '(\.swift$|^\.swiftlint(\.yml|-baseline\.json)$|^\.xcode-version$|^scripts/lint\.sh$|^lint/swift/|^\.github/workflows/ci\.yml$)' <<<"$changed" || swiftlint=skip
           fi
-          # gomac is `test`'s Go on a Mac: the same as go.
-          gomac=$go
           printf 'apps=%s\nswift=%s\ngo=%s\ngomac=%s\nmarks=%s\nswiftlint=%s\n' "$apps" "$swift" "$go" "$gomac" "$marks" "$swiftlint" | tee -a "$GITHUB_OUTPUT"
 
   # The Linux jobs (#5645), on every change, beside `apps` and `test` (#5677): Nx over the Go
@@ -1201,8 +1213,7 @@ jobs:
   # test-go, beside test-swift and `apps`: the Go module on a Mac (#1138), so a Mac-only path
   # (its root, its folders, a *_darwin.go file) is held as Linux's is. TMPDIR is resolved,
   # because a Mac's temporary folder is reached through the /var link and the daemon keeps
-  # folders with their links resolved. Each step's `if:` reads GO: `changes`'s gomac, which is
-  # its go.
+  # folders with their links resolved. Each step's `if:` reads GO, the task selection for this job.
   test-go:
     needs: changes
     # `always()`, as in test-swift: a failed `changes` runs this job rather than skip it.
