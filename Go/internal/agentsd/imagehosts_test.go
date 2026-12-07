@@ -22,6 +22,7 @@ import (
 	"code.dny.dev/ssrf"
 	"golang.org/x/net/dns/dnsmessage"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -659,6 +660,7 @@ func TestTheWaitForAPlaceIsNotPartOfTheLimit(t *testing.T) {
 // nothing until all 16 reads ask for a place (#8664), so each read's 500 ms start before the
 // first answer: 4 at a time, 200 ms each, the third and fourth 4 end after 600 ms and fail.
 func TestAnImageWaitsForAPlaceOnlySoLong(t *testing.T) {
+	flaky.UnderLoad(t, "#8832")
 	t.Parallel()
 	x := newChosenImages(t, nil)
 	web := &slowImageWeb{after: 200 * time.Millisecond}

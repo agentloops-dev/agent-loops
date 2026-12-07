@@ -210,11 +210,11 @@ func warmDecide(es []warmEntry, now time.Time, capacity, backgroundHours int, id
 // persona, its MCP servers and the session's secrets. A warm runtime takes a turn only when
 // that turn's key is the same (#4044); otherwise a new one starts. Read with no side
 // effect: no token is made for it.
-func (d *Daemon) warmKey(a *wire.Agent) string {
+func (d *Daemon) warmKey(ctx context.Context, a *wire.Agent) string {
 	k := map[string]any{"runtime": a.RuntimeID, "cwd": a.Cwd, "account": a.AccountID, "extra": a.StartOptions.ExtraArguments,
 		"persona": a.Persona, "starter": a.StartedByAgent}
 	if rt := runtimeByID(a.RuntimeID); rt != nil {
-		path, args, _ := d.locate(rt)
+		path, args, _ := d.locateContext(ctx, rt)
 		k["path"], k["args"] = path, args
 		if fi, err := os.Stat(path); err == nil {
 			k["version"] = fmt.Sprint(fi.Size(), fi.ModTime().UnixNano())
@@ -240,11 +240,11 @@ func (d *Daemon) warmKey(a *wire.Agent) string {
 
 // warmFits is whether the agent's warm runtime may take its next turn. One that started
 // differently is released here, and false is the turn starting a new one.
-func (d *Daemon) warmFits(l *live, a *wire.Agent) bool {
+func (d *Daemon) warmFits(ctx context.Context, l *live, a *wire.Agent) bool {
 	l.mu.Lock()
 	key := l.warm.key
 	l.mu.Unlock()
-	if key == d.warmKey(a) {
+	if key == d.warmKey(ctx, a) || ctx.Err() != nil {
 		return true
 	}
 	d.releaseWarm(l, "its start changed", nil, true)

@@ -182,7 +182,7 @@ private struct LastTurnCard: View {
                         .monospacedDigit()
                 }
                 Button(SessionSummaryWords.openChat, action: openChat)
-                    .buttonStyle(.plain)
+                    .paperLink()
                     .appText(.fine)
                     .foregroundStyle(.tint)
             }

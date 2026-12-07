@@ -29,8 +29,9 @@ func (f *settingsStop) Put(ctx context.Context, key string, data []byte, when st
 
 // TestControlMoveRestartTrace is the TLA+ trace check of a control plane move whose old copy
 // stops after the new copy took over and before it forwards (specs/058-control-plane/model,
-// #8043). Started again on its own store, the old copy serves beside the new one. It logs one
-// TLC row per observation for validate-trace.sh; the model's OneServes fails on the last one.
+// #8043). Started again on its own store, the old copy finds its handing-over mark, stays
+// frozen and forwards to the new copy (#8167); before the fix it served beside the new one. It
+// logs one TLC row per observation for validate-trace.sh.
 func TestControlMoveRestartTrace(t *testing.T) {
 	t.Parallel()
 	old := &settingsStop{Store: store.NewMemory()}
@@ -93,11 +94,21 @@ func TestControlMoveRestartTrace(t *testing.T) {
 	if again.cfg.URL != oldURL {
 		t.Fatal(again.cfg.URL)
 	}
-	// The defect (#8167): two copies serve, each with its own store.
-	if again.phase.now() != phaseServing || fresh.phase.now() != phaseServing {
-		t.Fatal(again.phase.now(), fresh.phase.now())
+	// #8167: it does not serve beside the new copy. It forwards to it, and the mark ends.
+	if phase := again.phase.now(); phase == phaseServing {
+		t.Fatal(phase)
 	}
-	row([]string{"CrashOld", "RestartOld"}, again, fresh)
+	r.p.waitFor(func() bool { return again.phase.now() == phaseForwarding && again.moving.now() == "" }, "the old copy to forward")
+	if fresh.phase.now() != phaseServing {
+		t.Fatal(fresh.phase.now())
+	}
+	if mark, err := old.Get(ctx, again.handingKey()); err != nil || mark != nil {
+		t.Fatal(mark, err)
+	}
+	if moves := again.listMoves(ctx); len(moves) == 0 || moves[0].Phase != wire.ControlMovePhaseForwarding {
+		t.Fatalf("%+v", moves)
+	}
+	row([]string{"CrashOld", "RestartOld", "Check", "SetEndpoints", "MarkForwarding"}, again, fresh)
 }
 
 // tlaBool is b as TLA+ writes it.

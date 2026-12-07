@@ -18,7 +18,7 @@ enum ComponentGallery {
     /// Every entry, in the order of `design/components.json`. The tests check that each
     /// component and state there has exactly one entry here.
     @MainActor static var entries: [GalleryEntry] {
-        buttons + rows + requestCards + containers + messages + states + controls + macOnly + transcript
+        buttons + compactButtons + rows + requestCards + containers + messages + states + controls + macOnly + transcript
     }
 }
 
@@ -130,7 +130,6 @@ extension ComponentGallery {
     }
 
     @MainActor private static var compactButtons: [GalleryEntry] {
-        #if os(macOS)
         func icons() -> some View {
             HStack(spacing: Paper.Space.m) {
                 Button(action: nothing) {
@@ -155,9 +154,6 @@ extension ComponentGallery {
             GalleryEntry("Inline link", "disabled") { link().disabled(true) },
             GalleryEntry.system("Inline link", "focused", "The system draws focus."),
         ]
-        #else
-        []
-        #endif
     }
 
     @MainActor private static var requestCards: [GalleryEntry] {
@@ -316,7 +312,7 @@ extension ComponentGallery {
             }
             .paperForm()
         }
-        return compactButtons + [
+        return [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
             preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),

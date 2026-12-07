@@ -55,7 +55,7 @@ func TestAutopilotWaitsAtCapacityAndAtTheTotal(t *testing.T) {
 		seededLead(t, d, folder, "a lead")
 	}
 	before = len(d.Store.AgentsIn(folder))
-	if why := d.autopilotLimitRefusal(folder); !strings.Contains(why, "counting its leads (helpers.mostNotArchived)") {
+	if why := d.autopilotLimitRefusal(folder); !strings.Contains(why, "sessions not yet archived (helpers.mostNotArchived)") {
 		t.Fatalf("refusal %q", why)
 	}
 	lead, lane := run()
@@ -87,7 +87,7 @@ func TestAutopilotStartRechecksCapacityAndLeads(t *testing.T) {
 		seededLead(t, d, folder, "a lead")
 	}
 	before += int(d.helperTotalIn(folder))
-	if _, _, err := d.autopilotStartLane(t.Context(), folder, item); err == nil || !strings.Contains(err.Error(), "counting its leads") {
+	if _, _, err := d.autopilotStartLane(t.Context(), folder, item); err == nil || !strings.Contains(err.Error(), "sessions not yet archived") {
 		t.Fatalf("at the total: %v", err)
 	}
 	if n := len(d.Store.AgentsIn(folder)); n != before {

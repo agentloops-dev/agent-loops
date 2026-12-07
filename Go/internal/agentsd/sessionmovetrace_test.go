@@ -13,8 +13,8 @@ import (
 
 // TestSessionMoveLostAnswerTrace is the TLA+ trace check of a move whose answer is lost
 // (specs/058-control-plane/model, #8043): the machine there restores the session, its
-// answer does not come back, and this machine keeps the session too. It logs one TLC row
-// per observation for validate-trace.sh; the model's OneHome fails on the last one.
+// answer does not come back, and this machine confirms the result before letting go.
+// It logs one TLC row per observation for validate-trace.sh.
 func TestSessionMoveLostAnswerTrace(t *testing.T) {
 	t.Parallel()
 
@@ -46,14 +46,13 @@ func TestSessionMoveLostAnswerTrace(t *testing.T) {
 			t.Fatal("no finished move/changed")
 		}
 	}
-	if last.Problem == nil || !strings.Contains(*last.Problem, "did not answer") || !strings.HasSuffix(*last.Problem, "It stays here.") {
+	if last.Problem != nil {
 		t.Fatal(moveWords(last))
 	}
-	// The defect (#8165): both machines list the session now.
-	if here.Store.Agent(a.ID) == nil || there.Store.Agent(a.ID) == nil {
+	if here.Store.Agent(a.ID) != nil || there.Store.Agent(a.ID) == nil {
 		t.Fatalf("here %v, there %v", here.Store.Agent(a.ID) != nil, there.Store.Agent(a.ID) != nil)
 	}
-	row([]string{"Begin", "SendBranch", "Ask", "Deliver", "LoseReply", "Timeout"}, "failed")
+	row([]string{"Begin", "SendBranch", "Ask", "Deliver", "LoseReply", "Timeout", "Check"}, "done")
 }
 
 // tlaBool is b as TLA+ writes it.

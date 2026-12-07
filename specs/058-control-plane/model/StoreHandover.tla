@@ -10,11 +10,12 @@
 \* Constants:
 \*   SameAddress  the new copy answers at the old copy's address, so the old
 \*                one does not forward ("This one stays frozen").
-\*   Fixed        the fix proposed in the bug: the old copy writes a durable
-\*                "handing over" mark before handover/take; with that mark, a
-\*                restart or a failed take stays frozen and asks the new copy
-\*                whether it took over (and has it refuse a later take when it
-\*                did not). A receiving copy serves only records it took.
+\*   Fixed        the fix of #8167, as the code is now: the old copy writes a
+\*                durable "handing over" mark before handover/take; with that
+\*                mark, a restart or a failed take stays frozen and asks the new
+\*                copy whether it took over (and has it refuse a later take when
+\*                it did not). A receiving copy serves only records it took: with
+\*                copied records it did not take, it receives again.
 \*   NoFreeze     a deliberately broken variant: the old copy copies its store
 \*                while it still takes writes.
 EXTENDS Naturals
@@ -182,12 +183,14 @@ CrashNew ==
 
 \* startReceiving: an empty store receives; a store it took serves; copied
 \* records whose first endpoint is not its own refuse to start, but with the
-\* same address they serve. Fixed serves only records it took.
+\* same address they serve. Fixed serves only records it took, and receives
+\* again with records it did not take.
 RestartNew ==
     /\ new = "down"
     /\ new' = CASE ~copied -> "receiving"
                 [] took -> "serving"
-                [] SameAddress /\ ~Fixed -> "serving"
+                [] Fixed -> "receiving"
+                [] SameAddress -> "serving"
                 [] OTHER -> "refused"
     /\ UNCHANGED <<old, drv, copied, took, takeReq, takeReply, endpointsNew,
                    mark, handing, refuseTake, wroteAfterCopy, oldCrashed,

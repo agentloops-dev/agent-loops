@@ -17,7 +17,8 @@ the cheapest model it offers (Haiku for Claude), read from a draft of the sessio
 the brief: `assessBrief` in `Go/internal/agentsd/assess_brief.go`. The brief is the
 source of truth for the steps; this file names the same ones.
 
-From a script, or on a scratch root (see the run-app skill):
+From a script, or on a scratch root started with the run-app skill's `launch.sh --real-runtimes`
+(without it the host starts only the stand-in runtime, which echoes its prompt: #8289, #8806):
 
 ```sh
 S=.agents/skills/run-app/scripts

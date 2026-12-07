@@ -39,16 +39,16 @@ check() {
 }
 
 cp "$model"/*.tla "$model"/*.cfg "$scratch/"
-check "$scratch" Faithful EventWaits 12 'Invariant NoWakeAfterCancel is violated'
-check "$scratch" Race EventWaits 12 'Invariant AtMostOneWake is violated'
+check "$scratch" Faithful EventWaits 0 'Model checking completed. No error has been found.'
+check "$scratch" Race EventWaits 0 'Model checking completed. No error has been found.'
 check "$scratch" Progress EventWaits 13 'Temporal properties were violated'
 check "$scratch" Fixed EventWaits 0 'Model checking completed. No error has been found.'
 check "$scratch" FixedProgress EventWaits 0 'Model checking completed. No error has been found.'
 check "$scratch" Broken EventWaits 12 'Invariant AtMostOneWake is violated'
 
 # Each recorded run: the model as Go is admits it; the fixed model stops at the step
-# where Go differs from the fix.
-for scenario in race:5 restart:4; do
+# where Go differs from the fix, or admits it too (0) once Go has that fix.
+for scenario in race:0 restart:0; do
     name=${scenario%%:*}
     stop=${scenario#*:}
     dir="$scratch/$name"
@@ -61,6 +61,10 @@ for scenario in race:5 restart:4; do
         printf '%s\n' '>>' '===='
     } >"$dir/RecordedEventTrace.tla"
     check "$dir" Trace EventTrace 0 'Model checking completed. No error has been found.'
-    check "$dir" TraceFixed EventTrace 11 'Deadlock reached'
-    grep -Fxq "/\\ step = $((stop - 1))" "$dir/TraceFixed.log"
+    if [ "$stop" -eq 0 ]; then
+        check "$dir" TraceFixed EventTrace 0 'Model checking completed. No error has been found.'
+    else
+        check "$dir" TraceFixed EventTrace 11 'Deadlock reached'
+        grep -Fxq "/\\ step = $((stop - 1))" "$dir/TraceFixed.log"
+    fi
 done

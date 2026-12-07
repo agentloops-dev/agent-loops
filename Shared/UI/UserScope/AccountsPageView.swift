@@ -265,7 +265,7 @@ struct AccountsPageView: View {
         if let id = selection, let item = items.first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 0) {
                 Button { selection = nil } label: { Label(AccountsPage.title, icon: "chevron.left") }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .keyboardShortcut(.cancelAction)
@@ -444,7 +444,7 @@ private struct AccountDetail: View {
                         } label: {
                             Image(icon: copied == name ? "checkmark" : "doc.on.doc")
                         }
-                        .buttonStyle(.borderless)
+                        .paperIconButton(.borderless)
                         .help("Copy \(name)")
                         .accessibilityLabel("Copy \(name)")
                     }
@@ -475,7 +475,7 @@ private struct AccountDetail: View {
                             SecretShowButtons(row: row, show: show, control: control, account: AccountsWords.auditAccount(account))
                         }
                         Button { openSecret(row.name) } label: { Image(icon: "arrow.right") }
-                            .buttonStyle(.borderless)
+                            .paperIconButton(.borderless)
                             .help(AccountsPage.openSecret)
                             .accessibilityLabel("\(AccountsPage.openSecret): \(row.name)")
                     }

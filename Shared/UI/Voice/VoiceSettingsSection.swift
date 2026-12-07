@@ -257,7 +257,7 @@ private struct SoundPicker: View {
             } label: {
                 Image(icon: "play.circle")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .disabled(name == VoiceSettings.noSound)
             .help("Play this sound")
             .accessibilityLabel("Play \(sound.title)")

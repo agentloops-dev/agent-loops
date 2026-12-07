@@ -25,6 +25,9 @@ Apply(a) ==
       [] a = "TakeAnswered" -> TakeAnswered
       [] a = "CrashOld"     -> CrashOld
       [] a = "RestartOld"   -> RestartOld
+      [] a = "Check"        -> Check
+      [] a = "SetEndpoints" -> SetEndpoints
+      [] a = "MarkForwarding" -> MarkForwarding
       [] a = "WriteOld"     -> WriteOld
 
 TraceInit == Init /\ step = 1 /\ sub = 1 /\ Matches(Rows[1])

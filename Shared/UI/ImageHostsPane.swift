@@ -135,7 +135,7 @@ struct ImageHostsPane<Picker: View>: View {
             }
             #if os(iOS)
             // In a list a plain button takes the whole row's tap.
-            .buttonStyle(.borderless)
+            .paperLink()
             #endif
             .accessibilityLabel("\(ImageHostsWords.remove) \(host.host)")
             .disabled(!machine.online)
