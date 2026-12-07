@@ -18,6 +18,7 @@ export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "lane-leads", title: "Lane and issue leads", about: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead.", issue: 7946 },
   { name: "machine-scripts", title: "Machine scripts", about: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures.", issue: 7151 },
   { name: "meeting-mode", title: "Meeting mode", about: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items.", issue: 7327 },
+  { name: "paper-sharpened", title: "Paper, sharpened", about: "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718).", issue: 8718 },
   { name: "project-windows", title: "Project windows", about: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front.", issue: 8729 },
   { name: "session-parents", title: "Session parents", about: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac.", issue: 7535 },
   { name: "session-refs", title: "Session work and capacity", about: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.", issue: 7932 },

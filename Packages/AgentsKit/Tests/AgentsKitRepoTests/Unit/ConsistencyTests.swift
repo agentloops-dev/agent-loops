@@ -252,9 +252,10 @@ struct ConsistencyTests {
             """)
     }
 
-    /// The scale is four steps and a monospace one. It is worth a check of its own
+    /// The scale is five steps and a monospace one: `label` is the sixth, which Alex
+    /// approved in the Mac redesign (#8580, #8719). It is worth a check of its own
     /// because the failure it guards is not a call site drifting — it is somebody
-    /// adding a fifth step to avoid choosing between two that exist, which is how the
+    /// adding another step to avoid choosing between two that exist, which is how the
     /// app got to eight in the first place.
     @Test func theScaleStaysFourStepsAndCode() async throws {
         let definition = try Self.sources(under: ["Shared/UI"])
@@ -269,12 +270,14 @@ struct ConsistencyTests {
         #expect(cases.contains("case reading"))
         #expect(cases.contains("case supporting"))
         #expect(cases.contains("case fine"))
+        #expect(cases.contains("case label"))
         #expect(cases.contains("case code"))
-        #expect(cases.count == 5, """
-            The scale has \(cases.count) steps rather than five. Five is the number \
+        #expect(cases.count == 6, """
+            The scale has \(cases.count) steps rather than six. Five is the number \
             somebody asked for after reading the app with eight: title, reading, \
-            supporting, fine, code. A sixth is a decision, not a refactor — if one is \
-            genuinely needed, change this test deliberately and say why in TypeScale.
+            supporting, fine, code; the redesign added label (#8580). Another is a \
+            decision, not a refactor — if one is genuinely needed, change this test \
+            deliberately and say why in TypeScale.
             \(cases.joined(separator: "\n"))
             """)
     }
