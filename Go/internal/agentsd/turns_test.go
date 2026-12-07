@@ -161,8 +161,8 @@ var serverToolsHome string
 // locateMadeByATest is locate for a test: a runtime found outside the temporary folder and the
 // toolsets folders that the tests share (#4733), where every test makes its own, is installed
 // on the machine, so it is not found.
-func locateMadeByATest(r *runtimeDef) (string, []string, []string) {
-	path, args, looked := r.locate()
+func locateMadeByATest(ctx context.Context, r *runtimeDef) (string, []string, []string) {
+	path, args, looked := r.locateContext(ctx)
 	if path == "" || madeByATest(path, os.TempDir(), sharedToolsHome, serverToolsHome) {
 		return path, args, looked
 	}

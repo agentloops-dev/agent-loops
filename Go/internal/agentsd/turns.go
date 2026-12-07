@@ -879,7 +879,7 @@ func (l *live) turn() bool {
 	}
 	defer release()
 	// A runtime kept warm since a start that differs from this one's is not reused (#4044).
-	if !noSession && !d.warmFits(l, a) {
+	if !noSession && !d.warmFits(ctx, l, a) {
 		noSession = true
 	}
 	if noSession && !l.open(ctx, a, false) {
@@ -2638,11 +2638,14 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	}
 	dir := store.FolderPath(a.Cwd)
 	// What the runtime starts with, read before anything is made for it (warmKey).
-	key := d.warmKey(a)
+	key := d.warmKey(ctx, a)
 	account, err := d.accountFor(a)
 	var launch acp.Launch
 	if err == nil {
-		launch, err = d.launchOn(rt, dir, account, l.id)
+		launch, err = d.launchOn(ctx, rt, dir, account, l.id)
+	}
+	if ctx.Err() != nil {
+		return stopped(wire.EndedReasonCancelled, nil)
 	}
 	if err != nil {
 		log.Printf("agent %s: %s did not start: %v", l.id, rt.Name, err)

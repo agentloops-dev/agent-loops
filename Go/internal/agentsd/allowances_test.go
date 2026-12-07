@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -55,7 +56,10 @@ func TestAllowancesLocateOnceAndReadSignInOnce(t *testing.T) {
 	shellPath.key = ""
 	shellPath.Unlock()
 	oldLocate := locateFor
-	locateFor = func(r *runtimeDef) (string, []string, []string) { located.Add(1); return oldLocate(r) }
+	locateFor = func(ctx context.Context, r *runtimeDef) (string, []string, []string) {
+		located.Add(1)
+		return oldLocate(ctx, r)
+	}
 	t.Cleanup(func() { loginShellPath, locateFor = oldShell, oldLocate })
 
 	d, c := start(t, t.TempDir())
