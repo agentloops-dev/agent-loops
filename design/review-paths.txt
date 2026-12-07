@@ -2,6 +2,7 @@
 design/
 Shared/UI/Paper.swift
 Shared/UI/PaperControls.swift
+Shared/UI/PaperRow.swift
 Shared/UI/PaperSettings.swift
 Shared/UI/StateTint.swift
 Shared/UI/TypeScale.swift

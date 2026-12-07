@@ -267,6 +267,8 @@ type startOptions struct {
 	// its real reading: a test's daemon reads a disk with room (#6390), so a full Mac puts no
 	// disk notice in its Needs you; a disk test sets its own.
 	diskFree func(wire.DiskReading) int64
+	// setup is the command's Setup, applied before any work starts (#8841).
+	setup Setup
 }
 
 // startOpts are the daemon's start options now: none for a Daemon made without New.
@@ -284,8 +286,26 @@ var newDiskFree func(wire.DiskReading) int64
 
 // New is a daemon on root, with the personal home AGENTS_PERSONAL_HOME names.
 func New(ctx context.Context, root string) (*Daemon, error) {
+	return NewSetUp(ctx, root, Setup{})
+}
+
+// Setup is what the command gives a daemon before New starts any work (#8841): the stores
+// of this machine's keys and the person's settings folder. New's own start-up (recover,
+// the workflow clock, Autopilot) reads your layer, so a store set after New returns comes
+// too late: the layer was then checked with a new key in the root's person-key file, not
+// the Keychain's key it was signed with, and failed its check on every restart. An empty
+// field keeps New's default (the root's files).
+type Setup struct {
+	HostKey      controllink.HostKeyStore
+	PersonKey    controllink.PersonKeyStore
+	SettingsDir  string
+	PersonalHome string
+}
+
+// NewSetUp is New with s applied before any work starts.
+func NewSetUp(ctx context.Context, root string, s Setup) (*Daemon, error) {
 	return newWith(ctx, root, startOptions{namedHome: os.Getenv("AGENTS_PERSONAL_HOME"),
-		controlHere: os.Getenv(controlHereEnv) != "", diskFree: newDiskFree})
+		controlHere: os.Getenv(controlHereEnv) != "", diskFree: newDiskFree, setup: s})
 }
 
 // newWith is New with its options given, not read from the process.
@@ -301,6 +321,7 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 		watches: map[string]*folderWatch{}, interests: map[string][]interest{}, shells: map[shellKey]*shell{},
 		SettingsDir: filepath.Join(st.Loc.Root, "settings"), HostKey: controllink.HostKeyFile{Root: st.Loc.Root},
 		PersonKey: controllink.PersonKeyFile{Root: st.Loc.Root}}
+	d.applySetup(opts.setup)
 	d.setupWake = make(chan struct{}, 1)
 	// Made before any goroutine runs: a resumed session's event can kick it before
 	// startAutopilot, which only reads it (#8858).
@@ -404,6 +425,22 @@ func newWith(ctx context.Context, root string, opts startOptions) (*Daemon, erro
 	// Each app worktree's hooks folder, as this build writes it (#6529).
 	d.refreshTrailerHooks()
 	return d, nil
+}
+
+// applySetup puts s's set fields on d. newWith calls it before anything reads them.
+func (d *Daemon) applySetup(s Setup) {
+	if s.HostKey != nil {
+		d.HostKey = s.HostKey
+	}
+	if s.PersonKey != nil {
+		d.PersonKey = s.PersonKey
+	}
+	if s.SettingsDir != "" {
+		d.SettingsDir = s.SettingsDir
+	}
+	if s.PersonalHome != "" {
+		d.PersonalHome = s.PersonalHome
+	}
 }
 
 func (d *Daemon) addClient(c *Client) {
