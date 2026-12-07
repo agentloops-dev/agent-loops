@@ -198,7 +198,11 @@ func (d *Daemon) loadLeases() []leaseEvent {
 	for _, r := range d.declared {
 		events = append(events, d.setRules(r.Name, rulesOf(r))...)
 	}
-	return append(events, d.lapse(now().Time())...)
+	events = append(events, d.lapse(now().Time())...)
+	// Whoever read the book, its holders' deadlines need the timer: after a restart with
+	// a line and nothing run out, nothing else arms it (#8160).
+	d.aimLeaseTimer()
+	return events
 }
 
 func rulesOf(r wire.DeclaredResource) leaseRules {
@@ -369,6 +373,12 @@ func (d *Daemon) leasesChanged() {
 	d.goJob("resources/changed", func() { Broadcast(d, wire.NotifyResourcesChanged, snap) })
 	// The Agent Browser panes say which session holds the browser (#3916).
 	d.goJob("browser holder", d.tellBrowserHolder)
+	d.aimLeaseTimer()
+}
+
+// aimLeaseTimer aims the leases timer at the next deadline in the book, or stops it when
+// there is none. Called with leaseMu held.
+func (d *Daemon) aimLeaseTimer() {
 	if d.leaseTick != nil {
 		d.leaseTick.Stop()
 		d.leaseTick = nil

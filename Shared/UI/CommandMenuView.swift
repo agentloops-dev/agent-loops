@@ -97,7 +97,7 @@ struct CommandMenuView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(found.enumerated()), id: \.element.id) { index, item in
                         Button { choose(item) } label: { row(item, isSelected: index == selected) }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .id(item.id)
                     }
                 }

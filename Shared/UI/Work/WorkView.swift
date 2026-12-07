@@ -605,11 +605,7 @@ struct WorkReadLine: View {
             Text(state.words).lineLimit(1).truncationMode(.tail).help(Self.help(state))
         }
         if case .couldNotUpdate = state {
-            #if os(macOS)
-            Button(WorkLook.tryAgain, action: retry).buttonStyle(.link)
-            #else
-            Button(WorkLook.tryAgain, action: retry).buttonStyle(.borderless)
-            #endif
+            Button(WorkLook.tryAgain, action: retry).paperLink()
         }
     }
 
@@ -649,7 +645,7 @@ private struct WorkListRow<Menu: View>: View {
             WorkItemRow(row: row, several: several, compact: compact, latest: latest, pick: pick, session: session,
                         openSession: { model.openWorkSession($0) })
         }
-        .buttonStyle(WorkRowButtonStyle())
+        .paperRowButton(pressed: true)
         #if os(iOS)
         .contextMenu { menu() }
         .workWindowDrag(WorkPlace(kind: WorkList.kind(of: row.node) ?? .issue, ref: row.id), title: row.title)
@@ -658,19 +654,6 @@ private struct WorkListRow<Menu: View>: View {
         // A change the forge refused went back (#6354): a short red wash on the row.
         .workWashed(model.workSaves?.isWashed(row.node) == true)
         .tag(row.id)
-    }
-}
-
-/// A row as a button: plain on the Mac, whose list draws the selection; on the Remote the row
-/// shows pressed (grey) as a tap opens it (lists.md section 3).
-private struct WorkRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        #if os(iOS)
-        configuration.label
-            .background(Color.secondary.opacity(configuration.isPressed ? 0.15 : 0).padding(.horizontal, -16).padding(.vertical, -4))
-        #else
-        configuration.label
-        #endif
     }
 }
 

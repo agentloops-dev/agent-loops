@@ -55,7 +55,7 @@ struct ChatFindBar: View {
             Button("Done", action: close)
                 .appText(.supporting)
         }
-        .buttonStyle(.borderless)
+        .paperIconButton(.borderless)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .paperWell(in: Capsule())

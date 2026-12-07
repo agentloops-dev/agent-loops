@@ -129,7 +129,7 @@ struct ReviewPage: View {
                     .appText(.supporting)
                 if let id = approval.agentID, let openAgent {
                     Button("Open Session") { openAgent(id) }
-                        .buttonStyle(.borderless)
+                        .paperLink()
                         .appText(.supporting)
                 }
             }

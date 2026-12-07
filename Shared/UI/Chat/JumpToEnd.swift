@@ -26,7 +26,7 @@ struct JumpToEnd: View {
                 .padding(.vertical, 7 * Self.touch)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .paperIconButton()
         .appText(.fine)
         .fixedSize()
         .paperRaised(in: .capsule)

@@ -7,12 +7,11 @@ VARIABLE step
 
 Last == Observed[Len(Observed)]
 
-\* The negative control: a3's lease runs out after the last restart, and the
-\* lease timer hands x on to a1. With no timer armed, LeaseQueue rejects that.
+\* The negative control: after the last restart the lease timer hands x on to
+\* a1 before a3's lease has run out. LeaseQueue rejects that.
 Rows == IF InvalidControl
         THEN Observed \o
-             << [Last EXCEPT !.action = "TickDue", !.agent = "a3", !.res = "x"],
-                [Last EXCEPT !.action = "Lapse", !.agent = "", !.res = "",
+             << [Last EXCEPT !.action = "Lapse", !.agent = "", !.res = "",
                              !.held = [@ EXCEPT !.x = {"a1"}],
                              !.line = [@ EXCEPT !.x = <<>>]] >>
         ELSE Observed
