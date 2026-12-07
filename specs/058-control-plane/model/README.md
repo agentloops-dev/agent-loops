@@ -75,9 +75,9 @@ are the counts of the search up to that counterexample.
 | Configuration | Model | What changes | Verdict | Generated | Distinct | Depth |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | `MoveFixed` | SessionMove | the fix | All three hold (exit 0) | 410 | 185 | 11 |
-| `MoveNeverLost` | SessionMove | none, as the code is | `NeverLost` and `OneRunnerWhileMoving` hold (exit 0) | 325 | 148 | 10 |
-| `MoveCurrent` | SessionMove | none, as the code is | `OneHome` violated (exit 12) | 56 | 42 | 6 |
-| `MoveRunsTwice` | SessionMove | none, as the code is | `OneRunner` violated (exit 12) | 102 | 69 | 7 |
+| `MoveNeverLost` | SessionMove | prompt guard only | `NeverLost` and `OneRunnerWhileMoving` hold (exit 0) | 325 | 148 | 10 |
+| `MoveCurrent` | SessionMove | durable move mark and check | `NeverLost` and `OneHome` hold (exit 0) | 410 | 185 | 11 |
+| `MoveRunsTwice` | SessionMove | durable move mark and check | `NeverLost` and `OneRunner` hold (exit 0) | 410 | 185 | 11 |
 | `MovePromptsNotRefused` | SessionMove | `RefusePrompts` off, the code before #8166 | `OneRunnerWhileMoving` violated (exit 12) | 72 | 49 | 6 |
 | `MoveBroken` | SessionMove | `LetGoFirst`: delete before the target has it | `NeverLost` violated (exit 12) | 62 | 48 | 6 |
 | `StoreCurrent` | StoreHandover | none, as the code is (#8167 fixed) | Both hold (exit 0) | 311 | 148 | 13 |
@@ -88,12 +88,14 @@ are the counts of the search up to that counterexample.
 
 ### Counterexamples
 
-**`MoveCurrent`, a lost answer (#8165).** The source sends the branch, lets the
+**`MoveCurrent`, a lost answer (#8165, fixed).** The source sends the branch, lets the
 runtime go and sends `agents/moveIn`. The relay's minute ends, and the source says
 "did not answer … It stays here." Then the request arrives, and the target restores the
 session and starts it again. Both machines list the session, and neither knows about the
 other. A source crash between the target's answer and `letGo` gives the same state,
-because the move is kept only in memory (`moves.by`).
+because the move was kept only in memory (`moves.by`). The source now saves a mark
+before sending the request and keeps its prompt guard until the target confirms the
+result. The target checks for the session and discards the upload if it has not arrived.
 
 **`MovePromptsNotRefused`, a prompt during the move (#8166, fixed).** While
 `agents/moveIn` is on its way, the target restores the working session and starts it
@@ -102,8 +104,8 @@ runtime again too, so the session runs on both machines. The code now refuses th
 while the move is under way (`movingRefusal`), and the source's turn loop holds what is
 queued until the move ends, so `MoveNeverLost` checks that `OneRunnerWhileMoving` holds.
 
-**`MoveRunsTwice`, a prompt after a lost answer (#8165).** With prompts refused during
-the move, the session still runs twice after the move ends: the target restores it and
+**`MoveRunsTwice`, a prompt after a lost answer (#8165, fixed).** With prompts refused during
+the move, the session could still run twice after the move ended: the target restores it and
 starts it again, its answer is lost, and the source says "It stays here." A prompt to the
 source is not refused then, because the source does not know that the target has it.
 Only `Fixed` (the durable move mark and the check) refuses it.
@@ -142,11 +144,12 @@ copy after the copy has read the store. The new copy takes over without that wri
 | --- | --- |
 | `Begin` | [`beginMove`](../../../Go/internal/agentsd/movingthere.go) adds the move to `moves.by` (memory only). [`personMovesToMachine`](../../../Go/internal/agentsd/movesession.go) or `moveThere` stops a working helper. |
 | `SendBranch`, `BranchFails` | [`moveSteps`](../../../Go/internal/agentsd/movesession.go) calls `packThere`, then `releaseRuntime`, `dropLeases` and `endWait`. |
-| `Ask` | `exportForMove`, then `askSend` with `MoveIn`. The control plane's [`sendFolder`](../../../Go/internal/controlplane/providers/sessionon.go) passes it on with one minute of patience. |
+| `Ask` | `exportForMove`, then save the move mark and call `askSend` with `MoveIn`. The control plane's [`sendFolder`](../../../Go/internal/controlplane/providers/sessionon.go) passes it on with one minute of patience. |
 | `Deliver` | [`moveIn`](../../../Go/internal/agentsd/movesession.go) on the target: `restoreArchive` with the same id (`arrive`). A second request finds the id and refuses ("This machine has that session already"). With `CarryOn`, a prompt is queued. |
-| `DropRequest`, `LoseReply`, `Timeout` | `deliverPeer` gives nil: "… did not answer." `endMove` says "It stays here." |
-| `Answer` | `letGo` deletes the record here (`Store.Delete`) and broadcasts `agent/removed`. |
-| `CrashSource`, `RestartSource` | The record is on disk, so startup lists the session again. `moves.by` and `machineMoves` are lost. |
+| `DropRequest`, `LoseReply`, `Timeout` | `deliverPeer` gives nil: "… did not answer." The source keeps the session paused. |
+| `Answer` | On success, `letGo` deletes the record here (`Store.Delete`) and broadcasts `agent/removed`. On refusal, the source checks the target. |
+| `Check` | `agents/moveResolve` checks for the record under the same lock as `moveIn` and discards the upload if absent. The source lets go on arrival or clears its mark on cancellation. |
+| `CrashSource`, `RestartSource` | Startup restores the move from disk before it resumes queued turns, then checks the target. |
 | `PromptHere`, `PromptThere` | A prompt to the session. With `RefusePrompts`, [`movingRefusal`](../../../Go/internal/agentsd/movingthere.go) refuses `agents/prompt`, `sendNow` and `message_session` while `moves.by` has the session, and the turn loop (`live.run`) holds what is queued until `endMove`. |
 | `Receive` | [`runMove`](../../../Go/internal/controlplane/controlmove.go): `moveReceive` asks the machine to start an empty copy with `--receive`. |
 | `Freeze`, `Copy`, `StepFails` | `setFrozen(true)` and `phaseFrozen` (memory only), then `copyStoreReporting`. `moveFailed(…, true)` unfreezes. |
@@ -191,7 +194,7 @@ answer."
 | Go observation | Model actions |
 | --- | --- |
 | The session is on the source only. | `Init` |
-| The move ends with "did not answer … It stays here." Both machines have the record. | `Begin`, `SendBranch`, `Ask`, `Deliver`, `LoseReply`, `Timeout` |
+| The source checks the target after the lost reply. The target has the only record when the move ends. | `Begin`, `SendBranch`, `Ask`, `Deliver`, `LoseReply`, `Timeout`, `Check` |
 
 **`TestControlMoveRestartTrace`** (`Go/internal/controlplane/controlmovetrace_test.go`)
 uses the move rig. The old copy's store refuses the settings write after the take, so
@@ -210,9 +213,7 @@ The script runs these checks on the traces:
 | Check | Expected result |
 | --- | --- |
 | `MoveTrace`, `StoreTrace` | The model admits every row (exit 0). |
-| `MoveTraceDefect` | `OneHome` fails on the last row (exit 12), so the defect is in the Go code and not only in the model. `StoreTrace` checks `OneServes` too, and it holds since #8167. |
 | `MoveTraceInvalid`, `StoreTraceInvalid` | A row that cannot happen is appended. TLC must reject it after it accepts the recorded rows (deadlock, exit 11). |
 
-The two Go tests assert the defective behaviour that they record. A fix for a bug
-changes its test and its trace rows, and moves its `Current` configuration to the
-`Fixed` result.
+The session trace checks `NeverLost` after a lost reply. The store trace checks
+`OneServes` after the old copy restarts.
