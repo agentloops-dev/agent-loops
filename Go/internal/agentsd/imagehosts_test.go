@@ -592,8 +592,11 @@ func (w *stuckImageWeb) RoundTrip(req *http.Request) (*http.Response, error) {
 	w.mu.Unlock()
 	if !answer {
 		<-req.Context().Done()
+		// Nothing tells a host's places when a read stops waiting, so the host looks.
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
 		for w.waiting != nil && w.waiting() {
-			time.Sleep(time.Millisecond)
+			<-tick.C
 		}
 		return nil, req.Context().Err()
 	}
