@@ -343,6 +343,9 @@ func (d *Daemon) waitOn(caller wire.UUID, names []string, wakeOn string, minutes
 	d.reconsider()
 	d.raiseWaitingEvent(caller, &block)
 	d.armBlockTimer()
+	// A pending start can be cancelled between target resolution and block record (#8791).
+	// Re-check now; cancelAdmissionStart also closes when it wins the race.
+	d.closeWaitsEndedWhileDown(caller, block.Waits)
 	note := d.blockedNote(&block)
 	if len(ended) > 0 {
 		var each []string

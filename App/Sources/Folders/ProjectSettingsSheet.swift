@@ -601,7 +601,7 @@ private struct ProjectAutopilotPane: View {
                             .labelsHidden()
                             .disabled(offline || status == nil)
                             HStack(spacing: 6) {
-                                Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary.helperLimits)))
+                                Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary)))
                                 Text("·")
                                 Button(AutopilotWords.changeLimits, action: openLimits).paperLink()
                             }
@@ -718,11 +718,10 @@ private struct ProjectWorkAtOncePane: View {
                 if !model.sessionRefsOn {
                     settingsRow(HelperLimitWords.helpers) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(HelperLimitWords.helpersNow(summary.helperLimits))
+                            Text(HelperLimitWords.helpersNow(summary))
                                 .monospacedDigit()
-                            // The project's shared limits (#8321) are no layer's: the mark would name the wrong one.
-                            if summary.projectLimits == nil, let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
-                            settingsNote(HelperLimitWords.note(summary))
+                            settingsNote(HelperLimitWords.source(summary))
+                            settingsNote(ProjectCapacityWords.totalNote)
                         }
                     }
                 }
@@ -745,7 +744,7 @@ private struct ProjectWorkAtOncePane: View {
                 }
             }
             .appText(.supporting)
-            // The project's shared working and total limits and its queue (#7938, flag session-refs).
+            // The project's shared total and capacity waits (#7938, flag session-refs).
             if model.sessionRefsOn {
                 Divider().padding(.vertical, 14)
                 ProjectCapacitySection(summary: summary)

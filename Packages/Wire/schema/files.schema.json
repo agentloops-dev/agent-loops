@@ -2136,9 +2136,13 @@
           "$ref": "machines.schema.json#/definitions/MachineRef",
           "description": "The machine the folder is on, as the control plane names it (#3276). Absent on a machine that has joined no control plane: the folder is on this one."
         },
+        "effectiveHelperTotal": {
+          "type": "integer",
+          "description": "The session total from the effective policy on the folder machine. A shared project total takes precedence."
+        },
         "helperLimitsSetBy": {
           "$ref": "org.schema.json#/definitions/PolicySetBy",
-          "description": "Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used."
+          "description": "The policy layer that sets effectiveHelperTotal. Absent when the default applies."
         },
         "projectLimits": {
           "$ref": "#/definitions/ProjectAdmissionLimits",

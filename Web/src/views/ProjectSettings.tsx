@@ -15,7 +15,7 @@ import { limits as hoursLimit, workingHours, workingSentence } from "../model/wo
 import { HoursDays, HoursWindowMenus } from "./WorkflowSettings";
 import { prCostCommentChoices, prCostCommentHelp, prCostCommentTitle, prCostCommentWords } from "../model/prCostComment";
 import {
-  diskChoices, diskDefaults, folderPanes, folderPathOf, helperDefaults, projectPanes, projectSettingsWords, helpersNow, helpersNote, helpersOf, projectHelpersNote,
+  diskChoices, diskDefaults, folderPanes, folderPathOf, helperDefaults, projectPanes, projectSettingsWords, helpersNow, sessionLimitNote, sessionLimitSource,
   removeQuestion, withDiskLine, withLimit, writtenIn, type FolderPane, type ProjectPane,
 } from "../model/projectSettings";
 import { autopilotModes, autopilotWords, lastRunLine, limitsLine, needsConfirm } from "../model/autopilotSettings";
@@ -155,10 +155,10 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
   </>;
 
   const workAtOnce = <dl class="settings-grid">
-    <dt>Helpers</dt>
+    <dt>Session limit</dt>
     <dd>
-      {helpersNow(helpersOf(summary))}
-      <p class="sheet-note">{summary.projectLimits ? projectHelpersNote : helpersNote}</p>
+      {helpersNow(summary)}
+      <p class="sheet-note">{sessionLimitSource(summary)} {sessionLimitNote}</p>
     </dd>
     <dt>Allowance spent</dt>
     <dd>
@@ -281,7 +281,7 @@ function AutopilotPane({ store, host, folder, summary, off, save, openLimits, se
             </label>
           ))}
         </div>
-        <p class="sheet-note">{limitsLine(helpersNow(helpersOf(summary)))} · <button type="button" class="link" onClick={openLimits}>{autopilotWords.changeLimits}</button></p>
+        <p class="sheet-note">{limitsLine(helpersNow(summary))} · <button type="button" class="link" onClick={openLimits}>{autopilotWords.changeLimits}</button></p>
         {problem.value ? <p class="sheet-note failure" role="alert">{problem.value}</p>
           : status.value && <>
             <p class="sheet-note">{mode === "off" ? autopilotWords.off : lastRunLine(status.value)}
@@ -329,6 +329,11 @@ export function FolderSettingsModal({ store, host, folder, summary, down, close,
       {summary.project !== undefined && <span>{projectName.value ?? summary.name}</span>}
       <button type="button" disabled={down} onClick={() => (choosing.value = true)}>Choose Project…</button>
       {summary.projectProblem && <p class="sheet-note failure">{summary.projectProblem}</p>}
+    </dd>
+    <dt>Session limit</dt>
+    <dd>
+      {helpersNow(summary)}
+      <p class="sheet-note">{sessionLimitSource(summary)}</p>
     </dd>
   </dl>;
   const diskSpace = <dl class="settings-grid">

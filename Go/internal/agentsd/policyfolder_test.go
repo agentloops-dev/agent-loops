@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -198,6 +199,27 @@ func TestAFolderValueLooserThanYoursIsKept(t *testing.T) {
 	if total := d.helperTotalIn(dir); total != 2 {
 		t.Fatalf("helperTotalIn did not use the tighter effective value: %d", total)
 	}
+	s, ok := d.folderSummary(dir)
+	if !ok || s.EffectiveHelperTotal == nil || *s.EffectiveHelperTotal != 2 ||
+		s.HelperLimitsSetBy == nil || s.HelperLimitsSetBy.By != "you" {
+		t.Fatalf("the folder summary should report 2 from your policy: total=%v, source=%+v",
+			s.EffectiveHelperTotal, s.HelperLimitsSetBy)
+	}
+	if l := s.Folder.HelperLimits; l == nil || l.NotArchived == nil || *l.NotArchived != 8 {
+		t.Fatalf("the summary must still carry the folder's saved choice: %+v", l)
+	}
+
+	// Settings gets the new effective total while it is open.
+	c.call(t, 5, "policy/setYours", map[string]any{
+		"rules":    wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: new(int64(3))}},
+		"revision": yours.Policy.Revision + 1,
+	})
+	c.until(t, "the effective total from the updated personal policy", func(method string, params json.RawMessage) bool {
+		var changed wire.FolderSummary
+		return method == wire.NotifyFolderChanged.Name && json.Unmarshal(params, &changed) == nil &&
+			store.FolderPath(changed.Folder.Folder) == dir && changed.EffectiveHelperTotal != nil &&
+			*changed.EffectiveHelperTotal == 3 && changed.HelperLimitsSetBy != nil && changed.HelperLimitsSetBy.By == "you"
+	})
 }
 
 // TestPolicyEffectiveForAClient covers what Agents ▸ Policy draws (#2957, FR-019, FR-021):

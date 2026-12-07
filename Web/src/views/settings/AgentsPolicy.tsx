@@ -18,7 +18,7 @@ import {
   backToYours, banner, behindLine, behindMore, cappedByYours, choice, count, folderFile, folderIsKept, folderName, foldersLine, folderWaits, foot,
   isLooser, keptNotUsed, layerLine, moneyValue, notSet, openFolder, organisationItem, organisationTitle, policyFolderOf, policyItem,
   projectLine, projectValue,
-  retired, rowsIn, rulesCount, sameAsYoursLine, sections, sectionTitles, setAside, setting, signAgain, title, tokensValue, toolsFoot, ruleValue,
+  rowsIn, rulesCount, sameAsYoursLine, sections, sectionTitles, setAside, setting, signAgain, title, tokensValue, toolsFoot, ruleValue,
   untrustedLine, untrustedNone, untrustedRule, untrustedTitle, whereFrom, yoursIsKept, type Row,
 } from "../../model/policyLayers";
 import { go, route, routeHash } from "../../route";
@@ -154,7 +154,7 @@ function Layer({ store, host, down, folder }: { store: Store; host: string; down
                 return (
                   <RuleRow key={row.rule} row={row} rule={eff.rules.find((r) => r.rule === row.rule)} folder={folder !== undefined}
                     yours={project ?? (own ? ruleValue(own, row.rule) : undefined)} project={project !== undefined}
-                    editable={!down && own !== undefined && !saving.value && !retired(row.rule)} set={(v) => void save(row.rule, v)} />
+                    editable={!down && own !== undefined && !saving.value} set={(v) => void save(row.rule, v)} />
                 );
               })}
               {section === "tools" && <p class="hint">{toolsFoot}</p>}
@@ -231,7 +231,7 @@ function RuleRow({ row, rule, folder, yours, project, editable, set }: { row: Ro
   const open = useSignal(false);
   const id = `policy-${row.rule.replace(".", "-")}`;
   // Your value under a cap is kept, not used (FR-006); a folder's value above yours is capped by yours (US3 scenario 6).
-  const kept = rule && (folder ? folderIsKept(rule) : yoursIsKept(rule));
+  const kept = !project && rule && (folder ? folderIsKept(rule) : yoursIsKept(rule));
   return (
     <div class="policy-rule">
       <label class="setting" for={id}>
@@ -242,10 +242,10 @@ function RuleRow({ row, rule, folder, yours, project, editable, set }: { row: Ro
       {project && <p class="hint">{projectLine}</p>}
       {rule?.capLine && <p class="hint"><Icon name="lock" />{" "}{rule.capLine}</p>}
       {rule && kept && <p class="hint">{folder ? cappedByYours : keptNotUsed}. {rule.words} applies.</p>}
-      <button type="button" class="link small" aria-expanded={open.value} disabled={!rule} onClick={() => { open.value = !open.value; }}>
+      {!project && <button type="button" class="link small" aria-expanded={open.value} disabled={!rule} onClick={() => { open.value = !open.value; }}>
         {whereFrom}
-      </button>
-      {open.value && rule && <PolicySource row={row} rule={rule} />}
+      </button>}
+      {!project && open.value && rule && <PolicySource row={row} rule={rule} />}
     </div>
   );
 }
@@ -259,7 +259,8 @@ function Control({ id, row, rule, folder, yours, editable, set }: { id: string; 
   // A number of things (helpers, workflows, notices) is a whole number to type or step, with no top but the cap's
   // (#5561); the cool-down, whose values are presets, stays a menu.
   if (row.kind.kind === "count" && !row.kind.higherIsTighter) {
-    const cap = typeof rule?.cap === "number" ? rule.cap : undefined;
+    const policyCap = typeof rule?.cap === "number" ? rule.cap : undefined;
+    const cap = row.rule === "helpers.mostNotArchived" ? Math.min(policyCap ?? 1000, 1000) : policyCap;
     return (
       <input id={id} type="number" inputMode="numeric" min={1} step={1} max={cap} disabled={!editable}
         placeholder={unset} value={yours === undefined ? "" : String(yours)}
@@ -267,7 +268,7 @@ function Control({ id, row, rule, folder, yours, editable, set }: { id: string; 
           const raw = e.currentTarget.value.trim();
           if (raw === "") { set(undefined); return; }
           const n = Number(raw);
-          if (Number.isInteger(n) && n >= 1 && !isLooser(row, n, rule?.cap)) set(n);
+          if (Number.isInteger(n) && n >= 1 && (cap === undefined || n <= cap)) set(n);
         }} />
     );
   }
