@@ -36,6 +36,10 @@ struct GalleryEntry: Identifiable {
     /// False for a state the system draws: the gallery shows only why there is no picture.
     var hasView = true
     let view: AnyView
+    /// The entry on the sharpened Paper look (`paper-sharpened`, epic #8718), drawn as a second
+    /// picture while the flag is on the Mac; nil for an entry the flag does not change. A state
+    /// the system draws today can have one: the sharpened look draws hover itself.
+    var sharpened: GallerySharpened?
 
     var id: String { "\(component)/\(state)" }
 
@@ -59,12 +63,29 @@ struct GalleryEntry: Identifiable {
         self.view = AnyView(view())
     }
 
+    /// This entry with its sharpened picture, `width` × `height`.
+    func sharpened(width: CGFloat? = nil, height: CGFloat? = nil, @ViewBuilder _ view: () -> some View) -> GalleryEntry {
+        var entry = self
+        entry.sharpened = GallerySharpened(width: width ?? self.width, height: height ?? self.height, view: AnyView(view()))
+        return entry
+    }
+
+    /// The sharpened picture's name, without the look and the extension: `button--normal--sharpened`.
+    var sharpenedFileName: String { "\(fileName)--sharpened" }
+
     /// A state the system draws only while the control is used.
     static func system(_ component: String, _ state: String, _ why: String) -> GalleryEntry {
         var entry = GalleryEntry(component, state, notDrawn: why) { EmptyView() }
         entry.hasView = false
         return entry
     }
+}
+
+/// An entry's picture on the sharpened Paper look (#8720).
+struct GallerySharpened {
+    let width: CGFloat
+    let height: CGFloat
+    let view: AnyView
 }
 
 /// The light and dark looks every entry is drawn in.
@@ -86,31 +107,69 @@ extension ComponentGallery {
     private static let pressedOrHoverNote = "Paper buttons draw no hover look; the system draws focus."
 
     @MainActor private static var buttons: [GalleryEntry] {
-        func button(_ name: String, _ draw: @escaping () -> some View, height: CGFloat = 52) -> [GalleryEntry] {
+        /// Each state of one button component: today's look, and the sharpened one (#8720),
+        /// which `sharp` draws with more of its kinds.
+        func button(_ name: String, _ draw: @escaping () -> some View, height: CGFloat = 52,
+                    sharp: @escaping () -> some View, sharpHeight: CGFloat) -> [GalleryEntry] {
             [
-                GalleryEntry(name, "normal", height: height) { draw() },
-                GalleryEntry.system(name, "hover", pressedOrHoverNote),
-                GalleryEntry(name, "pressed", height: height) { draw().environment(\.paperInteraction, .pressed) },
-                GalleryEntry(name, "disabled", height: height) { draw().disabled(true) },
+                GalleryEntry(name, "normal", height: height) { draw() }
+                    .sharpened(width: 480, height: sharpHeight) { sharp() },
+                GalleryEntry.system(name, "hover", pressedOrHoverNote)
+                    .sharpened(width: 480, height: sharpHeight) { sharp().environment(\.paperInteraction, .hover) },
+                GalleryEntry(name, "pressed", height: height) { draw().environment(\.paperInteraction, .pressed) }
+                    .sharpened(width: 480, height: sharpHeight) { sharp().environment(\.paperInteraction, .pressed) },
+                GalleryEntry(name, "disabled", height: height) { draw().disabled(true) }
+                    .sharpened(width: 480, height: sharpHeight) { sharp().disabled(true) },
                 GalleryEntry.system(name, "focused", pressedOrHoverNote),
             ]
         }
-        return button("Button") {
+        func buttons() -> some View {
             HStack(spacing: Paper.Space.s) {
                 Button("Compare Digits", action: nothing)
                 Button("Cancel", action: nothing)
             }
             .buttonStyle(.paper)
         }
-            + button("Prominent button") { Button("Approve", action: nothing).buttonStyle(.paperProminent) }
-            + button("Card button", {
-                HStack(alignment: .top, spacing: Paper.Space.s) {
-                    Button("Open the pull request on GitHub and ask for a review", action: nothing)
-                        .buttonStyle(.paperCard).frame(width: 160)
-                    Button("Approve this machine and let it join", action: nothing)
-                        .buttonStyle(.paperProminentCard).frame(width: 160)
+        func cards() -> some View {
+            HStack(alignment: .top, spacing: Paper.Space.s) {
+                Button("Open the pull request on GitHub and ask for a review", action: nothing)
+                    .buttonStyle(.paperCard).frame(width: 160)
+                Button("Approve this machine and let it join", action: nothing)
+                    .buttonStyle(.paperProminentCard).frame(width: 160)
+            }
+        }
+        /// Standard, destructive, menu and link; then small, regular and large.
+        func sharpButtons() -> some View {
+            VStack(alignment: .leading, spacing: Paper.Space.m) {
+                HStack(spacing: Paper.Space.s) {
+                    AskDecline("Not Now", action: nothing)
+                    Button("Cancel", action: nothing)
+                    Button("Remove Machine", role: .destructive, action: nothing)
+                    Menu { Button("In an Hour", action: nothing) } label: { PaperMenuLabel("Later") }
+                        .paperMenu()
                 }
-            }, height: 88)
+                HStack(spacing: Paper.Space.s) {
+                    Button("Retry", action: nothing).controlSize(.small)
+                    Button("Compare Digits", action: nothing)
+                    Button("Add Folder", action: nothing).controlSize(.large)
+                }
+            }
+            .buttonStyle(.paper)
+        }
+        /// Primary, split and busy.
+        func sharpProminent() -> some View {
+            HStack(spacing: Paper.Space.s) {
+                Button("Approve", action: nothing).buttonStyle(.paperProminent)
+                PaperSplitButton("Approve", menuLabel: "More Ways to Approve", action: nothing) {
+                    Button("Approve for This Session", action: nothing)
+                }
+                Button("Add", action: nothing).buttonStyle(.paperProminent).paperBusy(true, verb: "Adding…")
+            }
+        }
+        return button("Button", buttons, sharp: sharpButtons, sharpHeight: 88)
+            + button("Prominent button", { Button("Approve", action: nothing).buttonStyle(.paperProminent) },
+                     sharp: sharpProminent, sharpHeight: 52)
+            + button("Card button", cards, height: 88, sharp: cards, sharpHeight: 88)
     }
 
     @MainActor private static var rows: [GalleryEntry] {
