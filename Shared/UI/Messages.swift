@@ -135,7 +135,7 @@ struct PaneBanner<Words: View, Actions: View>: View {
             ProgressView().controlSize(.small)
         } else if sharpened {
             // Icon 16 in its tint (#8585).
-            MessageIcon(tone: tone, symbol: symbol).font(.system(size: 16))
+            MessageIcon(tone: tone, symbol: symbol).glyph(size: 16)
         } else {
             MessageIcon(tone: tone, symbol: symbol)
         }
