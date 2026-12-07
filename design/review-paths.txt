@@ -6,6 +6,7 @@ Shared/UI/TypeScale.swift
 Shared/UI/PaperIcon.swift
 Shared/UI/PaperFonts.swift
 Shared/UI/Messages.swift
+Shared/UI/PopoverAndHelpTag.swift
 Shared/UI/HeldAlert.swift
 Shared/UI/Chat/AskCard.swift
 Shared/UI/ApprovalViews.swift

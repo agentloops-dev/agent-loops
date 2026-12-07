@@ -338,7 +338,7 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
 | Switch, Checkbox, Radio group | `Toggle`, `Picker(.radioGroup)` | Checkbox and Radio group rows are new |
 | Picker, Segmented | `Picker`, `ProjectPicker` | Segmented row is new; `ProjectPicker` only in Folder Settings ▸ Move… |
 | Field, Search field | `TextField`, `SecureField`, `TextEditor`, `.searchable` | States |
-| Popover, Help tag | `.popover`, `.help` | New rows |
+| Popover, Help tag | `.paperPopover`, `.helpTag` | New rows (built in #8724) |
 | Sheet, Settings sheet | `PaperSheet` | The `settings` width 820; a foot link; busy and failed states |
 | Alert | `heldAlert` | — |
 | Banner, Field note, Sheet note, Toast | `Messages.swift` | A Needs you kind; Undo time |
@@ -380,7 +380,12 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
 - **Field:** 26 high, the label always shown, checked on blur or on the primary; a failed
   field has the failure edge and a field note.
 - **Menus** are the system's own. An item that cannot run is off, not hidden.
-- **Popover:** level 1, at most one primary, never more than 2 fields.
+- **Popover:** level 1, at most one primary, never more than 2 fields. On the Mac,
+  `.paperPopover` (`Shared/UI/PopoverAndHelpTag.swift`, #8724) puts the content on `raised`
+  with `space.l` padding; the system draws the arrow, the shadow and the motion.
+- **Help tag:** the system's tool tip. Every icon-only control and every off control has
+  one: its name, its key, and why it is off. On the Mac, `.helpTag(name, key:, off:)`
+  writes "Archive (⌘⌫)", with the reason on a second line.
 
 ### Rows and group headers (Approved, #8583)
 
@@ -845,18 +850,25 @@ warning, needs you as the only yellow, info, success, busy). An empty state has 
 action. A failed read with nothing to show uses the empty shape; with data, it is a banner
 and the data stays. Loading is the shape of the rows; a refresh keeps the rows.
 
+**Built on the Mac (#8724), behind `paper-sharpened`:** `PaneBanner` has the `rule` round
+it, the 3 pt edge in the tone's tint (the `rule` for info), the icon at 16 and a bold head.
+`MessageTone.warning` is the orange warning tone; `.attention` is Needs you. Only an info
+banner has a ×, with `closes(_:)`. The toast already has its times: 4 seconds, 8 seconds
+with Undo, and a failure stays until it is closed (`ToastTime`).
+
 ### Tone, colour and icon
 
 | Tone | Means | Tint | Mac and Remote icon (SF Symbol) | Web icon |
 |---|---|---|---|---|
 | **Neutral** | A status: offline, stale, in progress, set by your organisation. | None: `ink` on the `well`. | `info.circle`, or `wifi.slash` when offline | ⓘ |
-| **Attention** | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
-| **Warning** | The session's place is not right: a Strip (specs/session-cards, #5029). Not a request. | `tint.warning` | (#5034) | ⛔ |
+| **Attention** (Needs you) | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
+| **Warning** | Not right, and not a request: the session's place (a Strip, specs/session-cards, #5029), a machine that is offline while changes wait (#8585). | `tint.warning` | `exclamationmark.triangle.fill` (#8724) | ⛔ |
 | **Failure** | Something failed: a read, an action, a limit that stopped the work. | `tint.failure` | `xmark.octagon.fill` | ✕ |
 | **Success** | An ending that the app can vouch for: done, sent, archived. | `tint.vouched` | `checkmark.circle.fill` | ✓ |
 
-- **The warning tone is for a Strip only** (specs/session-cards, Decided). The web's account
-  move strip has it first (#5029); #5034 moves the other strips, on all three clients. Outside
+- **The warning tone is for a Strip and the approved banner's warning kind** (specs/session-cards,
+  Decided; #8585). The web's account move strip has it first (#5029); #5034 moves the other
+  strips, on all three clients. Outside
   messages, a warning line (a field that would fail, an allowance nearly spent, a disk
   that runs low) draws `tint.warning`, the orange.
 - **Yellow means only that a person is needed** (specs/018 FR-006a; #5016). Orange is a

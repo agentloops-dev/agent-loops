@@ -7,10 +7,15 @@ import SwiftUI
 /// Gallery on the Remote, in a Debug build only.
 struct ComponentGalleryView: View {
     @State private var entries = ComponentGallery.entries
+    /// Shows the redesign's sharpened look (flag `paper-sharpened`, epic #8718) whatever the
+    /// flag says, so both looks can be seen side by side in time. The snapshot tests draw today's.
+    @State private var sharpened = false
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: Paper.Space.xl) {
+                Toggle("Paper, sharpened (#8718)", isOn: $sharpened)
+                    .toggleStyle(.switch)
                 ForEach(components, id: \.self) { component in
                     VStack(alignment: .leading, spacing: Paper.Space.m) {
                         Text(component).appText(.title).fontWeight(.semibold)
@@ -22,6 +27,7 @@ struct ComponentGalleryView: View {
                 }
             }
             .padding(Paper.Space.xl)
+            .environment(\.paperSharpenedShown, sharpened)
         }
         .paperGround()
         .navigationTitle(ComponentGallery.title)
@@ -77,9 +83,12 @@ private struct GalleryEntryRow: View {
 struct GalleryFrame: View {
     let entry: GalleryEntry
     let look: GalleryLook
+    /// The sharpened look when the gallery's switch is on; else today's, whatever the flag.
+    @Environment(\.paperSharpenedShown) private var sharpened
 
     var body: some View {
         entry.view
+            .environment(\.paperSharpenedShown, sharpened ?? false)
             .padding(Paper.Space.m)
             .frame(width: entry.width, height: entry.height, alignment: .topLeading)
             .background(Paper.ground)
