@@ -239,6 +239,8 @@
 
 /* Make This the Control Plane… on a machine's page (#6614): the steps of a move, in the order it runs them. */
 .control-move .vouched { color: var(--tint-vouched); margin: 0; }
+/* The move's strip says all of its sentence, as the window does (#7398). */
+.control-move-strip .strip-words { white-space: normal; }
 .control-move .section-head .spinner { margin-left: 6px; }
 .control-move-why { margin: 6px 0 0; padding-left: 18px; color: var(--paper-secondary); }
 .control-move-happens { padding-left: 18px; color: var(--paper-secondary); }

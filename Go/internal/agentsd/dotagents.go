@@ -32,8 +32,8 @@ var readyMadeRepo = "agentloops-dev/dotagents"
 // readyMadeTag and readyMadeCommit are the release's pin: the tag fetched, and the commit it
 // must be. A copy of another commit is refused, so a moved tag installs nothing.
 var (
-	readyMadeTag    = "v0.8.0"
-	readyMadeCommit = "26d20cd59cfc8488d3c7ec126ae390f56bbbebae"
+	readyMadeTag    = "v0.9.0"
+	readyMadeCommit = "9c1dfb2f03e8d31bdedfae21cc2668299b8da751"
 )
 
 // readyMadeGitBase is where the repository is cloned from: GitHub, or a folder of bare
