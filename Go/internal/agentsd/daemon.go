@@ -64,6 +64,8 @@ type Daemon struct {
 	// requests are what agents asked people for (#3863), and who answers each, by id.
 	requests      requestStore
 	requestActors map[wire.UUID]*wire.AuditActor
+	// lostYes is each yes given on a card a restart took (#7511), for the call made again.
+	lostYes lostYesBook
 
 	// accountOps is each account's last operation, and each secret's last read (#4157).
 	accountOps *store.JSONFile[wire.AccountLastOp]

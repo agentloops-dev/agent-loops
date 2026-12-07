@@ -1048,6 +1048,28 @@ func TestAFailedMakeIsThereAfterARestart(t *testing.T) {
 	}
 }
 
+// A make that fails after the person's yes and before its provider is asked keeps a failed
+// row that says why (#7511), as one the provider refused does: it never just ends.
+func TestAMakeThatFailsBeforeTheProviderKeepsAFailedRow(t *testing.T) {
+	h := newHarness(t)
+	h.add()
+	h.providers.hooks.HostCommand = func(string, bool) (string, string, time.Time, error) {
+		return "", "", time.Time{}, errors.New("no host code could be made")
+	}
+	if _, err := h.createNameless(); err == nil {
+		t.Fatal("the make did not fail")
+	}
+	var failed []MachineInfo
+	for _, w := range h.providers.Summaries()[0].Workspaces {
+		if w.State == "failed" {
+			failed = append(failed, w)
+		}
+	}
+	if len(failed) != 1 || failed[0].Name != "machine-1" || deref(failed[0].Reason) != "no host code could be made" {
+		t.Fatalf("failed rows %+v", failed)
+	}
+}
+
 // The last-used provider and options, and Make Default (#3979).
 
 func defaultOf(t *testing.T, h *harness) string {
