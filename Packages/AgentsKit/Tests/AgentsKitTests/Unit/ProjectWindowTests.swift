@@ -65,4 +65,44 @@ struct ProjectWindowTests {
         #expect(ProjectWindowTitle.subtitle(section: .work, page: "  ") == "Work")
         #expect(ProjectWindowTitle.subtitle(section: .work, page: nil) == "Work")
     }
+
+    // New Session (⌘N) and Add Folder… (⇧⌘A) in the window's project (#8736).
+
+    @Test func aNewSessionStartsInTheSelectedSessionsFolderElseTheLastElseTheMain() {
+        let main = FolderKey(host: .mac, folder: api)
+        let other = FolderKey(host: devbox, folder: api)
+        let outside = FolderKey(host: .mac, folder: web)
+        let folders = [main, other]
+        #expect(ProjectWindowNewSession.folder(session: other, last: main, main: main, folders: folders) == other)
+        #expect(ProjectWindowNewSession.folder(session: nil, last: other, main: main, folders: folders) == other)
+        #expect(ProjectWindowNewSession.folder(session: nil, last: nil, main: main, folders: folders) == main)
+        // Never outside the window's project.
+        #expect(ProjectWindowNewSession.folder(session: outside, last: outside, main: main, folders: folders) == main)
+    }
+
+    @Test func aFolderJoinsTheWindowsProjectUnlessItIsInAnother() {
+        #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: nil) == .add(project: "p1"))
+        #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: "") == .add(project: "p1"))
+        #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: "p1") == .add(project: "p1"))
+        #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: "p2") == .move(from: "p2"))
+        let alone = ProjectWindowKey.folder(FolderKey(host: .mac, folder: web))
+        #expect(ProjectWindowAddFolder.outcome(window: alone, folderProject: nil) == .add(project: nil))
+        #expect(ProjectWindowAddFolder.outcome(window: alone, folderProject: "p2") == .move(from: "p2"))
+    }
+
+    @Test func aFolderNotAddedYetNamesItsProjectOnDisk() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pw-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent(".agents"), withIntermediateDirectories: true)
+        #expect(ProjectWindowAddFolder.projectOnDisk(folder) == nil)
+        try Data(#"{"project":"p2","helpers":3}"#.utf8).write(to: folder.appendingPathComponent(".agents/folder.json"))
+        #expect(ProjectWindowAddFolder.projectOnDisk(folder) == "p2")
+    }
+
+    @Test func theWarningNamesBothProjects() {
+        #expect(ProjectWindowAddFolder.warningTitle(folder: "api") == "“api” is in another project")
+        #expect(ProjectWindowAddFolder.moveButton(to: "shop") == "Move to shop")
+        #expect(ProjectWindowAddFolder.warningMessage(from: "web", to: "shop").contains("Move it to shop?"))
+    }
 }
+
