@@ -379,14 +379,14 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
             Button("Open folder in a new window") {
                 guard let key = model.selectedFolderKey else { return }
-                openWindow(id: FolderWindowScene.id, value: key)
+                model.openWindow(forFolder: key, opening: openWindow)
             }
             .keyboardShortcut("o", modifiers: [.command, .option])
             .disabled(folderWindow != nil || model.selectedFolderKey == nil)
             Menu("Open folder window") {
                 ForEach(foldersInListOrder, id: \.key) { summary in
                     Button(SidebarOrder.label(summary) { model.hosts.label($0) }) {
-                        openWindow(id: FolderWindowScene.id, value: summary.key)
+                        model.openWindow(forFolder: summary.key, opening: openWindow)
                     }
                 }
             }

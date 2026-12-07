@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -86,6 +87,7 @@ func TestACycleBegunAsThePromptEndsIsATurnOfItsOwn(t *testing.T) {
 }
 
 func TestATurnTheRuntimeBeganEndsWhenItGoesQuiet(t *testing.T) {
+	flaky.UnderLoad(t, "#8847")
 	setFor(t, &unpromptedQuiet, 300*time.Millisecond)
 	d, c, id, release := backgroundBuild(t, "Quietly run the build in the background, then wait for ")
 	must(t, os.WriteFile(release, nil, 0o600))

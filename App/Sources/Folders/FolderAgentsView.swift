@@ -75,7 +75,7 @@ struct FolderAgentsView: View {
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case let .active(location) = phase { pointer = location } else { pointer = nil }
         }
-        .navigationTitle(summary?.name ?? "Folder")
+        .pageTitle(summary?.name ?? "Folder")
         .onAppear { adopt(folder) }
         .onChange(of: folder) { _, folder in
             adopt(folder)
