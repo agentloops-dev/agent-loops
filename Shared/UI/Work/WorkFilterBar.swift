@@ -86,7 +86,7 @@ struct WorkMenuStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .paperRowButton()
             #if os(macOS)
             .menuIndicator(.hidden)
             #endif
@@ -103,7 +103,7 @@ struct WorkClearButton: View {
         Button(action: action) {
             Label(WorkLook.clear, icon: "xmark").labelStyle(.titleAndIcon)
         }
-        .buttonStyle(.plain)
+        .paperIconButton()
         .appText(.supporting)
         .foregroundStyle(.secondary)
         .help("Clear the search and the filters")
@@ -124,7 +124,7 @@ struct WorkSearchField: View {
                 .accessibilityLabel(prompt)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(icon: "xmark.circle.fill") }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .foregroundStyle(.secondary)
                     .help("Clear")
                     .accessibilityLabel("Clear")

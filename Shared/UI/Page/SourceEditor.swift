@@ -258,7 +258,7 @@ private struct ProblemsList: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(diagnostics.diagnostics.enumerated()), id: \.offset) { _, problem in
                                 Button { goTo(problem.line) } label: { row(problem) }
-                                    .buttonStyle(.plain)
+                                    .paperRowButton()
                             }
                         }
                     }

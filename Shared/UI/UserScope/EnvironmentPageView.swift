@@ -138,7 +138,7 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                         #endif
                     if !search.isEmpty {
                         Button { search = "" } label: { Image(icon: "xmark.circle.fill") }
-                            .buttonStyle(.borderless)
+                            .paperIconButton(.borderless)
                             .accessibilityLabel(EnvironmentPage.clearSearch)
                     }
                 }
@@ -176,7 +176,7 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                     }
                     Button(EnvironmentPage.asSession) { asSession = true }
                         .appText(.fine)
-                        .buttonStyle(.borderless)
+                        .paperLink()
                         .disabled(shown == nil)
                     if !wide, let readAt { LastUpdateText(read: readAt) }
                 }
@@ -289,7 +289,7 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
         if let id = selection, let item = items.first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 0) {
                 Button { selection = nil } label: { Label(EnvironmentPage.title, icon: "chevron.left") }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .keyboardShortcut(.cancelAction)

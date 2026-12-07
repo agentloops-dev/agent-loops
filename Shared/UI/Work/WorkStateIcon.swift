@@ -188,7 +188,7 @@ struct WorkLabelChip: View {
     var body: some View {
         if let pick {
             Button { pick(label.name) } label: { chip }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help("Show only \(label.name)")
         } else {
             chip

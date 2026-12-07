@@ -46,7 +46,7 @@ struct MCPTriggerLines: View {
                     .padding(.leading, 26)
                     .accessibilityLabel(missed)
                 Button("Clear") { clear(status) }
-                    .buttonStyle(.borderless)
+                    .paperLink()
                     .appText(.fine)
                     .disabled(disabled)
                     .accessibilityLabel("Clear: \(missed)")

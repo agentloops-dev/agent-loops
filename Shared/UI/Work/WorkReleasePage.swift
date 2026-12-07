@@ -137,7 +137,7 @@ struct WorkReleasePage: View {
                         .help("Older release")
                         .accessibilityLabel("Next")
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
             }
             WorkRefreshButton(running: reading) { asked += 1 }
         }
@@ -275,7 +275,7 @@ struct WorkReleasePage: View {
                                 WorkItemRow(row: pr, several: false, compact: narrow)
                                     .padding(.horizontal, 10).padding(.vertical, 4)
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .workWindowMenu(WorkPlace(kind: .pr, ref: pr.id))
                             if pr.id != shown.last?.id { Divider() }
                         }
@@ -307,7 +307,7 @@ struct WorkReleasePage: View {
             .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .background(RoundedRectangle(cornerRadius: Paper.Radius.card).fill(Paper.well))
         .disabled(pulls == nil)
         .accessibilityLabel(pulls.map { WorkReleaseLook.pullsWords($0.count) } ?? "Pull requests")
@@ -483,7 +483,7 @@ private struct WorkReleasePulls: View {
             }
             ForEach(shown) { pr in
                 Button { open(pr.id) } label: { WorkItemRow(row: pr, several: false, compact: true) }
-                    .buttonStyle(.plain)
+                    .paperRowButton()
             }
         }
         .listStyle(.inset)

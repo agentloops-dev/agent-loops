@@ -99,7 +99,7 @@ struct PolicyPane: View {
                 if effective.organisation != nil {
                     if let openOrganisationPolicy {
                         Button(PolicyLayersWords.organisationTitle, action: openOrganisationPolicy)
-                            .buttonStyle(.borderless)
+                            .paperLink()
                     }
                 } else {
                     Text(PolicyLayersWords.foldersLine(effective.foldersWithRules.count))
