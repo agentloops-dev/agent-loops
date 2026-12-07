@@ -19,4 +19,6 @@ the limit the folder applies, so neither number tells a lead what is free.
 **How to apply:** read the refusal's own "N of M" and the sessions it names.
 Archive one of your lanes with `archive_session` once its work is merged or
 abandoned before starting another, and do not expect a different machine to have
-a place. Related: [[approval-waits-hold-places]].
+a place. Since #8784 the refusal reads "N of M sessions not yet archived" and
+counts every session not archived, a person's and a lead's too; there is no
+running limit (#8542). Related: [[approval-waits-hold-places]].
