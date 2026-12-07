@@ -115,3 +115,53 @@ public enum ProjectWindowTitle {
     /// The page of a project window with nothing picked: a new session in the project.
     public static let newSession = "New Session"
 }
+
+/// Where New Session (⌘N) starts in a project window (#8736, `docs/reference/design-system.md`,
+/// Windows): always in the window's project, in the folder of the selected session, else the
+/// last folder used, else the project's main folder.
+public enum ProjectWindowNewSession {
+    /// The first of `session` (the selected session's folder) and `last` that is one of the
+    /// project's `folders`; else `main`.
+    public static func folder(session: FolderKey?, last: FolderKey?, main: FolderKey, folders: [FolderKey]) -> FolderKey {
+        [session, last].compactMap { $0 }.first { folders.contains($0) } ?? main
+    }
+}
+
+/// What Add Folder… (⇧⌘A) does in a project window (#8736): it has no project picker, the
+/// folder joins the window's project; a folder from another project gets a warning and
+/// "Move to <project>".
+public enum ProjectWindowAddFolder: Equatable, Sendable {
+    /// Add it to the window's project (nil: a project window of a folder in no project, so
+    /// the folder gets one of its own, as before).
+    case add(project: String?)
+    /// It is in `from`, another project: ask before it moves.
+    case move(from: String)
+
+    /// What to do with a folder that names `folderProject` (nil or empty: none), in the window of `window`.
+    public static func outcome(window: ProjectWindowKey, folderProject: String?) -> ProjectWindowAddFolder {
+        let here: String? = if case .project(let id) = window { id } else { nil }
+        guard let other = folderProject, !other.isEmpty, other != here else { return .add(project: here) }
+        return .move(from: other)
+    }
+
+    /// The project a folder on disk names in its `.agents/folder.json`, or nil when it names
+    /// none or has no such file: what a folder not added yet is in.
+    public static func projectOnDisk(_ folder: URL) -> String? {
+        let file = folder.appendingPathComponent(".agents/folder.json")
+        guard let data = try? Data(contentsOf: file),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let project = object["project"] as? String, !project.isEmpty else { return nil }
+        return project
+    }
+
+    /// The warning's words: "“api” is in another project".
+    public static func warningTitle(folder: String) -> String { "“\(folder)” is in another project" }
+
+    /// "It is in web. Move it to shop? It leaves web's window and shows in this one."
+    public static func warningMessage(from: String, to: String) -> String {
+        "It is in \(from). Move it to \(to)? It leaves \(from)’s window and shows in this one."
+    }
+
+    /// The button that moves it: "Move to shop".
+    public static func moveButton(to: String) -> String { "Move to \(to)" }
+}
