@@ -474,7 +474,7 @@ private struct PaperIconButtonBody: View {
         let side = Self.side(for: controlSize)
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.control)
         configuration.label
-            .font(.system(size: 16))
+            .glyph(size: 16)
             .foregroundStyle(isOn ? Paper.accent : Paper.secondary)
             .padding(.horizontal, 6)
             .frame(minWidth: side, minHeight: side)
