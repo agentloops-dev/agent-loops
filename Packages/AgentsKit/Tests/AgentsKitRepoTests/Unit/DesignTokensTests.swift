@@ -203,8 +203,8 @@ struct DesignTokensTests {
     @Test("Paper's sizes and motion are the tokens' (#8719)")
     func sizesAndMotion() throws {
         let paper = try Self.source("Shared/UI/Paper.swift")
-        let sizes = Self.block(paper, from: "enum Size {", to: "\n    }")
-        let motion = Self.block(paper, from: "enum Motion {", to: "\n    }")
+        let sizes = Self.block(paper, from: "enum Size {", to: "    }")
+        let motion = Self.block(paper, from: "enum Motion {", to: "    }")
         // A CSS curve and the SwiftUI animation that draws it.
         let curves = ["ease-out": "easeOut", "ease-in-out": "easeInOut", "ease-in": "easeIn", "linear": "linear"]
         var checked = 0
