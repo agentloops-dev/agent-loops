@@ -25,7 +25,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin/signintest"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -895,10 +894,9 @@ func TestSCIMNoOpWritesTellNobody(t *testing.T) {
 	}
 }
 
-// #2425: a million made-up bearers keep nothing; a live token is still kept, and one
-// address that sends many made-up ones is answered 429 with no token read.
+// #2425: made-up bearers keep nothing, however many arrive; a live token is still kept, and
+// one address that sends many made-up ones is answered 429 with no token read.
 func TestSCIMUnknownBearersKeepNothing(t *testing.T) {
-	flaky.UnderLoad(t, "#7482")
 	t.Parallel()
 	p, _, _, token, base := scimPlane(t, wire.OrgProviderJoinScim)
 	st := p.s.scimTokens
@@ -906,7 +904,10 @@ func TestSCIMUnknownBearersKeepNothing(t *testing.T) {
 	if _, ok := st.Authenticate(ctx, token, "192.0.2.1"); !ok {
 		t.Fatal("the live token was refused")
 	}
-	for i := range 1_000_000 {
+	// One past the bound on tokens kept read is enough (#7482): a store that kept unknown
+	// bearers would hold more than the live one after them, whether it filled and started
+	// again or not. A million of them took 6 minutes under -race on a loaded runner.
+	for i := range mostSCIMTokensKept + 1 {
 		if _, ok := st.Authenticate(ctx, "agscim_"+strconv.Itoa(i), "192.0.2.1"); ok {
 			t.Fatal("a made-up bearer was taken")
 		}
