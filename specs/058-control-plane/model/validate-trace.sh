@@ -57,6 +57,7 @@ check MoveFixed SessionMove 0 "$ok"
 check MoveNeverLost SessionMove 0 "$ok"
 check MoveCurrent SessionMove 12 'Invariant OneHome is violated'
 check MoveRunsTwice SessionMove 12 'Invariant OneRunner is violated'
+check MovePromptsNotRefused SessionMove 12 'Invariant OneRunnerWhileMoving is violated'
 check MoveBroken SessionMove 12 'Invariant NeverLost is violated'
 check StoreFixed StoreHandover 0 "$ok"
 check StoreFixedSameAddress StoreHandover 0 "$ok"
