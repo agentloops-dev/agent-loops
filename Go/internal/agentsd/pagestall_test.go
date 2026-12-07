@@ -10,7 +10,6 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -18,7 +17,6 @@ import (
 // agent change, nor agentMu while it is held (P20261021-1): its lines are queued as a
 // daemon.sock client's are (#1399), and once its queue stays full it is let go.
 func TestAStalledPageDoesNotHoldAnAgentChange(t *testing.T) {
-	flaky.UnderLoad(t, "#7413")
 	t.Parallel()
 
 	d, c := start(t, t.TempDir())
@@ -45,20 +43,34 @@ func TestAStalledPageDoesNotHoldAnAgentChange(t *testing.T) {
 	}
 	a := seeded(t, d, t.TempDir(), nil)
 
-	// The browser reads nothing: a burst of agent changes.
+	// The browser reads nothing: a burst of agent changes. A change that waited on the page
+	// would wait for ever (a write to it) or until the page is let go (a full queue), so the
+	// burst ends with the page still held and its lines queued, unread. No bound on the
+	// time each change takes: under -race on a loaded runner a save alone can take a
+	// second (#7413).
 	const n = 50
-	var burst, longest time.Duration
-	for i := 0; i < n; i++ {
+	burst := make(chan time.Duration, 1)
+	go func() {
 		start := time.Now()
-		unread := i%2 == 0
-		d.change(a.ID, func(a *wire.Agent) { a.IsUnread = &unread })
-		took := time.Since(start)
-		burst += took
-		longest = max(longest, took)
+		for i := 0; i < n; i++ {
+			unread := i%2 == 0
+			d.change(a.ID, func(a *wire.Agent) { a.IsUnread = &unread })
+		}
+		burst <- time.Since(start)
+	}()
+	select {
+	case took := <-burst:
+		t.Logf("page stall: %d changes in %s", n, took)
+	case <-time.After(30 * time.Second):
+		t.Fatal("an agent change waited on a page that reads nothing")
 	}
-	t.Logf("page stall: %d changes in %s, longest %s", n, burst, longest)
-	if longest > time.Second {
-		t.Fatalf("an agent change waited %s on a page that reads nothing", longest)
+	select {
+	case <-out.done:
+		t.Fatal("the page was let go during the burst: an agent change waited on its full queue")
+	default:
+	}
+	if len(out.out) == 0 {
+		t.Fatal("no line of the burst is queued for the page: the test does not reach it")
 	}
 
 	// Still reading nothing, the page is let go: its socket is closed.
