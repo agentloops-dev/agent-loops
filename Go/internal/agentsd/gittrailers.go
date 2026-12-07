@@ -146,10 +146,7 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 	// start with its epic (#8838).
 	var work wire.LineageNode
 	if on["Epic"] && len(issues) > 0 {
-		work = issues[0]
-		if i := slices.IndexFunc(issues, func(n wire.LineageNode) bool { return !d.trailerEpic(n) }); i >= 0 {
-			work = issues[i]
-		}
+		work = d.firstWork(issues)
 		wg.Go(func() { epic, hasEpic = d.issueEpic(ctx, work) })
 	}
 	if (on["Fixes"] || on["Approved-by"]) && prNode != nil {
@@ -157,17 +154,12 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 	}
 	wg.Wait()
 	if on["Fixes"] {
-		var fixes []wire.LineageNode
-		if prNode != nil {
-			fixes = d.prCloses(*prNode, prItem, prRead)
-		}
+		fixes, refs := d.fixesAndRefs(prNode, prItem, prRead, issues)
 		for _, n := range fixes {
 			add("Fixes", shortRef(n.Ref, ref))
 		}
-		for _, n := range issues {
-			if !slices.Contains(fixes, n) {
-				add("Refs", shortRef(n.Ref, ref))
-			}
+		for _, n := range refs {
+			add("Refs", shortRef(n.Ref, ref))
 		}
 	}
 	if hasEpic {
@@ -178,10 +170,9 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 			add("Requested-by", *login)
 		}
 	}
-	if on["Approved-by"] {
-		for _, login := range prApprovers(prItem) {
-			add("Approved-by", login)
-		}
+	// The PR may be read for Fixes alone: gitTrailers leaves out Approved-by when it is off.
+	for _, login := range prApprovers(prItem) {
+		add("Approved-by", login)
 	}
 	if on["Cost"] || on["Tokens"] || on["Duration"] {
 		for key, v := range spendTrailers(d.trailerTotals(a, prNode, issues)) {
@@ -282,6 +273,28 @@ func (d *Daemon) resolvedParent(issue wire.LineageNode) *wire.LineageNode {
 		return &p
 	}
 	return nil
+}
+
+// firstWork is the first of issues that is not an epic, else the first.
+func (d *Daemon) firstWork(issues []wire.LineageNode) wire.LineageNode {
+	if i := slices.IndexFunc(issues, func(n wire.LineageNode) bool { return !d.trailerEpic(n) }); i >= 0 {
+		return issues[i]
+	}
+	return issues[0]
+}
+
+// fixesAndRefs is the issues Fixes names (those the PR closes, none with no PR) and those Refs
+// names (each other of issues).
+func (d *Daemon) fixesAndRefs(pr *wire.LineageNode, item wire.ForgeItemDetail, read bool, issues []wire.LineageNode) (fixes, refs []wire.LineageNode) {
+	if pr != nil {
+		fixes = d.prCloses(*pr, item, read)
+	}
+	for _, n := range issues {
+		if !slices.Contains(fixes, n) {
+			refs = append(refs, n)
+		}
+	}
+	return fixes, refs
 }
 
 // prRead is the forge's read of pr, and whether it could be read.
