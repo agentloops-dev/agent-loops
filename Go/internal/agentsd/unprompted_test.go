@@ -4,9 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
+	sdk "github.com/coder/acp-go-sdk"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -87,14 +90,37 @@ func TestACycleBegunAsThePromptEndsIsATurnOfItsOwn(t *testing.T) {
 }
 
 func TestATurnTheRuntimeBeganEndsWhenItGoesQuiet(t *testing.T) {
-	flaky.UnderLoad(t, "#8847")
-	setFor(t, &unpromptedQuiet, 300*time.Millisecond)
-	d, c, id, release := backgroundBuild(t, "Quietly run the build in the background, then wait for ")
-	must(t, os.WriteFile(release, nil, 0o600))
-	c.until(t, "the quiet end", ended(id, wire.AgentStateFinished))
-	if a := d.Store.Agent(id); a.Report == nil || a.Report.Message != "The build finished." {
-		t.Fatalf("%+v", a.Report)
-	}
+	hooks := testHooksOf(t)
+	root := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		d, err := newWith(t.Context(), root, hooks.options())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Shutdown()
+		a := seeded(t, d, t.TempDir(), nil)
+		l := &live{d: d, id: a.ID, session: &acp.Session{}}
+		l.Update(sdk.SessionNotification{Update: sdk.UpdateAgentMessageText("The build ")})
+		old := l.quietGeneration
+
+		time.Sleep(unpromptedQuiet / 2) //nolint:forbidigo // Advance the fake clock.
+		l.Update(sdk.SessionNotification{Update: sdk.UpdateAgentMessageText("finished.")})
+		// A stopped AfterFunc can already be running when the next update resets it.
+		l.quietEnded(old)
+		time.Sleep(unpromptedQuiet / 2) //nolint:forbidigo // Reach the original deadline.
+		synctest.Wait()
+		if got := d.Store.Agent(a.ID); got.State != wire.AgentStateRunning {
+			t.Fatalf("state at the old deadline = %s, want running", got.State)
+		}
+
+		time.Sleep(unpromptedQuiet / 2) //nolint:forbidigo // Reach the reset deadline.
+		synctest.Wait()
+		got := d.Store.Agent(a.ID)
+		if got.State != wire.AgentStateFinished || got.EndedReason == nil || *got.EndedReason != wire.EndedReasonEndTurn ||
+			got.Report == nil || got.Report.Message != "The build finished." {
+			t.Fatalf("state = %s, reason = %v, report = %+v", got.State, got.EndedReason, got.Report)
+		}
+	})
 }
 
 func TestAStopEndsATurnTheRuntimeBegan(t *testing.T) {
