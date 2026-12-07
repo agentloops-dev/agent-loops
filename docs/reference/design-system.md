@@ -291,18 +291,18 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 <!-- design.sh gen: components -->
 | Component | For | Mac and Remote | Web | States | Tier |
 |---|---|---|---|---|---|
-| Button | An action. | `paper` (`Paper.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
-| Prominent button | The primary action; one in each place. | `paperProminent` (`Paper.swift`). `.buttonStyle(.paperProminent)`. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
-| Card button | A button whose label wraps. | `paperCard` (`Paper.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
-| Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`Paper.swift`). `.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment. | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, pressed, disabled, focused | Core |
-| Inline link | Navigation, help, or showing more in a line of text. | `paperLink` (`Paper.swift`). A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
+| Button | An action. | `paper` (`PaperControls.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
+| Prominent button | The primary action; one in each place. | `paperProminent` (`PaperControls.swift`). `.buttonStyle(.paperProminent)`. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
+| Card button | A button whose label wraps. | `paperCard` (`PaperControls.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
+| Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment. | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, pressed, disabled, focused | Core |
+| Inline link | Navigation, help, or showing more in a line of text. | `paperLink` (`PaperControls.swift`). A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
 | Row | One item in a list. | `paperRow` (`Paper.swift`). `.paperRow()`. Use `.paperRowButton()` on a `Button` with a row label that draws its own surface or selection. `.paperRowButton(pressed: true)` for a list row that shows the wash while a tap opens it on the Remote. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests. | normal, hover | Core |
-| Selection row | A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events. | `PaperSelectionRow` (`Paper.swift`). `PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. | `SessionRow` (`SessionRow.tsx`). `chosen` marks the chosen row. | normal, hover, chosen, focused | Core |
+| Selection row | A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events. | `PaperSelectionRow` (`PaperControls.swift`). `PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. | `SessionRow` (`SessionRow.tsx`). `chosen` marks the chosen row. | normal, hover, chosen, focused | Core |
 | Paper row | One item in a list, after the Mac redesign (#8722): the sidebar's session, folder and request rows, and the folder page's and Work's item rows at the reading size. It takes the place of Row and Selection row as each surface changes to it. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()` and `.paperRowDropTarget()` from the list; `size: .reading` for a page's list. | Not yet: the port epic of #8718. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, reading size | Mac + web |
 | Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac + web |
 | Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
 | Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
-| Sheet | A form or a choice over the window. | `PaperSheet` (`Paper.swift`). On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
+| Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
 | Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
 | Field note | A message about one field. | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. | info, warning, failure | Core |
 | Sheet note | A message about a sheet's or a card's action. | `SheetNote` (`Messages.swift`). | `.sheet-note` (`Web/src/styles/sheets.css`). `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. | info, warning, failure | Core |
@@ -370,6 +370,11 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
   grows; its words are never cut.
 - **Order:** links on the left; at most two buttons on the right; the primary last. In a
   sheet: Cancel, then the primary.
+- **Built on the Mac (#8720), behind `paper-sharpened`:** `.paper`, `.paperProminent` and the
+  card styles draw this look while the flag is on (`PaperSharpenedButton`,
+  `Shared/UI/PaperControls.swift`); `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()`;
+  `PaperSplitButton`; `.paperBusy(isOn, verb: "Adding…")`; `AskDecline` underlines on hover.
+  The gallery draws each button state twice, today's and sharpened.
 
 ### Controls (Approved, #8585)
 
@@ -641,7 +646,7 @@ a 3px bar cannot have the card's radius, so it stops before the corners.
 
 - **Web:** `box-shadow: inset 3px 0 0 var(--tint-…)` on the card, with its border radius.
   Not `border-left`, which makes a diagonal join with the other borders at the corners.
-- **Swift:** `.paperEdge(color, cornerRadius:)` (`Shared/UI/Paper.swift`) after the card's
+- **Swift:** `.paperEdge(color, cornerRadius:)` (`Shared/UI/PaperControls.swift`) after the card's
   border.
 
 A picked row (`selection`) keeps its accent bar clipped to the row's shape (#5237): a row

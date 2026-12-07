@@ -6,7 +6,7 @@
       "need": "An action.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paper", "file": "Shared/UI/Paper.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`."},
+      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`."},
       "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`."}
     },
     {
@@ -14,7 +14,7 @@
       "need": "The primary action; one in each place.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paperProminent", "file": "Shared/UI/Paper.swift", "note": "`.buttonStyle(.paperProminent)`."},
+      "apple": {"symbol": "paperProminent", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperProminent)`."},
       "web": {"symbol": "button.prominent", "file": "Web/src/styles/base.css", "note": "`<button class=\"prominent\">`."}
     },
     {
@@ -22,7 +22,7 @@
       "need": "A button whose label wraps.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paperCard", "file": "Shared/UI/Paper.swift", "note": "`.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action."},
+      "apple": {"symbol": "paperCard", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action."},
       "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "The same `<button>`: its label wraps."}
     },
     {
@@ -30,7 +30,7 @@
       "need": "A compact action with an icon and an accessible name.",
       "states": ["normal", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/Paper.swift", "note": "`.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment."},
+      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment."},
       "web": {"symbol": "button.icon", "file": "Web/src/styles/status-marks.css", "note": "`<button class=\"icon\">` with an `Icon` and an `aria-label`."}
     },
     {
@@ -38,7 +38,7 @@
       "need": "Navigation, help, or showing more in a line of text.",
       "states": ["normal", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paperLink", "file": "Shared/UI/Paper.swift", "note": "A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint."},
+      "apple": {"symbol": "paperLink", "file": "Shared/UI/PaperControls.swift", "note": "A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint."},
       "web": {"symbol": "button.link", "file": "Web/src/styles/status-marks.css", "note": "An anchor for a URL, or `<button class=\"link\">` for a local action."}
     },
     {
@@ -54,7 +54,7 @@
       "need": "A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events.",
       "states": ["normal", "hover", "chosen", "focused"],
       "tier": "core",
-      "apple": {"symbol": "PaperSelectionRow", "file": "Shared/UI/Paper.swift", "note": "`PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`."},
+      "apple": {"symbol": "PaperSelectionRow", "file": "Shared/UI/PaperControls.swift", "note": "`PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`."},
       "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "`chosen` marks the chosen row."}
     },
     {
@@ -94,7 +94,7 @@
       "need": "A form or a choice over the window.",
       "states": ["open", "busy"],
       "tier": "core",
-      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/Paper.swift", "note": "On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes."},
+      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes."},
       "web": {"symbol": "dialog", "file": "Web/src/styles/sheets.css", "note": "The shared web dialog styles."}
     },
     {

@@ -50,9 +50,8 @@ const (
 )
 
 // startAutopilot runs the loop until the daemon stops: on an event of autopilotWakes and every
-// autopilotEvery, never twice within autopilotLeast.
+// autopilotEvery, never twice within autopilotLeast. newWith makes d.autopilotKick (#8858).
 func (d *Daemon) startAutopilot() {
-	d.autopilotKick = make(chan struct{}, 1)
 	d.goLoop("autopilot", func(ctx context.Context) {
 		tick := time.NewTicker(autopilotEvery)
 		defer tick.Stop()
