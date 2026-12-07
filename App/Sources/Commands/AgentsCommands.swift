@@ -98,6 +98,8 @@ struct AgentsCommands: Commands {
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
     /// Meeting mode's New Meeting (#7585), behind its flag.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
+    /// One main window per project (#8729), behind its flag: Add Folder… is ⇧⌘A there (#8736).
+    @AppStorage(FeatureFlag.projectWindows.key, store: WindowDefaults.store) private var projectWindowsOn = false
 
     /// What the Session menu acts on: the key window's session, which is the main
     /// window's selection unless a session's (#826) or a folder's (#1089) own window is
@@ -152,13 +154,13 @@ struct AgentsCommands: Commands {
                     .disabled(model.foldersInListOrder.isEmpty)
             }
             Divider()
-            Button("Add folder…") { requests.folderSheet = .chooseFolder() }
-                .keyboardShortcut(MenuKeys.addFolder)
+            Button("Add folder…") { addFolder() }
+                .keyboardShortcut(MenuKeys.addFolder(projectWindows: projectWindowsOn))
             Button("Clone folder from Git URL…") { requests.folderSheet = .clone() }
                 .keyboardShortcut(MenuKeys.cloneFolder)
             // Let's build your idea, again (#5132): the question page, for a person who is set up.
             Button(FirstBuild.newAppItem) { newApp() }
-                .keyboardShortcut(MenuKeys.newApp)
+                .keyboardShortcut(MenuKeys.newApp(projectWindows: projectWindowsOn))
                 .disabled(model.needsFirstRun || model.asksFirstBuild)
             // On a server (037).
             FolderOnMenus(model: model, requests: requests)
@@ -499,11 +501,21 @@ struct AgentsCommands: Commands {
         }
     }
 
+    /// File ▸ Add Folder…: in a project's window (#8736), into that project with no picker,
+    /// which the window does; else the panel with its Project picker (#2671).
+    private func addFolder() {
+        if let folderWindow, folderWindow.project != nil {
+            folderWindow.requests.folderSheet = .chooseFolder()
+        } else {
+            requests.folderSheet = .chooseFolder()
+        }
+    }
+
     /// In the key window: a folder's own window opens its new session (#1513), as its
     /// New session button does; the main window composes in its selected folder.
     private func newSession(inWorktree: Bool = false) {
         if let folderWindow {
-            folderWindow.pick = .folder(folderWindow.key)
+            folderWindow.pick = .folder(model.newSessionFolder(in: folderWindow))
         } else {
             guard model.selectedFolderKey != nil else { return }
             model.composing = true
@@ -667,9 +679,9 @@ struct AgentsCommands: Commands {
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
-        add("Add folder…", MenuKeys.addFolder) { requests.folderSheet = .chooseFolder() }
+        add("Add folder…", MenuKeys.addFolder(projectWindows: projectWindowsOn)) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
-        add(FirstBuild.newAppItem, MenuKeys.newApp, keywords: ["Let's build your idea", "first build"],
+        add(FirstBuild.newAppItem, MenuKeys.newApp(projectWindows: projectWindowsOn), keywords: ["Let's build your idea", "first build"],
             when: !model.needsFirstRun && !model.asksFirstBuild) { newApp() }
         add("Show in Finder", when: folderForFinder != nil) { showInFinder() }
         add("Events", MenuKeys.events) { model.showEvents() }

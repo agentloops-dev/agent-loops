@@ -747,6 +747,9 @@ struct FolderFold: View {
     var others: [DaemonAPI.FolderSummary] = []
     /// The group's name when it is a project's: the project's name.
     var groupLabel: String? = nil
+    /// The folder a project's window drafts a new session in (#8736): its "New session" row
+    /// is at the top until the prompt is sent.
+    var draft: DaemonAPI.FolderSummary? = nil
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -765,6 +768,9 @@ struct FolderFold: View {
                 set: { folds.set(key, open: $0) })) {
                 // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
                 // A session starts from New in the window's toolbar (#7903), ⌘N or the menu.
+                if let draft {
+                    DraftSessionRow(folder: draft, place: others.isEmpty ? nil : SidebarOrder.label(draft) { model.hosts.label($0) })
+                }
                 // The folder's pinned pages (#159), before its sessions. Not while
                 // searching: the search is for sessions.
                 if fold.showsPinnedPages {
@@ -899,6 +905,31 @@ struct FolderFold: View {
                 .appText(.fine)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// The new session a project's window drafts (#8736): "New session" at the top of the list,
+/// and the folder it starts in when the project has more than one, until the prompt is sent.
+private struct DraftSessionRow: View {
+    let folder: DaemonAPI.FolderSummary
+    /// The folder's name, when the project has others.
+    let place: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("New session").lineLimit(1)
+            if let place {
+                Text(place).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .activityIcon("square.and.pencil")
+        .appText(.supporting)
+        .padding(.vertical, 2)
+        .listRowInsets(.vertical, 2)
+        .sidebarInk(.folder(folder.key))
+        .tag(SidebarItem.folder(folder.key))
+        .help(place.map { "A new session in \($0), until you send it" } ?? "A new session, until you send it")
     }
 }
 
