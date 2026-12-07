@@ -1150,8 +1150,9 @@ public enum DaemonAPI {
         /// workflows, plugins, guarded files and sessions asking to be archived, as Needs
         /// You lists them on every client. Absent when nothing waits.
         public var approvals: [Approval]?
-        /// Set when the organisation's policy caps this folder's helper limits (#998, #64):
-        /// the lower number is used, and the rows say so. Absent with no cap.
+        /// The total from effective policy on this folder’s machine, before project admission.
+        public var effectiveHelperTotal: Int?
+        /// The layer that sets effectiveHelperTotal. Nil for the default.
         public var helperLimitsSetBy: PolicySetBy?
         /// The project's shared session limits once its project admission is on (#8321): they
         /// apply on every machine, not the folder's own helper rules, and a change to those
@@ -1175,17 +1176,18 @@ public enum DaemonAPI {
 
         public var id: URL { folder.folder }
         public var key: FolderKey { FolderKey(host: host, folder: folder.folder) }
-        /// The helper limits enforced here (#64): the project's shared ones (#8321), else the
-        /// person's, or the defaults.
-        public var helperLimits: (running: Int, notArchived: Int, queued: Int) {
-            if let project = projectLimits { return (project.working, project.total, project.pending) }
-            let limits = folder.helperLimits ?? HelperLimits()
-            return (limits.effective.running, limits.effective.notArchived, limits.effectiveQueued)
+        /// The shared project total, or the effective policy on this folder’s machine.
+        public var sessionLimit: Int? {
+            if let projectLimits { return projectLimits.total }
+            if let effectiveHelperTotal { return effectiveHelperTotal }
+            // Older hosts sent the saved folder rule and a cap marker, but no numeric cap.
+            if helperLimitsSetBy != nil { return nil }
+            return folder.helperLimits?.notArchived ?? HelperLimit.defaultNotArchived
         }
 
         enum CodingKeys: String, CodingKey {
             case folder, name, exists, lastActivityAt, counts, costToDate, unmeasuredAgents
-            case guardedChanges, approvals, helperLimitsSetBy, projectLimits, project, projectProblem
+            case guardedChanges, approvals, effectiveHelperTotal, helperLimitsSetBy, projectLimits, project, projectProblem
         }
 
         /// Whether anything in this folder wants the user.
@@ -1228,6 +1230,7 @@ public enum DaemonAPI {
             // One by one, so a kind or action from a newer host drops only its own item.
             approvals = (try? c.decodeIfPresent([LenientApproval].self, forKey: .approvals))
                 .map { $0.compactMap(\.approval) }
+            effectiveHelperTotal = try? c.decodeIfPresent(Int.self, forKey: .effectiveHelperTotal)
             helperLimitsSetBy = try? c.decodeIfPresent(PolicySetBy.self, forKey: .helperLimitsSetBy)
             projectLimits = try? c.decodeIfPresent(ProjectAdmissionLimits.self, forKey: .projectLimits)
             project = try? c.decodeIfPresent(String.self, forKey: .project)

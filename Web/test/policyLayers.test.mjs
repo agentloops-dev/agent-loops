@@ -10,8 +10,8 @@ const row = (rule) => p.rows.find((r) => r.rule === rule);
 
 test("every rule of the spec has a row in one of the five sections", () => {
   assert.deepEqual(new Set(p.rows.map((r) => r.rule)), new Set(["permissionMode", "permissionRequests", "sandbox",
-    "budgets.perAgent", "budgets.daily", "budgets.perAgentTokens", "budgets.dailyTokens", "helpers.mostRunning",
-    "helpers.mostQueued", "helpers.mostNotArchived", "workflows.mostOn", "noticeLimits.burst", "noticeLimits.waitMinutes", "archiveMyChats",
+    "budgets.perAgent", "budgets.daily", "budgets.perAgentTokens", "budgets.dailyTokens",
+    "helpers.mostNotArchived", "workflows.mostOn", "noticeLimits.burst", "noticeLimits.waitMinutes", "archiveMyChats",
     "runtimes", "marketplaces.allowed", "marketplaces.customServers", "environment", "connectorTools"]));
   assert.deepEqual(p.sections.map((s) => p.sectionTitles[s]), ["Permissions", "Money", "Work at once", "Your attention", "Tools"]);
 });
@@ -30,7 +30,7 @@ test("a cap dims only the looser values", () => {
   assert.ok(!p.isLooser(mode, "approveForMe", "approveForMe"));
   assert.ok(!p.isLooser(mode, "plan", "approveForMe"));
   assert.ok(!p.isLooser(mode, "bypassPermissions", undefined));
-  assert.ok(p.isLooser(row("helpers.mostRunning"), 5, 3));
+  assert.ok(p.isLooser(row("helpers.mostNotArchived"), 5, 3));
   assert.ok(p.isLooser(row("noticeLimits.waitMinutes"), 5, 10));
   assert.ok(!p.isLooser(row("noticeLimits.waitMinutes"), 30, 10));
   assert.ok(p.isLooser(row("budgets.daily"), { amount: 50, currency: "USD" }, { amount: 40, currency: "USD" }));
@@ -159,7 +159,7 @@ test("a folder's helper rule shows the project's limit once the project shares t
   const limits = { working: 3, total: 40, pending: 20 };
   assert.equal(p.projectValue(limits, "helpers.mostNotArchived"), 40);
   assert.equal(p.projectValue(limits, "workflows.mostOn"), undefined);
-  assert.equal(p.projectValue(undefined, "helpers.mostQueued"), undefined);
+  assert.equal(p.projectValue(undefined, "helpers.mostNotArchived"), undefined);
 });
 
 // #5528: at a Stop budget the card asks its holder for an amount more; the budget is the refusal's rule.

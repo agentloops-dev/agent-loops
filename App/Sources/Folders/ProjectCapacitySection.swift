@@ -2,11 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// Project Settings ▸ Work at Once ▸ Session capacity (#7938, wireframes of #7934, "Project
-/// settings"): the project's working and total limits with what uses them, the limits to
-/// change, and the queue: pending starts (no session yet) apart from pending turns (sessions
-/// that hold a total place already). The host decides each admission; this pane shows its
-/// last answer, with when it was read. Behind the flag `session-refs`; the limits apply on
-/// every host whatever the flag says.
+/// settings"): the project total, its use, and requests waiting for capacity.
 struct ProjectCapacitySection: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
@@ -16,7 +12,6 @@ struct ProjectCapacitySection: View {
     @State private var moreStarts = false
     @State private var read: Date?
     @State private var unsupported = false
-    @State private var working = 3
     @State private var total = 5
     @State private var saving = false
     @State private var problem: String?
@@ -34,6 +29,7 @@ struct ProjectCapacitySection: View {
                 if let read { LastUpdateText(read: read) }
             }
             if unsupported {
+                policyLimit
                 settingsNote("This machine's host is too old to say the project's session limits. Update it.")
             } else {
                 limits
@@ -57,6 +53,7 @@ struct ProjectCapacitySection: View {
         // again when a project session's state changes, from the list the window holds, with
         // no timer. Two calls a change (the summary and the first page of starts).
         .onChange(of: model.projectStates(of: summary)) { _, _ in Task { await load() } }
+        .onChange(of: summary.projectLimits?.total) { _, _ in Task { await load() } }
     }
 
     // MARK: Limits
@@ -70,9 +67,13 @@ struct ProjectCapacitySection: View {
                         .foregroundStyle(StateTint.warning.style(or: .primary))
                     if admission.limits.total > 0 {
                         settingsNote(ProjectCapacityWords.lastConfirmed(admission))
+                        settingsNote(ProjectCapacityWords.projectSource)
+                    } else {
+                        policyLimit
                     }
                 }
             } else if !admission.active {
+                policyLimit
                 settingsNote(admission.preparing ? ProjectCapacityWords.preparing : ProjectCapacityWords.notActive)
                 if !admission.preparing {
                     Button(ProjectCapacityWords.turnOn) { Task { await save(activating: true) } }
@@ -80,37 +81,45 @@ struct ProjectCapacitySection: View {
                         .disabled(saving || offline)
                 }
             }
-            if admission.active {
+            if admission.available && admission.active {
                 activeLimits(admission)
             }
             SheetNote(tone: saving ? .neutral : .failure,
-                      text: saving ? "Saving…" : problem ?? ProjectCapacityWords.refusal(working: working, total: total),
+                      text: saving ? "Saving…" : problem ?? ProjectCapacityWords.refusal(total: total),
                       reservesSpace: false)
         } else if let problem {
+            policyLimit
             SheetNote(text: problem, reservesSpace: false)
         } else {
             ProgressView().controlSize(.small)
         }
     }
 
+    private var policyLimit: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(ProjectCapacityWords.total) · \(HelperLimitWords.helpersNow(summary))")
+                .monospacedDigit()
+            settingsNote(HelperLimitWords.source(summary))
+            settingsNote(ProjectCapacityWords.totalNote)
+        }
+    }
+
     @ViewBuilder
     private func activeLimits(_ admission: DaemonAPI.ProjectAdmissionSummary) -> some View {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                limitRow(ProjectCapacityWords.working, used: admission.working, limit: admission.limits.working,
-                         note: ProjectCapacityWords.workingNote, value: $working)
-                limitRow(ProjectCapacityWords.total, used: admission.total, limit: admission.limits.total,
-                         note: ProjectCapacityWords.totalNote, value: $total)
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
+            limitRow(ProjectCapacityWords.total, used: admission.total, limit: admission.limits.total,
+                     note: ProjectCapacityWords.totalNote, value: $total)
+        }
+        if let over = ProjectCapacityWords.over(admission) { settingsNote(over) }
+        HStack(spacing: 8) {
+            Button(ProjectCapacityWords.saveLimits) { Task { await save() } }
+                .buttonStyle(.paper)
+                .disabled(saving || offline || !changed(admission)
+                          || ProjectCapacityWords.refusal(total: total) != nil)
+            if changed(admission) {
+                Button("Cancel") { reset(admission) }.buttonStyle(.paper)
             }
-            if let over = ProjectCapacityWords.over(admission) { settingsNote(over) }
-            HStack(spacing: 8) {
-                Button(ProjectCapacityWords.saveLimits) { Task { await save() } }
-                    .buttonStyle(.paper)
-                    .disabled(saving || offline || !changed(admission)
-                              || ProjectCapacityWords.refusal(working: working, total: total) != nil)
-                if changed(admission) {
-                    Button("Cancel") { reset(admission) }.buttonStyle(.paper)
-                }
-            }
+        }
     }
 
     private func limitRow(_ title: String, used: Int, limit: Int, note: String, value: Binding<Int>) -> some View {
@@ -128,17 +137,17 @@ struct ProjectCapacitySection: View {
                     .disabled(saving || offline)
                     .accessibilityLabel("\(title), \(value.wrappedValue)")
                 }
+                settingsNote(ProjectCapacityWords.projectSource)
                 settingsNote(note)
             }
         }
     }
 
     private func changed(_ a: DaemonAPI.ProjectAdmissionSummary) -> Bool {
-        a.active && (a.limits.working != working || a.limits.total != total)
+        a.active && a.limits.total != total
     }
 
     private func reset(_ a: DaemonAPI.ProjectAdmissionSummary) {
-        if a.limits.working > 0 { working = a.limits.working }
         if a.limits.total > 0 { total = a.limits.total }
         problem = nil
     }
@@ -152,8 +161,7 @@ struct ProjectCapacitySection: View {
         }
         if !starts.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                SelectGroupHeading(title: admission.map { ProjectCapacityWords.startsHeading(starts.count, of: $0.limits.pending) }
-                                   ?? ProjectCapacityWords.pendingStarts)
+                SelectGroupHeading(title: ProjectCapacityWords.startsHeading(starts.count))
                 settingsNote(ProjectCapacityWords.pendingStartsNote)
                 ForEach(starts) { start in
                     queueRow(title: start.title ?? "New session",
@@ -213,13 +221,14 @@ struct ProjectCapacitySection: View {
                 unsupported = true
                 return
             }
-            let page = try await model.projectPendingStarts(key)
             if admission == nil || !changed(admission!) { reset(answer) }
             admission = answer
-            starts = page.starts
-            moreStarts = page.after != nil
             read = answer.readAt
             problem = nil
+            guard answer.available else { return }
+            let page = try await model.projectPendingStarts(key)
+            starts = page.starts
+            moreStarts = page.after != nil
         } catch {
             problem = model.describe(error)
         }
@@ -228,13 +237,12 @@ struct ProjectCapacitySection: View {
     /// Saves the limits; `activating` asks the project to start its migration instead, which
     /// seeds the limits from the folders' policies once every machine has reported.
     private func save(activating: Bool = false) async {
-        guard activating || ProjectCapacityWords.refusal(working: working, total: total) == nil,
+        guard activating || ProjectCapacityWords.refusal(total: total) == nil,
               let admission else { return }
         saving = true
         problem = nil
         let limits = activating ? nil : DaemonAPI.ProjectAdmissionLimits(
-            working: working, total: total,
-            pending: admission.limits.pending > 0 ? admission.limits.pending : ProjectCapacityWords.defaultPending)
+            working: admission.limits.working, total: total, pending: admission.limits.pending)
         do {
             let answer = try await model.configureProjectAdmission(key, limits: limits)
             self.admission = answer
@@ -242,9 +250,8 @@ struct ProjectCapacitySection: View {
             reset(answer)
             AccessibilityNotification.Announcement("Limits saved.").post()
         } catch {
-            problem = "Could not save the limits. The saved limits are \(admission.limits.working) working and "
-                + "\(admission.limits.total) total. \(model.describe(error))"
             reset(admission)
+            problem = "Could not save the limit. The saved limit is \(admission.limits.total). \(model.describe(error))"
         }
         saving = false
     }
