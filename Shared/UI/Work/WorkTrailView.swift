@@ -17,7 +17,7 @@ struct WorkTrailView: View {
                 }
                 if let target = part.target {
                     Button(part.words) { model.openTrail(target, window: openWorkWindow) }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .foregroundStyle(.secondary)
                         .truncationMode(.middle)
                         .help(Self.help(target, part.words))

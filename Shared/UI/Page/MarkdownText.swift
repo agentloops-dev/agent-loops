@@ -720,7 +720,7 @@ private struct LargePicture: View {
     var body: some View {
         if ImageSequence.opensLarge(width: image.size.width, height: image.size.height) {
             Button(action: open) { DrawnPicture(image: image, alt: alt).frame(maxWidth: maxWidth) }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(alt.isEmpty ? "Image" : alt)
                 .accessibilityHint("Opens the image")

@@ -19,7 +19,7 @@ struct MovingLine: View {
                     .help(problem)
                 Spacer(minLength: 2)
                 Button(action: putAway) { Image(icon: "xmark") }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .help(MoveToMachineWords.putAway)

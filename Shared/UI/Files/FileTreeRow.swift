@@ -60,7 +60,7 @@ struct FileTreeRow: View {
             .padding(.leading, Self.indent(depth))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .help(help ?? "")
         // A button is already one element: `children: .ignore` would swap it for one
         // that cannot be pressed. No Text inside carries a label of its own (memory).

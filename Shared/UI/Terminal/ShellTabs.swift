@@ -47,7 +47,7 @@ struct ShellTabs: View {
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .accessibilityLabel("New shell")
             .disabled(!canOpenMore)
             .help(canOpenMore
@@ -88,7 +88,7 @@ private struct ShellTab: View {
                             .frame(width: 14, height: 14)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .opacity(isFront || isHovered ? 1 : 0)
                     // A hidden mark is not a target: on a touch screen there is no
                     // pointer to show it first, so the tab is brought forward instead.
@@ -103,7 +103,7 @@ private struct ShellTab: View {
                         in: RoundedRectangle(cornerRadius: Paper.Radius.control))
             .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperIconButton()
         .onHover { isHovered = $0 }
         // The mark is inside the tab's button, where accessibility cannot reach it on
         // its own, so closing is offered on the tab as well.

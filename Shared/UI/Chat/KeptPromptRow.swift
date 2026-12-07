@@ -33,7 +33,7 @@ struct KeptPromptRow: View {
                     .foregroundStyle((kept.failed == nil ? StateTint.none : .warning).style(or: .secondary))
                 if kept.failed != nil {
                     Button("Retry") { Task { await actions.retryKept(kept) } }
-                        .buttonStyle(.borderless)
+                        .paperLink()
                         .appText(.supporting)
                         #if os(iOS)
                         .frame(minHeight: 44)
@@ -50,7 +50,7 @@ struct KeptPromptRow: View {
                         .contentShape(.rect)
                         #endif
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .foregroundStyle(.tertiary)
                 .help("Do not send this")
                 .accessibilityLabel("Remove kept prompt")

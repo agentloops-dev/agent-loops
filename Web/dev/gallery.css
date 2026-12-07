@@ -12,5 +12,6 @@
 .gallery-preview .chat.empty { min-height: 5rem; }
 .gallery-preview iframe { display: block; width: 100%; height: 210px; border: 0; }
 .gallery-wrap { width: 8em; white-space: normal; }
+.gallery-icons { display: inline-flex; gap: var(--space-m); }
 /* The browser gives a focused button an automatic outline. Show it in a static sample too. */
 .gallery-preview button:where([data-gallery-focus]) { outline-style: auto; }
