@@ -45,9 +45,13 @@ struct GallerySnapshotTests {
 
     /// Every stored picture belongs to an entry: a renamed state leaves no old picture behind.
     @Test func everyStoredPictureHasAnEntry() throws {
-        let names = Set(ComponentGallery.entries.filter { $0.notDrawn == nil }.flatMap { entry in
+        let today = ComponentGallery.entries.filter { $0.notDrawn == nil }.flatMap { entry in
             GalleryLook.allCases.map { "\(entry.fileName)--\($0.rawValue).png" }
-        })
+        }
+        let sharpened = ComponentGallery.entries.filter { $0.sharpened != nil }.flatMap { entry in
+            GalleryLook.allCases.map { "\(entry.sharpenedFileName)--\($0.rawValue).png" }
+        }
+        let names = Set(today + sharpened)
         let stored = try FileManager.default.contentsOfDirectory(atPath: Self.snapshots.path)
             .filter { $0.hasSuffix(".png") }
         let orphans = stored.filter { !names.contains($0) }.sorted()
@@ -63,9 +67,17 @@ struct GallerySnapshotTests {
         }
     }
 
-    private func check(_ entry: GalleryEntry, look: GalleryLook) throws {
-        let name = "\(entry.fileName)--\(look.rawValue).png"
-        let drawn = try GallerySnapshot.draw(entry, look: look)
+    /// Each entry's sharpened picture (`paper-sharpened`, #8720), in one look.
+    @Test(arguments: GalleryLook.allCases)
+    func sharpenedEntriesMatchTheirPictures(look: GalleryLook) throws {
+        for entry in ComponentGallery.entries where entry.sharpened != nil {
+            try check(entry, look: look, sharpened: true)
+        }
+    }
+
+    private func check(_ entry: GalleryEntry, look: GalleryLook, sharpened: Bool = false) throws {
+        let name = "\(sharpened ? entry.sharpenedFileName : entry.fileName)--\(look.rawValue).png"
+        let drawn = try GallerySnapshot.draw(entry, look: look, sharpened: sharpened)
         let stored = Self.snapshots.appending(path: name)
 
         if ProcessInfo.processInfo.environment["GALLERY_RECORD"] == "1" {
@@ -80,7 +92,7 @@ struct GallerySnapshotTests {
         }
         if let difference = drawn.difference(from: storedPicture) {
             try keep(drawn: drawn, stored: storedData, name: name)
-            Issue.record("\(entry.id) (\(look.rawValue)) differs from \(name): \(difference). If the change is meant, draw it again with scripts/gallery-snapshots.sh record; Alex approves it on the pull request.")
+            Issue.record("\(entry.id)\(sharpened ? " sharpened" : "") (\(look.rawValue)) differs from \(name): \(difference). If the change is meant, draw it again with scripts/gallery-snapshots.sh record; Alex approves it on the pull request.")
         }
     }
 
@@ -157,9 +169,10 @@ struct GallerySnapshot {
     /// colour changes far more than this.
     static let pixelTolerance = 0.001
 
-    @MainActor static func draw(_ entry: GalleryEntry, look: GalleryLook) throws -> GallerySnapshot {
-        let size = CGSize(width: entry.width, height: entry.height)
-        let host = NSHostingView(rootView: GalleryFrame(entry: entry, look: look)
+    @MainActor static func draw(_ entry: GalleryEntry, look: GalleryLook, sharpened: Bool = false) throws -> GallerySnapshot {
+        let sharp = sharpened ? entry.sharpened : nil
+        let size = CGSize(width: sharp?.width ?? entry.width, height: sharp?.height ?? entry.height)
+        let host = NSHostingView(rootView: GalleryFrame(entry: entry, look: look, sharpened: sharpened)
             .transaction { $0.disablesAnimations = true })
         let appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],

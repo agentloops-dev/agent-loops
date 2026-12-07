@@ -140,6 +140,10 @@ struct AskDecline: View {
 
     let title: String
     let action: () -> Void
+    /// The sharpened look (#8720) underlines the words on hover: accent words, no edge.
+    private var sharpened = PaperSharpened()
+    @State private var hovering = false
+    @Environment(\.paperInteraction) private var interaction
 
     init(_ title: String, action: @escaping () -> Void) {
         self.title = title
@@ -147,9 +151,12 @@ struct AskDecline: View {
     }
 
     var body: some View {
-        Button(title, action: action)
-            .buttonStyle(.plain)
-            .foregroundStyle(.tint)
+        Button(action: action) {
+            Text(title).underline(sharpened.isOn && (hovering || interaction == .hover))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .onHover { hovering = $0 }
     }
 }
 

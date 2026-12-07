@@ -7,15 +7,10 @@ import SwiftUI
 /// Gallery on the Remote, in a Debug build only.
 struct ComponentGalleryView: View {
     @State private var entries = ComponentGallery.entries
-    /// Shows the redesign's sharpened look (flag `paper-sharpened`, epic #8718) whatever the
-    /// flag says, so both looks can be seen side by side in time. The snapshot tests draw today's.
-    @State private var sharpened = false
 
     var body: some View {
         ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: Paper.Space.xl) {
-                Toggle("Paper, sharpened (#8718)", isOn: $sharpened)
-                    .toggleStyle(.switch)
                 ForEach(components, id: \.self) { component in
                     VStack(alignment: .leading, spacing: Paper.Space.m) {
                         Text(component).appText(.title).fontWeight(.semibold)
@@ -27,7 +22,6 @@ struct ComponentGalleryView: View {
                 }
             }
             .padding(Paper.Space.xl)
-            .environment(\.paperSharpenedShown, sharpened)
         }
         .paperGround()
         .navigationTitle(ComponentGallery.title)
@@ -53,13 +47,24 @@ private struct GalleryEntryRow: View {
             if let why = entry.notDrawn {
                 Text(why).appText(.fine).foregroundStyle(Paper.tertiary)
             }
-            if !entry.hasView {
-                EmptyView()
-            } else if isNarrow {
-                VStack(alignment: .leading, spacing: Paper.Space.s) { looks }
-            } else {
-                HStack(alignment: .top, spacing: Paper.Space.l) { looks }
+            if entry.hasView {
+                lay { looks(sharpened: false) }
             }
+            #if os(macOS)
+            // The sharpened look is the Mac's, behind `paper-sharpened` (#8720).
+            if entry.sharpened != nil {
+                Text("Sharpened (paper-sharpened)").appText(.fine).foregroundStyle(Paper.tertiary)
+                lay { looks(sharpened: true) }
+            }
+            #endif
+        }
+    }
+
+    @ViewBuilder private func lay(@ViewBuilder _ content: () -> some View) -> some View {
+        if isNarrow {
+            VStack(alignment: .leading, spacing: Paper.Space.s) { content() }
+        } else {
+            HStack(alignment: .top, spacing: Paper.Space.l) { content() }
         }
     }
 
@@ -71,27 +76,29 @@ private struct GalleryEntryRow: View {
         #endif
     }
 
-    @ViewBuilder private var looks: some View {
+    @ViewBuilder private func looks(sharpened: Bool) -> some View {
         ForEach(GalleryLook.allCases) { look in
-            GalleryFrame(entry: entry, look: look)
+            GalleryFrame(entry: entry, look: look, sharpened: sharpened)
                 .overlay { RoundedRectangle(cornerRadius: Paper.Radius.code).strokeBorder(Paper.rule) }
         }
     }
 }
 
 /// An entry as the snapshot tests draw it: its fixed size, on the ground, in one look.
+/// `sharpened` draws its sharpened picture (#8720); either way the flag itself is not read,
+/// so a picture is the same whatever this Mac's `paper-sharpened` is.
 struct GalleryFrame: View {
     let entry: GalleryEntry
     let look: GalleryLook
-    /// The sharpened look when the gallery's switch is on; else today's, whatever the flag.
-    @Environment(\.paperSharpenedShown) private var sharpened
+    var sharpened = false
 
     var body: some View {
-        entry.view
-            .environment(\.paperSharpenedShown, sharpened ?? false)
+        let sharp = sharpened ? entry.sharpened : nil
+        (sharp?.view ?? entry.view)
             .padding(Paper.Space.m)
-            .frame(width: entry.width, height: entry.height, alignment: .topLeading)
+            .frame(width: sharp?.width ?? entry.width, height: sharp?.height ?? entry.height, alignment: .topLeading)
             .background(Paper.ground)
+            .environment(\.paperSharpenedOverride, sharpened)
             .environment(\.colorScheme, look.scheme)
             .clipped()
     }

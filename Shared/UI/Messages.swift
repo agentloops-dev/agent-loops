@@ -70,7 +70,7 @@ struct PaneBanner<Words: View, Actions: View>: View {
     /// The ×, which only an info banner has, in the sharpened look.
     private var close: (() -> Void)?
 
-    @PaperSharpened private var sharpened
+    private var sharpened = PaperSharpened()
 
     init(tone: MessageTone, symbol: String? = nil, busy: Bool = false, announcement: String,
          @ViewBuilder words: @escaping () -> Words, @ViewBuilder actions: @escaping () -> Actions) {
@@ -90,10 +90,10 @@ struct PaneBanner<Words: View, Actions: View>: View {
         return closing
     }
 
-    private var closeShown: Bool { sharpened && tone == .neutral && !busy && close != nil }
+    private var closeShown: Bool { sharpened.isOn && tone == .neutral && !busy && close != nil }
 
     /// The 3 pt state edge: the tone's tint; in the sharpened look, the `rule` for info.
-    private var edge: Color? { tone.tint.color ?? (sharpened ? Paper.rule : nil) }
+    private var edge: Color? { tone.tint.color ?? (sharpened.isOn ? Paper.rule : nil) }
 
     var body: some View {
         // Pick a layout without changing state during the chat's top inset layout (#5189).
@@ -122,7 +122,7 @@ struct PaneBanner<Words: View, Actions: View>: View {
         .padding(.leading, edge == nil ? 0 : 3)
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card)
-            .strokeBorder(sharpened ? Paper.rule : tone.line, lineWidth: 1))
+            .strokeBorder(sharpened.isOn ? Paper.rule : tone.line, lineWidth: 1))
         // The tone's 3px edge follows the corners, as on the Ask card and the web's banner (#5669).
         .paperEdge(edge, cornerRadius: Paper.Radius.card)
         .accessibilityElement(children: .contain)
@@ -133,7 +133,7 @@ struct PaneBanner<Words: View, Actions: View>: View {
     @ViewBuilder private var icon: some View {
         if busy {
             ProgressView().controlSize(.small)
-        } else if sharpened {
+        } else if sharpened.isOn {
             // Icon 16 in its tint (#8585).
             MessageIcon(tone: tone, symbol: symbol).glyph(size: 16)
         } else {
@@ -183,7 +183,7 @@ struct PaneBannerWords: View {
     let line: String
     let detail: String?
 
-    @PaperSharpened private var sharpened
+    private var sharpened = PaperSharpened()
 
     init(line: String, detail: String?) {
         self.line = line
@@ -191,7 +191,7 @@ struct PaneBannerWords: View {
     }
 
     var body: some View {
-        Text(line).fontWeight(sharpened ? .semibold : nil)
+        Text(line).fontWeight(sharpened.isOn ? .semibold : nil)
         if let detail, !detail.isEmpty {
             Text(detail).appText(.fine).foregroundStyle(Paper.secondary)
         }

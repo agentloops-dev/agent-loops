@@ -106,97 +106,9 @@ struct FolderListView: View {
 
     var body: some View {
         List(selection: $picked) {
-            // A machine asking to join as this person (#994): above everything, as it
-            // waits on an answer and its code lasts ten minutes.
-            let joining = model.people.open()
-            if !joining.isEmpty {
-                Section {
-                    ForEach(joining) { request in
-                        JoinRequestCard(request: request, you: model.people.you?.id,
-                                        isAnswering: model.people.answering.contains(request.request),
-                                        answer: { approve in Task { await model.answerJoin(request, approve: approve) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A bot stopped at its cap (#2073), for an admin, beside the machines.
-            if model.people.list?.admin == true, !model.people.capped.isEmpty {
-                Section {
-                    ForEach(model.people.capped, id: \.user) { reached in
-                        CapReachedCard(reached: reached, control: model.controlRequests, people: model.people)
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A channel identity asking to act as this person (#1762), beside the machines.
-            let linking = model.people.openLinks()
-            if !linking.isEmpty {
-                Section {
-                    ForEach(linking) { request in
-                        ChannelLinkCard(request: request, people: model.people.linkPeople,
-                                        isAnswering: model.people.answering.contains(request.request),
-                                        answer: { approve, to in Task { await model.answerLink(request, approve: approve, to: to) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A secret an agent saved on a machine of the person's, until it is theirs (#5308).
-            if !model.userScope.offers.isEmpty {
-                Section {
-                    ForEach(model.userScope.offers) { offer in
-                        SecretOfferCard(offer: offer, isAnswering: model.userScope.offerAnswers.isAnswering(offer),
-                                        failure: model.userScope.offerAnswers.failure(offer),
-                                        choose: { use in Task { await model.chooseSecretOffer(offer, useTheAgents: use) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A new client that signed in with GitHub as this person (#995), beside them.
-            let signingIn = model.signIn.open()
-            if !signingIn.isEmpty {
-                Section {
-                    ForEach(signingIn) { request in
-                        SignInRequestCard(request: request, isAnswering: model.signIn.answering.contains(request.request),
-                                          answer: { approve, code in Task { await model.answerSignIn(request, approve: approve, code: code) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // This window, not in the person's machine lock yet, and the clients asking to join it (#3490).
-            if model.lock.showsThisDevice || model.lock.recoveryCard != .none || !model.lock.open().isEmpty {
-                Section {
-                    if model.lock.showsThisDevice {
-                        ThisDeviceLockCard(place: model.lock.place, isBusy: model.lock.recoveryBusy,
-                                           askAgain: { Task { await model.askLockAgain() } },
-                                           useRecovery: { await model.useLockRecovery($0) },
-                                           startNewLock: { Task { await model.startNewLock() } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                    if model.lock.recoveryCard != .none {
-                        RecoveryKeyCard(card: model.lock.recoveryCard, isBusy: model.lock.recoveryBusy,
-                                        make: { Task { await model.makeLockRecovery() } },
-                                        dismiss: { model.dismissLockRecovery() })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                    ForEach(model.lock.open()) { request in
-                        LockJoinCard(request: request, step: model.lock.step(request),
-                                     isAnswering: model.lock.answering.contains(request.request),
-                                     failure: model.lock.failures[request.request],
-                                     compare: { Task { await model.compareLock(request) } },
-                                     approve: { Task { await model.approveLock(request) } },
-                                     deny: { Task { await model.denyLock(request) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
+            // The machine and account cards: join, cap reached, channel link, secret offer,
+            // sign-in, machine lock (#994, #2073, #1762, #5308, #995, #3490).
+            AccountCards()
             // An achievement just earned (#984): once, until closed or opened.
             if let achievement = model.achievementCard {
                 Section {
@@ -747,6 +659,9 @@ struct FolderFold: View {
     var others: [DaemonAPI.FolderSummary] = []
     /// The group's name when it is a project's: the project's name.
     var groupLabel: String? = nil
+    /// The folder a project's window drafts a new session in (#8736): its "New session" row
+    /// is at the top until the prompt is sent.
+    var draft: DaemonAPI.FolderSummary? = nil
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -765,6 +680,9 @@ struct FolderFold: View {
                 set: { folds.set(key, open: $0) })) {
                 // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
                 // A session starts from New in the window's toolbar (#7903), ⌘N or the menu.
+                if let draft {
+                    DraftSessionRow(folder: draft, place: others.isEmpty ? nil : SidebarOrder.label(draft) { model.hosts.label($0) })
+                }
                 // The folder's pinned pages (#159), before its sessions. Not while
                 // searching: the search is for sessions.
                 if fold.showsPinnedPages {
@@ -899,6 +817,31 @@ struct FolderFold: View {
                 .appText(.fine)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// The new session a project's window drafts (#8736): "New session" at the top of the list,
+/// and the folder it starts in when the project has more than one, until the prompt is sent.
+private struct DraftSessionRow: View {
+    let folder: DaemonAPI.FolderSummary
+    /// The folder's name, when the project has others.
+    let place: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("New session").lineLimit(1)
+            if let place {
+                Text(place).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .activityIcon("square.and.pencil")
+        .appText(.supporting)
+        .padding(.vertical, 2)
+        .listRowInsets(.vertical, 2)
+        .sidebarInk(.folder(folder.key))
+        .tag(SidebarItem.folder(folder.key))
+        .help(place.map { "A new session in \($0), until you send it" } ?? "A new session, until you send it")
     }
 }
 
