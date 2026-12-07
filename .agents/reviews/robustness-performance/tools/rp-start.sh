@@ -2,6 +2,7 @@
 # Start (or restart) the scratch host on /tmp/run-rp2 and time the socket's first answer.
 # Save the scratch host's command line first: ps -o command= -p $(head -1 $ROOT/daemon.lock) > $ROOT/daemon.cmd
 ROOT=/tmp/run-rp2
+for name in ${!XPC_@}; do unset "$name"; done
 P=$(head -1 $ROOT/daemon.lock 2>/dev/null)
 if [ -n "$P" ] && kill -0 $P 2>/dev/null && ps -o command= -p $P | grep -q agentsd; then kill $P; while kill -0 $P 2>/dev/null; do sleep 0.1; done; fi
 LINE=$(cat $ROOT/daemon.cmd)
