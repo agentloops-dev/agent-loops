@@ -151,7 +151,8 @@ func (s *Service) copyConfig(id string, st *limitedStore, key []byte, agents *ag
 	return controlplane.Config{Store: st, PrivateKey: key, URL: s.accountURL(id), Bind: "127.0.0.1", Port: 0,
 		Name: "Your control plane", MachineID: "hosted-" + id, PublicWeb: s.cfg.Web, PublicViews: views,
 		TrustedProxies: trusted, Hosted: true, SecretKeeper: s.cfg.Keeper, AgentsRunningGate: agents.gate, SignIn: s.cfg.CopySignIn,
-		WebPush: s.cfg.WebPush, Used: s.usedSoon(id), Log: func(line string) { s.log(id + ": " + line) }}
+		ReleaseFolder: s.cfg.ReleaseFolder,
+		WebPush:       s.cfg.WebPush, Used: s.usedSoon(id), Log: func(line string) { s.log(id + ": " + line) }}
 }
 
 // clientOf is the address a request comes from: the last X-Forwarded-For entry when the

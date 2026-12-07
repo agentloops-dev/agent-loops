@@ -51,6 +51,8 @@ the App Store. Pushing a version tag on main publishes a release. The tag starts
   from there the first time a machine asks, checks it against that release's `SHA256SUMS`,
   keeps it in its releases folder (`AGENTS_CONTROL_RELEASES`, or `releases` in its
   `--home`), and keeps only its own release and the one before it (#5786).
+  `deploy/compose.public.yaml` and `deploy/compose.hosted.yaml` set
+  `AGENTS_CONTROL_RELEASES` to `/data/releases`, in the data volume (#8835).
   `AGENTS_RELEASE_DOWNLOADS` replaces both sources, for a test or a mirror. It checks the sum, then
   the app's signature (the same team and identifier), its notarisation and its
   `CFBundleShortVersionString`. Keep these names. Keep the app in
