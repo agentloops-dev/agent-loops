@@ -15,13 +15,13 @@ struct PolicyLayersWordsTests {
         let limits = DaemonAPI.ProjectAdmissionLimits(working: 3, total: 40, pending: 20)
         #expect(PolicyLayersWords.projectValue(limits, rule: "helpers.mostNotArchived") == 40)
         #expect(PolicyLayersWords.projectValue(limits, rule: "workflows.mostOn") == nil)
-        #expect(PolicyLayersWords.projectValue(nil, rule: "helpers.mostQueued") == nil)
+        #expect(PolicyLayersWords.projectValue(nil, rule: "helpers.mostNotArchived") == nil)
     }
 
     @Test func everyRuleOfTheSpecHasARowInOneOfTheFiveSections() {
         let rules = Set(PolicyLayersWords.rows.map(\.rule))
         #expect(rules == ["permissionMode", "permissionRequests", "sandbox", "budgets.perAgent", "budgets.daily",
-                          "budgets.perAgentTokens", "budgets.dailyTokens", "helpers.mostRunning", "helpers.mostQueued", "helpers.mostNotArchived",
+                          "budgets.perAgentTokens", "budgets.dailyTokens", "helpers.mostNotArchived",
                           "workflows.mostOn", "noticeLimits.burst", "noticeLimits.waitMinutes", "archiveMyChats", "runtimes",
                           "marketplaces.allowed", "marketplaces.customServers", "environment", "connectorTools"])
         #expect(PolicyLayersWords.Section.allCases.map(\.title) == ["Permissions", "Money", "Work at once", "Your attention", "Tools"])
@@ -43,7 +43,7 @@ struct PolicyLayersWordsTests {
         #expect(!PolicyLayersWords.isLooser(mode, .string("plan"), than: cap))
         #expect(!PolicyLayersWords.isLooser(mode, .string("bypassPermissions"), than: nil))
         // Fewer is tighter, but a longer wait is.
-        #expect(PolicyLayersWords.isLooser(Self.row("helpers.mostRunning"), .int(5), than: .int(3)))
+        #expect(PolicyLayersWords.isLooser(Self.row("helpers.mostNotArchived"), .int(5), than: .int(3)))
         #expect(PolicyLayersWords.isLooser(Self.row("noticeLimits.waitMinutes"), .int(5), than: .int(10)))
         #expect(!PolicyLayersWords.isLooser(Self.row("noticeLimits.waitMinutes"), .int(30), than: .int(10)))
         #expect(PolicyLayersWords.isLooser(Self.row("budgets.daily"), .object(["amount": .int(50), "currency": .string("USD")]),

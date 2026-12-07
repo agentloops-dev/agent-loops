@@ -40,20 +40,23 @@ struct PolicyRuleRow: View {
                     .appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let rule, isFolder ? PolicyLayersWords.folderIsCapped(rule) : PolicyLayersWords.yoursIsKept(rule) {
+            if projectLine == nil, let rule, isFolder ? PolicyLayersWords.folderIsCapped(rule) : PolicyLayersWords.yoursIsKept(rule) {
                 Text("\(isFolder ? PolicyLayersWords.cappedByYours : PolicyLayersWords.keptNotUsed). \(rule.words) applies.")
                     .appText(.fine).foregroundStyle(.secondary)
             }
-            Button(PolicyLayersWords.whereFrom) { showsSource = true }
-                .paperLink()
-                .appText(.fine)
-                .disabled(rule == nil)
-                .popover(isPresented: $showsSource) {
-                    // A popover on the iPhone too, not a sheet: it is a short list.
-                    if let rule { PolicySourcePopover(row: row, rule: rule).presentationCompactAdaptation(.popover) }
-                }
+            if projectLine == nil { sourceButton }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var sourceButton: some View {
+        Button(PolicyLayersWords.whereFrom) { showsSource = true }
+            .paperLink()
+            .appText(.fine)
+            .disabled(rule == nil)
+            .popover(isPresented: $showsSource) {
+                if let rule { PolicySourcePopover(row: row, rule: rule).presentationCompactAdaptation(.popover) }
+            }
     }
 
     @ViewBuilder
@@ -96,10 +99,22 @@ struct PolicyRuleRow: View {
     }
 
     /// The most a layer above allows: a value over it is looser, so the stepper stops there.
-    private var capLimit: Int { rule?.cap?.intValue ?? Int.max }
+    private var capLimit: Int {
+        let maximum = row.rule == "helpers.mostNotArchived" ? 1000 : Int.max
+        return min(rule?.cap?.intValue ?? maximum, maximum)
+    }
 
     /// What the rule is when nothing sets it, read from its words ("5"), or 1.
-    private var defaultCount: Int { min(Int(row.unset) ?? 1, capLimit) }
+    private var defaultCount: Int {
+        let effective = row.rule == "helpers.mostNotArchived" ? rule?.value?.intValue : nil
+        return min(effective ?? Int(row.unset) ?? 1, capLimit)
+    }
+
+    private var countLabel: String {
+        if let value = yours?.intValue { return PolicyLayersWords.count(row.rule, value) }
+        if row.rule == "helpers.mostNotArchived", isFolder { return notSetWords }
+        return "\(notSetWords) (\(row.unset))"
+    }
 
     /// A whole number to step or type, from 1 to the cap, and **Not set** to leave it to the layers
     /// above and the default.
@@ -110,7 +125,7 @@ struct PolicyRuleRow: View {
             }
             Stepper(value: Binding(get: { yours?.intValue ?? defaultCount },
                                    set: { set(.int($0)) }), in: 1...capLimit) {
-                Text(yours?.intValue.map { PolicyLayersWords.count(row.rule, $0) } ?? "\(notSetWords) (\(row.unset))")
+                Text(countLabel)
                     .monospacedDigit()
             }
             .fixedSize()

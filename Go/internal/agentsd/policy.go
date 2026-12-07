@@ -298,6 +298,9 @@ func (d *Daemon) policyChanged() {
 	// The organisation's or your own layer changed: every folder's effective policy may
 	// have (#2957, contracts/policy-layers-api.md "policy/effectiveChanged").
 	Broadcast(d, wire.NotifyPolicyEffectiveChanged, wire.PolicyEffectiveRequest{})
+	for _, entry := range d.Store.Folders() {
+		d.folderChanged(store.FolderPath(entry.Folder))
+	}
 	// A limit raised in a policy lets what it held go, as cost/setLimits does (#6991). Not when
 	// the kill switch just went off: a turn it stopped does not start again by itself.
 	if !on && !flipped {
@@ -1068,11 +1071,11 @@ func helperWords(who string, total int64) string {
 
 // markHelperLimits shows the folder's helper limits as its own policy layer keeps them
 // (#2957, FR-015, #3149, #4377), not .agents/folder.json's old running/notArchived/queued,
-// and marks a folder whose limits the organisation's or your layer caps.
+// and reports the total and its source from the same policy as admission.
 func (d *Daemon) markHelperLimits(s *wire.FolderSummary) {
-	s.HelperLimitsSetBy = nil
+	folder := store.FolderPath(s.Folder.Folder)
 	var own wire.PolicyHelpers
-	if h := d.folderApprovedRules(store.FolderPath(s.Folder.Folder)).Helpers; h != nil {
+	if h := d.folderApprovedRules(folder).Helpers; h != nil {
 		own = *h
 	}
 	if l := s.Folder.HelperLimits; l != nil || own != (wire.PolicyHelpers{}) {
@@ -1083,13 +1086,8 @@ func (d *Daemon) markHelperLimits(s *wire.FolderSummary) {
 		limits.Running, limits.NotArchived, limits.Queued = nil, own.MostNotArchived, nil
 		s.Folder.HelperLimits = &limits
 	}
-	or := func(v *int64, def int64) int64 {
-		if v != nil {
-			return *v
-		}
-		return def
-	}
-	_, s.HelperLimitsSetBy = d.helperCap(or(own.MostNotArchived, defaultHelpersNotArchived))
+	total, source := d.helperTotalAndSource(folder)
+	s.EffectiveHelperTotal, s.HelperLimitsSetBy = &total, source
 }
 
 // helperLimitsRefusal is why the folder's own helper limits may not be set this high, by

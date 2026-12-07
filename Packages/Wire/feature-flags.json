@@ -52,7 +52,7 @@
     {
       "name": "session-refs",
       "title": "Session work and capacity",
-      "about": "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's working and total session limits with its queue.",
+      "about": "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.",
       "issue": 7932
     },
     {

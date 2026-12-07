@@ -79,7 +79,7 @@ struct FolderPolicyPane: View {
                             let project = PolicyLayersWords.projectValue(summary.projectLimits, rule: row.rule)
                             PolicyRuleRow(row: row, rule: effective.rules.first { $0.rule == row.rule },
                                           yours: project.map { .int($0) } ?? PolicyLayersWords.value(layer.rules, row.rule),
-                                          editable: !isSaving && !offline && host != nil && !PolicyLayersWords.retired(row.rule),
+                                          editable: !isSaving && !offline && host != nil,
                                           yourValue: yourWords(row),
                                           projectLine: project == nil ? nil : PolicyLayersWords.projectLine) { value in
                                 Task { await save(row.rule, value) }

@@ -247,40 +247,35 @@ public enum SessionWorkRefs {
 /// at Once, the same on each client.
 public enum ProjectCapacityWords {
     public static let title = "Session capacity"
-    public static let working = "Working limit"
-    public static let total = "Total limit"
-    public static let workingNote = "Executing turns and places reserved to start or resume. "
-        + "A turn confirmed blocked, such as a parent waiting on its child, releases its place."
-    public static let totalNote = "All admitted, unarchived sessions, of every role, on every machine of the project, "
-        + "including stopped sessions and sessions on offline machines."
+    public static let total = "Session limit"
+    public static let projectSource = "Set by the project."
+    public static let totalNote = "The total counts sessions until they are archived. At the limit, agents and automation cannot start a session. You can still start one."
     public static let pendingStarts = "Pending starts"
     public static let pendingStartsNote = "These requests have no admitted session yet."
     public static let pendingTurns = "Pending turns"
     public static let pendingTurnsNote = "These sessions already use a total place."
     public static let noQueue = "No pending starts or turns."
-    public static let startNowNote = "Start now moves an eligible request ahead within both limits."
+    public static let startNowNote = "Start now moves an eligible request ahead."
     public static let unavailable = "The project cannot confirm capacity. Start and resume wait."
     public static let preparing = "Before project limits take effect, each machine of the project reports its sessions."
     public static let notActive = "The project has no shared session limits yet. Applying them counts all sessions "
         + "across the project's machines, of every role, from the tightest policy of its folders."
     public static let saveLimits = "Save Limits"
     public static let turnOn = "Apply Project Limits"
-    /// The pending starts a project keeps when it has no rule (the daemon's default).
-    public static let defaultPending = 5
     public static let cancelStart = "Cancel Start"
 
     /// "3 of 3 in use".
     public static func use(_ used: Int, of limit: Int) -> String { "\(used) of \(limit) in use" }
 
-    /// "Working 2 of 3 · Total 5 of 5": the last confirmed counts.
+    /// The last confirmed total.
     public static func lastConfirmed(_ s: DaemonAPI.ProjectAdmissionSummary) -> String {
-        "Last confirmed · Working \(s.working) of \(s.limits.working) · Total \(s.total) of \(s.limits.total)"
+        "Last confirmed · Total \(s.total) of \(s.limits.total)"
     }
 
     /// The line when use is over a limit that was lowered: what still runs and what waits.
     public static func over(_ s: DaemonAPI.ProjectAdmissionSummary) -> String? {
         guard s.total > s.limits.total else { return nil }
-        return "Total \(s.total) of \(s.limits.total) · A new session can start when total use falls below "
+        return "Total \(s.total) of \(s.limits.total) · Agents and automation can start sessions when the total falls below "
             + "\(s.limits.total). Running sessions can finish."
     }
 
@@ -290,14 +285,11 @@ public enum ProjectCapacityWords {
         return [machine, w.hasSuffix(".") ? String(w.dropLast()) : w].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// "Pending starts · 3 of 5".
-    public static func startsHeading(_ n: Int, of most: Int) -> String { "\(pendingStarts) · \(n) of \(most)" }
+    public static func startsHeading(_ n: Int) -> String { "\(pendingStarts) · \(n)" }
     public static func turnsHeading(_ n: Int) -> String { "\(pendingTurns) · \(n)" }
 
-    /// The limits a person may save, as the daemon checks them: each from 1 to 1,000.
-    public static func refusal(working: Int, total: Int) -> String? {
-        if working < 1 || total < 1 { return "Each limit is at least 1." }
-        if working > 1000 || total > 1000 { return "Each limit is at most 1,000." }
+    public static func refusal(total: Int) -> String? {
+        if total < 1 || total > 1000 { return "Enter a limit from 1 to 1,000." }
         return nil
     }
 }

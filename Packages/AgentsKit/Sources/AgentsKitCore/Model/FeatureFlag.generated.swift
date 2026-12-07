@@ -58,7 +58,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
-        case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's working and total session limits with its queue."
+        case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
         case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
         case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."

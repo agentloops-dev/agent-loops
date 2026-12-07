@@ -139,13 +139,13 @@ struct SessionWorkRefsTests {
         #expect(SessionWorkRefs.waitWords("waiting for a working place") == "Waiting for a working place.")
         #expect(ProjectCapacityWords.row(machine: "Mac Studio", wait: "waiting for a total place")
                 == "Mac Studio · Waiting for a total place")
-        #expect(ProjectCapacityWords.refusal(working: 0, total: 2) != nil)
-        #expect(ProjectCapacityWords.refusal(working: 1, total: 2) == nil)
+        #expect(ProjectCapacityWords.refusal(total: 0) != nil)
+        #expect(ProjectCapacityWords.refusal(total: 2) == nil)
         let over = DaemonAPI.ProjectAdmissionSummary(active: true, available: true,
                                                      limits: .init(working: 3, total: 5, pending: 5),
                                                      working: 2, total: 6, readAt: t0)
         #expect(ProjectCapacityWords.over(over)?.hasPrefix("Total 6 of 5") == true)
-        #expect(ProjectCapacityWords.lastConfirmed(over) == "Last confirmed · Working 2 of 3 · Total 6 of 5")
+        #expect(ProjectCapacityWords.lastConfirmed(over) == "Last confirmed · Total 6 of 5")
     }
 
     /// The summary decodes what the daemon writes.

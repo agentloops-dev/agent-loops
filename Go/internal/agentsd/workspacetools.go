@@ -8,6 +8,7 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -519,12 +520,17 @@ func (d *Daemon) personSaysYes(agent wire.UUID, title, question, yes string, the
 // inside the tool's time limit. The same card open already is not asked again: the call says
 // it is still open, and the one answer does what it says once.
 func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, question, yes string, then func(yes bool) (string, error)) (string, error) {
+	// The person said yes to this card already, and a restart took it before it was done
+	// (#7511): it is done now, and the person is not asked again.
+	if d.lostYes.take(agent, title, question) {
+		return then(true)
+	}
 	for _, card := range d.cardsOpen(title) {
 		if card.agent == agent && card.question == question {
 			return yesStillOpen, nil
 		}
 	}
-	q, _ := json.Marshal([]map[string]any{{"id": "go", "prompt": question,
+	q, _ := json.Marshal([]map[string]any{{"id": yesCardField, "prompt": question,
 		"options": []map[string]string{{"id": "yes", "label": yes}, {"id": "no", "label": "Don’t"}}}})
 	t, _ := json.Marshal(title)
 	said := func(note string) bool { return strings.Contains(note, ": "+yes) }
@@ -546,6 +552,98 @@ func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, que
 		return yesStillOpen, nil
 	}
 	return then(said(note))
+}
+
+// yesCardField is the one question of a personSaysYes card: "yes" or "no".
+const yesCardField = "go"
+
+// yesCardOf is the title, question and yes label of a personSaysYes card, and false for
+// any other form.
+func yesCardOf(req wire.ElicitationRequest) (title, question, yes string, ok bool) {
+	if req.Message == nil || req.Mode.Form == nil || req.Secret != nil || req.HandOff != nil {
+		return "", "", "", false
+	}
+	props := req.Mode.Form.Value.Properties
+	if len(props) != 1 || props[0].Name != yesCardField || props[0].Title == nil || props[0].Kind.String == nil {
+		return "", "", "", false
+	}
+	choices := props[0].Kind.String.Choices
+	if len(choices) != 2 || choices[0].Value != "yes" || choices[1].Value != "no" {
+		return "", "", "", false
+	}
+	return *req.Message, *props[0].Title, choices[0].Title, true
+}
+
+// lostYesFor is how long a yes on a card that a restart took is kept for the call made again.
+const lostYesFor = time.Hour
+
+// lostYesMost bounds lostYesBook: the oldest goes first.
+const lostYesMost = 32
+
+// lostYesBook is each yes given on a personSaysYes card whose held call a restart took
+// (#7511): nothing was done, and the same call made again by the same agent does it without a
+// second card, within lostYesFor.
+type lostYesBook struct {
+	mu  sync.Mutex
+	yes []lostYes
+}
+
+type lostYes struct {
+	agent           wire.UUID
+	title, question string
+	at              time.Time
+}
+
+func (b *lostYesBook) keep(agent wire.UUID, title, question string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.dropOld()
+	if len(b.yes) == lostYesMost {
+		b.yes = b.yes[1:]
+	}
+	b.yes = append(b.yes, lostYes{agent: agent, title: title, question: question, at: nowFunc()})
+}
+
+// take is whether a yes is kept for this card, and forgets it: it does what it says once.
+func (b *lostYesBook) take(agent wire.UUID, title, question string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.dropOld()
+	for i, y := range b.yes {
+		if y.agent == agent && y.title == title && y.question == question {
+			b.yes = append(b.yes[:i], b.yes[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+func (b *lostYesBook) dropOld() {
+	cut := nowFunc().Add(-lostYesFor)
+	kept := b.yes[:0]
+	for _, y := range b.yes {
+		if y.at.After(cut) {
+			kept = append(kept, y)
+		}
+	}
+	b.yes = kept
+}
+
+// lostYesCardWords is the prompt for an answer to a personSaysYes card whose held call a
+// restart took (#7511): nothing was done, and with a yes, the same call made again does it.
+func (d *Daemon) lostYesCardWords(req wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue) (string, bool) {
+	title, question, yes, ok := yesCardOf(req)
+	if !ok {
+		return "", false
+	}
+	said, _ := text(value(content[yesCardField]))
+	if action != wire.AnswerElicitationRequestActionAccept || said != "yes" {
+		return "The person answered your card \"" + title + "\": no. Nothing was done.", true
+	}
+	d.lostYes.keep(req.AgentID, title, question)
+	return "The person answered your card \"" + title + "\": " + yes + ". Dragon Rider restarted while the card was open, " +
+		"so nothing was done yet. Call the same tool again, with the same arguments, within " + lostYesFor.String() +
+		": it goes ahead without asking the person again.", true
 }
 
 // yesStillOpen is what a call that asks with personSaysYes says when the card is not answered

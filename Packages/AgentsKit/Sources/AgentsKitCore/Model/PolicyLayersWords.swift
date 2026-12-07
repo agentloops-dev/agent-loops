@@ -224,7 +224,7 @@ public enum PolicyLayersWords {
         }
     }
     /// Under a helper rule that the project decides (#8321).
-    public static let projectLine = "The project’s limit, on every machine in it. A change here sets it for the whole project."
+    public static let projectLine = "Set by the project. A change here applies on every machine in the project."
 
 
     /// A folder value looser than yours is kept in the file and capped (US3 scenario 6).
@@ -281,12 +281,8 @@ public enum PolicyLayersWords {
         Row(rule: "budgets.perAgentTokens", title: "Tokens per agent", section: .money, kind: .tokens, unset: "No limit"),
         Row(rule: "budgets.daily", title: "Per day", section: .money, kind: .money, unset: "No limit"),
         Row(rule: "budgets.dailyTokens", title: "Tokens per day", section: .money, kind: .tokens, unset: "No limit"),
-        Row(rule: "helpers.mostRunning", title: "Helpers running in each project", section: .workAtOnce,
-            kind: .count(Array(1...10), higherIsTighter: false), unset: "No limit"),
-        Row(rule: "helpers.mostQueued", title: "Helpers queued in each project", section: .workAtOnce,
-            kind: .count(Array(1...20), higherIsTighter: false), unset: "No limit"),
-        Row(rule: "helpers.mostNotArchived", title: "Helpers in total in each project", section: .workAtOnce,
-            kind: .count(Array(1...20), higherIsTighter: false), unset: "5"),
+        Row(rule: "helpers.mostNotArchived", title: "Session limit in each project", section: .workAtOnce,
+            kind: .count([], higherIsTighter: false), unset: "5"),
         Row(rule: "workflows.mostOn", title: "Workflows turned on in each folder", section: .workAtOnce,
             kind: .count(Array(1...100), higherIsTighter: false), unset: "20"),
         Row(rule: "noticeLimits.burst", title: "Notices in a burst", section: .attention,
@@ -303,11 +299,6 @@ public enum PolicyLayersWords {
         Row(rule: "connectorTools", title: "Connector tools", section: .tools, kind: .list,
             unset: "Ask before a tool that writes"),
     ]
-
-    /// Kept visible until the Settings update in #8544.
-    public static func retired(_ rule: String) -> Bool {
-        rule == "helpers.mostRunning" || rule == "helpers.mostQueued"
-    }
 
     public static func rows(in section: Section) -> [Row] { rows.filter { $0.section == section } }
 

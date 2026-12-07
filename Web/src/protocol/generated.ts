@@ -6643,9 +6643,11 @@ export interface FolderSummary {
    */
   machine?: MachineRef;
   /**
-   * Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower
-   * number is used.
+   * The session total from the effective policy on the folder machine. A shared project total takes
+   * precedence.
    */
+  effectiveHelperTotal?: number;
+  /** The policy layer that sets effectiveHelperTotal. Absent when the default applies. */
   helperLimitsSetBy?: PolicySetBy;
   /**
    * The project's shared session limits once project admission is on (#8321). The total applies on
@@ -21821,7 +21823,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderPlugin: { required: ["folder", "name", "carries", "folderPath"], optional: ["awaitingApproval"] },
   FolderRemovedNotification: { required: ["folder"], optional: [] },
   FolderRequest: { required: ["folder"], optional: [] },
-  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "helperLimitsSetBy", "projectLimits"] },
+  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "effectiveHelperTotal", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
   FoldersListRequest: { required: ["includeArchived"], optional: [] },

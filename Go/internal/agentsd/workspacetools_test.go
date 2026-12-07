@@ -235,6 +235,80 @@ func TestAYesAfterTheHoldStillMakesTheMachine(t *testing.T) {
 	}
 }
 
+// A yes on make_machine's card after a restart took its held call (#7511): the agent is told
+// nothing was made yet, and the same call made again makes it without a second card. A no
+// says nothing was done.
+func TestAYesOnALostMakeCardMakesItOnTheNextCall(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	title := "fix-login"
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.RuntimeID, a.Title = wire.AgentStateRunning, nil, "claude", &title
+	})
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", CanMake: true}}}
+	var mu sync.Mutex
+	creates := 0
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method == wire.CallUserSetPolicy.Name {
+			return json.RawMessage(`{}`), nil
+		}
+		switch params.(wire.MachineWorkspaceCall).Method {
+		case "machines/forAgent":
+			b, _ := json.Marshal(listed)
+			return b, nil
+		case "providers/create":
+			mu.Lock()
+			creates++
+			mu.Unlock()
+			return json.RawMessage(`{"workspace":{"id":"w2","name":"second"},"joining":true}`), nil
+		}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
+	})
+	card := func(question string) wire.ElicitationRequest {
+		msg := "Claude (fix-login)" + makeCardTitle
+		req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: a.ID, Message: &msg, AskedAt: now(),
+			Mode: wire.ElicitationRequestMode{Form: &wire.ElicitationRequestModeForm{Value: wire.ElicitationSchema{
+				Properties: []wire.ElicitationSchemaProperty{{Name: yesCardField, Title: &question, IsRequired: true,
+					Kind: wire.ElicitationSchemaPropertyKind{String: &wire.ElicitationSchemaPropertyKindString{Choices: []wire.ElicitationSchemaPropertyChoice{
+						{Value: "yes", Title: "Make it"}, {Value: "no", Title: "Don’t"}}}}}}}}}}
+		d.openFormRequest(req) // a request with no live form: what a restart leaves
+		return req
+	}
+	no := card("Make a new machine, third, at DigitalOcean?")
+	c.call(t, 1, "elicitations/answer", map[string]any{"requestID": no.ID, "action": "accept", "content": map[string]any{"go": "no"}})
+	yes := card("Make a new machine, second, at DigitalOcean?")
+	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": yes.ID, "action": "accept", "content": map[string]any{"go": "yes"}})
+	waitFor(t, "both answers in its chat", func() bool {
+		said := userMessages(d, a.ID)
+		return slices.Contains(said, "The person answered your card \"Claude (fix-login) wants to make a machine\": no. Nothing was done.") &&
+			slices.Contains(said, "The person answered your card \"Claude (fix-login) wants to make a machine\": Make it. "+
+				"Dragon Rider restarted while the card was open, so nothing was done yet. Call the same tool again, with the same arguments, "+
+				"within 1h0m0s: it goes ahead without asking the person again.")
+	})
+	mu.Lock()
+	if creates != 0 {
+		t.Fatalf("%d makes before the call came again", creates)
+	}
+	mu.Unlock()
+	// The prompts started a new turn: the call comes again from it, as make_machine's handler.
+	if text, err := d.makeMachine(a.ID, map[string]json.RawMessage{"provider": json.RawMessage(`"do"`), "name": json.RawMessage(`"second"`)}); err != nil ||
+		text != "Made second. list_machines gives its public addresses once its provider has them. It joins as the host second on its first boot: wait for server.online." {
+		t.Fatal(text, err)
+	}
+	// The yes is used once: a third call asks again.
+	if d.lostYes.take(a.ID, "Claude (fix-login)"+makeCardTitle, "Make a new machine, second, at DigitalOcean?") {
+		t.Fatal("the yes was kept after its make")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if creates != 1 {
+		t.Fatalf("%d makes", creates)
+	}
+}
+
 // A make that failed says why in list_machines (#4706), not that it is no host.
 func TestAFailedMakeSaysWhyInListMachines(t *testing.T) {
 	t.Parallel()

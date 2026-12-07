@@ -7081,7 +7081,10 @@ type FolderSummary struct {
 	// The machine the folder is on, as the control plane names it (#3276). Absent on a machine that has joined no control plane: the folder is on this one.
 	Machine *MachineRef `json:"machine,omitzero"`
 
-	// Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used.
+	// The session total from the effective policy on the folder machine. A shared project total takes precedence.
+	EffectiveHelperTotal *int64 `json:"effectiveHelperTotal,omitzero"`
+
+	// The policy layer that sets effectiveHelperTotal. Absent when the default applies.
 	HelperLimitsSetBy *PolicySetBy `json:"helperLimitsSetBy,omitzero"`
 
 	// The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total.
