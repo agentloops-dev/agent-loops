@@ -203,13 +203,12 @@ func (s *Service) resumeHandingIfMarked(ctx context.Context) error {
 		s.log("this one stays frozen: the new copy took over at this address")
 		return nil
 	}
-	go s.resumeHanding(*mark)
+	go s.resumeHanding(context.WithoutCancel(ctx), *mark)
 	return nil
 }
 
 // resumeHanding finishes the handover of the mark after a restart, and keeps its move's record.
-func (s *Service) resumeHanding(mark handingMark) {
-	ctx := context.Background()
+func (s *Service) resumeHanding(ctx context.Context, mark handingMark) {
 	if s.moving.take(mark.Move) {
 		defer s.moving.release()
 	}
