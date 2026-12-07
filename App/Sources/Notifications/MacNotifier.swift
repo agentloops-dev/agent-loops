@@ -26,9 +26,14 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
     var openFolder: @MainActor (URL) -> Void = { _ in }
     /// This Mac's page, for a machine's notice (#3682): a volume almost full.
     var openMachine: @MainActor () -> Void = {}
+    /// Ask for More, for a budget's reached notice (#8676): over the window it opens in (#8735).
+    var openBudget: @MainActor (BudgetAskTarget) -> Void = { PolicyStopAsks.shared.openBudget = $0 }
     /// One of the banner's own buttons (#1170): the need's token, the answer, and the line
     /// typed for a reply.
     var answer: @MainActor (String, QuickAnswer, String?) async -> Void = { _, _, _ in }
+    /// With one main window per project (#8735): the banner's subtitle and group, by the
+    /// need and its token. Nil (the flag off, or nothing known) keeps today's banner.
+    var banner: @MainActor (Need, String) -> ProjectBanner? = { _, _ in nil }
 
     private let center = UNUserNotificationCenter.current()
     private var showing: [String: NeedID] = [:]
@@ -105,15 +110,24 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
             // The folder's own question (#531): its token names the folder.
             content.threadIdentifier = token
         }
+        // One main window per project (#8735): "project · folder", grouped by project, so
+        // the person knows which window a click opens.
+        let place = banner(need, token)
+        if let place {
+            content.subtitle = place.subtitle
+            content.threadIdentifier = place.thread
+        }
+        // Quick answers only for a question (#8589): any other card asks to be read first.
+        let answers = place == nil || ProjectBanner.keepsAnswers(need.kind) ? headline.answers : nil
         showing[token] = need.id
         Self.log.info("showing \(token, privacy: .public), alert \(alert)")
-        note("notifier: showing \(token) alert=\(alert) answers=\(headline.answers?.count ?? 0)")
+        note("notifier: showing \(token) alert=\(alert) answers=\(answers?.count ?? 0)")
         Task { [weak self, center] in
             // Its buttons first (#1170): a category must be known before the banner is.
             if NeedID.reachedBudget(fromToken: token) != nil {
                 await BannerAnswers.applyBudgetAction(to: content)
             } else {
-                await BannerAnswers.apply(headline.answers, to: content)
+                await BannerAnswers.apply(answers, to: content)
             }
             do {
                 try await center.add(UNNotificationRequest(identifier: token, content: content, trigger: nil))
@@ -180,7 +194,7 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
             let words = request.content.body
             await MainActor.run {
                 NSApp.activate()
-                PolicyStopAsks.shared.openBudget = BudgetAskTarget(budget: budget.id, until: budget.until, words: words)
+                openBudget(BudgetAskTarget(budget: budget.id, until: budget.until, words: words))
             }
         } else if let text = request.content.userInfo["agentID"] as? String, let agentID = UUID(uuidString: text) {
             let line = NeedID.noticeEntry(fromToken: request.identifier)

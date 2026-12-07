@@ -134,14 +134,7 @@ struct ContentView: View {
         } else if let kind = model.statusSecretsPage {
             StatusSecretsView(kind: kind).id(kind).paperGround()
         } else if let host = model.machinePage {
-            // A page of its own per machine, so one machine's readings never show on another's.
-            if model.runsControlPlane(host),
-               ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
-                // A machine that only runs the control plane has its level and figures (#6591).
-                ControlPlanePage(host: host).id(host).paperGround()
-            } else {
-                MachinePage(host: host).id(host).paperGround()
-            }
+            MachineDestination(host: host)
         } else if model.showsMachines {
             MachinesListPage().paperGround()
         } else if model.costTab != nil {
@@ -456,7 +449,7 @@ struct ContentView: View {
         .onAppear {
             BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
             AgentsAppDelegate.model = model
-            model.openFolderWindow = model.folderWindowOpener(openWindow)
+            model.keepWindowOpeners(openWindow)
         }
         // An agent asking to be looked at is the one thing that opens this column by
         // itself. Here rather than in the sidebar, because the sidebar may be shut,
@@ -541,6 +534,23 @@ struct ContentView: View {
         // the mood changes; the image changes with no animation.
         .onChange(of: model.iconMood, initial: true) { _, mood in
             DockMood.show(mood)
+        }
+    }
+}
+
+/// A machine's page (#3682), in the main window or a project's (#8735): a page of its own
+/// per machine, so one machine's readings never show on another's.
+struct MachineDestination: View {
+    @Environment(AppModel.self) private var model
+    let host: MachineRef
+
+    var body: some View {
+        if model.runsControlPlane(host),
+           ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+            // A machine that only runs the control plane has its level and figures (#6591).
+            ControlPlanePage(host: host).id(host).paperGround()
+        } else {
+            MachinePage(host: host).id(host).paperGround()
         }
     }
 }

@@ -17,6 +17,7 @@ enum ProjectWindowScene {
 struct ProjectWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.appearsActive) private var appearsActive
     /// Closes this window: a removed project's (#8730).
     @Environment(\.dismiss) private var dismiss
     /// The project, as the window was opened with it and is restored with it.
@@ -85,9 +86,19 @@ struct ProjectWindow: View {
                 // Restored at start-up: at the section and page it was left at (#8730).
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
                 window = opened
-                model.openFolderWindow = model.folderWindowOpener(openWindow)
+                model.keepWindowOpeners(openWindow)
             }
             .followsPick(window: $window, chat: $chat)
+            // Where a machine's or an account's notification opens (#8735): the window last
+            // opened or brought to the front.
+            .onAppear { if let key { model.lastProjectWindow = key } }
+            .onChange(of: appearsActive) {
+                if appearsActive, let key { model.lastProjectWindow = key }
+            }
+            // A budget's Ask for More, when its notification opened this window (#8735).
+            .modifier(BudgetAskPresentation(window: key?.stored ?? "") { [model] ask in
+                try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
+            })
     }
 
     /// What it keeps for the next start-up, and what it does when its project is gone (#8730).
@@ -181,6 +192,8 @@ struct ProjectWindow: View {
             return model.work.workflows(in: key.folder).first { $0.workflow.id == id }?.workflow.name
         case .pin(let path, let key):
             return model.work.pinOrView(path, in: key.folder)?.title
+        case .machine(let host):
+            return model.hosts.label(host)
         default:
             return nil
         }

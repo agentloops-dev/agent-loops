@@ -95,6 +95,8 @@ extension AppModel {
         let window = projectWindows[project] ?? FolderWindowState(key: main, project: project)
         window.windows += 1
         if projectWindows[project] == nil { projectWindows[project] = window }
+        // A notification clicked while it was closed (#8735).
+        if let pick = projectWindowPicks.removeValue(forKey: project) { window.pick = pick }
         return window
     }
 
@@ -123,10 +125,58 @@ extension AppModel {
         }
     }
 
-    /// What `openFolderWindow` is: the scene's own action, for what is not a view (a
-    /// notification, the Dock). It holds the model weakly, as the model holds it.
-    func folderWindowOpener(_ openWindow: OpenWindowAction) -> (FolderKey) -> Void {
-        { [weak self] key in self?.openWindow(forFolder: key, opening: openWindow) }
+    /// Keeps the scene's own action as `openFolderWindow` and `openProjectWindow`, for what
+    /// is not a view (a notification, the Dock). They hold the model weakly, as it holds them.
+    func keepWindowOpeners(_ openWindow: OpenWindowAction) {
+        openFolderWindow = { [weak self] key in self?.openWindow(forFolder: key, opening: openWindow) }
+        openProjectWindow = { key in openWindow(id: ProjectWindowScene.id, value: key) }
+    }
+
+    /// A session in its project's window with `project-windows` on (#8735): the window
+    /// comes forward at the session, also when it was closed. False with the flag off, or
+    /// with the session or a window's action not known yet, for what is done today.
+    @discardableResult
+    func showInProjectWindow(_ id: UUID) -> Bool {
+        guard projectWindowsOn, let agent = work.agent(id) else { return false }
+        return showInProjectWindow(folder: FolderKey(host: agent.host, folder: agent.folderPath), at: .session(id))
+    }
+
+    /// A folder's page in its project's window (#8735): where a folder's own question is.
+    @discardableResult
+    func showInProjectWindow(folder key: FolderKey, at pick: SidebarItem? = nil) -> Bool {
+        guard projectWindowsOn else { return false }
+        return show(pick ?? .folder(key), inProjectWindow: projectWindowKey(of: key))
+    }
+
+    /// The last-used project window, at `pick` when given (#8735): where a machine's or an
+    /// account's notification opens. False with none used yet.
+    @discardableResult
+    func showInLastProjectWindow(_ pick: SidebarItem?) -> Bool {
+        guard projectWindowsOn, let key = lastProjectWindow else { return false }
+        return show(pick, inProjectWindow: key)
+    }
+
+    /// A notification's subtitle and group with `project-windows` on (#8735): its project
+    /// and folder, or "Your machines" / "Your account". Nil with the flag off.
+    func projectBanner(for need: Need, token: String) -> ProjectBanner? {
+        guard projectWindowsOn else { return nil }
+        if let other = ProjectBanner.notProject(token: token) { return other }
+        let key = need.agentID.flatMap { work.agent($0) }.map { FolderKey(host: $0.host, folder: $0.folderPath) }
+            ?? FolderKey(host: .mac, folder: need.folder)
+        let summary = liveFolders.first { $0.key == key }
+        return .project(projectWindowKey(of: key), name: projectNames.name(of: summary?.project),
+                        folder: summary?.name ?? need.headline.h1)
+    }
+
+    /// Opens a project's window, or brings it forward, at `pick`: kept for the window's
+    /// state when the window is closed.
+    private func show(_ pick: SidebarItem?, inProjectWindow key: ProjectWindowKey) -> Bool {
+        guard let openProjectWindow else { return false }
+        if let pick {
+            if let window = projectWindows[key] { window.pick = pick } else { projectWindowPicks[key] = pick }
+        }
+        openProjectWindow(key)
+        return true
     }
 
     /// A session in its folder's own window, or its project's, when one is open (#1089,
@@ -192,7 +242,7 @@ struct FolderWindow: View {
             guard let key, window?.key != key else { return }
             if let window { model.closeFolderWindowState(window) }
             window = model.openFolderWindowState(key)
-            model.openFolderWindow = model.folderWindowOpener(openWindow)
+            model.keepWindowOpeners(openWindow)
         }
         .followsPick(window: $window, chat: $chat)
     }
@@ -360,6 +410,9 @@ struct FolderWindowColumns: View {
             MCPServersView(folder: key).paperGround()
         case .review(let id, let key):
             ReviewDestination(id: id, folder: key).paperGround()
+        case .machine(let host):
+            // A machine's notification, in the last-used project window (#8735).
+            MachineDestination(host: host)
         case .pin(let path, let key):
             // A pinned view, or a server's list view (#2032), as the main window draws it.
             if let pin = model.work.pinOrView(path, in: key.folder), let view = pin.view {

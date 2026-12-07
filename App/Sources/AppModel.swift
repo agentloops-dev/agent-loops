@@ -1127,6 +1127,14 @@ final class AppModel {
     /// Brings a folder's window forward, or opens it: the scene's own action, handed
     /// over by the first window to draw, for what is not a view (a notification).
     @ObservationIgnored var openFolderWindow: ((FolderKey) -> Void)?
+    /// Brings a project's window forward, or opens it (#8735): as `openFolderWindow`, by project.
+    @ObservationIgnored var openProjectWindow: ((ProjectWindowKey) -> Void)?
+    /// What a project's window picks when it opens (#8735): a notification clicked while
+    /// the window was closed, waiting for the window's state.
+    @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
+    /// The project window last in front (#8735): where a machine's or an account's
+    /// notification opens.
+    @ObservationIgnored var lastProjectWindow: ProjectWindowKey?
 
     func scrollToEnd() { scrollToEndToken += 1 }
 
@@ -1417,6 +1425,8 @@ final class AppModel {
         notifier.open = { [weak self] agentID, line in
             // A notice's line (#2860): gone to and lit once its chat has settled.
             if let line { self?.focusEntry(line) }
+            // In its project's window, also when that window is closed (#8735).
+            if self?.showInProjectWindow(agentID) == true { return }
             // In its folder's own window when one is open (#1089, Alex).
             if self?.showInFolderWindow(agentID) == true { return }
             // Its own folder first, because picking a folder empties the selection:
@@ -1424,9 +1434,26 @@ final class AppModel {
             // sidebar and a page that disagree about where you are.
             self?.openAgent(agentID)
         }
-        notifier.openFolder = { [weak self] folder in self?.openFolder(FolderKey(host: .mac, folder: folder)) }
+        notifier.openFolder = { [weak self] folder in
+            let key = FolderKey(host: .mac, folder: folder)
+            if self?.showInProjectWindow(folder: key) == true { return }
+            self?.openFolder(key)
+        }
         // The window hears only this Mac's host, so a machine's notice is this Mac's.
-        notifier.openMachine = { [weak self] in self?.machinePage = .mac }
+        notifier.openMachine = { [weak self] in
+            // In the last-used project window (#8735).
+            if self?.showInLastProjectWindow(.machine(.mac)) == true { return }
+            self?.machinePage = .mac
+        }
+        notifier.openBudget = { [weak self] target in
+            var target = target
+            // Over the last-used project window (#8735), else over the main window.
+            if let key = self?.lastProjectWindow, self?.showInLastProjectWindow(nil) == true {
+                target.window = key.stored
+            }
+            PolicyStopAsks.shared.openBudget = target
+        }
+        notifier.banner = { [weak self] need, token in self?.projectBanner(for: need, token: token) }
         notifier.answer = { [weak self] token, quick, typed in await self?.answerFromBanner(token, quick, typed: typed) }
         meetings.model = self
         #if DEBUG
@@ -1435,6 +1462,13 @@ final class AppModel {
         WalkMeeting.client = { [weak self] in self?.macClient }
         WalkMeeting.desk = meetings
         WalkNotify.also = { [weak self] method, params in
+            // A click on a banner (#8735): {"agent": id} or {"machine": true}, as the
+            // notification centre hands it over.
+            if method == "walk/banner", let click = try? params?.decode(WalkBannerClick.self) {
+                if let agent = click.agent { self?.notifier.open(agent, nil) }
+                if click.machine == true { self?.notifier.openMachine() }
+                return true
+            }
             guard method == DaemonAPI.Notification.moveChanged,
                   let change = try? params?.decode(DaemonAPI.MoveNotification.self) else { return false }
             self?.moveChanged(change)
@@ -4355,6 +4389,12 @@ final class AppModel {
     }
 
     #if DEBUG
+    /// The walk's banner click (#8735).
+    private struct WalkBannerClick: Decodable {
+        var agent: UUID?
+        var machine: Bool?
+    }
+
     /// `-open-agent <id>` opens that agent as a banner tapped at launch does: asked at
     /// once, before the lists, and opened once they arrive (#1055). A way to put a screen
     /// in front of a test that no accessibility action reaches, such as a link inside an
