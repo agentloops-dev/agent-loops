@@ -619,8 +619,6 @@ final class AppModel {
 
     /// Open Docs at a place: the list, or a doc's page.
     func showDocs(_ place: DocsPlace = DocsPlace()) {
-        // Docs is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.docs) else { return showDashboard() }
         if place.ref != nil, docsHistory.current == nil { docsHistory.go(DocsPlace()) }
         if place != docsHistory.current { docsHistory.go(place) }
         showsDocs = true
@@ -926,7 +924,7 @@ final class AppModel {
 
     /// A feature was turned off while its page was open: the home page in its place (#6572).
     func leaveHiddenPages() {
-        if (showsWork && !flags.isOn(.work)) || (showsDocs && !flags.isOn(.docs)) { showDashboard() }
+        if showsWork && !flags.isOn(.work) { showDashboard() }
     }
 
     /// The Dashboard (#5534), the home page (#5696): each work item on this Mac with its sessions,

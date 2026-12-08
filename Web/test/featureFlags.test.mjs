@@ -38,10 +38,10 @@ test("a flag is as this browser heard it last until the Mac says (#6572)", async
   try {
     const m = await load("test/flagcopy-entry.ts");
     assert.equal(m.flagOn("work"), true, "the copy, before the Mac is heard");
-    assert.equal(m.flagOn("docs"), false);
-    m.preferencesSaid({ "flag:docs": true, startRuntimeID: "x" });
+    assert.equal(m.flagOn("meeting-mode"), false);
+    m.preferencesSaid({ "flag:meeting-mode": true, startRuntimeID: "x" });
     assert.equal(m.flagOn("work"), false, "what the Mac says wins");
-    assert.deepEqual(JSON.parse(kept.get("featureFlags")), { "flag:docs": true });
+    assert.deepEqual(JSON.parse(kept.get("featureFlags")), { "flag:meeting-mode": true });
   } finally {
     Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: before });
   }

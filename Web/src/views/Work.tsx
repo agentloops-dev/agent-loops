@@ -890,7 +890,7 @@ export function WorkPage({ store, kind, ref }: { store: Store; kind: WorkKind; r
               </SideSection>
             );
           })()}
-          {flagOn("docs") && (kind === "issue" || kind === "pr") && (
+          {(kind === "issue" || kind === "pr") && (
             <WorkDocs store={store} itemRef={ref} title={item.title} body={got?.body ?? ""} asked={asked.value} />
           )}
         </aside>
