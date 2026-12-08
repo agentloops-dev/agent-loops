@@ -2,8 +2,8 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// The menu bar, the Window menu and the Dock with one main window per project (#8734,
-/// behind `project-windows`): New Project…, the Dock's menu and badge.
+/// The menu bar, the Window menu and the Dock with one main window per project (#8734):
+/// New Project…, the Dock's menu and badge.
 extension AppModel {
     /// New Project…: a folder makes a project. The system's folder panel, with the Add Folder
     /// sheet's Project under it (#2671). The new folder's project, once it is added; nil when
@@ -32,7 +32,7 @@ extension AppModel {
     }
 
     /// Keeps the Dock's badge and face up to date while the app runs, whichever windows are
-    /// open (#8734): with `project-windows` on, the main window may be closed. The badge
+    /// open (#8734): the main window may be closed. The badge
     /// counts each card once, over every project. Once.
     func keepDockTile() {
         guard !dockTileKept else { return }
@@ -56,7 +56,7 @@ extension AppModel {
     }
 }
 
-/// The Dock's menu with project windows on (#8734): the project windows, then New Session in
+/// The Dock's menu (#8734): the project windows, then New Session in
 /// the last-used project, Open Project… and Open Recent.
 @MainActor
 enum ProjectDockMenu {

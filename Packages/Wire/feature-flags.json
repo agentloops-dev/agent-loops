@@ -14,15 +14,9 @@
       "issue": 7327
     },
     {
-      "name": "project-windows",
-      "title": "Project windows",
-      "about": "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front.",
-      "issue": 8729
-    },
-    {
       "name": "section-rail",
       "title": "Section rail",
-      "about": "On the Mac, in a project's window (with project-windows on): a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time.",
+      "about": "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time.",
       "issue": 8559
     },
     {

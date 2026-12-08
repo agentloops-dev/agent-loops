@@ -111,29 +111,21 @@ extension AppModel {
         return window
     }
 
-    /// Whether one main window per project is on (#8729, the `project-windows` flag).
-    var projectWindowsOn: Bool { FeatureFlag.projectWindows.isOn(in: WindowDefaults.store) }
-
     /// The project a folder is in, as its window goes by (#8729).
     func projectWindowKey(of key: FolderKey) -> ProjectWindowKey {
         liveFolders.first { $0.key == key }.map(ProjectWindowKey.init) ?? .folder(key)
     }
 
-    /// The window of its own that a folder's sessions show in: its project's window with
-    /// `project-windows` on (#8729), else the folder's own window (#1089). Nil with none open.
+    /// The window of its own that a folder's sessions show in: its project's window
+    /// (#8729). Nil with none open.
     func ownWindow(of key: FolderKey) -> FolderWindowState? {
-        projectWindowsOn ? projectWindows[projectWindowKey(of: key)] : folderWindows[key]
+        projectWindows[projectWindowKey(of: key)]
     }
 
-    /// Opens a folder in a window of its own, or brings it forward: its project's window
-    /// with `project-windows` on (#8729), so a project never has a second one; else the
-    /// folder's own window (#1089).
+    /// Opens a folder's project in its window, or brings it forward (#8729), so a project
+    /// never has a second one.
     func openWindow(forFolder key: FolderKey, opening openWindow: OpenWindowAction) {
-        if projectWindowsOn {
-            openWindow(id: ProjectWindowScene.id, value: projectWindowKey(of: key))
-        } else {
-            openWindow(id: FolderWindowScene.id, value: key)
-        }
+        openWindow(id: ProjectWindowScene.id, value: projectWindowKey(of: key))
     }
 
     /// Keeps the scene's own action as `openFolderWindow` and `openProjectWindow`, for what
@@ -144,34 +136,31 @@ extension AppModel {
         openOpenProject = { openWindow(id: OpenProjectScene.id) }
     }
 
-    /// A session in its project's window with `project-windows` on (#8735): the window
-    /// comes forward at the session, also when it was closed. False with the flag off, or
-    /// with the session or a window's action not known yet, for what is done today.
+    /// A session in its project's window (#8735): the window comes forward at the session,
+    /// also when it was closed. False with the session or a window's action not known yet.
     @discardableResult
     func showInProjectWindow(_ id: UUID) -> Bool {
-        guard projectWindowsOn, let agent = work.agent(id) else { return false }
+        guard let agent = work.agent(id) else { return false }
         return showInProjectWindow(folder: FolderKey(host: agent.host, folder: agent.folderPath), at: .session(id))
     }
 
     /// A folder's page in its project's window (#8735): where a folder's own question is.
     @discardableResult
     func showInProjectWindow(folder key: FolderKey, at pick: SidebarItem? = nil) -> Bool {
-        guard projectWindowsOn else { return false }
-        return show(pick ?? .folder(key), inProjectWindow: projectWindowKey(of: key))
+        show(pick ?? .folder(key), inProjectWindow: projectWindowKey(of: key))
     }
 
     /// The last-used project window, at `pick` when given (#8735): where a machine's or an
     /// account's notification opens. False with none used yet.
     @discardableResult
     func showInLastProjectWindow(_ pick: SidebarItem?) -> Bool {
-        guard projectWindowsOn, let key = lastProjectWindow else { return false }
+        guard let key = lastProjectWindow else { return false }
         return show(pick, inProjectWindow: key)
     }
 
-    /// A notification's subtitle and group with `project-windows` on (#8735): its project
-    /// and folder, or "Your machines" / "Your account". Nil with the flag off.
+    /// A notification's subtitle and group (#8735): its project and folder, or "Your
+    /// machines" / "Your account".
     func projectBanner(for need: Need, token: String) -> ProjectBanner? {
-        guard projectWindowsOn else { return nil }
         if let other = ProjectBanner.notProject(token: token) { return other }
         let key = need.agentID.flatMap { work.agent($0) }.map { FolderKey(host: $0.host, folder: $0.folderPath) }
             ?? FolderKey(host: .mac, folder: need.folder)
@@ -867,12 +856,12 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
         DragonCommand.shared.tool.upgradeLegacyInstall()
     }
 
-    /// A Dock click with no window open (#8733), with `project-windows` on: the last-used
-    /// project's window, at its section and page. With none, or its project gone, the system
-    /// opens the first scene's window, which is Welcome to Dragon Rider then. The app never
+    /// A Dock click with no window open (#8733): the last-used project's window, at its
+    /// section and page. With none, or its project gone, the system opens the first scene's
+    /// window, which is Welcome to Dragon Rider. The app never
     /// quits when its last window closes; ⌘Q quits.
     @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        guard !hasVisibleWindows, let model = Self.model, model.projectWindowsOn,
+        guard !hasVisibleWindows, let model = Self.model,
               let openProjectWindow = model.openProjectWindow else { return true }
         let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
         guard case .project(let key) = WelcomeWindow.reopen(last: model.lastProjectWindow,
@@ -884,26 +873,8 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard let model = Self.model else { return nil }
         // One window per project (#8734): its windows, New Session, Open Project… and Open Recent.
-        if model.projectWindowsOn, model.openProjectWindow != nil {
-            return ProjectDockMenu.menu(model: model, target: self)
-        }
-        guard model.openFolderWindow != nil else { return nil }
-        let menu = NSMenu()
-        let folders = SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers)
-        for summary in folders {
-            let item = NSMenuItem(title: SidebarOrder.label(summary) { model.hosts.label($0) },
-                                  action: #selector(open(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = summary.key.stored
-            menu.addItem(item)
-        }
-        return menu
-    }
-
-    @MainActor @objc private func open(_ item: NSMenuItem) {
-        guard let stored = item.representedObject as? String, let key = FolderKey(stored: stored) else { return }
-        NSApp.activate()
-        Self.model?.openFolderWindow?(key)
+        guard model.openProjectWindow != nil else { return nil }
+        return ProjectDockMenu.menu(model: model, target: self)
     }
 
     /// A project window, or a recent project, from the Dock (#8734).
