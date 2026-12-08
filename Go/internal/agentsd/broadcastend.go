@@ -141,9 +141,6 @@ func (d *Daemon) saveBroadcastEnds(by func(b *broadcast) string) error {
 // succeeds after the broadcast ends, and cannot affect another broadcast or folder.
 func (d *Daemon) endWorkflowBroadcast(r wire.WorkflowEndBroadcastRequest) (wire.WorkflowSummary, error) {
 	folder := store.FolderPath(r.Folder)
-	if !d.labelledWorkflowsOn() {
-		return wire.WorkflowSummary{}, errLabelledWorkflowsOff
-	}
 	if _, err := d.oneWorkflow(folder, r.WorkflowID); err != nil {
 		return wire.WorkflowSummary{}, err
 	}
