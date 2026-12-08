@@ -761,7 +761,7 @@ struct SectionNoMatch: View {
             VStack(spacing: Paper.Space.xs) {
                 ForEach(elsewhere, id: \.self) { matches in
                     Button(matches.line) { go(matches.section) }
-                        .buttonStyle(.link)
+                        .paperLink()
                         .help(SectionSearch.goHelp(matches.section))
                 }
                 if let offline = finds.offline {
