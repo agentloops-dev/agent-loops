@@ -324,6 +324,8 @@ struct FolderWindowColumns: View {
     @State private var isNarrow = false
     /// The list as it was before the window went narrow, to put it back as it was.
     @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
+    /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
+    @State private var toastLift: CGFloat = 0
 
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
@@ -449,7 +451,8 @@ struct FolderWindowColumns: View {
                     detail(inPaneOf: pane.size.width)
                         .frame(maxHeight: .infinity)
                         // "Dismissed." with Undo, after a Needs you card (#8951).
-                        .overlay(alignment: .bottom) { CardUndoToast(window: window) }
+                        .onPreferenceChange(ToastLiftKey.self) { toastLift = $0 }
+                        .overlay(alignment: .bottom) { CardUndoToast(window: window, lift: toastLift) }
                         .animation(ResponseMotion.response, value: window.cardUndo?.id)
                     if window.terminal.isOpen, summary.exists {
                         FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
@@ -681,14 +684,17 @@ private struct FolderWindowSidebar: View {
             Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
             return .handled
         }
-        // ⌘↩ presses the picked card's primary, and Delete dismisses a picked Notice (#8951).
-        .onKeyPress(.return, phases: .down) { press in
-            guard hasRail, press.modifiers == .command, let card = pickedCard, card.kind.takesCommandReturn else {
-                return .ignored
-            }
-            model.pressPrimary(of: card, in: window)
-            return .handled
+        // ⌘↩ presses the picked card's primary (#8951). A key equivalent, so it goes before the
+        // prompt bar's Send, which has the same key; off unless the list has the keyboard.
+        .background {
+            let card = hasRail && listFocused ? pickedCard.flatMap { $0.kind.takesCommandReturn ? $0 : nil } : nil
+            Button("") { if let card { model.pressPrimary(of: card, in: window) } }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(card == nil)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
+        // Delete dismisses a picked Notice (#8951).
         .onDeleteCommand {
             if hasRail, let card = pickedCard { model.dismissPicked(card, in: window) }
         }

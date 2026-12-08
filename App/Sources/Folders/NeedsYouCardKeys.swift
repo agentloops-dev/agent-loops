@@ -109,6 +109,8 @@ extension AppModel {
 struct CardUndoToast: View {
     @Environment(AppModel.self) private var model
     let window: FolderWindowState
+    /// The prompt bar's height under it, if any (`ToastLiftKey`).
+    var lift: CGFloat = 0
 
     var body: some View {
         if let undo = window.cardUndo {
@@ -119,7 +121,7 @@ struct CardUndoToast: View {
             }
             .accessibilityAction(named: ArchiveUndo.undoLabel) { model.undoCardDismiss(undo, in: window) }
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
+            .padding(.bottom, lift + 12)
             .id(undo.id)
         }
     }
