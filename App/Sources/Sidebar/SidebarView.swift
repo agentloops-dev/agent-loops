@@ -237,5 +237,6 @@ struct SidebarToggle: View {
         .help(fits
               ? (frame.isOpen ? "Hide inspector" : "Show inspector")
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
+        .paperToolbarButton(isOn: frame.isOpen)
     }
 }

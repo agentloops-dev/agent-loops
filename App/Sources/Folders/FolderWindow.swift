@@ -525,6 +525,7 @@ private struct FolderWindowSidebar: View {
         }
         .toolbar {
             ToolbarItem { FolderNewSessionButton(window: window) }
+                .paperToolbarBackground()
         }
         .onAppear { folds.set(summary.key, open: true) }
         .onChange(of: picked) { _, picks in
@@ -573,6 +574,7 @@ private struct FolderNewSessionButton: View {
             Label("New session", toolbarIcon: "square.and.pencil")
         }
         .help(window.project == nil ? "Start a new session in this folder (⌘N)" : "Start a new session in this project (⌘N)")
+        .paperToolbarButton()
     }
 }
 
@@ -590,6 +592,7 @@ private struct FolderWindowToolbar: ToolbarContent {
     let agent: Agent?
 
     var body: some ToolbarContent {
+        // Words, not an icon: it keeps the system's look when the icon buttons are sharpened.
         ToolbarItemGroup {
             // A project's window counts only its project (#8731): no other project's sessions.
             let elsewhere = window.project == nil ? model.needingYou(besides: Set(([summary] + others).map(\.key)))
@@ -605,6 +608,8 @@ private struct FolderWindowToolbar: ToolbarContent {
                 }
                 .help("Sessions in other folders need you. Go to the first.")
             }
+        }
+        ToolbarItemGroup {
             // Here, not only in the main window's, so Session ▸ Rename… has a field in
             // this window (#1452).
             if showsChat, let agent {
@@ -617,10 +622,12 @@ private struct FolderWindowToolbar: ToolbarContent {
             }
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
+            .paperToolbarButton(isOn: window.terminal.isOpen)
             if showsChat {
                 SidebarToggle()
             }
         }
+        .paperToolbarBackground()
     }
 }
 

@@ -529,6 +529,60 @@ struct PaperIconButton: View {
     }
 }
 
+extension View {
+    /// A window toolbar's icon button (#8866). With `paper-sharpened` on, it is a
+    /// `PaperIconButtonStyle`, icon only: the icon in 28 × 28, `wash` on hover, `selection`
+    /// pressed, and `isOn` for a toggle that is on. Put `.paperToolbarBackground` on its
+    /// toolbar item too, so the system's glass does not draw under it. With the flag off, the
+    /// system draws the button as before. Keep its `Image(toolbarIcon:)`: AppKit draws a
+    /// toolbar item's asset symbol empty (#4976).
+    func paperToolbarButton(isOn: Bool = false) -> some View {
+        modifier(PaperToolbarButtonModifier(isOn: isOn))
+    }
+}
+
+private struct PaperToolbarButtonModifier: ViewModifier {
+    let isOn: Bool
+    private var sharpened = PaperSharpened()
+
+    init(isOn: Bool) {
+        self.isOn = isOn
+    }
+
+    func body(content: Content) -> some View {
+        if sharpened.isOn {
+            content
+                .labelStyle(.iconOnly)
+                .buttonStyle(PaperIconButtonStyle(isOn: isOn))
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+        } else {
+            content
+        }
+    }
+}
+
+extension ToolbarContent {
+    /// With `paper-sharpened` on, the toolbar item has no shared glass background, so its
+    /// `paperToolbarButton()`s draw on the window's paper (#8866). Off, the system draws the
+    /// glass as before.
+    func paperToolbarBackground() -> some ToolbarContent {
+        PaperToolbarBackground(content: self)
+    }
+}
+
+private struct PaperToolbarBackground<Content: ToolbarContent>: ToolbarContent {
+    let content: Content
+    private var sharpened = PaperSharpened()
+
+    init(content: Content) {
+        self.content = content
+    }
+
+    var body: some ToolbarContent {
+        content.sharedBackgroundVisibility(sharpened.isOn ? .hidden : .automatic)
+    }
+}
+
 /// A picked sidebar row (Paper v2, #4977, #4993): the selection grey with a 3px bar in the
 /// accent at its leading edge, inset as the system's sidebar selection is. The row's text
 /// stays ink. The Mac's sidebar and the Remote's both draw it, in place of the system's

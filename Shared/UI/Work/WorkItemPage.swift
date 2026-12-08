@@ -197,6 +197,7 @@ struct WorkItemPage: View {
             stepper
             WorkRefreshButton(running: reading) { asked += 1 }
         }
+        .paperToolbarBackground()
     }
     #endif
 

@@ -56,11 +56,14 @@ struct WorkView: View {
                         .disabled(!model.workHistory.canGoBack)
                         .help("Back")
                         .accessibilityLabel("Back")
+                        .paperToolbarButton()
                     Button { model.workHistory.forward() } label: { Image(toolbarIcon: "chevron.right") }
                         .disabled(!model.workHistory.canGoForward)
                         .help("Forward")
                         .accessibilityLabel("Forward")
+                        .paperToolbarButton()
                 }
+                .paperToolbarBackground()
             }
         }
     }
@@ -177,6 +180,7 @@ private struct WorkListPane: View {
                 ToolbarItem(placement: .primaryAction) {
                     WorkRefreshButton(running: list.reading || list.loadingMore) { list.asked += 1 }
                 }
+                .paperToolbarBackground()
             }
         }
         // The machines that read the forges are part of what the list asks (#6152, #6635): one that comes online, as at

@@ -352,6 +352,7 @@ struct WorkTimelinePane: View {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: state.reading) { state.asked += 1 }
             }
+            .paperToolbarBackground()
             #else
             ToolbarItemGroup(placement: .topBarTrailing) { navigationMenus }
             #endif
