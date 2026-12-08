@@ -38,6 +38,7 @@ struct TurnFootTests {
         let foot = TurnFoot.of(turn([]), steps: 0)
         #expect(foot.details.isEmpty)
         #expect(TurnFoot.of(turn([(1, .agentMessage(messageID: "m", text: "Hi"))]), steps: 1).details == ["1 s", "1 step"])
+        #expect(TurnFoot.of(turn([(0.2, .agentMessage(messageID: "m", text: "Hi"))]), steps: 0).details.isEmpty)
     }
 
     @Test func durationsUseTheLargestTwoUnits() {

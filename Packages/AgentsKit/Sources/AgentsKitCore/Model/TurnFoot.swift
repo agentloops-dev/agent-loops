@@ -20,7 +20,7 @@ public struct TurnFoot: Hashable, Sendable {
     }
 
     public var ending: Ending
-    /// From the person's message to the turn's last entry; nil when the turn has only one.
+    /// From the person's message to the turn's last entry; nil under a second.
     public var took: TimeInterval?
     public var steps: Int
     /// How many files the turn changed, the ones not listed counted too.
@@ -59,7 +59,8 @@ public struct TurnFoot: Hashable, Sendable {
             }
         }
         var took: TimeInterval?
-        if case .entry(let ask)? = turn.ask, let last = entries.last?.at, last > ask.at {
+        // Under a second says nothing: a reply's entry is stamped when it starts.
+        if case .entry(let ask)? = turn.ask, let last = entries.last?.at, last.timeIntervalSince(ask.at) >= 1 {
             took = last.timeIntervalSince(ask.at)
         }
         return TurnFoot(ending: ending, took: took, steps: steps, files: files)
