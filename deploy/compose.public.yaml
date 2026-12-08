@@ -81,6 +81,8 @@ services:
       # folder first. It is in the data volume, so a redeploy keeps the files. With no
       # folder, this control plane serves no release file.
       AGENTS_CONTROL_RELEASES: /data/releases
+      # A stable host release to offer when the control plane runs a development build.
+      AGENTS_CONTROL_RELEASE_VERSION: ${AGENTS_CONTROL_RELEASE_VERSION:-}
       # The web page at https://AGENTS_DOMAIN/ (#1459), built into the image with the control
       # plane, so the two are one version. A browser pairs there by a code from Add a
       # Browser… on a paired Mac, iPhone or iPad. Empty serves no page.

@@ -120,6 +120,17 @@ pick_version() {
 		die "no release is $version, so there is no image to pull: give --build to build this checkout, or AGENTS_VERSION=X.Y.Z for a release"
 }
 
+# A stable image offers its own release. A development image offers the last release tag.
+host_release() {
+	if [[ -n ${AGENTS_CONTROL_RELEASE_VERSION:-} ]]; then
+		printf '%s\n' "$AGENTS_CONTROL_RELEASE_VERSION"
+	elif [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		printf '%s\n' "$version"
+	else
+		"$(dirname "${BASH_SOURCE[0]}")/../../scripts/version.sh" --release
+	fi
+}
+
 # owner_of_url URL: the owner in a GitHub remote's URL (https://github.com/O/R(.git),
 # git@github.com:O/R(.git) or ssh://git@github.com/O/R), in lower case as ghcr.io names it;
 # nothing when URL is not GitHub's.

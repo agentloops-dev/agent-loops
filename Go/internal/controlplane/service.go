@@ -78,6 +78,8 @@ type Config struct {
 	// Where the public releases' files are kept for the Macs' self-update (#5786): ""
 	// keeps none, and a Mac then takes its release from the public releases itself.
 	ReleaseFolder string
+	// The host release to offer. When empty, a stable build offers its own version.
+	ReleaseVersion string
 	// Where those files come from: ReleaseDownloads when empty (a test says another).
 	ReleaseSource string
 	// Where the runtimes' toolsets machines/install puts on a server are (#1136): "" puts none.
@@ -360,6 +362,9 @@ type Service struct {
 
 // New makes a service; Start opens the store and listens.
 func New(cfg Config) (*Service, error) {
+	if cfg.ReleaseVersion != "" && !releaseVersionPattern.MatchString(cfg.ReleaseVersion) {
+		return nil, fmt.Errorf("host release version %q must be X.Y.Z", cfg.ReleaseVersion)
+	}
 	public, err := controllink.PublicKey(cfg.PrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("the control plane's key: %w", err)

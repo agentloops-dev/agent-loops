@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,7 +25,7 @@ import (
 
 // A Mac's self-update downloads its release from here first (#5786, epic #5785):
 // GET /v1/releases/<version>/<file>, for every file of the release this control plane
-// names (its own version). A Linux file that is in its server folder comes from there.
+// names. A Linux file for its own build can come from the server folder.
 // Any other file comes from the public releases the first time a machine asks: it is
 // checked against that release's SHA256SUMS, kept in ReleaseFolder, and served from there
 // after that. SHA256SUMS.sig, which no checksum lists, is kept with SHA256SUMS and passed
@@ -61,16 +62,20 @@ type releaseFiles struct {
 }
 
 func newReleaseFiles(cfg Config) *releaseFiles {
-	version := cfg.Version
-	if strings.ContainsAny(version, "-+") {
+	version := cmp.Or(cfg.ReleaseVersion, cfg.Version)
+	if !releaseVersionPattern.MatchString(version) {
 		version = ""
+	}
+	server := cfg.ServerFolder
+	if version != cfg.Version {
+		server = ""
 	}
 	source := cfg.ReleaseSource
 	if source == "" {
 		source = ReleaseDownloads
 	}
 	return &releaseFiles{folder: cfg.ReleaseFolder, source: strings.TrimSuffix(source, "/"), version: version,
-		server: cfg.ServerFolder, http: &http.Client{Timeout: 30 * time.Minute}}
+		server: server, http: &http.Client{Timeout: 30 * time.Minute}}
 }
 
 // serve answers GET /v1/releases/<version>/<file>.

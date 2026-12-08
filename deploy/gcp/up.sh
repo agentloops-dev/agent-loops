@@ -81,6 +81,7 @@ done
 [[ -z $seal_key || -s $seal_key ]] || die "$seal_key is not a key file"
 # Look before anything is made in the cloud.
 pick_version
+release_version=$(host_release)
 image_of_repo "$root"
 say "image: $image:$tag"
 # With --build, Go and Node build here (Go/scripts/go.sh and scripts/web.sh); Docker is the VM's.
@@ -265,7 +266,7 @@ tar_skip=(--exclude deploy/secrets/vapid-key)
 ((${#apns[@]})) || tar_skip+=(--exclude deploy/secrets/apns-key)
 {
 	printf '%s=%s\n' AGENTS_DOMAIN "$domain" AGENTS_VIEWS_DOMAIN "$views_domain" ACME_EMAIL "$email" \
-		AGENTS_VERSION "$tag" AGENTS_IMAGE "$image"
+		AGENTS_VERSION "$tag" AGENTS_IMAGE "$image" AGENTS_CONTROL_RELEASE_VERSION "$release_version"
 	if [[ -f $stage/deploy/.env ]]; then cat "$stage/deploy/.env"; fi
 } >"$stage/deploy/.env.new"
 rm -f "$stage/deploy/.env" "$stage/deploy/make-secrets.sh"

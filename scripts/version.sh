@@ -9,6 +9,7 @@
 #   scripts/version.sh [-C <dir>]              the version
 #   scripts/version.sh [-C <dir>] --marketing  X.Y.Z alone, for MARKETING_VERSION (Apple takes
 #                                              digits and dots): the tag's, or X.Y.(Z+1) after it
+#   scripts/version.sh [-C <dir>] --release    the version of the last release tag, or empty
 #   scripts/version.sh --selftest              checks the above in a throwaway repository
 set -eu
 
@@ -53,6 +54,9 @@ selftest() {
 	expect --marketing <<-EOF
 		0.6.1
 	EOF
+	expect --release <<-EOF
+		0.6.0
+	EOF
 	# A tag that is not X.Y.Z (a release candidate) is not a version to count from.
 	git -C "$work" tag v0.7.0-rc1
 	expect <<-EOF
@@ -83,6 +87,10 @@ case $base in
 	exit 1
 	;;
 esac
+if [ "${1:-}" = --release ]; then
+	[ -z "$tag" ] || echo "$base"
+	exit 0
+fi
 if [ "$since" = 0 ]; then
 	echo "$base"
 	exit

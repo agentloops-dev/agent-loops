@@ -52,6 +52,7 @@
 //	                            machine's own IP address, #7494)
 //	AGENTS_CONTROL_RELEASES     where release files are kept (#5786). With none, and no
 //	                            --home, this control plane serves no release file (#8835)
+//	AGENTS_CONTROL_RELEASE_VERSION  stable host release to offer, or the build's stable version
 //	AGENTS_CONTROL_KEY_FILE     the control plane's private key, raw, 0600 (made if missing)
 //	AGENTS_CONTROL_KEY          or the key itself, base64url
 //	AGENTS_CONTROL_KMS          or sealed in the store by a keeper, never on the disk in clear
@@ -524,7 +525,8 @@ func serve() {
 	text, u, port := serveAddress()
 	cfg := controlplane.Config{URL: text, Bind: value("--bind"), Port: port, Log: logs.Write, Logger: logs.Logger(),
 		ServerFolder: controlplane.ServerFolder(), ToolsetFolder: controlplane.ToolsetFolder(),
-		ReleaseSource: os.Getenv("AGENTS_RELEASE_DOWNLOADS"), ReleaseFolder: releaseFolder()}
+		ReleaseSource: os.Getenv("AGENTS_RELEASE_DOWNLOADS"), ReleaseFolder: releaseFolder(),
+		ReleaseVersion: os.Getenv("AGENTS_CONTROL_RELEASE_VERSION")}
 	serveTLS(&cfg, u)
 	serveIdentity(&cfg, u)
 	if root := value("--host-root"); root != "" {

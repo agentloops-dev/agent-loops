@@ -65,7 +65,8 @@ type Config struct {
 	Web string
 	// Where each account's control plane keeps release files (AGENTS_CONTROL_RELEASES,
 	// #5786). "" keeps none, and a machine then takes its release from the public releases.
-	ReleaseFolder string
+	ReleaseFolder  string
+	ReleaseVersion string
 	// The views' sandbox proxy's domain for the copies' pages; "" draws no views.
 	ViewsDomain string
 	// The proxies in front of this service (Caddy), whose X-Forwarded-For is believed.
