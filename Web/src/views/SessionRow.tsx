@@ -15,7 +15,7 @@ import { blockWaitNames, openBlock } from "../model/block";
 import { backgroundMark } from "../model/background";
 import { drawsUnread, folderPath } from "../model/groups";
 import { archiveDetail, archiveLine, archiveMark } from "../model/archiveWords";
-import { fileToSeeLine, reportLine } from "../model/fileToSeeWords";
+import { fileToSeeLine, reportLine, sessionRowPlaceholder } from "../model/fileToSeeWords";
 import { needsYouLine, queuedLine, rowStatus, type StatusShape } from "../model/status";
 import { Telling } from "./Telling";
 import { folderIsMissing, folderPath as missingFolderPath, missingFolderLabel } from "../model/missingFolder";
@@ -274,7 +274,9 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
           // so a row found by what it said says why (#1663). The page's row has it below.
           : inSidebar && reason ? <span class="subtitle needs-you-reason">{reason}</span>
           : inSidebar && extras?.said && !folderIsMissing(agent) ? <span class="subtitle said" title={extras.said}>{extras.said}</span>
-          : report && !(inSidebar && folderIsMissing(agent)) && <span class="subtitle report">{report}</span>}
+          : report?.trim() && !(inSidebar && folderIsMissing(agent)) ? <span class="subtitle report">{report}</span>
+          // Always two lines in the sidebar (#8914): an en dash holds the height, unread by a screen reader.
+          : inSidebar && !folderIsMissing(agent) && <span class="subtitle placeholder" aria-hidden="true">{sessionRowPlaceholder}</span>}
         {/* Its folder gone (#119), as a folder's row says it. */}
         {folderIsMissing(agent) && <span class="subtitle missing-folder" title={missingFolderPath(agent)}>⚠ {missingFolderLabel}</span>}
         {/* In the sidebar, that one line is all (#587): what it holds, waits on, runs or is
