@@ -67,6 +67,8 @@ struct ProjectWindow: View {
         .navigationTitle(AppCheckout.windowTitle(group.map(title) ?? snapshot?.title))
         .navigationSubtitle(group == nil && snapshot == nil ? "" : subtitle)
         .focusedSceneValue(\.folderWindow, window)
+        // Window ▸ "project — section · page" (#8734).
+        .projectWindowsMenuItem()
         .tint(Paper.accent)
     }
 

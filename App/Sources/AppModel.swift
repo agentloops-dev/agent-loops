@@ -1129,6 +1129,8 @@ final class AppModel {
     @ObservationIgnored var openFolderWindow: ((FolderKey) -> Void)?
     /// Brings a project's window forward, or opens it (#8735): as `openFolderWindow`, by project.
     @ObservationIgnored var openProjectWindow: ((ProjectWindowKey) -> Void)?
+    /// Opens File ▸ Open Project…'s window (#8734), for the Dock's menu.
+    @ObservationIgnored var openOpenProject: (() -> Void)?
     /// What a project's window picks when it opens (#8735): a notification clicked while
     /// the window was closed, waiting for the window's state.
     @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
@@ -1147,11 +1149,16 @@ final class AppModel {
     /// Whether the connection is kept by the model rather than by the main window (#8733):
     /// with `project-windows` on, every window can close and the app stays connected.
     @ObservationIgnored private var connectionKept = false
+    /// Whether the model keeps the Dock's badge and face (#8734), and the face it showed last.
+    @ObservationIgnored var dockTileKept = false
+    @ObservationIgnored var dockMood: IconMood?
 
     /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
     func keepConnected() {
         guard !connectionKept else { return }
         connectionKept = true
+        // The Dock's badge and face too, with no main window to keep them (#8734).
+        keepDockTile()
         Task { await stayConnected() }
     }
 

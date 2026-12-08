@@ -132,6 +132,7 @@ extension AppModel {
     func keepWindowOpeners(_ openWindow: OpenWindowAction) {
         openFolderWindow = { [weak self] key in self?.openWindow(forFolder: key, opening: openWindow) }
         openProjectWindow = { key in openWindow(id: ProjectWindowScene.id, value: key) }
+        openOpenProject = { openWindow(id: OpenProjectScene.id) }
     }
 
     /// A session in its project's window with `project-windows` on (#8735): the window
@@ -704,7 +705,12 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        guard let model = Self.model, model.openFolderWindow != nil else { return nil }
+        guard let model = Self.model else { return nil }
+        // One window per project (#8734): its windows, New Session, Open Project… and Open Recent.
+        if model.projectWindowsOn, model.openProjectWindow != nil {
+            return ProjectDockMenu.menu(model: model, target: self)
+        }
+        guard model.openFolderWindow != nil else { return nil }
         let menu = NSMenu()
         let folders = SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers)
         for summary in folders {
@@ -721,6 +727,32 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
         guard let stored = item.representedObject as? String, let key = FolderKey(stored: stored) else { return }
         NSApp.activate()
         Self.model?.openFolderWindow?(key)
+    }
+
+    /// A project window, or a recent project, from the Dock (#8734).
+    @MainActor @objc func openProject(_ item: NSMenuItem) {
+        guard let stored = item.representedObject as? String, let key = ProjectWindowKey(stored: stored) else { return }
+        NSApp.activate()
+        Self.model?.lastProjectWindow = key
+        Self.model?.openProjectWindow?(key)
+    }
+
+    /// New Session in the last-used project, from the Dock (#8734).
+    @MainActor @objc func newSession(_ item: NSMenuItem) {
+        guard let stored = item.representedObject as? String, let key = ProjectWindowKey(stored: stored) else { return }
+        NSApp.activate()
+        Self.model?.newSessionInProject(key)
+    }
+
+    /// Open Project…, from the Dock (#8734).
+    @MainActor @objc func showOpenProject(_ item: NSMenuItem) {
+        NSApp.activate()
+        Self.model?.openOpenProject?()
+    }
+
+    /// Open Recent ▸ Clear Menu, from the Dock (#8734).
+    @MainActor @objc func clearRecent(_ item: NSMenuItem) {
+        Self.model?.recentProjects.clear()
     }
 }
 
