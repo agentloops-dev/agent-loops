@@ -47,7 +47,6 @@ struct WorkflowPage: View {
     /// opening another in this same view — lets those go (#285). A bigger page of the
     /// same workflow is not a leaving.
     @State private var runsHeld: RunsHeld?
-    @AppStorage(FeatureFlag.labelledWorkflows.key, store: WindowDefaults.store) private var labelledWorkflowsOn = false
     @State private var confirmsDelete = false
     /// Which half of the page is on show (#863). Kept when another workflow is opened,
     /// so someone reading runs goes on reading runs.
@@ -389,7 +388,7 @@ struct WorkflowPage: View {
     }
 
     private func showsBroadcasts(_ summary: WorkflowSummary) -> Bool {
-        labelledWorkflowsOn && summary.workflow.to != nil
+        summary.workflow.to != nil
     }
 
     private func statusRow(_ line: WorkflowStatusLine) -> some View {

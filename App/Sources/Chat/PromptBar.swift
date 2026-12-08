@@ -353,7 +353,7 @@ struct PromptBar: View {
                         SessionLabelEditor(agent: agent)
                             .fixedSize(horizontal: true, vertical: false)
                         // Its lead, said as the runtime is: it changes in the sidebar (#7539).
-                        if model.sessionParentsOn, let lead = model.lead(of: agent) {
+                        if let lead = model.lead(of: agent) {
                             Text(SessionParents.under(SessionParents.title(lead)))
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
@@ -1330,14 +1330,27 @@ struct PromptBar: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
     }
 
+    /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
+    /// to ("Unassigned" when nothing is), with the name in its tooltip and at the top of
+    /// its list.
     private var draftCharge: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Menu {
-                Button("Search issues and epics…") { pickingCharge = true }
-                Button("Clear choice") { draftWorkRefs = nil }
-            } label: {
-                Text("Charge to · \(SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))")
+            SelectCapsule(name: "Charge to",
+                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text)) { dismiss in
+                SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
+                    dismiss()
+                    // After the popover has closed: a sheet does not open over one closing.
+                    Task { @MainActor in pickingCharge = true }
+                }
+                SelectChoice(title: "Clear choice", description: nil, isChosen: false) {
+                    draftWorkRefs = nil
+                    dismiss()
+                }
+                .disabled(draftWorkRefs == nil)
             }
+            .accessibilityLabel("Charge to")
+            // Level with the pills beside it; the caption hangs below.
+            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
             // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
             if let caption = PromptBarFolder.caption(model.observedFolder(folderKey), projectName: model.projectNames.name(of:)) {
                 Text(caption)

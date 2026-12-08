@@ -191,7 +191,7 @@ func TestAWaitEnds(t *testing.T) {
 	wait := func(id int) chan string {
 		answered := make(chan string, 1)
 		go func() {
-			text, _ := m.tool(id, "wait_for_event", map[string]any{"events": "lease.granted", "until_minutes": 10})
+			text, _ := m.tool(id, "wait_for_event", map[string]any{"events": "lease.released", "until_minutes": 10})
 			answered <- text
 		}()
 		waitFor(t, "the wait", func() bool { w := d.Store.Agent(a.ID).EventWait; return w != nil && w.Ending == nil })
@@ -199,17 +199,17 @@ func TestAWaitEnds(t *testing.T) {
 	}
 	answered := wait(2)
 	c.call(t, 1, "events/cancelWait", map[string]any{"agentID": a.ID})
-	if text := <-answered; text != "The person ended your wait for lease.granted. Do not carry on with what needed it, and do not wait for it again: end your turn. The person will tell you when to go on." {
+	if text := <-answered; text != "The person ended your wait for lease.released. Do not carry on with what needed it, and do not wait for it again: end your turn. The person will tell you when to go on." {
 		t.Fatal(text)
 	}
 	if e := c.callError(t, 2, "events/cancelWait", map[string]any{"agentID": a.ID}); e.Message != "That agent is not waiting on anything." {
 		t.Fatal(e.Message)
 	}
 	answered = wait(3)
-	if text, _ := m.tool(4, "cancel_wait", nil); text != "Stopped waiting for lease.granted." {
+	if text, _ := m.tool(4, "cancel_wait", nil); text != "Stopped waiting for lease.released." {
 		t.Fatal(text)
 	}
-	if text := <-answered; text != "Stopped waiting for lease.granted." {
+	if text := <-answered; text != "Stopped waiting for lease.released." {
 		t.Fatal(text)
 	}
 	answered = wait(5)
@@ -220,25 +220,25 @@ func TestAWaitEnds(t *testing.T) {
 		a.EventWait = &w
 	})
 	d.waitDeadlinesPassed()
-	if text := <-answered; !strings.HasPrefix(text, "Your wait for lease.granted timed out at ") || !strings.Contains(text, " with no match. ") || !strings.HasSuffix(text, "check the state now, by its ref, before you go on.") {
+	if text := <-answered; !strings.HasPrefix(text, "Your wait for lease.released timed out at ") || !strings.Contains(text, " with no match. ") || !strings.HasSuffix(text, "check the state now, by its ref, before you go on.") {
 		t.Fatal(text)
 	}
 	// A second wait replaces the first, which hears so.
 	answered = wait(6)
 	second := make(chan string, 1)
 	go func() {
-		text, _ := m.tool(7, "wait_for_event", map[string]any{"events": "lease.released", "until_minutes": 10})
+		text, _ := m.tool(7, "wait_for_event", map[string]any{"events": "agent.finished", "until_minutes": 10})
 		second <- text
 	}()
-	if text := <-answered; text != "Replaced your earlier wait on lease.granted. " {
+	if text := <-answered; text != "Replaced your earlier wait on lease.released. " {
 		t.Fatal(text)
 	}
 	waitFor(t, "the second wait", func() bool {
 		w := d.Store.Agent(a.ID).EventWait
-		return w != nil && w.Patterns[0].Name == "lease.released"
+		return w != nil && w.Patterns[0].Name == "agent.finished"
 	})
 	c.call(t, 3, "agents/stop", map[string]any{"agentID": a.ID})
-	if text := <-second; text != "Replaced your earlier wait on lease.granted. You were stopped, which ended your wait for lease.released." {
+	if text := <-second; text != "Replaced your earlier wait on lease.released. You were stopped, which ended your wait for agent.finished." {
 		t.Fatal(text)
 	}
 }
