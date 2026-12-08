@@ -16,4 +16,5 @@ export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "section-rail", title: "Section rail", about: "On the Mac, in a project's window: a rail of five sections at the left (Sessions, Work, Machines, Reports and Status), and the sidebar lists one section at a time.", issue: 8559 },
   { name: "session-refs", title: "Session work and capacity", about: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.", issue: 7932 },
   { name: "session-summary", title: "Session summary", about: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.", issue: 7318 },
+  { name: "settings-sharpened", title: "Settings, sharpened", about: "On the Mac: App Settings (⌘,) is one window for every project, with a search field and the rail's groups You, This app, Agents, Machines and Control plane, drawn with the approved rows; Project Settings and Folder Settings are sheets on the approved design.", issue: 8750 },
 ];

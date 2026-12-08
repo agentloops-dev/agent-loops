@@ -212,9 +212,13 @@ struct SectionSearchField: View {
     @Binding var query: String
     /// The section it searches (#8739): only the one on show.
     var section: SectionRail.Section = .sessions
+    /// The words in the empty field, for a list that is not a section's: App Settings' rail (#8751).
+    var placeholder: String?
+    /// Where ⌘F puts the focus, for a window that has no Find menu item of its own (#8751).
+    var focus: FocusState<Bool>.Binding?
 
     private var prompt: String {
-        section == .sessions ? SessionSearchWords.prompt : SectionSearch.prompt(section)
+        placeholder ?? (section == .sessions ? SessionSearchWords.prompt : SectionSearch.prompt(section))
     }
 
     var body: some View {
@@ -222,9 +226,7 @@ struct SectionSearchField: View {
             Image(icon: "magnifyingglass")
                 .foregroundStyle(Paper.tertiary)
                 .accessibilityHidden(true)
-            TextField(prompt, text: $query)
-                .textFieldStyle(.plain)
-                .accessibilityLabel(prompt)
+            field
             if !query.isEmpty {
                 PaperIconButton("Clear the search", icon: "xmark.circle.fill", look: .inField) { query = "" }
             }
@@ -236,6 +238,14 @@ struct SectionSearchField: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
         .padding(.horizontal, Paper.Space.m)
         .padding(.bottom, Paper.Space.s)
+    }
+
+    @ViewBuilder
+    private var field: some View {
+        let field = TextField(prompt, text: $query)
+            .textFieldStyle(.plain)
+            .accessibilityLabel(prompt)
+        if let focus { field.focused(focus) } else { field }
     }
 }
 

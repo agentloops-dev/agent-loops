@@ -14,6 +14,8 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case sessionRefs = "session-refs"
     /// Session summary (#7318).
     case sessionSummary = "session-summary"
+    /// Settings, sharpened (#8750).
+    case settingsSharpened = "settings-sharpened"
 
     /// What Settings calls it.
     public var title: String {
@@ -23,6 +25,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sectionRail: "Section rail"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
+        case .settingsSharpened: "Settings, sharpened"
         }
     }
 
@@ -34,6 +37,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sectionRail: "On the Mac, in a project's window: a rail of five sections at the left (Sessions, Work, Machines, Reports and Status), and the sidebar lists one section at a time."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
+        case .settingsSharpened: "On the Mac: App Settings (⌘,) is one window for every project, with a search field and the rail's groups You, This app, Agents, Machines and Control plane, drawn with the approved rows; Project Settings and Folder Settings are sheets on the approved design."
         }
     }
 
@@ -45,6 +49,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sectionRail: 8559
         case .sessionRefs: 7932
         case .sessionSummary: 7318
+        case .settingsSharpened: 8750
         }
     }
 }
