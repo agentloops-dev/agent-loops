@@ -101,6 +101,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
+    @Environment(\.paperRowMatch) private var matchWords
     @Environment(\.paperInteraction) private var interaction
     #if os(macOS)
     @Environment(\.appearsActive) private var appearsActive
@@ -146,7 +147,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             VStack(alignment: .leading, spacing: isReading ? Paper.Space.xs : 2) {
                 HStack(spacing: Paper.Space.s) {
                     PaperRowTitleLine(placeShare: 0.4) {
-                        Text(title)
+                        PaperRowMatch.title(title, words: matchWords)
                             .appText(isReading ? .reading : .supporting)
                             .fontWeight(isUnread ? .semibold : .regular)
                             .foregroundStyle(availability == .available ? Paper.ink : Paper.secondary)
@@ -362,12 +363,35 @@ extension EnvironmentValues {
     @Entry var paperRowSelected = false
     /// Set by the list on the row a drag is over: the 2 pt accent line.
     @Entry var paperRowDropTarget = false
+    /// Set by a list under a search (#8739): the words its rows' titles show as a match.
+    @Entry var paperRowMatch = ""
+}
+
+/// A search match in a row's title (#8583, #8739): the words semibold on `well`, with the
+/// accent line under them. The rest of the title is as it was.
+enum PaperRowMatch {
+    static func title(_ title: String, words: String) -> Text {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty,
+              let found = title.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) else {
+            return Text(title)
+        }
+        var match = AttributedString(title[found])
+        match.backgroundColor = Paper.well
+        let marked = Text(match).fontWeight(.semibold).underline(true, color: Paper.accent)
+        return Text("\(String(title[..<found.lowerBound]))\(marked)\(String(title[found.upperBound...]))")
+    }
 }
 
 extension View {
     /// Draws a `PaperRow` (or a `PaperGroupHeader`) as the chosen row.
     func paperRowSelected(_ isSelected: Bool = true) -> some View {
         environment(\.paperRowSelected, isSelected)
+    }
+
+    /// Draws the words of a search as a match in the titles of the `PaperRow`s in it (#8739).
+    func paperRowMatch(_ words: String) -> some View {
+        environment(\.paperRowMatch, words)
     }
 
     /// Draws a `PaperRow` or a `PaperGroupHeader` as the place a drag would drop on.
