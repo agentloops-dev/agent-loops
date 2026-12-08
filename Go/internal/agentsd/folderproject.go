@@ -90,7 +90,7 @@ type folderConfigStamp struct {
 
 func stampFolderConfig(folder string) folderConfigStamp {
 	var s folderConfigStamp
-	if fi, err := os.Lstat(filepath.Join(folder, ".agents")); err == nil {
+	if fi, err := os.Lstat(filepath.Join(folder, ".agents")); err == nil { //nolint:gosec // G703: a folder this host lists; only asks what .agents is
 		s.agentsOK, s.agentsMode = true, fi.Mode()
 	}
 	if fi, err := os.Stat(folderConfigPath(folder)); err == nil {
