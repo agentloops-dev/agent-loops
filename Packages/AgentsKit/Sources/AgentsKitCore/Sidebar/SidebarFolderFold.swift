@@ -40,6 +40,11 @@ public struct SidebarFolderFold {
     /// their last activity, so a working session does not climb past the pointer with
     /// every line it writes (as folders stopped doing, #357).
     public private(set) var sessions: [Agent] = []
+    /// `sessions` as the tree needs them (#8922). With `readsAgents` off and no search, the
+    /// only list filled: `groups`, `sessions` and `archived` stay empty.
+    public private(set) var members: [SidebarTree.Member] = []
+    /// How many archived sessions the shelf holds, read off its counts (#8922).
+    private var archivedHeld = 0
     /// While a search names an epic (#3900): every session it found here, pinned, live and
     /// archived, under its issue's heading. `sessions`, `pinned` and `archived` are then empty.
     public private(set) var issueGroups: [SidebarIssueGroup] = []
@@ -78,7 +83,7 @@ public struct SidebarFolderFold {
     /// How many archived sessions the fold says it holds: the host's count while there is
     /// no search, since the client holds a page of them only while the fold is open (#165).
     public func archivedCount(_ summary: DaemonAPI.FolderSummary?) -> Int {
-        isSearching ? archived.count : max(summary?.counts[.archived] ?? 0, archived.count)
+        isSearching ? archived.count : max(summary?.counts[.archived] ?? 0, archived.count, archivedHeld)
     }
 
     /// Whether the folder has an Archived fold to draw: never while it is folded.
@@ -106,8 +111,14 @@ public struct SidebarFolderFold {
     /// groups turned on (#846): with Pinned on, the pinned workflows are out of Workflows. `alsoIn` is the
     /// project's other folders (#3278): their live sessions are listed with this folder's,
     /// and only this folder's pages, workflows and archive are the fold's.
+    ///
+    /// With `readsAgents` off (#8922), and no search, it reads each shelf's `members` and
+    /// counts, never its sessions, so a view that makes it is drawn again only when a
+    /// session comes, goes or moves, not each time one writes a line. Its rows then read
+    /// their sessions by id.
     public init(_ key: FolderKey, label: String, in work: AgentsModel, query: String = "", isOpen: Bool,
-                on: Set<SidebarSmartRow> = SidebarSmartRow.all, alsoIn: [FolderKey] = []) {
+                on: Set<SidebarSmartRow> = SidebarSmartRow.all, alsoIn: [FolderKey] = [],
+                readsAgents: Bool = true) {
         self.key = key
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         self.query = words
@@ -130,6 +141,15 @@ public struct SidebarFolderFold {
         archivedWorkflows = workflows.filter(\.isArchived)
 
         let shelf = work.shelf(key)
+        // Not the pinned sessions either: the smart group draws them.
+        if !readsAgents, matcher == nil {
+            members = ([shelf] + alsoIn.map { work.shelf($0) }).flatMap(\.members).sorted {
+                $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString
+            }
+            hasLive = !members.isEmpty
+            archivedHeld = shelf.archivedHeld
+            return
+        }
         let pinned = !pinsOn ? [] : ([key] + alsoIn).flatMap { folder in
             work.pinnedSessions(in: folder.folder).compactMap { work.agent($0) }
                 .filter { $0.host == folder.host && $0.state != .archived }
@@ -146,6 +166,7 @@ public struct SidebarFolderFold {
         }
         // A smart group may list a session too: it does not leave its folder's list (#5917).
         sessions = groups.flatMap(\.agents).sorted { $0.createdAt > $1.createdAt }
+        members = sessions.map(SidebarTree.Member.init)
         let archived = shelf.groups[.archived] ?? []
         self.archived = matcher.map { archived.filter($0.matches) } ?? archived
         // A search for an epic (#3900): no smart group takes a session from its issue's
@@ -153,7 +174,7 @@ public struct SidebarFolderFold {
         if matcher != nil, SidebarIssueGroup.isOn(query: words, in: work) {
             let found = sessions + self.archived
             issueGroups = SidebarIssueGroup.groups(found, in: work)
-            (self.pinned, sessions, self.archived) = ([], [], [])
+            (self.pinned, sessions, members, self.archived) = ([], [], [], [])
         }
     }
 }
