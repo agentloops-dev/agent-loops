@@ -6048,7 +6048,7 @@ extension AppModel: WorkModel {
     func openOutside(_ place: WorkOutside) -> Bool {
         switch place {
         case let .machine(host): machinePage = host
-        case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .workAtOnce)
+        case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .policy)
         case let .autopilot(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .autopilot)
         }
         return true
