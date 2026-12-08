@@ -41,8 +41,10 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .modifier(WindowToasts())
         }
-        .frame(width: WelcomeWindow.width, height: WelcomeWindow.height)
-        .background(FixedWindowSize())
+        // 860 wide, fixed, and 560 tall at least: the main scene's window takes its content's
+        // size (`AgentsApp`); the main window's floor lets it grow taller.
+        .frame(width: WelcomeWindow.width)
+        .frame(minHeight: WelcomeWindow.height, maxHeight: .infinity)
         .paperGround()
         .navigationTitle(WelcomeWindow.title)
         .onAppear { model.keepWindowOpeners(openWindow) }
@@ -243,30 +245,6 @@ struct WelcomeView: View {
                 model.isOnThisMac($0.key.host) && Folder.standardize($0.key.folder) == folder
             }) else { return }
             open(ProjectWindowKey(summary))
-        }
-    }
-}
-
-/// Holds the window at the content's size (the no-project window is fixed, #8589), and gives
-/// the window back its resize when the content goes, as the flag turned off.
-private struct FixedWindowSize: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Holder() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    static func dismantleNSView(_ nsView: NSView, coordinator: ()) {
-        nsView.window?.styleMask.insert(.resizable)
-    }
-
-    private final class Holder: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window else { return }
-            window.styleMask.remove(.resizable)
-            // Its content's own size: 860 × 560, with the control plane's banner over it when shown.
-            DispatchQueue.main.async { [weak window] in
-                guard let window, let fit = window.contentView?.fittingSize, fit.height > 0 else { return }
-                window.setContentSize(NSSize(width: WelcomeWindow.width, height: max(fit.height, WelcomeWindow.height)))
-            }
         }
     }
 }

@@ -10,7 +10,7 @@ public enum WelcomeWindow {
     public static let menuItem = "Welcome to Dragon Rider"
     /// The window's title.
     public static let title = "Dragon Rider"
-    /// Its size: fixed.
+    /// Its size: 860 wide, fixed, and 560 tall at least.
     public static let width: Double = 860
     public static let height: Double = 560
 

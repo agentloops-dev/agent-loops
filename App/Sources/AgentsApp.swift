@@ -47,6 +47,9 @@ struct AgentsApp: App {
                 .onChange(of: appearance, initial: true) { Appearance.apply(appearance) }
         }
         .defaultSize(width: 1_100, height: 720)
+        // The window is its content's size: any size from the main window's least, and with
+        // project windows on, Welcome to Dragon Rider's fixed 860 × 560 (#8733).
+        .windowResizability(.contentSize)
         .commands {
             AgentsCommands(model: model, requests: requests, frame: frame, terminal: terminal)
         }
