@@ -1044,8 +1044,8 @@ func (d *Daemon) markRead(id wire.UUID) {
 }
 
 func (d *Daemon) registerAttention() {
-	On(d, wire.CallAttentionPending, func(ctx context.Context, c *Client, _ wire.ProjectScope) (wire.AttentionPending, error) {
-		return d.attentionPending(), nil
+	On(d, wire.CallAttentionPending, func(ctx context.Context, c *Client, r wire.ProjectScope) (wire.AttentionPending, error) {
+		return d.attentionPendingOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallPresenceReport, func(ctx context.Context, c *Client, r wire.PresenceReport) (wire.Empty, error) {
 		d.reportPresence(c, r)

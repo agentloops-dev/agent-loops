@@ -143,8 +143,8 @@ func (d *Daemon) register() {
 
 // registerQuestionsAndRuntimes serves questions and runtime calls.
 func (d *Daemon) registerQuestionsAndRuntimes() {
-	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, _ wire.ProjectScope) ([]wire.PermissionRequest, error) {
-		return d.pendingPermissions(), nil
+	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, r wire.ProjectScope) ([]wire.PermissionRequest, error) {
+		return d.pendingPermissionsOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallPermissionsAnswer, func(ctx context.Context, c *Client, r wire.AnswerRequest) (wire.Empty, error) {
 		d.mu.Lock()
@@ -160,8 +160,8 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 		}
 		return wire.Empty{}, Invalid("no such question is waiting")
 	})
-	On(d, wire.CallElicitationsPending, func(ctx context.Context, c *Client, _ wire.ProjectScope) ([]wire.ElicitationRequest, error) {
-		return d.pendingElicitations(), nil
+	On(d, wire.CallElicitationsPending, func(ctx context.Context, c *Client, r wire.ProjectScope) ([]wire.ElicitationRequest, error) {
+		return d.pendingElicitationsOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallElicitationsAnswer, func(ctx context.Context, c *Client, r wire.AnswerElicitationRequest) (wire.Empty, error) {
 		if !d.once(r.SendID) {
@@ -177,7 +177,7 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 // registerAgentCalls serves folders/list, folders/add and the agents/ calls.
 func (d *Daemon) registerAgentCalls() {
 	On(d, wire.CallFoldersList, func(ctx context.Context, c *Client, r wire.FoldersListRequest) ([]wire.FolderSummary, error) {
-		return d.folders(r.IncludeArchived), nil
+		return d.foldersOf(r.IncludeArchived, projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallFoldersAdd, func(ctx context.Context, c *Client, r wire.AddFolderRequest) (wire.FolderSummary, error) {
 		// The project picked in the Add Folder sheet (#2671), written as the folder is added,
@@ -302,6 +302,12 @@ func (d *Daemon) folderPaths() []string {
 }
 
 func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
+	return d.foldersOf(includeArchived, "")
+}
+
+// foldersOf is folders, only those of project when it is not "" (#8955): a folder of
+// another project is not summed.
+func (d *Daemon) foldersOf(includeArchived bool, project string) []wire.FolderSummary {
 	records := map[string]wire.Folder{}
 	for _, p := range d.Store.Folders() {
 		records[store.FolderPath(p.Folder)] = p
@@ -315,6 +321,9 @@ func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
 	}
 	var out []wire.FolderSummary
 	for f := range folders {
+		if project != "" && projectOfFolder(f) != project {
+			continue
+		}
 		// Each folder's live records, and its archived ones as the store keeps them summed
 		// (#4510), not every record copied.
 		agents := d.Store.LiveAgentsIn(f)
@@ -673,6 +682,17 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 	// asked: a client sees a session archived or brought back. No page.
 	case r.ChangedSince != nil:
 		agents = d.Store.AgentsChangedSince(r.ChangedSince.Revision)
+	// A project's list reads only the records of its folders (#8955).
+	case projectAsked(r.Project) != "":
+		archived := r.IncludeArchived || r.ArchivedOnly
+		for f := range d.projectFolders(projectAsked(r.Project)) {
+			if archived {
+				agents = append(agents, d.Store.AgentsIn(f)...)
+			} else {
+				agents = append(agents, d.Store.LiveAgentsIn(f)...)
+			}
+		}
+		latestFirst(agents)
 	case r.IncludeArchived || r.ArchivedOnly:
 		agents = d.Store.Agents()
 	// A list with no archived agent in it reads only the live records (#4510).
@@ -716,7 +736,7 @@ func listAgentsKeeps(a *wire.Agent, r wire.ListRequest, after *wire.ListCursor, 
 		return false
 	}
 	// The project's sessions on this machine (#3276): those whose folder names it.
-	if r.Project != nil && projects.of(a) != *r.Project {
+	if p := projectAsked(r.Project); p != "" && projects.of(a) != p {
 		return false
 	}
 	if c := after; c != nil && !r.ArchivedOnly && (a.LastActivityAt > c.LastActivityAt || a.LastActivityAt == c.LastActivityAt && a.ID <= c.ID) {
