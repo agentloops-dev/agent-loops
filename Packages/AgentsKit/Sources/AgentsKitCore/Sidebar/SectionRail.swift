@@ -38,6 +38,64 @@ public enum SectionRail {
         }
     }
 
+    /// A rail item's badge (#8565): a number on Sessions and Machines, a dot on Status. Each
+    /// counts only the window's project; Work and Reports have none.
+    public enum Badge: Hashable, Sendable {
+        /// How many wait on the person: a ring in `tint.attention`.
+        case count(Int)
+        /// A dot in the failure or warning tint, with its reason in words.
+        case dot(Dot)
+
+        public struct Dot: Hashable, Sendable {
+            public enum Tone: Hashable, Sendable { case warning, failure }
+            public let tone: Tone
+            /// The reason, for the help tag and VoiceOver. A row in Status says it too.
+            public let words: String
+
+            public init(tone: Tone, words: String) {
+                self.tone = tone
+                self.words = words
+            }
+        }
+
+        /// The ring's words: the count, "99+" over 99.
+        public static func ring(_ count: Int) -> String { count > 99 ? "99+" : "\(count)" }
+
+        /// What the help tag and VoiceOver say after the name: "2 need you", or the dot's reason.
+        public var words: String {
+            switch self {
+            case .count(let count): count == 1 ? "1 needs you" : "\(count) need you"
+            case .dot(let dot): dot.words
+            }
+        }
+    }
+
+    /// The badge of `section`, or nil for none. `sessions`: the project's Needs you rows and
+    /// its Ask cards, with the machine and account cards that every window counts (#8731).
+    /// `machines`: this project's machines that need something. `status`: the Status dot.
+    public static func badge(of section: Section, sessions: Int, machines: Int, status: Badge.Dot?) -> Badge? {
+        switch section {
+        case .sessions: sessions > 0 ? .count(sessions) : nil
+        case .machines: machines > 0 ? .count(machines) : nil
+        case .status: status.map(Badge.dot)
+        // Reports keeps today's dot on its Cost row until the daily limit moves to Status (#8774).
+        case .work, .reports: nil
+        }
+    }
+
+    /// What VoiceOver says for an item: "Sessions, 2 need you", or its name alone.
+    public static func label(of section: Section, badge: Badge?) -> String {
+        badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue
+    }
+
+    /// The Status dot (#8565): red when no runtime works, orange when an allowance is low, as
+    /// Status ▸ Runtimes' row says. Nil until the runtimes have been read: not known is not a warning.
+    public static func statusDot(_ tally: RuntimeTally?) -> Badge.Dot? {
+        guard let tally else { return nil }
+        if tally.noneWorking { return Badge.Dot(tone: .failure, words: tally.noneWords) }
+        return tally.lowWords.map { Badge.Dot(tone: .warning, words: $0) }
+    }
+
     /// The foot line of the list: "shop · 2 folders · 40 sessions".
     public static func foot(project: String, folders: Int, sessions: Int) -> String {
         [project,

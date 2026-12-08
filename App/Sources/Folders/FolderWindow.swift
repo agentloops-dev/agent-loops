@@ -373,7 +373,7 @@ struct FolderWindowColumns: View {
     private func railed(_ content: some View) -> some View {
         if hasRail {
             HStack(spacing: 0) {
-                SectionRailView(window: window, press: press)
+                SectionRailView(window: window, folders: [summary] + others, press: press)
                 content
                     .overlay(alignment: .leading) { listOverPage }
             }

@@ -153,6 +153,9 @@ enum AccountCardKind: CaseIterable {
         case .lock: "Machine lock"
         }
     }
+
+    /// A Notice, not an Ask (#8581): cap reached tells, it waits on nobody, so no badge counts it.
+    var isNotice: Bool { self == .capReached }
 }
 
 extension AppModel {
@@ -168,6 +171,12 @@ extension AppModel {
             for id in accountCardIDs(kind, showsOffer: showsOffer) { cards[id] = kind.what }
         }
         return cards
+    }
+
+    /// The machine and account cards that ask the person something (#8565): what each
+    /// project window's Sessions badge counts besides its own project's.
+    func askingAccountCards(showsOffer: (DaemonAPI.SecretOffer) -> Bool) -> Int {
+        AccountCardKind.allCases.filter { !$0.isNotice }.reduce(0) { $0 + accountCardIDs($1, showsOffer: showsOffer).count }
     }
 
     private func accountCardIDs(_ kind: AccountCardKind, showsOffer: (DaemonAPI.SecretOffer) -> Bool) -> [String] {
