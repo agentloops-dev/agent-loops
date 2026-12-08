@@ -44,6 +44,8 @@ struct ChatView: View {
                         .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
                 })
     }
+    /// The chat on the approved design (#8742, epic #8741): `chat-sharpened`.
+    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
     /// Meeting mode (#7585): a meeting's session opens on its transcript.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
@@ -123,6 +125,7 @@ struct ChatView: View {
         }
         // Title stays on ContentView's detail: one owner for the window title.
         .environment(\.chatActions, chatActions)
+        .environment(\.chatSharpened, sharpenedOn)
         .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         .environment(\.appViewStore, views)
         .environment(\.appViewActions, agent.map(appViewActions))
@@ -295,6 +298,14 @@ struct ChatView: View {
             dropKept: { [model] in await model.dropKept($0) },
             retryKept: { [model] in await model.retryKept($0) },
             sending: { [model] agentID in model.work.sending(to: agentID) },
+            retrySending: { [model] prompt, agentID in
+                model.work.dropSending(prompt.id, from: agentID)
+                await model.send(prompt.text, to: agentID)
+            },
+            editSending: { [model] prompt, agentID in
+                model.work.dropSending(prompt.id, from: agentID)
+                model.offeredPrompt = PromptOffer(agentID: agentID, words: prompt.text)
+            },
             hostName: { [model] in model.hosts.label($0) },
             // A card in the chat opens its file in Files, as the agent's call did (#836).
             showFile: { [model, frame, states, agent, hasInspector] file in

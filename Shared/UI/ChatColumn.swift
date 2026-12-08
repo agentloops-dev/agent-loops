@@ -32,12 +32,14 @@ extension View {
 
 private struct ChatColumnModifier: ViewModifier {
     @State private var paneWidth: Double = 0
+    /// The approved column (#8742), where the Mac turns `chat-sharpened` on.
+    @Environment(\.chatSharpened) private var sharpened
 
     func body(content: Content) -> some View {
         // Before the first layout pass the width is unknown. Unconstrained for that
         // pass rather than squeezed to nothing: `forPane(0)` would give a column of
         // zero and a frame of text flashing empty.
-        let metrics = paneWidth > 0 ? ChatMetrics.forPane(width: paneWidth) : nil
+        let metrics = paneWidth > 0 ? ChatMetrics.forPane(width: paneWidth, sharpened: sharpened) : nil
         content
             .padding(.horizontal, metrics?.padding ?? ChatMetrics.widePadding)
             .frame(maxWidth: metrics.map { $0.measure + $0.padding * 2 } ?? .infinity)

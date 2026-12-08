@@ -116,6 +116,25 @@ struct OptimisticAnswersTests {
         #expect(model.sending(to: held.id).isEmpty)
     }
 
+    /// With a reason, it stays as Not sent (#8742) until Try Again or Edit takes it out, and a
+    /// later entry with the same words is not taken for it.
+    @Test func aPromptThatDidNotGoWithAReasonStaysAsNotSent() {
+        let model = AgentsModel()
+        let held = agent()
+        model.upsert(held)
+        model.watching = held.id
+        let id = model.beginSending("Fix the tests", to: held.id)
+        model.endSending(id, to: held.id, sent: false, failure: "build-01 is offline.")
+        #expect(model.sending(to: held.id).map(\.failure) == ["build-01 is offline."])
+        #expect(model.holdsNotSent(" Fix the tests", to: held.id))
+        model.apply(.entry(DaemonAPI.EntryNotification(agentID: held.id,
+                                                       entry: TranscriptEntry(kind: .userMessage("Fix the tests")))))
+        #expect(model.sending(to: held.id).count == 1)
+        if let id { model.dropSending(id, from: held.id) }
+        #expect(model.sending(to: held.id).isEmpty)
+        #expect(!model.holdsNotSent("Fix the tests", to: held.id))
+    }
+
     /// The host took it, and the next entry it sends is its prompt, whatever the words.
     @Test func anyEntryAfterTheAnswerTakesItsPlace() {
         let model = AgentsModel()

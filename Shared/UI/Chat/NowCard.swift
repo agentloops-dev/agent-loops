@@ -11,6 +11,10 @@ import SwiftUI
 /// `Web/src/model/nowWords.ts`.
 enum NowWords {
     static let working = "Working"
+    /// The approved design's states (#8742): the reply on its way, a question for you, a place
+    /// in line.
+    static let writing = "Writing a reply"
+    static let waitingForYou = "Waiting for you"
     static let showMore = "Show more"
     static let showLess = "Show less"
 
@@ -31,6 +35,8 @@ extension EnvironmentValues {
     @Entry var nowOpen: Binding<Bool>? = nil
     /// Whether the Now card has anything more to show when it is opened.
     @Entry var nowHasMore = false
+    /// The Now card's head in yellow: Waiting for you, the one yellow in the chat (#8742).
+    @Entry var nowWaits = false
 }
 
 /// A Now card's head: mark, what in bold, a quiet detail, the meta on the right, and the
@@ -41,15 +47,25 @@ struct NowHead<Mark: View>: View {
     var meta: String?
     /// A meta that its detail says again, so it shows only while the card is closed.
     var closedMeta: String?
+    /// The meta as the time since this, "1:12", which the system keeps up to date without
+    /// drawing the card again (#8742).
+    var since: Date?
     @ViewBuilder let mark: () -> Mark
 
     @Environment(\.nowOpen) private var open
     @Environment(\.nowHasMore) private var hasMore
+    @Environment(\.chatSharpened) private var sharpened
+    @Environment(\.nowWaits) private var waits
 
     var body: some View {
         if let open, hasMore {
             Button {
-                withAnimation(ResponseMotion.response) { open.wrappedValue.toggle() }
+                // Nothing in the transcript moves on the approved design (#5189, #8582).
+                if sharpened {
+                    open.wrappedValue.toggle()
+                } else {
+                    withAnimation(ResponseMotion.response) { open.wrappedValue.toggle() }
+                }
             } label: {
                 row(chevron: open.wrappedValue)
                     .contentShape(.rect)
@@ -69,6 +85,7 @@ struct NowHead<Mark: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(title)
                     .fontWeight(.semibold)
+                    .foregroundStyle(waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink))
                     .layoutPriority(1)
                 if let detail {
                     Text(" · " + detail)
@@ -79,10 +96,17 @@ struct NowHead<Mark: View>: View {
             .lineLimit(1)
             .truncationMode(.tail)
             Spacer(minLength: 8)
-            if let meta = meta ?? (isOpen == true ? nil : closedMeta) {
+            if let since {
+                Text(timerInterval: since...Date.distantFuture, countsDown: false)
+                    .appText(.fine)
+                    .foregroundStyle(Paper.tertiary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            } else if let meta = meta ?? (isOpen == true ? nil : closedMeta) {
                 Text(meta)
                     .appText(.fine)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(sharpened ? AnyShapeStyle(Paper.tertiary) : AnyShapeStyle(.secondary))
                     .monospacedDigit()
                     .lineLimit(1)
             }
@@ -118,12 +142,15 @@ struct NowBar: View {
     }
 }
 
-/// The Now card's ground and rule, the same at the top and the foot (#6818).
+/// The Now card's ground and rule, the same at the top and the foot (#6818). On the approved
+/// design, 8 × 12 inside, the Strip's shape (#8582).
 private struct NowWell: ViewModifier {
+    @Environment(\.chatSharpened) private var sharpened
+
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, sharpened ? Paper.Space.m : 14)
+            .padding(.vertical, sharpened ? Paper.Space.s : 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Paper.ground, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule, lineWidth: 1))
@@ -175,17 +202,29 @@ struct NowCard: View {
     let capacityStart: String?
     let background: BackgroundActions
     var openLease: ((ResourceName) -> Void)?
+    /// The approved design (#8742): the live turn's last words are the reply, still coming.
+    var writesReply = false
+    /// When the live turn started, for the time at the right (#8742).
+    var since: Date?
+    /// An Ask is drawn over the card, under its own "Waiting for you".
+    var hasAsks = false
 
     /// The person's choice; nil follows the card: open while it shows a live picture.
     @State private var chosen: Bool?
+    @Environment(\.chatSharpened) private var sharpened
 
     private var running: [BackgroundItem] { agent.background.filter(\.isRunning) }
     private var isWorking: Bool { agent.state == .running || agent.state == .starting }
-    private var hasDetail: Bool { leases != nil || !running.isEmpty }
+    /// The plan's step, in the open card on the approved design (#8742).
+    private var planStep: Plan? { sharpened ? agent.planInForce : nil }
+    private var hasDetail: Bool { leases != nil || !running.isEmpty || planStep != nil }
+    /// Waiting for you, said by the card only when no Ask says it already (#8742).
+    private var waitsForYou: Bool { sharpened && agent.state == .waitingOnUser && !hasAsks }
+    private var isQueued: Bool { sharpened && agent.state == .queued }
 
     /// Whether there is anything to say now.
     var isShown: Bool {
-        !parts.isEmpty || isComingBack || isWorking || capacityStart != nil || hasDetail
+        !parts.isEmpty || isComingBack || isWorking || capacityStart != nil || hasDetail || waitsForYou || isQueued
     }
 
     var body: some View {
@@ -198,6 +237,16 @@ struct NowCard: View {
                     ForEach(parts) { $0.view }
                 }
                 if isOpen, hasDetail {
+                    if let plan = planStep {
+                        Label {
+                            Text(plan.stripStep).foregroundStyle(Paper.secondary)
+                        } icon: {
+                            Image(icon: "checkmark.square").foregroundStyle(Paper.tertiary)
+                        }
+                        .appText(.supporting)
+                        .lineLimit(1)
+                        .accessibilityLabel(plan.stripSummary)
+                    }
                     if let leases {
                         LeaseLine(status: leases, open: openLease)
                     }
@@ -207,6 +256,7 @@ struct NowCard: View {
                 }
             }
             .modifier(NowWell())
+            .environment(\.nowWaits, waitsForYou && parts.isEmpty)
             .environment(\.nowOpen, Binding(get: { isOpen }, set: { chosen = $0 }))
             .environment(\.nowHasMore, hasDetail || !parts.isEmpty)
         }
@@ -218,6 +268,24 @@ struct NowCard: View {
         if isComingBack {
             NowHead(title: AgentsModel.comingBackDescription, closedMeta: summary) {
                 Image(icon: AgentsModel.comingBackSymbol).foregroundStyle(.secondary)
+            }
+        } else if waitsForYou {
+            // The one yellow in the chat, in the icon and the words, with no edge (#8582).
+            NowHead(title: NowWords.waitingForYou, closedMeta: summary) {
+                Image(icon: "hand.raised").foregroundStyle(StateTint.attention.style(or: Paper.ink))
+            }
+        } else if sharpened, isWorking {
+            // One line: the mark, the state in bold, what it does, the time (#8582).
+            let tool = writesReply ? nil : RunningToolWords.tool(agent)
+            let title = agent.state == .starting ? AgentState.startingLabel
+                : writesReply ? NowWords.writing : NowWords.working
+            NowHead(title: title, detail: tool, since: since) {
+                WorkingRing(size: 16, doing: tool != nil)
+            }
+            .accessibilityLabel(tool.map(RunningToolWords.label) ?? title)
+        } else if isQueued, capacityStart == nil {
+            NowHead(title: HelperLimit.queuedLabel(position: nil), closedMeta: summary) {
+                Image(icon: "clock").foregroundStyle(.secondary)
             }
         } else if isWorking {
             let tool = RunningToolWords.tool(agent)
@@ -259,7 +327,8 @@ struct NowCard: View {
 extension NowCard {
     /// The foot card as a chat draws it (#5033), and the summary under its Asks (#7322):
     /// the cards that are not Asks are its parts, and the rest comes from the chat's actions.
-    init(agent: Agent, isComingBack: Bool, cards: [WaitingCard], actions: ChatActions) {
+    init(agent: Agent, isComingBack: Bool, cards: [WaitingCard], actions: ChatActions,
+         writesReply: Bool = false, since: Date? = nil) {
         let agentID = agent.id
         var background = BackgroundActions(output: actions.backgroundOutput)
         if let stop = actions.stopBackground {
@@ -273,7 +342,10 @@ extension NowCard {
                   leases: actions.leaseStatus(agentID)?.without(agent.eventWait),
                   capacityStart: actions.capacityStart(agent),
                   background: background,
-                  openLease: actions.openLease)
+                  openLease: actions.openLease,
+                  writesReply: writesReply,
+                  since: since,
+                  hasAsks: cards.contains(where: \.asks))
     }
 }
 
