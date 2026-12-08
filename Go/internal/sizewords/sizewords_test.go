@@ -13,3 +13,14 @@ func TestOf(t *testing.T) {
 		}
 	}
 }
+
+// Of took n*10, which overflows past about 922 PB, and gave a negative size (#8913).
+func TestOfHugeSizes(t *testing.T) {
+	for n, want := range map[int64]string{
+		1 << 62: "4194304 TB", 1<<63 - 1: "8388608 TB", 1<<53 + 1: "8192.1 TB",
+	} {
+		if got := Of(n); got != want {
+			t.Errorf("Of(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

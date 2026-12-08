@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/paging"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -60,12 +61,8 @@ const ReplyAs = "the WhatsApp Business number"
 // nanoseconds, and its number.
 var listCursor = regexp.MustCompile(`^(-?[0-9]{1,20})\.([0-9]{6,15})$`)
 
-func pageLimit(n int) int {
-	if n <= 0 {
-		return defaultLimit
-	}
-	return min(maxLimit, n)
-}
+// pageLimit is a page's size (proved in package verified/paging).
+func pageLimit(n int) int { return paging.Limit(n, defaultLimit, maxLimit) }
 
 // sent keeps a message the number sent, at the second, as Meta gives a message's time, so
 // that it sorts with them. A failure is logged, never raised: the message went.
