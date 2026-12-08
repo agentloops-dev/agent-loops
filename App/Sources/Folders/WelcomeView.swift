@@ -178,7 +178,7 @@ struct WelcomeView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: perform)
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction(perform)
+            .accessibilityAction { perform() }
     }
 
     /// Only the machine and account cards (#8585 option 1): never a session's, which is the
