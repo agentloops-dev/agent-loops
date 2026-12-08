@@ -376,11 +376,9 @@ struct AgentsCommands: Commands {
             Button("Branch") { act { await model.fork($0.id) } }
                 .keyboardShortcut(MenuKeys.branch)
                 .disabled(agent == nil || agent?.state == .archived)
-            // Under a lead, at the top or under its starter (#7539, flag session-parents).
-            if model.sessionParentsOn {
-                Button(model.parentMenuTitle) { model.movingUnderLead = agent?.id }
-                    .disabled(!(agent.map(model.canSetParent) ?? false))
-            }
+            // Under a lead, at the top or under its starter (#7539).
+            Button(model.parentMenuTitle) { model.movingUnderLead = agent?.id }
+                .disabled(!(agent.map(model.canSetParent) ?? false))
             if model.sessionRefsOn {
                 Button(SessionWorkRefs.editTitle) { model.editingRefs = agent?.id }
                     .disabled(!(agent.map(model.canEditRefs) ?? false))

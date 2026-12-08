@@ -353,7 +353,7 @@ struct PromptBar: View {
                         SessionLabelEditor(agent: agent)
                             .fixedSize(horizontal: true, vertical: false)
                         // Its lead, said as the runtime is: it changes in the sidebar (#7539).
-                        if model.sessionParentsOn, let lead = model.lead(of: agent) {
+                        if let lead = model.lead(of: agent) {
                             Text(SessionParents.under(SessionParents.title(lead)))
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
