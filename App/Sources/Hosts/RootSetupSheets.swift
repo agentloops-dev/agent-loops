@@ -2,8 +2,8 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// Root set-up by hand (#7159, epic #7151; gate 2's *page root failed* and *own server*), behind
-/// the `machine-scripts` flag. Where nothing runs root.sh for the person (their own server, or a
+/// Root set-up by hand (#7159, epic #7151; gate 2's *page root failed* and *own server*), always on
+/// since #8899. Where nothing runs root.sh for the person (their own server, or a
 /// made machine whose root.sh failed), this Mac gives the line to run as root there: its own
 /// approved root.sh, in base64. Check then reads the result on that machine again. Show Log reads
 /// root.log from it. The web page is port epic #7160; the Remote does not have it (Mac + web).

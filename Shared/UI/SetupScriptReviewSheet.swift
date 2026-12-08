@@ -39,7 +39,7 @@ struct ScriptDiffView: View {
 /// script that is new or changed since it was approved, with its diff, and one press that signs
 /// an approval of each with this device's lock key. New Machine shows it before a make (Approve
 /// and Make), and a warm pool that waits for root.sh (Approve). A text that looks like a token
-/// warns, and the press says Approve Anyway. Behind the flag `machine-scripts`; the Mac only.
+/// warns, and the press says Approve Anyway. Always on since #8899; the Mac only.
 struct SetupScriptReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     let scripts: [DaemonAPI.SetupScript]

@@ -18,7 +18,6 @@ struct MachinePage: View {
     @State private var rootSheet: RootSheet?
     /// Why root.sh or setup.sh did not open from its step (#7929).
     @State private var scriptProblem: String?
-    @AppStorage(FeatureFlag.machineScripts.key, store: WindowDefaults.store) private var scriptsOn = false
 
     private var name: String { model.hosts.label(host) }
     private var offline: Bool { model.hosts.isOffline(host) }
@@ -33,7 +32,7 @@ struct MachinePage: View {
     private var showsUsage: Bool { !offline && answersUsage }
     private var showsProcesses: Bool { !offline && model.host(host, has: Capability.processes1) }
     private var showsOwnRoot: Bool {
-        guard scriptsOn, host != .mac, !offline, let row else { return false }
+        guard host != .mac, !offline, let row else { return false }
         return row.workspace == nil && row.platform.lowercased().hasPrefix("linux")
             && model.host(host, has: Capability.machineRootSetup1)
     }
