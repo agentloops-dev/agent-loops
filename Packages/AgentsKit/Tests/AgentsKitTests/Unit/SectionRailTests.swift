@@ -45,19 +45,15 @@ struct SectionRailTests {
     }
 
     @Test func workIsPlanForgeAndTeamWithoutTheDashboard() {
-        #expect(WorkSectionList.groups(work: true) == [.plan, .forge, .team])
-        #expect(WorkSectionList.rows(.plan, work: true)
+        #expect(WorkSectionList.Group.allCases == [.plan, .forge, .team])
+        #expect(WorkSectionList.rows(.plan)
             == [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)])
-        #expect(WorkSectionList.rows(.forge, work: true)
+        #expect(WorkSectionList.rows(.forge)
             == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
-        #expect(WorkSectionList.rows(.team, work: true) == [.messages, .docs])
-        #expect(!WorkSectionList.rows(.team, work: true).map(\.item).contains(.dashboard))
+        #expect(WorkSectionList.rows(.team) == [.messages, .docs])
+        #expect(!WorkSectionList.rows(.team).map(\.item).contains(.dashboard))
     }
 
-    @Test func pagesAFlagTurnsOffAreNotListed() {
-        #expect(WorkSectionList.groups(work: false) == [.team])
-        #expect(WorkSectionList.rows(.team, work: false) == [.messages, .docs])
-    }
 
     @Test func machinesAreThisProjectsThenTheOthers() {
         let build = MachineRef(rawValue: "build-01")

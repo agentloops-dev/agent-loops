@@ -46,8 +46,7 @@ public enum SectionRail {
     }
 }
 
-/// Work's list in the rail (#8558): three groups, each a row per page. The pages that a flag
-/// turns off are not in it.
+/// Work's list in the rail (#8558): three groups, each a row per page.
 public enum WorkSectionList {
     public enum Group: String, CaseIterable, Sendable {
         case plan = "Plan"
@@ -70,22 +69,16 @@ public enum WorkSectionList {
         }
     }
 
-    /// The rows of each group, in order. `work`: the Work flag. The Dashboard is not in Team:
-    /// it is being removed (#8894).
-    public static func rows(_ group: Group, work: Bool) -> [Row] {
+    /// The rows of each group, in order. The Dashboard is not in Team: it is being removed (#8894).
+    public static func rows(_ group: Group) -> [Row] {
         switch group {
         case .plan:
-            work ? [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)] : []
+            [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)]
         case .forge:
-            work ? [.list(.issue), .list(.pr), .list(.release), .list(.deploy)] : []
+            [.list(.issue), .list(.pr), .list(.release), .list(.deploy)]
         case .team:
             [.messages, .docs]
         }
-    }
-
-    /// The groups that have a row, in order.
-    public static func groups(work: Bool) -> [Group] {
-        Group.allCases.filter { !rows($0, work: work).isEmpty }
     }
 }
 

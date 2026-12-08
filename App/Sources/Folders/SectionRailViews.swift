@@ -239,10 +239,9 @@ struct SectionPagesList: View {
     /// here: it is being removed (#8894).
     @ViewBuilder
     private var work: some View {
-        let isWorkOn = model.flags.isOn(.work)
-        ForEach(WorkSectionList.groups(work: isWorkOn), id: \.self) { group in
+        ForEach(WorkSectionList.Group.allCases, id: \.self) { group in
             Section(isExpanded: folded(group.rawValue)) {
-                ForEach(WorkSectionList.rows(group, work: isWorkOn), id: \.self) { row in
+                ForEach(WorkSectionList.rows(group), id: \.self) { row in
                     workRow(row)
                 }
             } header: {
