@@ -589,6 +589,10 @@ private struct FolderWindowSidebar: View {
             // slide) and the foot line (#8564). New Session is the top line's +.
             VStack(spacing: 0) {
                 SectionListTop(window: window)
+                // Search in Sessions, under the top line (#8564); the other sections get theirs with #8739.
+                if window.section == .sessions {
+                    SectionSearchField(query: $query)
+                }
                 Group {
                     if window.section == .sessions {
                         sessions
@@ -642,7 +646,7 @@ private struct FolderWindowSidebar: View {
             FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
                        others: others, draft: draft)
         }
-        .modifier(ProjectSearch(isOn: isProject, query: $query, searched: $searched))
+        .modifier(ProjectSearch(isOn: isProject, field: !hasRail, query: $query, searched: $searched))
         .listStyle(.sidebar)
         .focused($listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
@@ -663,21 +667,29 @@ private struct FolderWindowSidebar: View {
 /// window's sidebar filters what it holds, once typing pauses (#176). A folder's window has none.
 private struct ProjectSearch: ViewModifier {
     let isOn: Bool
+    /// The system's field at the top of the column; with the rail (#8564) the list draws its
+    /// own under its top line (`SectionSearchField`), so this only filters.
+    var field = true
     @Binding var query: String
     @Binding var searched: String
 
     func body(content: Content) -> some View {
-        if isOn {
-            content
-                .searchable(text: $query, placement: .sidebar, prompt: SessionSearchWords.prompt)
-                .task(id: query) {
-                    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-                    guard !Task.isCancelled, words != searched else { return }
-                    searched = words
-                }
+        if isOn, field {
+            filtering(content.searchable(text: $query, placement: .sidebar, prompt: SessionSearchWords.prompt))
+        } else if isOn {
+            filtering(content)
         } else {
             content
+        }
+    }
+
+    /// The list filters by the words once typing pauses (#176).
+    private func filtering(_ content: some View) -> some View {
+        content.task(id: query) {
+            let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+            guard !Task.isCancelled, words != searched else { return }
+            searched = words
         }
     }
 }

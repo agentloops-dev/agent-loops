@@ -132,6 +132,34 @@ struct SectionListTop: View {
     }
 }
 
+/// The list's search field (#8564), under its top line: the system's sidebar field always goes
+/// to the top of the column, above the top line, so the list draws a rounded field as Open
+/// Project's is.
+struct SectionSearchField: View {
+    @Binding var query: String
+
+    var body: some View {
+        HStack(spacing: Paper.Space.xs) {
+            Image(icon: "magnifyingglass")
+                .foregroundStyle(Paper.tertiary)
+                .accessibilityHidden(true)
+            TextField(SessionSearchWords.prompt, text: $query)
+                .textFieldStyle(.plain)
+                .accessibilityLabel(SessionSearchWords.prompt)
+            if !query.isEmpty {
+                PaperIconButton("Clear the search", icon: "xmark.circle.fill", look: .inField) { query = "" }
+            }
+        }
+        .appText(.supporting)
+        .padding(.horizontal, Paper.Space.s)
+        .frame(height: Paper.Size.rowHeight)
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.bottom, Paper.Space.s)
+    }
+}
+
 /// The list's foot line (#8564): "shop · 2 folders · 40 sessions".
 struct SectionListFoot: View {
     @Environment(AppModel.self) private var model
