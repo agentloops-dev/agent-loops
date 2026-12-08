@@ -416,6 +416,7 @@ control/status
     "policy.ask/1",
     "policy/1",
     "pools/1",
+    "project.scope/1",
     "projects.boards/1",
     "projects.repository/1",
     "projects.sessions/1",
