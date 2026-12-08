@@ -207,7 +207,6 @@ struct SettingsWindow: View {
         case .earlyFeatures:
             FormColumn {
                 Form {
-                    ProjectArtifactsSetting()
                     EarlyFeaturesSection(said: model.partsMaturity)
                 }
                 .paperForm()

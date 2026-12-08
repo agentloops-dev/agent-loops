@@ -892,7 +892,7 @@ struct PromptBar: View {
     }
 
     private func owned(in folder: URL?, agentID: UUID?) async -> [DaemonAPI.OwnedDocument] {
-        guard let folder, model.artifactFeaturesOn else { return [] }
+        guard let folder else { return [] }
         if let ownedDocuments, ownedDocuments.folder == folder, Date().timeIntervalSince(ownedDocuments.at) < 60 {
             return ownedDocuments.documents
         }

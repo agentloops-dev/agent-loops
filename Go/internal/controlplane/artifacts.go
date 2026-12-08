@@ -20,41 +20,23 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 	if person == "" {
 		return nil, fail(notPermitted, "Only a person's app reads and writes artifacts.")
 	}
-	enabled, err := m.artifactFeaturesEnabled(ctx, person)
-	if err != nil {
-		return nil, err
-	}
 	switch method {
 	case "artifacts/put":
-		return m.putArtifact(ctx, params, person, enabled)
+		return m.putArtifact(ctx, params, person)
 	case "artifacts/list":
-		return m.listArtifacts(ctx, params, person, enabled)
+		return m.listArtifacts(ctx, params, person)
 	case "artifacts/search":
-		return m.searchArtifacts(ctx, params, person, enabled)
+		return m.searchArtifacts(ctx, params, person)
 	case "artifacts/restore":
-		return m.restoreArtifact(ctx, params, person, enabled)
+		return m.restoreArtifact(ctx, params, person)
 	case "artifacts/get":
-		return m.getArtifact(ctx, params, person, enabled)
+		return m.getArtifact(ctx, params, person)
 	case "artifacts/versions":
-		return m.artifactVersions(ctx, params, person, enabled)
+		return m.artifactVersions(ctx, params, person)
 	case "artifacts/getPolicy", "artifacts/setPolicy", "artifacts/verify":
-		if !enabled {
-			return nil, fail(notSupported, "Turn on the artifacts feature to use artifact policy.")
-		}
 		return m.artifactPolicyMethod(ctx, method, params, person)
 	}
 	return nil, notFound(method)
-}
-
-func (m *Methods) artifactFeaturesEnabled(ctx context.Context, person string) (bool, error) {
-	settings, err := m.s.users.Settings(ctx, person)
-	if err != nil {
-		return false, err
-	}
-	var flags struct {
-		Artifacts bool `json:"artifacts"`
-	}
-	return json.Unmarshal(settings.ArtifactFeatures, &flags) == nil && flags.Artifacts, nil
 }
 
 func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params json.RawMessage) (any, error) {
@@ -71,13 +53,6 @@ func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params js
 	}
 	person := m.s.ownerOf(host)
 	if person == "" || m.s.suspended(person) {
-		return pins, nil
-	}
-	enabled, err := m.artifactFeaturesEnabled(ctx, person)
-	if err != nil {
-		return nil, err
-	}
-	if !enabled {
 		return pins, nil
 	}
 	for _, raw := range request.Refs {
@@ -101,7 +76,7 @@ func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params js
 	return pins, nil
 }
 
-func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {
+func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	request, err := require[wire.ArtifactPut](params, "ArtifactPut")
 	if err != nil {
 		return nil, err
@@ -112,14 +87,11 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 		return nil, artifactFailure(err)
 	}
 	if rec.Source != nil || request.ResolutionBranch != nil {
-		if err := m.artifactBrowseAccess(ctx, put.Topic, person, policy); err != nil {
+		if err := m.artifactBrowseAccess(ctx, put.Topic, person); err != nil {
 			return nil, err
 		}
 	}
 	if request.Subject != nil {
-		if !policy {
-			return nil, fail(notSupported, "Turn on the artifacts feature to set a subject.")
-		}
 		if err := m.artifactPolicyAccess(put.Topic, put.ID, person); err != nil {
 			return nil, err
 		}
@@ -136,19 +108,19 @@ func (m *Methods) putArtifact(ctx context.Context, params json.RawMessage, perso
 		}
 		return nil, artifactFailure(err)
 	}
-	out := wire.ArtifactPutResult{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, nil, policy && m.artifactPolicyAccess(rec.Topic, rec.ID, person) == nil)}
+	out := wire.ArtifactPutResult{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, nil, m.artifactPolicyAccess(rec.Topic, rec.ID, person) == nil)}
 	if diverged {
 		out.Diverged = &diverged
 	}
 	return out, nil
 }
 
-func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {
+func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	request, err := require[wire.ArtifactGet](params, "ArtifactGet")
 	if err != nil {
 		return nil, err
 	}
-	ref, err := m.artifactReadRef(ctx, request.Ref, person, deref(request.ProjectScoped), policy)
+	ref, err := m.artifactReadRef(ctx, request.Ref, person, deref(request.ProjectScoped))
 	if err != nil {
 		return nil, err
 	}
@@ -162,16 +134,16 @@ func (m *Methods) getArtifact(ctx context.Context, params json.RawMessage, perso
 			return nil, artifactFailure(err)
 		}
 	}
-	policy = policy && m.artifactPolicyAccess(rec.Topic, rec.ID, person) == nil
+	policy := m.artifactPolicyAccess(rec.Topic, rec.ID, person) == nil
 	return wire.ArtifactGot{Artifact: artifactWire(rec), Version: versionWire(rec.Topic, v.Entry, v.Layers, content, policy)}, nil
 }
 
-func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, person string, policy bool) (any, error) {
+func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	request, err := require[wire.ArtifactVersionsAsk](params, "ArtifactVersionsAsk")
 	if err != nil {
 		return nil, err
 	}
-	ref, err := m.artifactReadRef(ctx, request.Ref, person, deref(request.ProjectScoped), policy)
+	ref, err := m.artifactReadRef(ctx, request.Ref, person, deref(request.ProjectScoped))
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +155,7 @@ func (m *Methods) artifactVersions(ctx context.Context, params json.RawMessage, 
 		return nil, artifactFailure(err)
 	}
 	out := wire.ArtifactVersionPage{Versions: make([]wire.ArtifactVersion, 0, len(entries))}
-	policy = policy && m.artifactPolicyAccess(ref.Topic, ref.ID, person) == nil
+	policy := m.artifactPolicyAccess(ref.Topic, ref.ID, person) == nil
 	for _, e := range entries {
 		out.Versions = append(out.Versions, versionWire(ref.Topic, e, nil, nil, policy))
 	}
