@@ -223,9 +223,7 @@ test("a page whose feature flag is off is in no list and opens by no address, an
   assert.equal(f.sectionOf({ nav: "work" }), "work");
   assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Messages" }]);
   assert.deepEqual(f.searchFound("work", true, [], []).map((x) => x.title), ["Workflows", "Workflows", "Team Workflows"]);
-  assert.equal(f.openPage("reports", "stores", true).id, "spend", "Store sizes is behind its flag (#6907)");
-  f.preferencesSaid({ "flag:store-sizes": true });
-  assert.equal(f.openPage("reports", "stores", false).id, "stores");
+  assert.equal(f.openPage("reports", "stores", true).id, "stores", "Store sizes has no flag (#8901)");
   f.preferencesSaid({ "flag:docs": true });
   assert.deepEqual(titles(), ["Docs", "Messages"]);
   assert.equal(f.sectionTitle("work"), "Docs and Messages");
