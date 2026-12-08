@@ -10,6 +10,15 @@ extension RemoteModel {
         return project
     }
 
+    /// Reads the organisation's cost centres again (#8970), for Charge to: none with no
+    /// control plane or for a person who may not read them, and Charge to says "Unassigned".
+    func loadCostCentres() async {
+        guard let controlPlane else { return }
+        let read = try? await controlPlane.call(DaemonAPI.Method.reportsCostCentres, DaemonAPI.Empty(),
+                                                returning: DaemonAPI.CostCentres.self)
+        if costCentres != read { costCentres = read }
+    }
+
     /// The runtime Auto's machine is picked for: the one Auto (runtime) would use, or the one named.
     var startAutoMachineRuntime: String? {
         isAutoStart ? startAutoPreview?.runtimeID : startRuntimeID

@@ -27,6 +27,16 @@ extension AppModel {
         return projectGroups.cell(key).summary
     }
 
+    /// Reads the organisation's cost centres again (#8970), for the Charge to pill. With no
+    /// control plane, or for a person who may not read them, there are none: the pill says
+    /// "Unassigned" as before.
+    func loadCostCentres() async {
+        guard let controlRequests else { return }
+        let read = try? await controlRequests.call(DaemonAPI.Method.reportsCostCentres, DaemonAPI.Empty(),
+                                                   returning: DaemonAPI.CostCentres.self)
+        if costCentres != read { costCentres = read }
+    }
+
     /// Groups the folders again each time they or the servers change: once for every window.
     /// Called once, at the model's start.
     func keepProjectGroups() {
