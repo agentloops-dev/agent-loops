@@ -154,12 +154,15 @@ struct SidebarSessionRow: View {
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                         .lineLimit(1)
-                } else if let report = FileToSeeWords.reportLine(agent) {
-                    // A file to see is named here first, as on the Mac (#1873).
-                    Text(report)
+                } else {
+                    // A file to see is named here first, as on the Mac (#1873). Always two
+                    // lines, as on the Mac (#8914): an en dash holds the height.
+                    let line = SessionRowLine(FileToSeeWords.reportLine(agent))
+                    Text(line.text)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                         .lineLimit(1)
+                        .accessibilityHidden(!line.isSpoken)
                 }
                 // The row is the title and that one line (#587): what it holds, waits on,
                 // runs or is labelled with is the chat's to say, and Carry on is in the

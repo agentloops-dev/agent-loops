@@ -223,9 +223,9 @@ struct AgentRow: View {
                 // state is the icon's; what it is doing is the title, which the agent
                 // keeps current; this is what it said.
                 // Stop or archive on its way, from whichever control sent it (#87).
-                // In the report's place, at the report line's height. Nothing is held for
-                // the line when there is none (#144): the row is fixed to its height below,
-                // so the list measures it again when a line arrives.
+                // In the report's place, at the report line's height. In the sidebar the
+                // line is always there (#8914); on the page nothing is held for it when
+                // there is none (#144).
                 if let move = model.moves[agent.id] {
                     // On its way to another machine (#4641): how far, or why it stopped.
                     MovingLine(move: move, isCompact: isCompact) { model.putAwayMove(move.agentID) }
@@ -270,13 +270,22 @@ struct AgentRow: View {
                         .foregroundStyle(Paper.secondary)
                         .lineLimit(1)
                         .help(said)
-                } else if let report = FileToSeeWords.reportLine(agent) {
-                    // Grey under the white title, in the sidebar as on the page (#587); a
-                    // file to see is named here first (#1873).
-                    Text(report)
-                        .appText(isCompact ? .fine : .supporting)
+                } else if isCompact {
+                    // Grey under the white title (#587); a file to see is named here first
+                    // (#1873). Always two lines in the sidebar (#8914): with no line from
+                    // the agent an en dash holds the height, so the list never reflows.
+                    let line = SessionRowLine(FileToSeeWords.reportLine(agent))
+                    Text(line.text)
+                        .appText(.fine)
                         .foregroundStyle(Paper.secondary)
-                        .lineLimit(isCompact ? 1 : 2)
+                        .lineLimit(1)
+                        .accessibilityHidden(!line.isSpoken)
+                } else if let report = FileToSeeWords.reportLine(agent) {
+                    // Grey under the title on the page (#587).
+                    Text(report)
+                        .appText(.supporting)
+                        .foregroundStyle(Paper.secondary)
+                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
