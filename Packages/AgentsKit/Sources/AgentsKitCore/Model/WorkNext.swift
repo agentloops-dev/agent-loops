@@ -551,7 +551,7 @@ public enum WorkNext {
         case showPlaces
         /// Limit open-prs: Work ▸ Pull requests.
         case showPullRequests
-        /// Limit running or open-prs: Project Settings ▸ Work at once, where the limits are.
+        /// Limit running or open-prs: Project Settings ▸ Policy, where the limits are (#8907).
         case limits
         /// Capacity near or full: the machine's page, with what uses it.
         case machineUse
@@ -593,7 +593,7 @@ public enum WorkNext {
             case .takeOffHold: "Let Autopilot start this epic in its turn"
             case .showPlaces: "The sessions that use the places now"
             case .showPullRequests: "The open pull requests"
-            case .limits: "Project Settings ▸ Work at once: how many sessions may run and stay"
+            case .limits: "Project Settings ▸ Policy: how many sessions may run and stay"
             case .machineUse: "What uses this machine now"
             case .openFixMain: "The Fix main session, which makes main green again"
             case .openRun: "Main's newest failed run"
