@@ -8,14 +8,21 @@ import SwiftUI
 /// and a hidden list keep it (`docs/reference/design-system.md`, Layout). VoiceOver reads it
 /// as a tab group: "Machines, tab 3 of 5".
 struct SectionRailView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     let window: FolderWindowState
+    /// The project's folders: what the badges count (#8565).
+    let folders: [DaemonAPI.FolderSummary]
     /// A press on an item: show its section, and the list if it is hidden.
     let press: (SectionRail.Section) -> Void
 
     var body: some View {
+        let badges = badges
         VStack(spacing: Paper.Space.xs) {
             ForEach(SectionRail.Section.allCases, id: \.self) { section in
-                SectionRailItem(section: section, isChosen: window.section == section) { press(section) }
+                SectionRailItem(section: section, isChosen: window.section == section, badge: badges[section]) {
+                    press(section)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -32,10 +39,38 @@ struct SectionRailView: View {
     }
 }
 
-/// One item of the rail: an icon of 20 and a one-word label in `fine`.
+extension SectionRailView {
+    /// Each item's badge (#8565), from counts the window already reads, for this project only:
+    /// Sessions is its Needs you (as the list's group counts it) and the machine and account
+    /// cards that ask, which every window counts; Machines is its machines that need something;
+    /// Status is the runtimes' dot.
+    private var badges: [SectionRail.Section: SectionRail.Badge] {
+        let projectMachines = model.machineIDs(of: folders)
+        let machinesWithFolders = model.machineIDs(of: model.liveFolders)
+        let sessions = SidebarSmartRow.needsYou.count(in: model.work, folders: folders.map(\.key),
+                                                      on: SidebarSmartRow.on(off: smartOff))
+            + model.askingAccountCards {
+                ProjectWindowCards.showsOffer(on: $0.machine, projectMachines: projectMachines,
+                                              machinesWithFolders: machinesWithFolders)
+            }
+        let all = (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers
+        let machines = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host))).project
+            .count { model.need(of: $0) != nil }
+        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
+        var badges: [SectionRail.Section: SectionRail.Badge] = [:]
+        for section in SectionRail.Section.allCases {
+            badges[section] = SectionRail.badge(of: section, sessions: sessions, machines: machines, status: status)
+        }
+        return badges
+    }
+}
+
+/// One item of the rail: an icon of 20 and a one-word label in `fine`, and its badge (#8565)
+/// at the icon's top right.
 private struct SectionRailItem: View {
     let section: SectionRail.Section
     let isChosen: Bool
+    let badge: SectionRail.Badge?
     let press: () -> Void
     @Environment(\.appearsActive) private var appearsActive
     @State private var hovering = false
@@ -44,6 +79,15 @@ private struct SectionRailItem: View {
         VStack(spacing: 2) {
             Image(icon: section.railIcon)
                 .glyph(size: 20)
+                .overlay(alignment: .topTrailing) {
+                    if let badge {
+                        SectionRailBadge(badge: badge)
+                            .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                            .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+                            .transition(.opacity)
+                    }
+                }
+                .animation(Paper.Motion.quick, value: badge)
             Text(section.rawValue)
                 .appText(.fine)
                 .lineLimit(1)
@@ -67,13 +111,40 @@ private struct SectionRailItem: View {
         }
         .onHover { hovering = $0 }
         .animation(Paper.Motion.quick, value: hovering)
-        .help(section.rawValue)
+        .help(badge.map { "\(section.rawValue): \($0.words)" } ?? section.rawValue)
         // One element, so the label is not stacked on its Text's (stacked labels crash AppKit).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(section.rawValue)
+        .accessibilityLabel(SectionRail.label(of: section, badge: badge))
         .accessibilityValue(SectionRail.position(of: section))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { press() }
+    }
+}
+
+/// A rail item's badge (#8565): a number in a ring of `tint.attention`, "99+" over 99, or a
+/// dot in the failure or warning tint. Both sit on the rail's colour, cut out of the icon.
+private struct SectionRailBadge: View {
+    let badge: SectionRail.Badge
+
+    var body: some View {
+        switch badge {
+        case .count(let count):
+            Text(SectionRail.Badge.ring(count))
+                .appText(.fine)
+                .monospacedDigit()
+                .foregroundStyle(StateTint.attention.style(or: Paper.ink))
+                .padding(.horizontal, 3)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(Capsule().fill(Paper.rail))
+                .overlay(Capsule().strokeBorder(StateTint.attention.style(or: Paper.ink), lineWidth: 1.5))
+                .fixedSize()
+        case .dot(let dot):
+            Circle()
+                .fill((dot.tone == .failure ? StateTint.failure : StateTint.warning).style(or: Paper.ink))
+                .frame(width: 8, height: 8)
+                .padding(2)
+                .background(Circle().fill(Paper.rail))
+        }
     }
 }
 

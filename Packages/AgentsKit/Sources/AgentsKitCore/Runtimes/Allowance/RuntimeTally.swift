@@ -107,6 +107,19 @@ public struct RuntimeTally: Hashable, Sendable {
 
     public var noneWorking: Bool { working == 0 }
 
+    /// "None of 3 runtimes working": the row's grey line when none work (#8565), so the red is
+    /// never the only sign.
+    public var noneWords: String {
+        switch total {
+        case 0: "No runtime installed"
+        case 1: "The runtime is not working"
+        default: "None of \(total) runtimes working"
+        }
+    }
+
+    /// The row's grey line: `noneWords` when none work, else `lowWords`.
+    public var rowWords: String? { noneWorking ? noneWords : lowWords }
+
     /// `2/3`.
     public var words: String { "\(working)/\(total)" }
 }

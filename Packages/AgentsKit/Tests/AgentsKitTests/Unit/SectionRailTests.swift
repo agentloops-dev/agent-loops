@@ -51,7 +51,6 @@ struct SectionRailTests {
         #expect(WorkSectionList.rows(.forge)
             == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
         #expect(WorkSectionList.rows(.team) == [.messages, .docs])
-        #expect(!WorkSectionList.rows(.team).map(\.item).contains(.dashboard))
     }
 
 
@@ -63,5 +62,48 @@ struct SectionRailTests {
         #expect(split.others == [build])
         #expect(MachinesSectionList.folded(["a", "b"]) == "a, b")
         #expect(MachinesSectionList.folded(["a", "b", "c", "d"]) == "a, b and 2 more")
+    }
+
+    // MARK: Badges (#8565)
+
+    @Test func sessionsAndMachinesCountWorkAndReportsHaveNone() {
+        let low = SectionRail.Badge.Dot(tone: .warning, words: "Claude: 8% left")
+        #expect(SectionRail.badge(of: .sessions, sessions: 2, machines: 1, status: low) == .count(2))
+        #expect(SectionRail.badge(of: .machines, sessions: 2, machines: 1, status: low) == .count(1))
+        #expect(SectionRail.badge(of: .status, sessions: 2, machines: 1, status: low) == .dot(low))
+        #expect(SectionRail.badge(of: .work, sessions: 2, machines: 1, status: low) == nil)
+        #expect(SectionRail.badge(of: .reports, sessions: 2, machines: 1, status: low) == nil)
+        // Nothing waits: no badge, not a 0.
+        #expect(SectionRail.badge(of: .sessions, sessions: 0, machines: 0, status: nil) == nil)
+        #expect(SectionRail.badge(of: .machines, sessions: 0, machines: 0, status: nil) == nil)
+        #expect(SectionRail.badge(of: .status, sessions: 0, machines: 0, status: nil) == nil)
+    }
+
+    @Test func aRingSays99PlusOver99() {
+        #expect(SectionRail.Badge.ring(1) == "1")
+        #expect(SectionRail.Badge.ring(99) == "99")
+        #expect(SectionRail.Badge.ring(100) == "99+")
+    }
+
+    @Test func voiceOverSaysTheNameAndCount() {
+        #expect(SectionRail.label(of: .sessions, badge: .count(2)) == "Sessions, 2 need you")
+        #expect(SectionRail.label(of: .machines, badge: .count(1)) == "Machines, 1 needs you")
+        #expect(SectionRail.label(of: .status, badge: .dot(.init(tone: .failure, words: "None of 3 runtimes working")))
+            == "Status, None of 3 runtimes working")
+        #expect(SectionRail.label(of: .work, badge: nil) == "Work")
+    }
+
+    @Test func theStatusDotIsRedWhenNoneWorkAndOrangeWhenLow() {
+        #expect(SectionRail.statusDot(nil) == nil)
+        #expect(SectionRail.statusDot(RuntimeTally(working: 2, total: 2)) == nil)
+        #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3))
+            == .init(tone: .failure, words: "None of 3 runtimes working"))
+        let low = RuntimeTally(working: 1, total: 2, low: [.init(runtimeID: "claude", left: 0.08)])
+        #expect(SectionRail.statusDot(low)?.tone == .warning)
+        #expect(SectionRail.statusDot(low)?.words == low.lowWords)
+        // The row says it in words too.
+        #expect(RuntimeTally(working: 0, total: 3).rowWords == "None of 3 runtimes working")
+        #expect(RuntimeTally(working: 0, total: 0).rowWords == "No runtime installed")
+        #expect(low.rowWords == low.lowWords)
     }
 }
