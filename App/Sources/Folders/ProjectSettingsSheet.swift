@@ -99,12 +99,21 @@ struct ProjectSettingsSheet: View {
     @Environment(AppModel.self) private var model
     @Binding var pane: ProjectSettingsPane?
 
-    /// The smallest it can be dragged to, and where it opens the first time (#439).
-    /// Wide enough for the rail, Agent Configuration's page list and a page (#1076).
+    /// The smallest it can be dragged to (#439). Wide enough for the rail, Agent
+    /// Configuration's page list and a page (#1076).
     static let size = CGSize(width: Paper.SheetWidth.wide, height: 560)
+    /// The width it opens at until the person drags it (#8906): the settings sheet's width.
+    static let openWidth = Paper.SheetWidth.settings
+
+    /// Where it opens: the width it was left at, or the open width when it was never
+    /// dragged. Builds before #8906 stored the old minimum on every open, so that
+    /// value counts as never dragged.
+    static func idealWidth(stored: Double) -> CGFloat {
+        stored <= Double(size.width) ? openWidth : CGFloat(stored)
+    }
 
     /// The size it was last left at, so it opens as the person left it.
-    @AppStorage("folderSettingsWidth", store: WindowDefaults.store) private var width = Double(Self.size.width)
+    @AppStorage("folderSettingsWidth", store: WindowDefaults.store) private var width = Double(Self.openWidth)
     @AppStorage("folderSettingsHeight", store: WindowDefaults.store) private var height = Double(Self.size.height)
 
     private var summary: DaemonAPI.FolderSummary? { model.selectedFolderSummary }
@@ -152,7 +161,7 @@ struct ProjectSettingsSheet: View {
         // Escape closes a sheet: with edits not saved, it asks as Done does.
         .interactiveDismissDisabled(unsaved)
         .onExitCommand { if unsaved { $leaving.leave(unsaved: unsaved) { pane = nil } } }
-        .frame(minWidth: Self.size.width, idealWidth: max(width, Self.size.width),
+        .frame(minWidth: Self.size.width, idealWidth: Self.idealWidth(stored: width),
                maxWidth: .infinity,
                minHeight: Self.size.height, idealHeight: max(height, Self.size.height),
                maxHeight: .infinity)
