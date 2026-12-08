@@ -266,10 +266,12 @@ extension ComponentGallery {
     @MainActor private static var messages: [GalleryEntry] {
         let tones: [(String, MessageTone)] = [("info", .neutral), ("warning", .attention), ("failure", .failure)]
         var entries: [GalleryEntry] = [
-            GalleryEntry("Banner", "info", width: 480) { PaneBanner(tone: .neutral, "This Mac is offline.", detail: "Last update 5 min ago") },
+            GalleryEntry("Banner", "info", width: 480) {
+                PaneBanner(tone: .neutral, "This Mac is offline.", detail: "Last update 5 min ago").closes(nothing)
+            },
             GalleryEntry("Banner", "success", width: 480) { PaneBanner(tone: .success, "Fake machine 0001 joined.") },
             GalleryEntry("Banner", "warning", width: 480) {
-                PaneBanner(tone: .attention, "The control plane is near capacity.") {
+                PaneBanner(tone: .warning, "The control plane is near capacity.") {
                     Button("Show Control Plane", action: nothing).buttonStyle(.paper)
                 }
             },
@@ -286,6 +288,8 @@ extension ComponentGallery {
                 }
             },
         ]
+        // The banners on the sharpened look (#8724): the same views, drawn with the flag on.
+        entries = entries.map { entry in entry.sharpened { entry.view } }
         entries += tones.map { name, tone in
             GalleryEntry("Field note", name, height: 44) { FieldNote(tone: tone, text: "A name has letters, digits and - only.") }
         }

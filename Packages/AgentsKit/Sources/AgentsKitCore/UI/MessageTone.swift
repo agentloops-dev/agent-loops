@@ -1,15 +1,20 @@
 import Foundation
 
-/// The four tones of a message (#4737, docs/reference/design-system.md, "Messages").
+/// The tones of a message (#4737, docs/reference/design-system.md, "Messages").
 ///
-/// There is no warning tone: a warning is a status (neutral) or a failure. Orange is only
-/// for a person who is needed (specs/018 FR-006a), so a cost limit that stopped the work is
-/// a failure.
+/// Each colour has one meaning (#5016): yellow is only for a person who is needed (Needs
+/// you), orange is a warning, red is a failure. A cost limit that stopped the work is a
+/// failure, not a warning. The approved banner (#8585) has six kinds: these five tones, and
+/// busy, which is the neutral tone with a spinner.
 public enum MessageTone: String, Sendable, CaseIterable {
     /// A status: offline, stale, in progress, set by the organisation. No tint.
     case neutral
-    /// A person is needed: pair, sign in, approve, choose the folder again.
+    /// Needs you: a person is needed: pair, sign in, approve, choose the folder again. The
+    /// only yellow.
     case attention
+    /// Not right, and not a request: a machine that is offline while its changes wait, a
+    /// session's place that is not right (#5029, #8585). Orange.
+    case warning
     /// Something failed: a read, an action, a limit that stopped the work.
     case failure
     /// An ending the app can vouch for: done, sent, archived.
@@ -20,6 +25,7 @@ public enum MessageTone: String, Sendable, CaseIterable {
         switch self {
         case .neutral: "info.circle"
         case .attention: "exclamationmark.circle.fill"
+        case .warning: "exclamationmark.triangle.fill"
         case .failure: "xmark.octagon.fill"
         case .success: "checkmark.circle.fill"
         }
