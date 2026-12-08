@@ -95,6 +95,10 @@ final class AppModel {
     /// own is still opening, and the first connection was left open (#285).
     @ObservationIgnored private var connecting: Task<Void, Never>?
     @ObservationIgnored private var connectGeneration = 0
+    /// The connect flight this task runs inside, by its generation (#8963): a call there that
+    /// fails goes through `attempt`, whose `connect` would wait on that flight, for good. A task
+    /// the flight started that outlives it (the control plane's watch) connects as any other.
+    @TaskLocal private static var connectingHere: Int?
     /// Its wait, and the control plane watch's, both cut short by a wake or a network
     /// change (#82).
     @ObservationIgnored let backoff = Backoff()
@@ -1803,6 +1807,11 @@ final class AppModel {
     var draftHost: MachineRef { composingWindow?.host ?? selectedFolderHost }
     var draftHostClient: DaemonClient { client(for: draftHost) }
     private var listening: Task<Void, Never>?
+    /// The listener now, by number (#8963): one that ends after the next has started was
+    /// replaced, and its end is not a lost connection.
+    @ObservationIgnored private var listenerNumber = 0
+    /// The client's connection the listener hears (`DaemonClient.connectionNumber`).
+    @ObservationIgnored private var listeningTo: Int?
 
     /// The panes listening for shell output, one per shell in this window: an agent
     /// has one per terminal tab (055). Shell notifications are broadcast to every
@@ -3494,6 +3503,7 @@ final class AppModel {
         lookForSleep()
         if hosts.macDownSince == nil { hosts.macDownSince = Date() }
         listening = nil
+        listeningTo = nil
         // The daemon forgot these screens with the connection. Marked, so they attach
         // again when it comes back rather than looking alive and being dead (#401).
         for shell in shellClients(on: .mac) { shell.lostConnection() }
@@ -3568,6 +3578,7 @@ final class AppModel {
         guard let link = ControlConfig.link(endpoint) else { return }
         controlLink = link
         client = DaemonClient(link: hostLink(.mac, through: link), machine: .mac)
+        listeningTo = nil
         keptHost = nil
         // Made with the client just replaced, they would ask it for ever (#62).
         serverFilesByHost[.mac] = nil
@@ -3595,6 +3606,7 @@ final class AppModel {
         controlWatch = nil
         listening?.cancel()
         listening = nil
+        listeningTo = nil
         controlHosts = [:]
         hosts.controlled = [:]
         controlLink?.disconnect()
@@ -3654,6 +3666,8 @@ final class AppModel {
     }
 
     func connect() async {
+        // Within the flight already: it connects, and waiting on it here would never end.
+        if connecting != nil, Self.connectingHere == connectGeneration { return }
         if let connecting {
             await connecting.value
             return
@@ -3661,7 +3675,7 @@ final class AppModel {
         let generation = connectGeneration + 1
         connectGeneration = generation
         let task = Task { @MainActor in
-            await self.connectBody()
+            await Self.$connectingHere.withValue(generation) { await self.connectBody() }
             // Cleared here, still on this turn, so a waiter ending does not open a
             // second flight beside one that has not finished (#285).
             if self.connectGeneration == generation { self.connecting = nil }
@@ -3691,7 +3705,11 @@ final class AppModel {
             hosts.macDownSince = nil
             missesWithHostUp = 0
             problem = nil
-            listen()
+            // A connect while connected keeps the connection (#8963): its listener is left as it
+            // is, since one replaced gives up the connection's notifications for good.
+            let heard = await client.connectionNumber
+            if listening == nil || listeningTo != heard { listen() }
+            listeningTo = heard
             // A new connection watches nothing; what the files pane was watching is asked
             // for again, and what it shows is read again (#62).
             startPresence()
@@ -3734,6 +3752,8 @@ final class AppModel {
 
     private func listen() {
         listening?.cancel()
+        listenerNumber &+= 1
+        let number = listenerNumber
         let notifications = client.notifications()
         // Detached, so that reading each notification — the JSON of a tool call's
         // output can be a hundred kilobytes — happens off the main actor, and only
@@ -3745,6 +3765,9 @@ final class AppModel {
                 let update = AgentsModel.read(notification.method, notification.params, showing: shown.id, alsoShowing: shown.also)
                 await self?.received(notification.method, notification.params, update)
             }
+            // Replaced by the next connect's listener (#8963): nothing was lost, and saying
+            // so put the window in the reconnect loop while it was connected.
+            guard !Task.isCancelled, await self?.listenerNumber == number else { return }
             // The daemon went, or the connection did. A list that has quietly stopped
             // being true is worse than an empty one, so the window says so and goes
             // back for another connection, starting the daemon again if it has to.
