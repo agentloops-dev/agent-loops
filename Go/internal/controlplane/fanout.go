@@ -62,8 +62,13 @@ type fanAnswer[T any] struct {
 // fanHosts is the caller's machines that have the capability, by id, at most mostFanMachines of
 // them, and how many were past it.
 func (m *Methods) fanHosts(user, capability string) (asked []string, notAsked int) {
+	return m.fanHostsOf(user, capability, nil)
+}
+
+// fanHostsOf is fanHosts of the machines in, or of all of them when in is nil.
+func (m *Methods) fanHostsOf(user, capability string, in map[string]bool) (asked []string, notAsked int) {
 	for _, h := range m.records.Hosts() {
-		if m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(h), capability) {
+		if in != nil && !in[h.ID] || m.s.ownerOf(h.ID) != user || !slices.Contains(hostCapabilities(h), capability) {
 			continue
 		}
 		asked = append(asked, h.ID)
@@ -73,6 +78,44 @@ func (m *Methods) fanHosts(user, capability string) (asked []string, notAsked in
 		asked = asked[:mostFanMachines]
 	}
 	return asked, notAsked
+}
+
+// fanHostsIn is fanHosts of the machines with a folder in project, as the machines joined them
+// (#8959), as projects/sessions asks: a call for one project asks only those. A call that names
+// no project asks every machine, as before. A project that is not a project ID is invalid params.
+func (m *Methods) fanHostsIn(user, capability string, project *string) (asked []string, notAsked int, err error) {
+	if project == nil || *project == "" {
+		asked, notAsked = m.fanHosts(user, capability)
+		return asked, notAsked, nil
+	}
+	in, err := m.s.projectHosts(project)
+	if err != nil {
+		return nil, 0, err
+	}
+	asked, notAsked = m.fanHostsOf(user, capability, in)
+	return asked, notAsked, nil
+}
+
+// projectHosts is the machines with a folder in project, as the machines joined them (#8959);
+// nil, which is every machine, for a call that names no project.
+func (s *Service) projectHosts(project *string) (map[string]bool, error) {
+	if project == nil || *project == "" {
+		return nil, nil
+	}
+	if !wire.ValidProjectID(*project) {
+		return nil, fail(invalidParams, "%q is not a project id.", *project)
+	}
+	joined, err := s.joinedFolders(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	in := map[string]bool{}
+	for host, folders := range joined {
+		if slices.ContainsFunc(folders, func(f wire.JoinedFolder) bool { return f.Project == *project }) {
+			in[host] = true
+		}
+	}
+	return in, nil
 }
 
 func (m *Methods) hostName(host string) string {
@@ -261,12 +304,15 @@ const (
 // docsListAll is docs/listAll: each machine's docs/list, merged by when each was updated.
 func (m *Methods) docsListAll(request wire.DocsListAllRequest, user string, from Caller) (wire.DocsListAll, error) {
 	limit := fanLimit(request.Limit, defaultDocsPage, mostDocsPage)
-	hosts, notAsked := m.fanHosts(user, wire.CapDocs1)
+	hosts, notAsked, err := m.fanHostsIn(user, wire.CapDocs1, request.Project)
+	if err != nil {
+		return wire.DocsListAll{}, err
+	}
 	var mu sync.Mutex
 	sources := map[string][]wire.DocsSource{}
 	got, err := fanOut(hosts, deref(request.Cursor), limit, func(host, page string) (fanPage[wire.Doc], bool) {
 		// Each machine is asked for as many as the page has, as the newest may all be its.
-		ask := wire.DocsListRequest{Limit: new(int64(limit)), Source: request.Source}
+		ask := wire.DocsListRequest{Limit: new(int64(limit)), Source: request.Source, Project: request.Project}
 		if page != "" {
 			ask.Cursor = &page
 		}
@@ -309,11 +355,14 @@ func docUpdated(d wire.Doc) float64 {
 // by the newest message's time. A connector's own failure is in Errors, with its machine.
 func (m *Methods) conversationsAll(request wire.MessagesConversationsAllRequest, user string, from Caller) (wire.MessagesConversationsAll, error) {
 	limit := fanLimit(request.Limit, defaultConversations, mostConversationPage)
-	hosts, notAsked := m.fanHosts(user, wire.CapMessages1)
+	hosts, notAsked, err := m.fanHostsIn(user, wire.CapMessages1, request.Project)
+	if err != nil {
+		return wire.MessagesConversationsAll{}, err
+	}
 	var mu sync.Mutex
 	errs := map[string][]wire.MessagesError{}
 	got, err := fanOut(hosts, deref(request.Cursor), limit, func(host, page string) (fanPage[wire.MessagesConversation], bool) {
-		ask := wire.MessagesConversationsRequest{Limit: new(int64(limit)), Unread: request.Unread}
+		ask := wire.MessagesConversationsRequest{Limit: new(int64(limit)), Unread: request.Unread, Project: request.Project}
 		if page != "" {
 			ask.Cursor = &page
 		}

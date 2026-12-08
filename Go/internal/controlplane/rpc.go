@@ -37,6 +37,7 @@ const (
 	notKeeper            = -32101
 	noSuchSecret         = -32107
 	noClientCopy         = -32108
+	notInProject         = wire.FailureNotInProject
 )
 
 // RPCError is JSONRPCError.
