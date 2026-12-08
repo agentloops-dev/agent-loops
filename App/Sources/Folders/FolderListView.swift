@@ -448,7 +448,6 @@ struct FolderListView: View {
         }
     }
 
-    /// The rows above Work's lists: the Dashboard with its flag on (#6572), Docs and Messages.
     private func workListRow(_ kind: WorkList.Kind) -> some View {
         HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
             .help(kind.sidebarHelp)
@@ -460,18 +459,6 @@ struct FolderListView: View {
 
     @ViewBuilder
     private var workPages: some View {
-        if model.flags.isOn(.dashboard) {
-            // The Dashboard (#5534, a PoC): each work item on this Mac and its sessions, with
-            // what waits on the person answered in place. First, as the page the window opens
-            // to and the way back to it (#5696).
-            HStack { Text("Dashboard").foregroundStyle(.primary); Spacer() }
-                .help("Each work item on this Mac, its sessions, pull request and checks, and what waits on you")
-                .activityIcon("square.grid.2x2")
-                .appText(.supporting).sidebarInk(.dashboard).tag(SidebarItem.dashboard)
-                .contextMenu {
-                    Button("Open in New Window") { openWindow(id: DashboardWindowScene.id) }
-                }
-        }
         // Docs (#3321): the folders' docs and the docs connectors'.
         HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
             .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")

@@ -4,8 +4,6 @@
 /// The feature flags in work, from Packages/Wire/feature-flags.json (#6254). FeatureFlag.swift
 /// says where each one is kept and how a client reads it.
 public enum FeatureFlag: String, CaseIterable, Sendable {
-    /// Dashboard (#6572).
-    case dashboard = "dashboard"
     /// Lane and issue leads (#7946).
     case laneLeads = "lane-leads"
     /// Meeting mode (#7327).
@@ -22,7 +20,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// What Settings calls it.
     public var title: String {
         switch self {
-        case .dashboard: "Dashboard"
         case .laneLeads: "Lane and issue leads"
         case .meetingMode: "Meeting mode"
         case .paperSharpened: "Paper, sharpened"
@@ -35,7 +32,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// What it turns on, in one line.
     public var about: String {
         switch self {
-        case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .paperSharpened: "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718)."
@@ -48,7 +44,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// The issue of the feature in work.
     public var issue: Int {
         switch self {
-        case .dashboard: 6572
         case .laneLeads: 7946
         case .meetingMode: 7327
         case .paperSharpened: 8718

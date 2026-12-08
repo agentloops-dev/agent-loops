@@ -123,8 +123,8 @@ struct ContentView: View {
     }
 
     /// What the right-hand column shows: a page about all the work, a workflow, a
-    /// pinned page, a chat, a new session, or — with nothing picked — the Dashboard (#5696),
-    /// or the Achievements page with the Dashboard's flag off (#6572).
+    /// pinned page, a chat, a new session, or — with nothing picked — the Achievements page,
+    /// the home page (#8894).
     @ViewBuilder
     private func detail(inPaneOf width: CGFloat) -> some View {
         if model.showsEvents {
@@ -143,8 +143,6 @@ struct ContentView: View {
             VelocityView().paperGround()
         } else if model.showsCycletime {
             CycleTimeView().paperGround()
-        } else if model.showsAchievements {
-            achievementsPage
         } else if model.showsWork {
             // Build trends ↗ on the Pipeline line opens the web page (#5180).
             WorkView(model: model).webPlaceLinks().paperGround()
@@ -204,10 +202,9 @@ struct ContentView: View {
                                                  set: { model.selection = $0 }))
                 .paperGround()
         } else {
-            // The home page (#5696): where the window opens and where it goes when the
-            // selection clears. With the Dashboard's flag off (#6572) it reads nothing: the page
-            // before it, which is the Achievements row's too.
-            if model.flags.isOn(.dashboard) { DashboardView().paperGround() } else { achievementsPage }
+            // The home page (#8894): where the window opens and where it goes when the
+            // selection clears, which is the Achievements row's too.
+            achievementsPage
         }
     }
 
@@ -226,7 +223,7 @@ struct ContentView: View {
         guard terminal.isOpen, !model.showsEvents, !model.showsRuntimes, model.statusSecretsPage == nil,
               model.machinePage == nil, !model.showsMachines,
               !model.showsSpending, !model.showsTokens, !model.showsTime, !model.showsVelocity, !model.showsCycletime,
-              !model.showsWork, !model.showsDocs, !model.showsMessages, !model.showsAchievements, let folder = model.selectedFolderSummary, folder.exists else { return nil }
+              !model.showsWork, !model.showsDocs, !model.showsMessages, let folder = model.selectedFolderSummary, folder.exists else { return nil }
         return folder
     }
 
@@ -241,7 +238,7 @@ struct ContentView: View {
         model.selection != nil && !model.showsEvents
             && !model.showsRuntimes && model.statusSecretsPage == nil && model.machinePage == nil && !model.showsMachines
             && !model.showsSpending && !model.showsTime && !model.showsVelocity && !model.showsCycletime && !model.showsWork && !model.showsDocs && !model.showsMessages
-            && !model.showsAchievements && model.openWorkflow == nil
+            && model.openWorkflow == nil
             && model.folderPage == nil && model.openPin == nil
     }
 

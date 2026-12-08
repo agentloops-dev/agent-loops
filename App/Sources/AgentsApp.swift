@@ -93,15 +93,6 @@ struct AgentsApp: App {
         .defaultWindowPlacement { _, _ in WindowPlacement(.center) }
         .restorationBehavior(.disabled)
 
-        // The Dashboard in a window of its own (#5772), from Open in New Window on its sidebar row or
-        // Window ▸ Open Dashboard in New Window. One only: opening it again brings it forward. Saved and
-        // opened again at launch. A `Window`, so a second one cannot be made.
-        Window(DashboardWindowScene.title, id: DashboardWindowScene.id) {
-            DashboardWindow()
-                .environment(model)
-        }
-        .defaultSize(width: 760, height: 720)
-
         // A Work page in a window of its own (#5475), keyed by its kind and ref, from Open in New
         // Window or ⌘-click in Work. One per page: opening one already open brings it forward.
         // Saved and opened again at launch.

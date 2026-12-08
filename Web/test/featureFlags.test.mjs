@@ -10,17 +10,17 @@ test("a flag is on only when the Mac says the person turned it on, and a change 
   const sent = [];
   m.sendPreferencesWith((changes) => sent.push(changes));
   m.preferencesSaid({});
-  assert.equal(m.flagKey("dashboard"), "flag:dashboard");
-  assert.equal(m.flagOn("dashboard"), false, "off when absent");
-  m.preferencesSaid({ "flag:dashboard": true });
-  assert.equal(m.flagOn("dashboard"), true);
-  m.setFlag("dashboard", false);
-  assert.equal(m.flagOn("dashboard"), false, "drawn at once");
+  assert.equal(m.flagKey("session-summary"), "flag:session-summary");
+  assert.equal(m.flagOn("session-summary"), false, "off when absent");
+  m.preferencesSaid({ "flag:session-summary": true });
+  assert.equal(m.flagOn("session-summary"), true);
+  m.setFlag("session-summary", false);
+  assert.equal(m.flagOn("session-summary"), false, "drawn at once");
   // A capability's toggle (#6052) is on by default: only an off is kept.
   assert.equal(m.flagOn("chat.branch", true), true);
   m.setFlag("chat.branch", false, true);
   m.setFlag("chat.branch", true, true);
-  assert.deepEqual(sent, [{ "flag:dashboard": null }, { "flag:chat:branch": false }, { "flag:chat:branch": null }]);
+  assert.deepEqual(sent, [{ "flag:session-summary": null }, { "flag:chat:branch": false }, { "flag:chat:branch": null }]);
   m.sendPreferencesWith(null);
 });
 

@@ -219,8 +219,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     needs you now" when empty, not yellow), the smart groups (Pinned, For review, Working,
     Unread), then the folders. A folder header names its machine ("web · This Mac").
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
-    pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs,
-    Dashboard).
+    pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - **Machines:** Needs you, **This project** (machines with this project's folders, or that
     Auto machine picks for it), **Other machines** (folded). The badge counts only this
     project's machines' needs. + opens app Settings ▸ Machines.
