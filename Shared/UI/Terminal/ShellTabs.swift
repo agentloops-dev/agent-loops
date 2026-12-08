@@ -88,7 +88,7 @@ private struct ShellTab: View {
                             .frame(width: 14, height: 14)
                             .contentShape(Rectangle())
                     }
-                    .paperIconButton(.borderless)
+                    .paperIconButton(.inField)
                     .opacity(isFront || isHovered ? 1 : 0)
                     // A hidden mark is not a target: on a touch screen there is no
                     // pointer to show it first, so the tab is brought forward instead.

@@ -85,7 +85,7 @@ struct PageSearchField: View {
                 #endif
             if !text.isEmpty {
                 Button { text = "" } label: { Image(icon: "xmark.circle.fill") }
-                    .paperIconButton(.borderless)
+                    .paperIconButton(.inField)
                     .accessibilityLabel(clearLabel)
             }
         }

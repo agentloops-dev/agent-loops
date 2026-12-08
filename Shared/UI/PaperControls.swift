@@ -363,9 +363,11 @@ extension View {
         #endif
     }
 
-    /// An icon control keeps its own label, hit area and accessibility modifiers.
-    func paperIconButton(_ appearance: PaperIconButton = .plain) -> some View {
-        modifier(appearance)
+    /// An icon control keeps its own label, hit area and accessibility modifiers. With
+    /// `paper-sharpened` on, it is a `PaperIconButtonStyle` (#8721): `isOn` draws a toggle that is
+    /// on; `.inField` keeps today's look for a glyph inside a field or a chip.
+    func paperIconButton(_ look: PaperIconButtonLook = .plain, isOn: Bool = false) -> some View {
+        modifier(PaperIconButtonModifier(look: look, isOn: isOn))
     }
 
     /// For buttons that share one Form or List row (#2065). On iOS a tap anywhere in a row with
@@ -403,17 +405,127 @@ struct PaperPressedRowStyle: ButtonStyle {
     }
 }
 
-enum PaperIconButton: ViewModifier {
+/// How `.paperIconButton()` draws today, while `paper-sharpened` is off.
+enum PaperIconButtonLook {
     case plain
     case borderless
+    /// A glyph that is part of a field, a chip, a tab or a picture (a search field's clear, a
+    /// label's remove, a tab's close, an image's arrow): it keeps today's plain look with the
+    /// flag on, as it is not an icon button of its own.
+    case inField
+}
+
+private struct PaperIconButtonModifier: ViewModifier {
+    let look: PaperIconButtonLook
+    let isOn: Bool
+    private var sharpened = PaperSharpened()
+
+    init(look: PaperIconButtonLook, isOn: Bool) {
+        self.look = look
+        self.isOn = isOn
+    }
 
     func body(content: Content) -> some View {
-        switch self {
-        case .plain:
-            content.buttonStyle(.plain)
-        case .borderless:
+        if sharpened.isOn, look != .inField {
+            content.buttonStyle(PaperIconButtonStyle(isOn: isOn))
+        } else if look == .borderless {
             content.buttonStyle(.borderless)
+        } else {
+            content.buttonStyle(.plain)
         }
+    }
+}
+
+/// An icon-only button on the sharpened Paper look (#8721; `docs/reference/design-system.md`,
+/// "Buttons (Approved, #8585)"): the icon 16 in 28 × 28, or 24 × 24 at the small control size
+/// (in a row), `secondary`; `wash` on hover, `selection` pressed; a toggle that is on has
+/// `selection` and an `accent` icon. Off is dimmed; the system draws focus. A wider label (an
+/// icon and words) keeps 6 pt each side. Use `PaperIconButton`, or `.paperIconButton()` on a
+/// button that has its own label and help tag.
+struct PaperIconButtonStyle: ButtonStyle {
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PaperIconButtonBody(configuration: configuration, isOn: isOn)
+    }
+}
+
+private struct PaperIconButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isOn: Bool
+
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.paperInteraction) private var interaction
+    @Environment(\.controlSize) private var controlSize
+    @State private var hovering = false
+
+    private var isPressed: Bool { configuration.isPressed || interaction == .pressed }
+    private var isHovered: Bool { hovering || interaction == .hover }
+
+    /// 28 on its own (the toolbar, a pane's bar); 24 small, in a row.
+    static func side(for size: ControlSize) -> CGFloat {
+        switch size {
+        case .mini, .small: 24
+        default: 28
+        }
+    }
+
+    var body: some View {
+        let side = Self.side(for: controlSize)
+        let shape = RoundedRectangle(cornerRadius: Paper.Radius.control)
+        configuration.label
+            .glyph(size: 16)
+            .foregroundStyle(isOn ? Paper.accent : Paper.secondary)
+            .padding(.horizontal, 6)
+            .frame(minWidth: side, minHeight: side)
+            .background(fill, in: shape)
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .animation(Paper.Motion.quick, value: isHovered)
+            .opacity(isEnabled ? 1 : 0.4)
+    }
+
+    private var fill: Color {
+        if isPressed || isOn { return Paper.selection }
+        return isHovered ? Paper.wash : .clear
+    }
+}
+
+/// An icon-only button (#8721): it always has a label, which VoiceOver reads, and a help tag
+/// that says the label and its key ("Close (⌘W)"). Drawn with `.paperIconButton()`: the
+/// sharpened look with `paper-sharpened` on, today's plain look off. `isOn` is a toggle's state.
+struct PaperIconButton: View {
+    let title: String
+    let icon: String
+    var shortcut: KeyboardShortcut?
+    var isOn = false
+    var look: PaperIconButtonLook = .plain
+    let action: () -> Void
+
+    init(_ title: String, icon: String, shortcut: KeyboardShortcut? = nil, isOn: Bool = false,
+         look: PaperIconButtonLook = .plain, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.shortcut = shortcut
+        self.isOn = isOn
+        self.look = look
+        self.action = action
+    }
+
+    /// The help tag: the label, and the key when there is one.
+    var help: String {
+        guard let shortcut else { return title }
+        return "\(title) (\(shortcut.glyphs))"
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, icon: icon).labelStyle(.iconOnly)
+        }
+        .paperIconButton(look, isOn: isOn)
+        .help(help)
+        .keyboardShortcut(shortcut)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

@@ -30,7 +30,7 @@ struct AttachmentStrip: View {
                                 // Decorative: a glyph in a badge, not text (FR-015).
                                 .glyph(size: 8, weight: .bold)
                         }
-                        .paperIconButton()
+                        .paperIconButton(.inField)
                         .foregroundStyle(.secondary)
                         .help("Remove \(attachment.displayName)")
                         .accessibilityLabel("Remove \(attachment.displayName)")

@@ -201,13 +201,31 @@ extension ComponentGallery {
                 .paperIconButton(.borderless)
             }
         }
+        /// The sharpened icon buttons (#8721): on their own (28), a toggle that is on, and in a row (24).
+        func sharpIcons() -> some View {
+            HStack(spacing: Paper.Space.s) {
+                PaperIconButton("Reload", icon: "arrow.clockwise", shortcut: KeyboardShortcut("r"), action: nothing)
+                PaperIconButton("Show Inspector", icon: "sidebar.right", isOn: true, action: nothing)
+                Divider().frame(height: 20)
+                HStack(spacing: Paper.Space.xs) {
+                    PaperIconButton("Pin to Folder", icon: "pin", action: nothing)
+                    PaperIconButton("Archive", icon: "archivebox", action: nothing)
+                }
+                .controlSize(.small)
+            }
+        }
         func link() -> some View {
             Button("Show Logs", action: nothing).paperLink()
         }
         return [
-            GalleryEntry("Icon button", "normal") { icons() },
-            GalleryEntry.system("Icon button", "pressed", "The system draws the icon while pressed."),
-            GalleryEntry("Icon button", "disabled") { icons().disabled(true) },
+            GalleryEntry("Icon button", "normal") { icons() }
+                .sharpened { sharpIcons() },
+            GalleryEntry.system("Icon button", "hover", "The system draws the pointer's icon.")
+                .sharpened { sharpIcons().environment(\.paperInteraction, .hover) },
+            GalleryEntry.system("Icon button", "pressed", "The system draws the icon while pressed.")
+                .sharpened { sharpIcons().environment(\.paperInteraction, .pressed) },
+            GalleryEntry("Icon button", "disabled") { icons().disabled(true) }
+                .sharpened { sharpIcons().disabled(true) },
             GalleryEntry.system("Icon button", "focused", "The system draws focus."),
             GalleryEntry("Inline link", "normal") { link() },
             GalleryEntry("Inline link", "disabled") { link().disabled(true) },

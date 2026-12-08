@@ -28,9 +28,9 @@
     {
       "name": "Icon button",
       "need": "A compact action with an icon and an accessible name.",
-      "states": ["normal", "pressed", "disabled", "focused"],
+      "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`.paperIconButton()` on an icon-only button. Use `.paperIconButton(.borderless)` for the native borderless treatment."},
+      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. With `paper-sharpened` on: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721)."},
       "web": {"symbol": "button.icon", "file": "Web/src/styles/status-marks.css", "note": "`<button class=\"icon\">` with an `Icon` and an `aria-label`."}
     },
     {
