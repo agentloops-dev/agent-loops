@@ -80,7 +80,7 @@ function AlertSample() {
 
 export const samples: Record<string, (state: string) => ComponentChild> = {
   Button: (state) => <button disabled={state === "disabled"}>Save draft</button>,
-  "Prominent button": (state) => <button class="prominent" disabled={state === "disabled"}>Save draft</button>,
+  "Primary button": (state) => <button class="prominent" disabled={state === "disabled"}>Save draft</button>,
   "Card button": (state) => <button class="gallery-wrap" disabled={state === "disabled"}>Save a copy of the draft</button>,
   "Icon button": (state) => (
     <span class="gallery-icons">
@@ -88,9 +88,8 @@ export const samples: Record<string, (state: string) => ComponentChild> = {
       <button type="button" class="icon" aria-label="Reload" title="Reload" disabled={state === "disabled"}><Icon name="refresh-cw" /></button>
     </span>
   ),
-  "Inline link": (state) => <button type="button" class="link" disabled={state === "disabled"}>Show Logs</button>,
-  Row: () => <SessionRow agent={agent} onPick={nothing} chosen={false} />,
-  "Selection row": (state) => <SessionRow agent={agent} onPick={nothing} chosen={state === "chosen"} inSidebar />,
+  Link: (state) => <button type="button" class="link" disabled={state === "disabled"}>Show Logs</button>,
+  Row: (state) => <SessionRow agent={agent} onPick={nothing} chosen={state.startsWith("selected")} inSidebar />,
   "Request card": (state) => (
     <Ask glyph="hand" title="Continue with the draft?" label="Draft approval" asker="Review the draft · Codex"
       inert={state !== "waiting"} decline={<button class="link" disabled={state !== "waiting"}>Decline</button>}

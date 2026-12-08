@@ -18,7 +18,7 @@ enum ComponentGallery {
     /// Every entry, in the order of `design/components.json`. The tests check that each
     /// component and state there has exactly one entry here.
     @MainActor static var entries: [GalleryEntry] {
-        buttons + compactButtons + rows + requestCards + containers + messages + states + controls + macOnly + transcript
+        buttons + compactButtons + requestCards + containers + messages + states + controls + macOnly + transcript
     }
 }
 
@@ -251,25 +251,9 @@ extension ComponentGallery {
             }
         }
         return button("Button", buttons, sharp: sharpButtons, sharpHeight: 88)
-            + button("Prominent button", { Button("Approve", action: nothing).buttonStyle(.paperProminent) },
+            + button("Primary button", { Button("Approve", action: nothing).buttonStyle(.paperProminent) },
                      sharp: sharpProminent, sharpHeight: 52)
             + button("Card button", cards, height: 88, sharp: cards, sharpHeight: 88)
-    }
-
-    @MainActor private static var rows: [GalleryEntry] {
-        let row = Text("Retry failed Stripe webhooks").frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Paper.Space.m).padding(.vertical, Paper.Space.s).paperRow()
-        let selection = Text("Fix the checkout total rounding")
-            .padding(.horizontal, 20).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        return [
-            GalleryEntry("Row", "normal") { row },
-            GalleryEntry("Row", "hover") { row.environment(\.paperInteraction, .hover) },
-            GalleryEntry("Selection row", "normal") { selection },
-            GalleryEntry.system("Selection row", "hover", "The system list draws the pointer's row."),
-            GalleryEntry("Selection row", "chosen") { selection.background { PaperSelectionRow() } },
-            GalleryEntry.system("Selection row", "focused", "The system list draws the focused row."),
-        ]
     }
 
     @MainActor private static var compactButtons: [GalleryEntry] {
@@ -311,9 +295,9 @@ extension ComponentGallery {
             GalleryEntry("Icon button", "disabled") { icons().disabled(true) }
                 .sharpened { sharpIcons().disabled(true) },
             GalleryEntry.system("Icon button", "focused", "The system draws focus."),
-            GalleryEntry("Inline link", "normal") { link() },
-            GalleryEntry("Inline link", "disabled") { link().disabled(true) },
-            GalleryEntry.system("Inline link", "focused", "The system draws focus."),
+            GalleryEntry("Link", "normal") { link() },
+            GalleryEntry("Link", "disabled") { link().disabled(true) },
+            GalleryEntry.system("Link", "focused", "The system draws focus."),
         ]
     }
 
@@ -480,7 +464,7 @@ extension ComponentGallery {
             }
             .paperForm()
         }
-        return paperRows + groupHeaders + [
+        return macButtons + paperRows + groupHeaders + popoverAndHelpTag + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
             preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
@@ -491,13 +475,79 @@ extension ComponentGallery {
                     notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
             preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
             preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ] + settings
+        ] + settings + toolbar
         #else
         return []
         #endif
     }
 
     #if os(macOS)
+    /// The destructive button and the menu and split buttons (#8720): today's look, and the
+    /// sharpened one.
+    @MainActor private static var macButtons: [GalleryEntry] {
+        func destructive() -> some View {
+            HStack(spacing: Paper.Space.s) {
+                Button("Cancel", action: nothing)
+                Button("Remove Machine", role: .destructive, action: nothing)
+            }
+            .buttonStyle(.paper)
+        }
+        func menu() -> some View {
+            Menu { Button("In an Hour", action: nothing) } label: { PaperMenuLabel("Later") }
+                .paperMenu()
+        }
+        func split() -> some View {
+            PaperSplitButton("Approve", menuLabel: "More Ways to Approve", action: nothing) {
+                Button("Approve for This Session", action: nothing)
+            }
+        }
+        return [
+            GalleryEntry("Destructive button", "normal", height: 52) { destructive() }
+                .sharpened(height: 52) { destructive() },
+            GalleryEntry("Destructive button", "disabled", height: 52) { destructive().disabled(true) }
+                .sharpened(height: 52) { destructive().disabled(true) },
+            GalleryEntry("Menu and split button", "menu", height: 52) { menu() }
+                .sharpened(height: 52) { menu() },
+            GalleryEntry("Menu and split button", "split", height: 52) { split() }
+                .sharpened(height: 52) { split() },
+        ]
+    }
+
+    /// The popover's content on paper and the help tag (#8724).
+    @MainActor private static var popoverAndHelpTag: [GalleryEntry] {
+        [
+            GalleryEntry("Popover", "open", width: 320, height: 130) {
+                PaperPopoverContent {
+                    Text("build-01").appText(.supporting).fontWeight(.semibold)
+                    Text("Online · 3 sessions · macOS 27").appText(.supporting).foregroundStyle(Paper.secondary)
+                    Button("Open Machine", action: nothing)
+                }
+                .background(Paper.raised)
+            },
+            GalleryEntry.system("Help tag", "normal", "The system draws a tool tip while the pointer rests on the control."),
+        ]
+    }
+
+    /// The window toolbar's icon buttons (#8866). With the flag off the system draws them in
+    /// the toolbar, so only the sharpened look has a picture.
+    @MainActor private static var toolbar: [GalleryEntry] {
+        func buttons(on: Bool) -> some View {
+            HStack(spacing: Paper.Space.xs) {
+                Button(action: nothing) { Label("Reload", icon: "arrow.clockwise") }
+                    .paperToolbarButton()
+                Button(action: nothing) { Label("Show Inspector", icon: "sidebar.right") }
+                    .paperToolbarButton(isOn: on)
+            }
+            .padding(.horizontal, Paper.Space.s)
+        }
+        return [
+            GalleryEntry.system("Toolbar", "normal", "The system draws the toolbar's buttons with the flag off.")
+                .sharpened(width: 200, height: 52) { buttons(on: false) },
+            GalleryEntry.system("Toolbar", "on", "The system draws the toolbar's buttons with the flag off.")
+                .sharpened(width: 200, height: 52) { buttons(on: true) },
+        ]
+    }
+
     /// The settings section and row (#8725), with each state of the switch.
     @MainActor private static var settings: [GalleryEntry] {
         func row(_ isOn: Bool, _ state: PaperSettingState = .ready) -> some View {
@@ -545,7 +595,7 @@ extension ComponentGallery {
 
     /// `PaperRow` (#8722) in each state of the approved row spec (#8583), at the sidebar's width.
     @MainActor private static var paperRows: [GalleryEntry] {
-        let name = "Paper row"
+        let name = "Row"
         func entry(_ state: String, height: CGFloat = 40, width: CGFloat = 300,
                    @ViewBuilder _ row: () -> some View) -> GalleryEntry {
             GalleryEntry(name, state, width: width, height: height) {
