@@ -72,7 +72,7 @@ struct MarketplacesPane: View {
                 }
             }
         } actions: {
-            Button("Back", action: back)
+            Button("Back", action: back).keyboardShortcut(.cancelAction)
             if !adding {
                 Button("Add marketplace…") { adding = true }
                     .buttonStyle(.paperProminent)

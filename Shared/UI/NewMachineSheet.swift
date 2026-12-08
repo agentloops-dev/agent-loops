@@ -156,21 +156,23 @@ struct NewMachineSheet: View {
     var body: some View {
         Group {
             #if os(macOS)
-            PaperSheet(title: title) {
+            PaperSheet(title: title, note: .failure(ifAny: problem), busy: working) {
                 machineForm
                 notes
                 if !cost.isEmpty {
                     Text(cost).appText(.supporting).foregroundStyle(.secondary)
                 }
             } actions: {
-                if working { ProgressView().controlSize(.small) }
                 Button("Cancel") { dismiss() }
                     .buttonStyle(.paper)
                     .keyboardShortcut(.cancelAction)
-                Button("Create machine") { press() }
+                    .disabled(working)
+                // Failed: the choices stay and the primary says Try Again (#8755).
+                Button(problem == nil ? "Create machine" : "Try Again") { press() }
                     .buttonStyle(.paperProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!ready)
+                    .disabled(!ready && !working)
+                    .paperBusy(working, verb: "Creating…")
             }
             .frame(width: Paper.SheetWidth.regular)
             #else
@@ -328,9 +330,12 @@ struct NewMachineSheet: View {
     @ViewBuilder
     private var notes: some View {
         VStack(alignment: .leading, spacing: 8) {
+            #if os(iOS)
+            // On the Mac the sheet note above the foot says it (#8755).
             if let problem {
                 Text(problem).appText(.supporting).tinted(.failure).fixedSize(horizontal: false, vertical: true)
             }
+            #endif
             Text(showsClones
                  ? "It joins as a machine by itself once it has started, and is linked to it. Then it clones the folders you list, one a line. A private repository needs git access on that machine."
                  : "It joins as a machine by itself once it has started. The provider charges for it from when it is made.")
@@ -362,8 +367,8 @@ struct NewMachineSheet: View {
     }
 
     private var title: String {
-        guard let provider, let named = providers.first(where: { $0.id == provider }) else { return "New machine" }
-        return providers.count > 1 ? "New machine" : "New machine on \(named.name)"
+        guard let provider, let named = providers.first(where: { $0.id == provider }) else { return "Create a machine" }
+        return providers.count > 1 ? "Create a machine" : "Create a machine on \(named.name)"
     }
 
     @ViewBuilder

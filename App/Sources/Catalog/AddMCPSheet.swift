@@ -195,8 +195,9 @@ struct AddMCPSheet: View {
             }
             Spacer()
         } actions: {
-            Button("Cancel") { dismiss() }.buttonStyle(.paper)
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             Button(addLabel()) { Task { await add(preview) } }
+                .keyboardShortcut(.defaultAction)
                 .buttonStyle(.paperProminent)
                 .disabled(!canAdd(preview) || adding)
         }

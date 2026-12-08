@@ -57,7 +57,7 @@ struct MCPSignInSheet: View {
                     .buttonStyle(.paperProminent)
                     .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
             case .failed:
-                Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
+                Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
             default:
                 EmptyView()
             }

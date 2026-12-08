@@ -132,9 +132,9 @@
     {
       "name": "Sheet",
       "need": "A form or a choice over the window.",
-      "states": ["open", "busy"],
+      "states": ["open", "busy", "failed", "warning"],
       "tier": "core",
-      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title (action + object), content and one footer: a link on the left, Cancel, then the primary. `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. The Remote uses its platform sheet sizes."},
+      "apple": {"symbol": "PaperSheet", "file": "Shared/UI/PaperControls.swift", "note": "On the Mac, a sentence-case title (action + object), content, a sheet note when there is one (`note:`), and one footer: a link on the left (`link:`), Cancel, then the primary. Return is the primary, Esc and ⌘. Cancel. Busy (`busy:` and `.paperBusy` on the primary), failed (a failure note, the choices stay, the primary says Try Again) and warning (a warning note, the primary says what will happen). `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. The Remote uses its platform sheet sizes."},
       "web": {"symbol": "dialog", "file": "Web/src/styles/sheets.css", "note": "The shared web dialog styles."}
     },
     {

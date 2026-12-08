@@ -238,7 +238,7 @@ struct WarmPoolSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: pool == nil ? "New warm pool on \(provider.name)" : "Edit warm pool") {
+        PaperSheet(title: pool == nil ? "Create a warm pool on \(provider.name)" : "Edit the warm pool") {
             Form {
                 TextField("Name", text: $name, prompt: Text("dev-large"))
                 if loading {

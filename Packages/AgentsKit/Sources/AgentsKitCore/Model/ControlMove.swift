@@ -239,7 +239,7 @@ public enum ControlMoveWords {
     }
 
     /// The confirmation's title.
-    public static func question(_ name: String) -> String { "Make \(name) the control plane?" }
+    public static func question(_ name: String) -> String { "Make \(name) the control plane" }
 
     /// What the confirmation says happens. `now` is where clients reach the control plane today;
     /// `frozenSeconds` is control/eligible's time for the store's size (#7395).
