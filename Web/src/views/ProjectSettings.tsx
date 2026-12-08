@@ -15,7 +15,7 @@ import { limits as hoursLimit, workingHours, workingSentence } from "../model/wo
 import { HoursDays, HoursWindowMenus } from "./WorkflowSettings";
 import { prCostCommentChoices, prCostCommentHelp, prCostCommentTitle, prCostCommentWords } from "../model/prCostComment";
 import {
-  diskChoices, diskDefaults, folderPanes, folderPathOf, helperDefaults, projectPanes, projectSettingsWords, helpersNow, sessionLimitNote, sessionLimitSource,
+  diskChoices, diskDefaults, folderPanes, folderPathOf, helperDefaults, projectPanes, projectSettingsWords, helpersNow, sessionLimitSource,
   removeQuestion, withDiskLine, withLimit, writtenIn, type FolderPane, type ProjectPane,
 } from "../model/projectSettings";
 import { autopilotModes, autopilotWords, lastRunLine, limitsLine, needsConfirm } from "../model/autopilotSettings";
@@ -154,12 +154,8 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
     </dl>
   </>;
 
+  // The session limit is the policy's (Agents ▸ Policy ▸ Work at once, #8907).
   const workAtOnce = <dl class="settings-grid">
-    <dt>Session limit</dt>
-    <dd>
-      {helpersNow(summary)}
-      <p class="sheet-note">{sessionLimitSource(summary)} {sessionLimitNote}</p>
-    </dd>
     <dt>Allowance spent</dt>
     <dd>
       <Switch label="Helpers continue when the allowance is back" disabled={off} on={limits?.continueWhenBack === true}
@@ -212,7 +208,7 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
   </>;
 
   const autopilot = <AutopilotPane store={store} host={host} folder={folder} summary={summary} off={off}
-    save={save} openLimits={() => (pane.value = "workAtOnce")}
+    save={save} openLimits={() => { close(); go({ nav: "settings", section: "settings", item: policyItem(folder) }); }}
     seeWhatWaits={() => { close(); go({ nav: "work", section: "next" }); }} />;
 
   const panes = { general, tools, workAtOnce, sessions, autopilot, policy, agentConfiguration };

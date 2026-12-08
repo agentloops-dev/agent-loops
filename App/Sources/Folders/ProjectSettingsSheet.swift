@@ -272,8 +272,16 @@ struct ProjectSettingsSheet: View {
                                    waiting: waitingPlugins > 0 ? [.plugins] : [],
                                    refresh: { await refreshSnapshot() }, unsaved: $unsaved)
         } else if chosen == .policy, let summary {
-            FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
-                             offline: model.hosts.isOffline(summary.host))
+            // The project's Session capacity is the policy's, under Work at once (#8907).
+            if model.sessionRefsOn {
+                FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
+                                 offline: model.hosts.isOffline(summary.host)) {
+                    ProjectCapacitySection(summary: summary).appText(.supporting)
+                }
+            } else {
+                FolderPolicyPane(summary: summary, host: model.client(for: summary.host), revision: model.policyRevision,
+                                 offline: model.hosts.isOffline(summary.host))
+            }
         } else if chosen == .tools, let summary {
             ProjectToolsPane(summary: summary)
         } else if let summary {
@@ -282,7 +290,7 @@ struct ProjectSettingsSheet: View {
                     switch chosen {
                     case .workAtOnce: ProjectWorkAtOncePane(summary: summary)
                     case .sessions: ProjectSessionsPane(summary: summary)
-                    case .autopilot: ProjectAutopilotPane(summary: summary, openLimits: { pane = .workAtOnce }).webPlaceLinks()
+                    case .autopilot: ProjectAutopilotPane(summary: summary, openLimits: { pane = .policy }).webPlaceLinks()
                     default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
                                                 reload: { await loadProject() })
                     }
@@ -456,38 +464,57 @@ private struct ProjectGeneralPane: View {
         }
     }
 
+    /// A folder's machine, path and state.
+    @ViewBuilder private func folderPlace(_ line: FolderLine) -> some View {
+        Text(machineName(line.machine))
+            .frame(minWidth: 80, alignment: .leading)
+        Text(FolderPlace.path(line.path, on: line.local?.host ?? line.machine))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+            .help(line.path.path)
+        Text(state(line))
+            .appText(.fine)
+            .foregroundStyle(.secondary)
+            .fixedSize()
+    }
+
+    /// Folder Settings…, and Remove from Project when the project has more than one folder.
+    @ViewBuilder private func folderButtons(_ line: FolderLine) -> some View {
+        if let local = line.local {
+            Button(ProjectSettingsWords.folderMenuItem) {
+                requests.folderSettings = FolderSettingsAsk(folder: local.key)
+                requests.projectSettings = nil
+            }
+            .buttonStyle(.paper)
+            .appText(.fine)
+            .fixedSize()
+            // A project of one folder has nothing to remove it from.
+            if lines.count > 1 {
+                Button(ProjectSettingsWords.removeFromProject) { removing = local }
+                    .buttonStyle(.paper)
+                    .appText(.fine)
+                    .fixedSize()
+                    .disabled(model.hostUnreachable(local.host))
+                    .help(ProjectSettingsWords.removeHelp)
+            }
+        }
+    }
+
     private var folders: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(lines) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(machineName(line.machine))
-                        .frame(minWidth: 80, alignment: .leading)
-                    Text(FolderPlace.path(line.path, on: line.local?.host ?? line.machine))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                        .help(line.path.path)
-                    Text(state(line))
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    if let local = line.local {
-                        Button(ProjectSettingsWords.folderMenuItem) {
-                            requests.folderSettings = FolderSettingsAsk(folder: local.key)
-                            requests.projectSettings = nil
-                        }
-                        .buttonStyle(.paper)
-                        .appText(.fine)
-                        .fixedSize()
-                        // A project of one folder has nothing to remove it from.
-                        if lines.count > 1 {
-                            Button(ProjectSettingsWords.removeFromProject) { removing = local }
-                                .buttonStyle(.paper)
-                                .appText(.fine)
-                                .fixedSize()
-                                .disabled(model.hostUnreachable(local.host))
-                                .help(ProjectSettingsWords.removeHelp)
-                        }
+                // The buttons go under the folder when the pane has no room for them
+                // beside it, so the row never clips the sheet at its least width (#8920).
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        folderPlace(line)
+                        Spacer(minLength: 8)
+                        folderButtons(line)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) { folderPlace(line) }
+                        HStack(spacing: 10) { folderButtons(line) }
                     }
                 }
             }
@@ -500,7 +527,8 @@ private struct ProjectGeneralPane: View {
                           placeholder: ProjectSettingsWords.addOnAnotherMachine, keep: { others.contains($0.id) }) { machine in
                 if let machine { addFolder(on: machine) }
             }
-            .fixedSize()
+            // No `.fixedSize()`: it truncates when the pane is narrow, so it never clips
+            // the sheet at its least width (#8920).
             .disabled(otherMachines.isEmpty)
             .help(otherMachines.isEmpty ? ProjectSettingsWords.noOtherMachine
                   : "Choose a folder of this project on another machine")
@@ -707,9 +735,9 @@ private struct ProjectToolsPane: View {
     }
 }
 
-/// How many helpers the project's sessions may have at once (#64): running, queued and total
-/// from the policy (#4377), and what they may do by themselves. The Remote's Project Settings
-/// page has the same rows (`RemoteProjectSettings`).
+/// What the project's helpers may do by themselves (#64). How many sessions it may have, and
+/// its Session capacity, are the policy's (Project Settings ▸ Policy ▸ Work at once, #8907).
+/// The Remote's Project Settings page has the same rows (`RemoteProjectSettings`).
 private struct ProjectWorkAtOncePane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
@@ -722,20 +750,6 @@ private struct ProjectWorkAtOncePane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsPaneTitle(title: ProjectSettingsPane.workAtOnce.title, note: writtenIn(summary, model: model))
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                // Rules of the policy now (#2957, FR-015, FR-023): what applies here, and where
-                // to change it. Project Settings ▸ Policy sets this project's own.
-                // With the project's own limits shown below (#7938), the helpers' line would
-                // say other numbers for the same thing.
-                if !model.sessionRefsOn {
-                    settingsRow(HelperLimitWords.helpers) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(HelperLimitWords.helpersNow(summary))
-                                .monospacedDigit()
-                            settingsNote(HelperLimitWords.source(summary))
-                            settingsNote(ProjectCapacityWords.totalNote)
-                        }
-                    }
-                }
                 settingsRow(HelperLimitWords.allowance) {
                     VStack(alignment: .leading, spacing: 6) {
                         HelperLimitSwitch(limits: limits, title: HelperLimitWords.allowanceSwitch, disabled: offline,
@@ -755,12 +769,6 @@ private struct ProjectWorkAtOncePane: View {
                 }
             }
             .appText(.supporting)
-            // The project's shared total and capacity waits (#7938, flag session-refs).
-            if model.sessionRefsOn {
-                Divider().padding(.vertical, 14)
-                ProjectCapacitySection(summary: summary)
-                    .appText(.supporting)
-            }
         }
     }
 }
