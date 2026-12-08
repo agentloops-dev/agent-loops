@@ -20,7 +20,7 @@ struct WelcomeWindowTests {
 
     private func label(_ host: MachineRef) -> String { host == .mac ? "This Mac" : host.rawValue }
 
-    @Test func rowsAreProjectsTheLastActiveFirst() {
+    @Test func rowsAreProjectsTheLastActiveFirst() throws {
         let groups = SidebarProjects.groups([
             summary("/src/docs", active: 100),
             summary("/src/shop-web", project: "shop", active: 50),
@@ -28,11 +28,11 @@ struct WelcomeWindowTests {
         ])
         let rows = WelcomeWindow.rows(groups, projectName: { $0 == "shop" ? "shop" : nil },
                                       hostLabel: label, isOffline: { _ in false })
-        #expect(rows.map(\.title) == ["shop", "docs"])
-        #expect(rows.map(\.key) == [.project("shop"), .folder(groups[0].main.key)])
-        #expect(rows[0].detail == "2 folders · This Mac, build-01")
-        #expect(rows[1].detail == "1 folder · This Mac")
-        #expect(rows[0].lastActive == Date(timeIntervalSince1970: 300))
+        try #require(rows.map(\.title) == ["shop", "docs"])
+        let docs = try #require(groups.first)
+        #expect(rows.map(\.key) == [.project("shop"), .folder(docs.main.key)])
+        #expect(rows.map(\.detail) == ["2 folders · This Mac, build-01", "1 folder · This Mac"])
+        #expect(rows.first?.lastActive == Date(timeIntervalSince1970: 300))
         #expect(rows.allSatisfy { $0.offline == nil })
     }
 

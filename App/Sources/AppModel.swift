@@ -1139,6 +1139,7 @@ final class AppModel {
         .string(forKey: AppModel.lastProjectWindowKey).flatMap(ProjectWindowKey.init(stored:)) {
         didSet {
             guard lastProjectWindow != oldValue else { return }
+            // store-bounds: not a store: one fixed key, a project's key
             WindowDefaults.store.set(lastProjectWindow?.stored, forKey: Self.lastProjectWindowKey)
         }
     }

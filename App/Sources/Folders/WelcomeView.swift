@@ -173,11 +173,12 @@ struct WelcomeView: View {
     }
 
     private func action(_ title: String, icon: String, _ perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            PaperRow(title, icon: icon, tint: Paper.accent, time: nil)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        // A row of the list's look (#8589), not a bordered button: the row is what is pressed.
+        PaperRow(title, icon: icon, tint: Paper.accent, time: nil)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: perform)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(perform)
     }
 
     /// Only the machine and account cards (#8585 option 1): never a session's, which is the
