@@ -228,3 +228,19 @@ public enum ProjectWindowAddFolder: Equatable, Sendable {
     /// The button that moves it: "Move to shop".
     public static func moveButton(to: String) -> String { "Move to \(to)" }
 }
+
+/// The folder a window's prompt bar works in (#8884): the window's own (a project's or a
+/// folder's window, #1089), else the main window's selected folder. Charge to, its issue
+/// search, label suggestions and the counts all go by it, so a project window never charges
+/// a session to another project's issue.
+public enum PromptBarFolder {
+    public static func key(window: FolderKey?, selected: FolderKey?) -> FolderKey? { window ?? selected }
+
+    /// The machine of that folder: the window's, else the selected folder's machine.
+    public static func host(window: FolderKey?, selectedHost: MachineRef) -> MachineRef { window?.host ?? selectedHost }
+
+    /// The line under Charge to: the folder's project, else its own name.
+    public static func caption(_ folder: DaemonAPI.FolderSummary?, projectName: (String?) -> String?) -> String? {
+        folder.map { projectName($0.project) ?? $0.name }
+    }
+}
