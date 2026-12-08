@@ -43,7 +43,10 @@ struct SpendingView: View {
             .toolbar {
                 ToolbarItem {
                     Button("Export CSV", icon: "square.and.arrow.up") { Task { await exportSpend() } }
+                        .help("Export CSV")
+                        .paperToolbarButton()
                 }
+                .paperToolbarBackground()
                 if reportsShown {
                     ToolbarItem {
                         Button(ReportsLink.title, icon: "chart.bar.doc.horizontal") { openReports() }

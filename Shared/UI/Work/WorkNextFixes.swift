@@ -185,6 +185,7 @@ extension View {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: reading, action: refresh)
             }
+            .paperToolbarBackground()
         }
         .sheet(item: raising) { ask in
             RaiseEstimateSheet(ask: ask) { dollars, hours in

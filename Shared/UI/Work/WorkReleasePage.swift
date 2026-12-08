@@ -141,6 +141,7 @@ struct WorkReleasePage: View {
             }
             WorkRefreshButton(running: reading) { asked += 1 }
         }
+        .paperToolbarBackground()
     }
 
     private func stepLabel(_ symbol: String) -> some View {

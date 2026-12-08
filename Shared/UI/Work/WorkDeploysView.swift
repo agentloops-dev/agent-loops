@@ -86,6 +86,7 @@ struct WorkDeploysPane: View {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: state.reading) { state.asked += 1 }
             }
+            .paperToolbarBackground()
         }
         .workTask(id: state.asked) { await state.load(model: model) }
         // Read again every minute, so a deploy that lands shows while the page is open.

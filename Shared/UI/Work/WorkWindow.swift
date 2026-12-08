@@ -245,11 +245,14 @@ struct WorkWindowHistoryButtons: ToolbarContent {
                 .disabled(!pages.canGoBack)
                 .help("Back")
                 .accessibilityLabel("Back")
+                .paperToolbarButton()
             Button { pages.step(back: false) } label: { Image(toolbarIcon: "chevron.right") }
                 .disabled(!pages.canGoForward)
                 .help("Forward")
                 .accessibilityLabel("Forward")
+                .paperToolbarButton()
         }
+        .paperToolbarBackground()
     }
 
     private static var placement: ToolbarItemPlacement {

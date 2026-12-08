@@ -172,13 +172,17 @@ struct MessagesView: View {
                 Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
                     .disabled(list.open == nil)
                     .help("Back to Messages")
+                    .accessibilityLabel("Back")
+                    .paperToolbarButton()
                 // Next (#5137): the next conversation in the list as it is filtered and sorted now.
                 Button { list.open = next } label: { Image(toolbarIcon: "chevron.down") }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                     .disabled(next == nil)
                     .help(MessagesList.nextHelp)
                     .accessibilityLabel(MessagesList.nextConversation)
+                    .paperToolbarButton()
             }
+            .paperToolbarBackground()
         }
         .modifier(WorkWindows())
     }
@@ -489,6 +493,7 @@ private struct ConversationPage: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: loading) { refreshes += 1 } }
+                .paperToolbarBackground()
         }
         .workTask(id: [asks, refreshes]) { await read(more: false) }
     }

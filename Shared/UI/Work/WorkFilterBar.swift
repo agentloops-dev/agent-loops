@@ -196,8 +196,9 @@ struct WorkRefreshButton: View {
             Image(toolbarIcon: "arrow.triangle.2.circlepath")
                 .symbolEffect(.rotate, isActive: running)
         }
-        .help("Refresh")
+        .help("Refresh (⌘R)")
         .accessibilityLabel("Refresh")
         .keyboardShortcut("r", modifiers: .command)
+        .paperToolbarButton()
     }
 }

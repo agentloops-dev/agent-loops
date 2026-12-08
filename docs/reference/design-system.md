@@ -382,7 +382,12 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
   row's hover controls takes this look; `.paperIconButton(isOn:)` is a toggle. A new one is
   `PaperIconButton("Reload", icon: "arrow.clockwise", shortcut: KeyboardShortcut("r"))`, with its
   label and the help tag "Reload (⌘R)". A glyph in a field, a chip, a tab or a picture keeps
-  today's look with `.paperIconButton(.inField)`. The window toolbar is still drawn by the system.
+  today's look with `.paperIconButton(.inField)`.
+- **The window toolbar's icon buttons (#8866), behind `paper-sharpened`:** `.paperToolbarButton(isOn:)`
+  on each toolbar button draws `PaperIconButtonStyle`, icon only, and `.paperToolbarBackground()` on
+  its `ToolbarItem` or `ToolbarItemGroup` takes away the system's shared glass under it. Keep
+  `Image(toolbarIcon:)` for the icon. With the flag off, the system draws them as before. A split
+  menu (New), a picker, the system's sidebar button and a button with words keep the system's look.
 
 ### Controls (Approved, #8585)
 

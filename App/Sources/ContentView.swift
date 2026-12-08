@@ -262,13 +262,16 @@ struct ContentView: View {
         ToolbarItemGroup(placement: .navigation) {
             Button { model.goBack() } label: { Image(toolbarIcon: "chevron.left") }
                 .disabled(!model.canGoBack)
-                .help("Back")
+                .help("Back (⌘[)")
                 .accessibilityLabel("Back")
+                .paperToolbarButton()
             Button { model.goForward() } label: { Image(toolbarIcon: "chevron.right") }
                 .disabled(!model.canGoForward)
-                .help("Forward")
+                .help("Forward (⌘])")
                 .accessibilityLabel("Forward")
+                .paperToolbarButton()
         }
+        .paperToolbarBackground()
         // A meeting's Transcript | Chat (#7585, gate 2): the transcript, or the session's own
         // chat with the gap prompts and the agent's turns.
         if meetingModeOn, let agent = chatAgent, model.meetings.meeting(for: agent.id) != nil {
@@ -289,15 +292,7 @@ struct ContentView: View {
         // is most often done with. Archive leaves the chat, as ⌥⌘⌫ does.
         if let agent = chatAgent {
             ToolbarItemGroup {
-                let pinned = model.isPinned(agent)
-                Button {
-                    Task { await model.setPinned(agent, !pinned) }
-                } label: {
-                    Label(pinned ? "Unpin" : "Pin", toolbarIcon: pinned ? "pin.slash" : "pin")
-                }
-                .disabled(agent.state == .archived)
-                .help(pinned ? "Take this session out of Pinned in the sidebar"
-                             : "Keep this session in Pinned, at the top of the sidebar")
+                PinButton(agent: agent)
                 // The title, edited where the window shows it (#751).
                 RenameButton(agent: agent, place: .mainWindow)
                 // The person's prompts, to go to one or branch from it (#1658). The Mac's
@@ -308,6 +303,7 @@ struct ContentView: View {
                     Label("Prompts", toolbarIcon: "list.number")
                 }
                 .help("Show the prompts in this session (⇧⌘P)")
+                .paperToolbarButton()
                 if agent.state == .archived {
                     Button {
                         Task { await model.unarchive(agent.id) }
@@ -315,6 +311,7 @@ struct ContentView: View {
                         Label("Unarchive", toolbarIcon: "tray.and.arrow.up")
                     }
                     .help("Unarchive this session (⌥⌘⌫)")
+                    .paperToolbarButton()
                 } else {
                     Button {
                         Task { await model.archive(agent.id, andLeave: true) }
@@ -322,13 +319,16 @@ struct ContentView: View {
                         Label("Archive", toolbarIcon: "archivebox")
                     }
                     .help("Archive this session and leave it (⌥⌘⌫)")
+                    .paperToolbarButton()
                 }
             }
+            .paperToolbarBackground()
         }
         if showsChat {
             ToolbarItem {
                 SidebarToggle()
             }
+            .paperToolbarBackground()
         }
     }
 

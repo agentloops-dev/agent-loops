@@ -444,6 +444,7 @@ struct DocPage: View {
         .navigationTitle(window == nil ? "Docs" : doc.map { $0.title.isEmpty ? DocsList.shortForm($0) : $0.title } ?? ref)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: fetching) { asked += 1 } }
+                .paperToolbarBackground()
         }
         // A window opened again at launch is there before the machines are.
         .task(id: Ask(machinesKnown: machinesKnown, asked: asked)) {
