@@ -505,8 +505,8 @@ func (d *Daemon) registerPins() {
 }
 
 // pinsCallList answers wire.CallPinsList.
-func (d *Daemon) pinsCallList(_ context.Context, _ *Client, _ wire.ProjectScope) ([]wire.FolderPins, error) {
-	ps := d.folders(false)
+func (d *Daemon) pinsCallList(_ context.Context, _ *Client, r wire.ProjectScope) ([]wire.FolderPins, error) {
+	ps := d.foldersOf(false, projectAsked(r.Project))
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].LastActivityAt > ps[j].LastActivityAt })
 	out := []wire.FolderPins{}
 	for _, s := range ps {

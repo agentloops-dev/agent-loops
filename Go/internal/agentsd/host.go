@@ -134,6 +134,12 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 	if r.Agents != nil {
 		list = *r.Agents
 	}
+	// A project's catch-up (#8955): its folders, sessions, questions and pins only. The
+	// agents part asks for the same project unless it names one of its own.
+	project := projectAsked(r.Project)
+	if project != "" && projectAsked(list.Project) == "" {
+		list.Project = &project
+	}
 	// Where the list is in the order of changes (#4785), read before the records so no
 	// change is passed: a point the store cannot vouch for gets the whole list.
 	if list.ChangedSince != nil && !d.Store.Vouches(*list.ChangedSince) {
@@ -143,15 +149,16 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 	disk := d.diskState()
 	notes := wire.StoreNotes{Notes: []string{}}
 	achievements := d.achievements()
-	s := wire.CatchUpSnapshot{Folders: d.folders(false), Agents: d.listAgents(list), Permissions: d.pendingPermissions(),
-		Elicitations: d.pendingElicitations(),
-		Attention:    d.attentionPending(),
+	folders := d.foldersOf(false, project)
+	s := wire.CatchUpSnapshot{Folders: folders, Agents: d.listAgents(list), Permissions: d.pendingPermissionsOf(project),
+		Elicitations: d.pendingElicitationsOf(project),
+		Attention:    d.attentionPendingOf(project),
 		Resuming:     []wire.UUID{}, Disk: &disk, StoreNotes: &notes, Achievements: &achievements}
 	s.AgentChanges = d.agentChanges(list, s.Agents, at)
 	for _, part := range r.Parts {
 		if part == "pins" {
 			s.Pins = []wire.FolderPins{}
-			for _, p := range d.folders(false) {
+			for _, p := range folders {
 				// As pins/list: a folder with only server views, pull requests or the checks'
 				// suggestions for review (#3330, #3331) too.
 				if pp := d.folderPins(store.FolderPath(p.Folder.Folder)); len(pp.Pins)+len(pp.Sessions)+len(pp.Workflows)+len(pp.Views)+len(pp.Reviews) > 0 {

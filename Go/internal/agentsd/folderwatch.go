@@ -252,6 +252,9 @@ func (d *Daemon) folderFilesChanged(folder string, paths []string) {
 	}
 	// The summary carries the folder's settings and its MCP servers and plugins waiting
 	// for approval (#126, #773).
+	if guarded[".agents/folder.json"] {
+		folderProjects.forget(folder)
+	}
 	if guarded[".agents/folder.json"] || approvals {
 		if _, err := d.sendFolder(folder); err != nil {
 			log.Printf("folder watch: could not send %s: %v", folder, err)

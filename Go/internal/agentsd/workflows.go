@@ -821,13 +821,18 @@ func nextDue(s wire.WorkflowSchedule, t time.Time) (time.Time, bool) {
 
 // summaries is every workflow of a folder (or all) that runs on this host, by name.
 func (d *Daemon) workflowSummaries(folder string) []wire.WorkflowSummary {
+	return d.workflowSummariesWhere(func(f string) bool { return folder == "" || f == folder })
+}
+
+// workflowSummariesWhere is workflowSummaries of the folders keep keeps.
+func (d *Daemon) workflowSummariesWhere(keep func(folder string) bool) []wire.WorkflowSummary {
 	d.workflowMu.Lock()
 	defer d.workflowMu.Unlock()
 	d.scanLocked()
 	over := d.ceilingsLocked()
 	out := []wire.WorkflowSummary{}
 	for f, ws := range d.workflowFiles {
-		if folder != "" && f != folder {
+		if !keep(f) {
 			continue
 		}
 		for id, wf := range ws {
@@ -1477,6 +1482,11 @@ func (d *Daemon) registerWorkflows() {
 		}
 		if r.WorkflowID != nil && folder != "" {
 			return d.listedWorkflow(folder, *r.WorkflowID), nil
+		}
+		// A project's list with no folder (#8955): the workflows of its folders, not the
+		// person's own, which are no project's.
+		if p := projectAsked(r.Project); p != "" && folder == "" {
+			return d.workflowSummariesWhere(func(f string) bool { return f != d.personalHome() && projectOfFolder(f) == p }), nil
 		}
 		return d.workflowSummaries(folder), nil
 	})

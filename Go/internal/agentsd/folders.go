@@ -241,6 +241,7 @@ func readFolderConfig(folder string) (map[string]any, error) {
 // setFolderConfig is FolderConfig.set: one key written, the rest left as they are; nil
 // takes it away, and an empty file goes.
 func setFolderConfig(folder, key string, v any) error {
+	defer folderProjects.forget(folder)
 	m, err := readFolderConfig(folder)
 	if err != nil {
 		return err
