@@ -6,8 +6,6 @@
 public enum FeatureFlag: String, CaseIterable, Sendable {
     /// Dashboard (#6572).
     case dashboard = "dashboard"
-    /// Labelled workflows (#6951).
-    case labelledWorkflows = "labelled-workflows"
     /// Lane and issue leads (#7946).
     case laneLeads = "lane-leads"
     /// Meeting mode (#7327).
@@ -29,7 +27,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .dashboard: "Dashboard"
-        case .labelledWorkflows: "Labelled workflows"
         case .laneLeads: "Lane and issue leads"
         case .meetingMode: "Meeting mode"
         case .paperSharpened: "Paper, sharpened"
@@ -45,7 +42,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var about: String {
         switch self {
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
-        case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .paperSharpened: "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718)."
@@ -61,7 +57,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     public var issue: Int {
         switch self {
         case .dashboard: 6572
-        case .labelledWorkflows: 6951
         case .laneLeads: 7946
         case .meetingMode: 7327
         case .paperSharpened: 8718

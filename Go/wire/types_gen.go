@@ -21384,7 +21384,7 @@ type WorkflowSummary struct {
 	// Where this machine's approval came from when it is another machine's of the same person (#5462), such as "Approved by you on Studio, 2026-11-14".
 	ApprovedFrom *string `json:"approvedFrom,omitzero"`
 
-	// Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+	// Sessions that would match a new broadcast now. Sent for labelled workflows.
 	BroadcastReachable *int64 `json:"broadcastReachable,omitzero"`
 
 	// When the host read the broadcast status.

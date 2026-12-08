@@ -20252,9 +20252,7 @@ export interface WorkflowSummary {
    * (#5462), such as "Approved by you on Studio, 2026-11-14".
    */
   approvedFrom?: string;
-  /**
-   * Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
-   */
+  /** Sessions that would match a new broadcast now. Sent for labelled workflows. */
   broadcastReachable?: number;
   /** When the host read the broadcast status. */
   broadcastsReadAt?: WireDate;
