@@ -33,7 +33,7 @@ struct SelectCapsule<Content: View>: View {
         .paperRowButton()
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(name)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
@@ -84,7 +84,7 @@ struct BooleanCapsule: View {
         .paperRowButton()
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(name)
         .accessibilityValue(isOn ? "on" : "off")
     }

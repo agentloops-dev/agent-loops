@@ -6,8 +6,8 @@ import Testing
 /// when absent, and mirrored into each client's defaults.
 struct FeatureFlagTests {
     @Test func aFlagIsOnOnlyWhenThePersonTurnedItOn() {
-        let flag = FeatureFlag.commitTrailers
-        #expect(flag.key == "flag:commit-trailers")
+        let flag = FeatureFlag.dashboard
+        #expect(flag.key == "flag:dashboard")
         #expect(!FeatureFlags.key("chat.branch").contains("."), "@AppStorage hears no key with a dot")
         #expect(!flag.isOn(in: [:]))
         #expect(flag.isOn(in: [flag.key: .bool(true)]))
@@ -20,7 +20,7 @@ struct FeatureFlagTests {
         #expect(FeatureFlags.isOn("chat.branch", default: true, in: [:]))
         #expect(FeatureFlags.change("chat.branch", on: false, default: true) == ["flag:chat:branch": .bool(false)])
         #expect(FeatureFlags.change("chat.branch", on: true, default: true) == ["flag:chat:branch": .null])
-        #expect(FeatureFlags.change("commit-trailers", on: true) == ["flag:commit-trailers": .bool(true)])
+        #expect(FeatureFlags.change("dashboard", on: true) == ["flag:dashboard": .bool(true)])
     }
 
     @Test func everyFlagIsMirroredAsABool() {
@@ -35,14 +35,14 @@ struct FeatureFlagTests {
     @Test func theMirrorReadsAFlagIntoTheDefaults() {
         let defaults = MemoryDefaults()
         let mirror = DisplayPreferenceMirror(defaults: defaults, send: { $0 }, failed: { _ in })
-        let flag = FeatureFlag.commitTrailers
+        let flag = FeatureFlag.dashboard
         mirror.hostSaid([flag.key: .bool(true)])
         #expect(flag.isOn(in: defaults))
         mirror.hostSaid([:])
         #expect(!flag.isOn(in: defaults))
     }
 
-    /// A model's flags follow the mirror with no restart (#6572): the three features off by default.
+    /// A model's flags follow the mirror with no restart (#6572): the features off by default.
     @MainActor
     @Test func aModelsFlagsFollowTheMirror() {
         let defaults = MemoryDefaults()
@@ -53,7 +53,7 @@ struct FeatureFlagTests {
             mirror.hostSaid(preferences)
             NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
         }
-        let hidden: [FeatureFlag] = [.dashboard, .docs, .work]
+        let hidden: [FeatureFlag] = [.dashboard, .work]
         said([:])
         #expect(hidden.allSatisfy { !states.isOn($0) })
         said([FeatureFlag.work.key: .bool(true)])

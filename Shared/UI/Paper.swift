@@ -344,6 +344,17 @@ extension View {
             .paperShadow(.floating)
     }
 
+    /// A pill on the page: the prompt bar's model, level and permission pills, a filter
+    /// chip, an "ending soon" tag. Raised paper with a rule round it and no shadow, because
+    /// nothing on the page casts one (#8918). A capsule that floats over the page (Jump to
+    /// end, a "3 new" button) uses `paperRaised(in: .capsule)` with a reason; the design
+    /// lint's `pill-shadow` rule asks for one.
+    func paperPill() -> some View {
+        self
+            .background(Paper.raised, in: .capsule)
+            .overlay(Capsule().strokeBorder(Paper.rule, lineWidth: 1))
+    }
+
     /// Something set into the page: a code block, your own message, a diff.
     /// Replaces `.background(.quaternary.opacity(…), in:)`.
     func paperWell(in shape: some Shape) -> some View {

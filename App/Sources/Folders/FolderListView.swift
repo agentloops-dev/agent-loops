@@ -453,7 +453,7 @@ struct FolderListView: View {
         }
     }
 
-    /// The rows above Work's lists: the Dashboard and Docs each with its flag on (#6572), and Messages.
+    /// The rows above Work's lists: the Dashboard with its flag on (#6572), Docs and Messages.
     private func workListRow(_ kind: WorkList.Kind) -> some View {
         HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
             .help(kind.sidebarHelp)
@@ -477,14 +477,12 @@ struct FolderListView: View {
                     Button("Open in New Window") { openWindow(id: DashboardWindowScene.id) }
                 }
         }
-        if model.flags.isOn(.docs) {
-            // Docs (#3321): the folders' docs and the docs connectors'.
-            HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
-                .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
-                .activityIcon("doc.text")
-                .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
-                .contextMenu { docsWindowButton }
-        }
+        // Docs (#3321): the folders' docs and the docs connectors'.
+        HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
+            .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
+            .activityIcon("doc.text")
+            .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
+            .contextMenu { docsWindowButton }
         // Messages (#4344): the messaging connectors' conversations. Under it in grey, the
         // unread count and what the last message woke (#4934).
         MessagesRow()

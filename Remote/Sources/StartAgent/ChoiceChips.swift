@@ -519,6 +519,6 @@ private struct RaisedUnlessPlain: ViewModifier {
     let plain: Bool
 
     func body(content: Content) -> some View {
-        if plain { content } else { content.paperRaised(in: .capsule) }
+        if plain { content } else { content.paperPill() }
     }
 }

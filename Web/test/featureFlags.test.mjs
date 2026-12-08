@@ -10,17 +10,17 @@ test("a flag is on only when the Mac says the person turned it on, and a change 
   const sent = [];
   m.sendPreferencesWith((changes) => sent.push(changes));
   m.preferencesSaid({});
-  assert.equal(m.flagKey("commit-trailers"), "flag:commit-trailers");
-  assert.equal(m.flagOn("commit-trailers"), false, "off when absent");
-  m.preferencesSaid({ "flag:commit-trailers": true });
-  assert.equal(m.flagOn("commit-trailers"), true);
-  m.setFlag("commit-trailers", false);
-  assert.equal(m.flagOn("commit-trailers"), false, "drawn at once");
+  assert.equal(m.flagKey("dashboard"), "flag:dashboard");
+  assert.equal(m.flagOn("dashboard"), false, "off when absent");
+  m.preferencesSaid({ "flag:dashboard": true });
+  assert.equal(m.flagOn("dashboard"), true);
+  m.setFlag("dashboard", false);
+  assert.equal(m.flagOn("dashboard"), false, "drawn at once");
   // A capability's toggle (#6052) is on by default: only an off is kept.
   assert.equal(m.flagOn("chat.branch", true), true);
   m.setFlag("chat.branch", false, true);
   m.setFlag("chat.branch", true, true);
-  assert.deepEqual(sent, [{ "flag:commit-trailers": null }, { "flag:chat:branch": false }, { "flag:chat:branch": null }]);
+  assert.deepEqual(sent, [{ "flag:dashboard": null }, { "flag:chat:branch": false }, { "flag:chat:branch": null }]);
   m.sendPreferencesWith(null);
 });
 
@@ -38,10 +38,10 @@ test("a flag is as this browser heard it last until the Mac says (#6572)", async
   try {
     const m = await load("test/flagcopy-entry.ts");
     assert.equal(m.flagOn("work"), true, "the copy, before the Mac is heard");
-    assert.equal(m.flagOn("docs"), false);
-    m.preferencesSaid({ "flag:docs": true, startRuntimeID: "x" });
+    assert.equal(m.flagOn("meeting-mode"), false);
+    m.preferencesSaid({ "flag:meeting-mode": true, startRuntimeID: "x" });
     assert.equal(m.flagOn("work"), false, "what the Mac says wins");
-    assert.deepEqual(JSON.parse(kept.get("featureFlags")), { "flag:docs": true });
+    assert.deepEqual(JSON.parse(kept.get("featureFlags")), { "flag:meeting-mode": true });
   } finally {
     Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: before });
   }
