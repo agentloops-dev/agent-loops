@@ -80,7 +80,12 @@ struct OpenProjectWindow: View {
         .tint(Paper.accent)
         .navigationTitle(OpenProjectScene.title)
         .task { await model.loadOpenProjectNames() }
-        .onAppear { searching = true }
+        // Each time it opens: no search left from the last time, the first row picked.
+        .onAppear {
+            query = ""
+            picked = nil
+            searching = true
+        }
         .onExitCommand { close() }
     }
 
@@ -115,7 +120,7 @@ struct OpenProjectWindow: View {
                 Text(OpenProjectList.Words.emptyDetail)
             } actions: {
                 Button(OpenProjectList.Words.newProject) { newProject() }
-                    .buttonStyle(.paper)
+                    .buttonStyle(.paperProminent)
             }
         } else if shown.isEmpty {
             ContentUnavailableView {
@@ -196,6 +201,7 @@ struct OpenProjectWindow: View {
                 if let selected { open(selected, keeping: false) }
             }
             .keyboardShortcut(.defaultAction)
+            .buttonStyle(.paperProminent)
             .disabled(selected?.canOpen != true)
         }
         .buttonStyle(.paper)
