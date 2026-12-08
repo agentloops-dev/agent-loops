@@ -41,22 +41,21 @@ private struct SectionRailItem: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: press) {
-            VStack(spacing: 2) {
-                Image(icon: section.railIcon)
-                    .glyph(size: 20)
-                Text(section.rawValue)
-                    .appText(.fine)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .foregroundStyle(isChosen ? Paper.ink : Paper.secondary)
-            .frame(width: Paper.Size.railItemWidth, height: Paper.Size.railItemHeight)
-            .background(RoundedRectangle(cornerRadius: Paper.Radius.row)
-                .fill(isChosen ? Paper.selection : hovering ? Paper.wash : Color.clear))
-            .contentShape(Rectangle())
+        VStack(spacing: 2) {
+            Image(icon: section.railIcon)
+                .glyph(size: 20)
+            Text(section.rawValue)
+                .appText(.fine)
+                .lineLimit(1)
+                .fixedSize()
         }
-        .buttonStyle(PaperPressedRowStyle())
+        .foregroundStyle(isChosen ? Paper.ink : Paper.secondary)
+        .frame(width: Paper.Size.railItemWidth, height: Paper.Size.railItemHeight)
+        .background(RoundedRectangle(cornerRadius: Paper.Radius.row)
+            .fill(isChosen ? Paper.selection : hovering ? Paper.wash : Color.clear))
+        .contentShape(Rectangle())
+        // A tap target, not a `Button`: it draws its own chosen state, as Open Project's rows do.
+        .onTapGesture(perform: press)
         .frame(maxWidth: .infinity)
         // The 3 pt bar at the rail's edge: the accent, tertiary when the window is behind.
         .overlay(alignment: .leading) {
@@ -69,9 +68,12 @@ private struct SectionRailItem: View {
         .onHover { hovering = $0 }
         .animation(Paper.Motion.quick, value: hovering)
         .help(section.rawValue)
+        // One element, so the label is not stacked on its Text's (stacked labels crash AppKit).
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(section.rawValue)
         .accessibilityValue(SectionRail.position(of: section))
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { press() }
     }
 }
 
