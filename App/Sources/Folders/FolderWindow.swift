@@ -29,6 +29,8 @@ final class FolderWindowState {
     var section: SectionRail.Section = SectionRail.first
     /// In a narrow window, the list shown over the page from the rail (#8564).
     var listOverPage = false
+    /// Needs you's "N more requests" opened (#8566): every card shows, in this window only.
+    var showsAllCards = false
     /// The words in the rail's search field (#8739): kept when the section changes, so a
     /// click on another section that matches shows it with the same search.
     var search = ""
@@ -586,6 +588,10 @@ private struct FolderWindowSidebar: View {
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
 
+    /// Needs you leads Sessions with the cards in it (#8566): with the rail, unless Settings ▸
+    /// Sidebar turned the group off, when the cards keep their own group as before.
+    private var needsYouOnTop: Bool { hasRail && smartGroups.contains(.needsYou) }
+
     var body: some View {
         Group {
             if hasRail {
@@ -643,11 +649,16 @@ private struct FolderWindowSidebar: View {
     /// Its sessions: the cards, the smart groups and the project's folders.
     private var sessions: some View {
         List(selection: $picked) {
-            if isProject {
+            if needsYouOnTop {
+                // Needs you at the top of Sessions (#8566): the cards, then the rows that wait, then Later.
+                SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
+                          cards: NeedsYouCardsView(window: window, showsOffer: showsOffer))
+            } else if isProject {
                 // The machine and account cards, the same in every window (#8731).
                 AccountCards(showsOffer: showsOffer, inProjectWindow: true)
             }
-            ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
+            ForEach(SidebarSmartRow.allCases.filter { smartGroups.contains($0) && !(needsYouOnTop && $0 == .needsYou) },
+                    id: \.self) { row in
                 SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
             }
             // A project's folders are one group, as the main window's sidebar has them (#3278).
@@ -657,6 +668,13 @@ private struct FolderWindowSidebar: View {
         // With the rail, the list's column searches (#8739): see `body`.
         .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
         .paperRowMatch(hasRail ? searched : "")
+        // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
+        .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
+            guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
+                  let request = model.work.laterRequest(askedBy: id) else { return .ignored }
+            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
+            return .handled
+        }
         .listStyle(.sidebar)
         .focused($listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))

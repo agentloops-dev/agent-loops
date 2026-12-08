@@ -20,13 +20,18 @@ struct SmartFold: View {
     /// by the next group they fit.
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     private var on: Set<SidebarSmartRow> { SidebarSmartRow.on(off: smartOff) }
+    /// Needs you at the top of a project window's Sessions (#8566): its cards above its rows,
+    /// and the group drawn with nothing in it, so the list does not move.
+    var cards: NeedsYouCardsView?
 
     var body: some View {
         // Unread with nothing unread is still drawn while it keeps the open session.
-        if row.isShown(in: model.work, folders: folders, query: query, on: on) || keptUnread != nil {
+        if rowsWait || keptUnread != nil || cards != nil {
             fold
         }
     }
+
+    private var rowsWait: Bool { row.isShown(in: model.work, folders: folders, query: query, on: on) }
 
     private var fold: some View {
         let isOpen = folds.isOpen(row)
@@ -36,6 +41,9 @@ struct SmartFold: View {
             if row == .pinned {
                 if isOpen { pinnedRows }
             } else {
+                if isOpen, let cards {
+                    cards.waiting(rowsWait)
+                }
                 if isOpen {
                     ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
                         RequestListRow(request: item.request, place: place(of: item.folder))
@@ -70,7 +78,8 @@ struct SmartFold: View {
 
     /// The group's heading. No Approve All (#704): each is approved from its own row.
     private func heading(_ open: Binding<Bool>) -> some View {
-        SmartRowLabel(row: row, count: row.count(in: model.work, folders: folders, on: on)) {
+        // An Ask card counts in the heading; a Notice does not (#8581).
+        SmartRowLabel(row: row, count: row.count(in: model.work, folders: folders, on: on) + (cards?.asks(in: model) ?? 0)) {
             open.wrappedValue.toggle()
         }
     }
