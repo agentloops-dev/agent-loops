@@ -267,10 +267,8 @@ func TestAGrantWakesOnlyTheNamedSession(t *testing.T) {
 	// The wait that names the queued session wakes.
 	select {
 	case <-woken:
-	case <-time.After(10 * time.Second):
-		if w := d.Store.Agent(watcher.ID).EventWait; w != nil && w.Ending == nil {
-			t.Fatal("the grant did not wake the wait that names its session")
-		}
+	case <-afterLimit(t):
+		t.Fatal("the grant did not wake the wait that names its session")
 	}
 	// The wait that names another session does not.
 	if w := d.Store.Agent(other.ID).EventWait; w == nil || w.Ending != nil {
