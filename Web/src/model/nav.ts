@@ -16,10 +16,10 @@ export const navTitle: Record<NavSection, string> = {
   requests: "Requests", people: "People", status: "Status", settings: "Settings",
 };
 
-/** A section's title now: Work with its flag off (#6572) is the pages it still has, Docs (with its flag) and Messages. */
+/** A section's title now: Work with its flag off (#6572) is the pages it still has, Docs and Messages. */
 export function sectionTitle(section: NavSection): string {
   if (section !== "work" || flagOn("work")) return navTitle[section];
-  return flagOn("docs") ? "Docs and Messages" : "Messages";
+  return "Docs and Messages";
 }
 
 /** The sections only an admin sees in the bar. */
@@ -60,7 +60,7 @@ export interface NavPage {
   /** A tab of another page of the list (#6884): that page's row and title are its own. */
   tabOf?: string;
   /** Only with this feature flag on (#6572): a page whose flag is off is in no list and opens by no address. */
-  flag?: "work" | "docs";
+  flag?: "work";
   draw: PageDraw;
 }
 
@@ -96,7 +96,7 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
     // Goals at the top of Work (Alex, 2026-12-01, #8027); Lanes and Timeline after Issues.
     { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } },
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
-    { id: "docs", title: "Docs", group: "Work", flag: "docs", draw: { kind: "docs" } },
+    { id: "docs", title: "Docs", group: "Work", draw: { kind: "docs" } },
     // The messaging connectors' conversations (#4344), with a reply (#4345); #/work/messages/<key> is a conversation's.
     { id: "messages", title: "Messages", group: "Work", draw: { kind: "messages" } },
     ...workKinds.flatMap((k): NavPage[] => [
