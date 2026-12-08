@@ -51,7 +51,6 @@ struct SectionRailTests {
         #expect(WorkSectionList.rows(.forge)
             == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
         #expect(WorkSectionList.rows(.team) == [.messages, .docs])
-        #expect(!WorkSectionList.rows(.team).map(\.item).contains(.dashboard))
     }
 
 
