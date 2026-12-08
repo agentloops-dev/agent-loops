@@ -8,14 +8,21 @@ import SwiftUI
 /// and a hidden list keep it (`docs/reference/design-system.md`, Layout). VoiceOver reads it
 /// as a tab group: "Machines, tab 3 of 5".
 struct SectionRailView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     let window: FolderWindowState
+    /// The project's folders: what the badges count (#8565).
+    let folders: [DaemonAPI.FolderSummary]
     /// A press on an item: show its section, and the list if it is hidden.
     let press: (SectionRail.Section) -> Void
 
     var body: some View {
+        let badges = badges
         VStack(spacing: Paper.Space.xs) {
             ForEach(SectionRail.Section.allCases, id: \.self) { section in
-                SectionRailItem(section: section, isChosen: window.section == section) { press(section) }
+                SectionRailItem(section: section, isChosen: window.section == section, badge: badges[section]) {
+                    press(section)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -32,10 +39,38 @@ struct SectionRailView: View {
     }
 }
 
-/// One item of the rail: an icon of 20 and a one-word label in `fine`.
+extension SectionRailView {
+    /// Each item's badge (#8565), from counts the window already reads, for this project only:
+    /// Sessions is its Needs you (as the list's group counts it) and the machine and account
+    /// cards that ask, which every window counts; Machines is its machines that need something;
+    /// Status is the runtimes' dot.
+    private var badges: [SectionRail.Section: SectionRail.Badge] {
+        let projectMachines = model.machineIDs(of: folders)
+        let machinesWithFolders = model.machineIDs(of: model.liveFolders)
+        let sessions = SidebarSmartRow.needsYou.count(in: model.work, folders: folders.map(\.key),
+                                                      on: SidebarSmartRow.on(off: smartOff))
+            + model.askingAccountCards {
+                ProjectWindowCards.showsOffer(on: $0.machine, projectMachines: projectMachines,
+                                              machinesWithFolders: machinesWithFolders)
+            }
+        let all = (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers
+        let machines = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host))).project
+            .count { model.need(of: $0) != nil }
+        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
+        var badges: [SectionRail.Section: SectionRail.Badge] = [:]
+        for section in SectionRail.Section.allCases {
+            badges[section] = SectionRail.badge(of: section, sessions: sessions, machines: machines, status: status)
+        }
+        return badges
+    }
+}
+
+/// One item of the rail: an icon of 20 and a one-word label in `fine`, and its badge (#8565)
+/// at the icon's top right.
 private struct SectionRailItem: View {
     let section: SectionRail.Section
     let isChosen: Bool
+    let badge: SectionRail.Badge?
     let press: () -> Void
     @Environment(\.appearsActive) private var appearsActive
     @State private var hovering = false
@@ -44,6 +79,15 @@ private struct SectionRailItem: View {
         VStack(spacing: 2) {
             Image(icon: section.railIcon)
                 .glyph(size: 20)
+                .overlay(alignment: .topTrailing) {
+                    if let badge {
+                        SectionRailBadge(badge: badge)
+                            .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                            .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+                            .transition(.opacity)
+                    }
+                }
+                .animation(Paper.Motion.quick, value: badge)
             Text(section.rawValue)
                 .appText(.fine)
                 .lineLimit(1)
@@ -67,13 +111,40 @@ private struct SectionRailItem: View {
         }
         .onHover { hovering = $0 }
         .animation(Paper.Motion.quick, value: hovering)
-        .help(section.rawValue)
+        .help(badge.map { "\(section.rawValue): \($0.words)" } ?? section.rawValue)
         // One element, so the label is not stacked on its Text's (stacked labels crash AppKit).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(section.rawValue)
+        .accessibilityLabel(SectionRail.label(of: section, badge: badge))
         .accessibilityValue(SectionRail.position(of: section))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { press() }
+    }
+}
+
+/// A rail item's badge (#8565): a number in a ring of `tint.attention`, "99+" over 99, or a
+/// dot in the failure or warning tint. Both sit on the rail's colour, cut out of the icon.
+private struct SectionRailBadge: View {
+    let badge: SectionRail.Badge
+
+    var body: some View {
+        switch badge {
+        case .count(let count):
+            Text(SectionRail.Badge.ring(count))
+                .appText(.fine)
+                .monospacedDigit()
+                .foregroundStyle(StateTint.attention.style(or: Paper.ink))
+                .padding(.horizontal, 3)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(Capsule().fill(Paper.rail))
+                .overlay(Capsule().strokeBorder(StateTint.attention.style(or: Paper.ink), lineWidth: 1.5))
+                .fixedSize()
+        case .dot(let dot):
+            Circle()
+                .fill((dot.tone == .failure ? StateTint.failure : StateTint.warning).style(or: Paper.ink))
+                .frame(width: 8, height: 8)
+                .padding(2)
+                .background(Circle().fill(Paper.rail))
+        }
     }
 }
 
@@ -139,15 +210,21 @@ struct SectionListTop: View {
 /// Project's is.
 struct SectionSearchField: View {
     @Binding var query: String
+    /// The section it searches (#8739): only the one on show.
+    var section: SectionRail.Section = .sessions
+
+    private var prompt: String {
+        section == .sessions ? SessionSearchWords.prompt : SectionSearch.prompt(section)
+    }
 
     var body: some View {
         HStack(spacing: Paper.Space.xs) {
             Image(icon: "magnifyingglass")
                 .foregroundStyle(Paper.tertiary)
                 .accessibilityHidden(true)
-            TextField(SessionSearchWords.prompt, text: $query)
+            TextField(prompt, text: $query)
                 .textFieldStyle(.plain)
-                .accessibilityLabel(SessionSearchWords.prompt)
+                .accessibilityLabel(prompt)
             if !query.isEmpty {
                 PaperIconButton("Clear the search", icon: "xmark.circle.fill", look: .inField) { query = "" }
             }
@@ -201,6 +278,8 @@ struct SectionPagesList: View {
     @Environment(AppModel.self) private var model
     let window: FolderWindowState
     let folders: [DaemonAPI.FolderSummary]
+    /// The search's words once typing pauses (#8739), trimmed; empty with no search.
+    var words = ""
     /// Machines ▸ Other machines, folded until opened (#8558), and kept so.
     @AppStorage("sectionRail.showsOtherMachines", store: WindowDefaults.store) private var showsOtherMachines = false
     @AppStorage("sectionRail.folded", store: WindowDefaults.store) private var foldedWords = ""
@@ -210,7 +289,42 @@ struct SectionPagesList: View {
         Binding(get: { window.pick }, set: { if let item = $0, window.pick != item { window.pick = item } })
     }
 
+    private var finds: SectionSearchFinds { SectionSearchFinds(model: model, folders: folders, words: words) }
+
     var body: some View {
+        Group {
+            if finds.isSearching, !hasMatches {
+                SectionNoMatch(section: window.section, finds: finds) { section in
+                    withAnimation(Paper.Motion.standard) { window.section = section }
+                }
+            } else {
+                list
+            }
+        }
+        // Work's lists read ahead once the list is on show, as the main window's Work group does (#4930);
+        // under a search too, which looks in what they read.
+        .task(id: window.section == .work && model.firstListDrawn ? model.workSource : nil) {
+            guard window.section == .work, model.firstListDrawn else { return }
+            await model.prefetchWork()
+        }
+    }
+
+    /// Whether the section on show has something that matches the search.
+    private var hasMatches: Bool {
+        let finds = finds
+        switch window.section {
+        case .sessions: return true
+        case .work:
+            return WorkSectionList.Group.allCases.flatMap(WorkSectionList.rows)
+                .contains { finds.shows($0, title: SectionSearchFinds.title($0)) }
+        case .machines:
+            return finds.allMachines.contains(where: finds.shows) || finds.shows(page: "All Machines")
+        case .reports: return SectionSearchFinds.reportPages.contains(where: finds.shows(page:))
+        case .status: return SectionSearchFinds.statusPages.contains(where: finds.shows(page:))
+        }
+    }
+
+    private var list: some View {
         List(selection: pick) {
             switch window.section {
             case .sessions: EmptyView()
@@ -225,12 +339,8 @@ struct SectionPagesList: View {
         .focused($listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: Set(window.pick.map { [$0] } ?? []), listFocused: listFocused))
         .environment(\.sidebarRowSize, .small)
+        .paperRowMatch(words)
         .scrollContentBackground(.hidden)
-        // Work's lists read ahead once the list is on show, as the main window's Work group does (#4930).
-        .task(id: window.section == .work && model.firstListDrawn ? model.workSource : nil) {
-            guard window.section == .work, model.firstListDrawn else { return }
-            await model.prefetchWork()
-        }
     }
 
     // MARK: Work
@@ -239,23 +349,57 @@ struct SectionPagesList: View {
     /// here: it is being removed (#8894).
     @ViewBuilder
     private var work: some View {
+        let finds = finds
         ForEach(WorkSectionList.Group.allCases, id: \.self) { group in
-            Section(isExpanded: folded(group.rawValue)) {
-                ForEach(WorkSectionList.rows(group), id: \.self) { row in
-                    workRow(row)
+            let rows = WorkSectionList.rows(group).filter { finds.shows($0, title: title($0)) }
+            if !rows.isEmpty {
+                // A search holds every group open, so a match is never folded away.
+                Section(isExpanded: finds.isSearching ? .constant(true) : folded(group.rawValue)) {
+                    ForEach(rows, id: \.self) { row in
+                        workRow(row)
+                        if case .list(let kind) = row {
+                            ForEach(finds.work(kind)) { item in workItem(item, kind: kind) }
+                        }
+                    }
+                } header: {
+                    Text(group.rawValue).appText(.label).foregroundStyle(Paper.secondary)
                 }
-            } header: {
-                Text(group.rawValue).appText(.label).foregroundStyle(Paper.secondary)
             }
         }
     }
 
+    /// An issue, pull request or release that matches the search (#8739), one level in under
+    /// its list: a click opens it on the list's page.
+    private func workItem(_ item: WorkList.Row, kind: WorkList.Kind) -> some View {
+        let short = WorkList.shortRef(item.node.ref)
+        let title = WorkList.titleSaysRef(item.title, item.node.ref) ? item.title : "\(short) \(item.title)"
+        return PaperRow(title, level: 1) {
+            PaperRowIcon(icon: kind.sidebarIcon)
+        } trailing: {
+            EmptyView()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
+            if window.pick != .work(kind) { window.pick = .work(kind) }
+        }
+        .listRowInsets(EdgeInsets())
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true)) }
+    }
+
     private func workRow(_ row: WorkSectionList.Row) -> some View {
-        let count = self.count(row)
-        return PaperRow(title(row), trailingWords: count.map { "\($0)" }) {
+        let count = finds.isSearching ? nil : self.count(row)
+        let matched: String? = if finds.isSearching, case .list(let kind) = row, SectionSearchFinds.workKinds.contains(kind) {
+            SectionSearch.count(finds.work(kind).count, of: finds.workTotal(kind))
+        } else {
+            nil
+        }
+        let trailing = matched ?? count.map { "\($0)" }
+        return PaperRow(title(row), trailingWords: trailing) {
             PaperRowIcon(icon: icon(row))
         } trailing: {
-            PaperRowTime(text: count.map { "\($0)" })
+            PaperRowTime(text: trailing)
         }
         .paperRowSelected(window.pick == row.item)
         .help(help(row))
@@ -263,13 +407,7 @@ struct SectionPagesList: View {
         .tag(row.item)
     }
 
-    private func title(_ row: WorkSectionList.Row) -> String {
-        switch row {
-        case .list(let kind): kind.title
-        case .messages: "Messages"
-        case .docs: "Docs"
-        }
-    }
+    private func title(_ row: WorkSectionList.Row) -> String { SectionSearchFinds.title(row) }
 
     private func icon(_ row: WorkSectionList.Row) -> String {
         switch row {
@@ -301,20 +439,24 @@ struct SectionPagesList: View {
     /// names on one line, then All Machines (#8558).
     @ViewBuilder
     private var machines: some View {
-        let all = (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers
+        let finds = finds
+        let all = finds.allMachines.filter(finds.shows)
         let split = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host)))
-        Section {
-            ForEach(split.project, id: \.self) { machineRow($0) }
-        } header: {
-            Text("This project").appText(.label).foregroundStyle(Paper.secondary)
+        if !finds.isSearching || !split.project.isEmpty {
+            Section {
+                ForEach(split.project, id: \.self) { machineRow($0) }
+            } header: {
+                Text("This project").appText(.label).foregroundStyle(Paper.secondary)
+            }
         }
         if !split.others.isEmpty {
-            Section(isExpanded: $showsOtherMachines) {
+            // A search opens Other machines, so a match is never folded away.
+            Section(isExpanded: finds.isSearching ? .constant(true) : $showsOtherMachines) {
                 ForEach(split.others, id: \.self) { machineRow($0) }
             } header: {
                 HStack(spacing: Paper.Space.s) {
                     Text("Other machines").appText(.label).foregroundStyle(Paper.secondary)
-                    if !showsOtherMachines {
+                    if !showsOtherMachines, !finds.isSearching {
                         Text(MachinesSectionList.folded(split.others.map { model.hosts.label($0) }))
                             .appText(.fine)
                             .foregroundStyle(Paper.tertiary)
@@ -323,11 +465,13 @@ struct SectionPagesList: View {
                 }
             }
         }
-        Section {
-            Text("All Machines")
-                .activityIcon("list.bullet.rectangle")
-                .help("Every machine: search, filter, and start, stop or delete many at once")
-                .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
+        if finds.shows(page: "All Machines") {
+            Section {
+                Text("All Machines")
+                    .activityIcon("list.bullet.rectangle")
+                    .help("Every machine: search, filter, and start, stop or delete many at once")
+                    .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
+            }
         }
     }
 
@@ -341,16 +485,25 @@ struct SectionPagesList: View {
     /// Cost, Velocity, Cycle time, Achievements (#8558).
     @ViewBuilder
     private var reports: some View {
+        let finds = finds
         let cost = (model.costTab ?? .spend).item
-        CostRow().activityIcon("dollarsign.circle",
-                               warns: model.costState?.daySpendIsCloseToFull == true || model.costState?.dayTokensAreCloseToFull == true)
-            .appText(.supporting).sidebarInk(cost).tag(cost)
-        VelocityRow().activityIcon("arrow.triangle.merge")
-            .appText(.supporting).sidebarInk(.velocity).tag(SidebarItem.velocity)
-        CycleTimeRow().activityIcon("hourglass")
-            .appText(.supporting).sidebarInk(.cycletime).tag(SidebarItem.cycletime)
-        AchievementsRow().activityIcon("multiply.circle")
-            .appText(.supporting).sidebarInk(.achievements).tag(SidebarItem.achievements)
+        if finds.shows(page: "Cost") {
+            CostRow().activityIcon("dollarsign.circle",
+                                   warns: model.costState?.daySpendIsCloseToFull == true || model.costState?.dayTokensAreCloseToFull == true)
+                .appText(.supporting).sidebarInk(cost).tag(cost)
+        }
+        if finds.shows(page: "Velocity") {
+            VelocityRow().activityIcon("arrow.triangle.merge")
+                .appText(.supporting).sidebarInk(.velocity).tag(SidebarItem.velocity)
+        }
+        if finds.shows(page: "Cycle time") {
+            CycleTimeRow().activityIcon("hourglass")
+                .appText(.supporting).sidebarInk(.cycletime).tag(SidebarItem.cycletime)
+        }
+        if finds.shows(page: "Achievements") {
+            AchievementsRow().activityIcon("multiply.circle")
+                .appText(.supporting).sidebarInk(.achievements).tag(SidebarItem.achievements)
+        }
     }
 
     // MARK: Status
@@ -360,37 +513,47 @@ struct SectionPagesList: View {
     @ViewBuilder
     private var status: some View {
         let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
-        Section {
-            // The project's connectors, one row for all its folders (#3407), as its fold in Sessions has it.
-            if let place = (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) }
-                ?? folders.first)?.key {
-                let servers = model.work.mcpServers(in: place)
-                let tally = MCPHealthWords.tally(servers)
-                let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
-                FolderPageRow(title: "Connectors", systemImage: "server.rack",
-                              item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
-                              count: servers.count)
-                    .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
+        let finds = finds
+        let kinds = [StatusSecretsKind.secrets, .accounts, .environment].filter { finds.shows(page: $0.title) }
+        if finds.shows(page: "Connectors") || finds.shows(page: "Events") {
+            Section {
+                // The project's connectors, one row for all its folders (#3407), as its fold in Sessions has it.
+                if finds.shows(page: "Connectors"), let place = (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) }
+                    ?? folders.first)?.key {
+                    let servers = model.work.mcpServers(in: place)
+                    let tally = MCPHealthWords.tally(servers)
+                    let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
+                    FolderPageRow(title: "Connectors", systemImage: "server.rack",
+                                  item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
+                                  count: servers.count)
+                        .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
+                }
+                if finds.shows(page: "Events") {
+                    EventsRow().activityIcon("list.bullet.rectangle")
+                        .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
+                }
+            } header: {
+                Text("This project").appText(.label).foregroundStyle(Paper.secondary)
             }
-            EventsRow().activityIcon("list.bullet.rectangle")
-                .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
-        } header: {
-            Text("This project").appText(.label).foregroundStyle(Paper.secondary)
         }
-        Section {
-            RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
-                                       tint: tally?.isLow == true ? .warning : .failure)
-                .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
-            ForEach([StatusSecretsKind.secrets, .accounts, .environment], id: \.self) { kind in
-                let item = kind.sidebarItem
-                StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
-                    .activityIcon(kind.systemImage)
-                    .appText(.supporting).sidebarInk(item).tag(item)
-            }
-        } header: {
-            HStack(spacing: Paper.Space.s) {
-                Text("App-wide").appText(.label).foregroundStyle(Paper.secondary)
-                Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
+        if finds.shows(page: "Runtimes") || !kinds.isEmpty {
+            Section {
+                if finds.shows(page: "Runtimes") {
+                    RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
+                                               tint: tally?.isLow == true ? .warning : .failure)
+                        .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
+                }
+                ForEach(kinds, id: \.self) { kind in
+                    let item = kind.sidebarItem
+                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
+                        .activityIcon(kind.systemImage)
+                        .appText(.supporting).sidebarInk(item).tag(item)
+                }
+            } header: {
+                HStack(spacing: Paper.Space.s) {
+                    Text("App-wide").appText(.label).foregroundStyle(Paper.secondary)
+                    Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
+                }
             }
         }
     }
@@ -455,5 +618,160 @@ struct SectionPageDetail: View {
         .onChange(of: pick, initial: true) { _, pick in
             if model.sidebarItem != pick { model.sidebarItem = pick }
         }
+    }
+}
+
+// MARK: - Search (#8739)
+
+/// What the rail's search finds in each section of a project's window (#8739): Sessions its
+/// titles, labels, folders and what was said; Work the forge lists already read (no forge call
+/// per key); Machines names and states; Reports and Status their pages' names.
+@MainActor
+struct SectionSearchFinds {
+    let model: AppModel
+    let folders: [DaemonAPI.FolderSummary]
+    /// The search's words, trimmed; empty when there is no search.
+    let words: String
+
+    var isSearching: Bool { !words.isEmpty }
+
+    /// Work's lists whose rows were read, which the search looks in.
+    static let workKinds: [WorkList.Kind] = [.issue, .pr, .release]
+
+    // MARK: Sessions
+
+    /// Each folder's fold, as the search leaves it.
+    private var folds: [SidebarFolderFold] {
+        folders.map { summary in
+            SidebarFolderFold(summary.key, label: SidebarOrder.label(summary) { model.hosts.label($0) },
+                              in: model.work, query: words, isOpen: true)
+        }
+    }
+
+    /// How many sessions match, live and archived, each once.
+    var sessions: Int {
+        guard isSearching else { return 0 }
+        var ids = Set<UUID>()
+        for fold in folds {
+            ids.formUnion((fold.pinned + fold.sessions + fold.archived).map(\.id))
+            for group in fold.issueGroups { ids.formUnion(group.sessions.map(\.id)) }
+        }
+        return ids.count
+    }
+
+    /// Whether Sessions has something to list under the search: a session, a workflow or a
+    /// folder whose name matches.
+    var sessionsShown: Bool { !isSearching || folds.contains(where: \.isShown) }
+
+    // MARK: Work
+
+    /// The rows a Work list has read that match, in its order.
+    func work(_ kind: WorkList.Kind) -> [WorkList.Row] {
+        guard isSearching, Self.workKinds.contains(kind) else { return [] }
+        return model.workLists[kind].all.filter { SectionSearch.matchesWorkItem(title: $0.title, ref: $0.node.ref, words) }
+    }
+
+    /// How many rows a Work list has read.
+    func workTotal(_ kind: WorkList.Kind) -> Int { model.workLists[kind].all.count }
+
+    /// Whether a Work row is shown: its name matches, or it has items that match.
+    func shows(_ row: WorkSectionList.Row, title: String) -> Bool {
+        guard isSearching else { return true }
+        if SectionSearch.matches(title, words) { return true }
+        if case .list(let kind) = row { return !work(kind).isEmpty }
+        return false
+    }
+
+    // MARK: Machines
+
+    /// A machine's name and state, which its search matches.
+    func texts(of host: MachineRef) -> [String] {
+        let dot = MachineDot.of(model.hosts.controlRows[host], online: !model.hostUnreachable(host),
+                                starting: model.hostsBeingStarted.contains(host))
+        return [model.hosts.label(host), SectionSearch.state(dot)]
+    }
+
+    func shows(_ host: MachineRef) -> Bool { !isSearching || SectionSearch.matches(texts(of: host), words) }
+
+    var allMachines: [MachineRef] { (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers }
+
+    // MARK: Pages
+
+    /// Whether a page's row is shown: its name matches.
+    func shows(page title: String) -> Bool { !isSearching || SectionSearch.matches(title, words) }
+
+    static let reportPages = ["Cost", "Velocity", "Cycle time", "Achievements"]
+    static var statusPages: [String] {
+        ["Connectors", "Events", "Runtimes"] + [StatusSecretsKind.secrets, .accounts, .environment].map(\.title)
+    }
+
+    // MARK: Every section
+
+    /// What each section has that matches, for the empty state.
+    var all: [SectionSearch.Matches] {
+        guard isSearching else { return [] }
+        var counts: [WorkList.Kind: Int] = [:]
+        for kind in Self.workKinds { counts[kind] = work(kind).count }
+        let items = counts.values.reduce(0, +)
+        let workPages = WorkSectionList.Group.allCases.flatMap(WorkSectionList.rows)
+            .count { SectionSearch.matches(Self.title($0), words) }
+        return [
+            .init(.sessions, count: sessions, noun: .session),
+            items > 0 ? .init(.work, count: items, noun: SectionSearch.workNoun(counts))
+                : .init(.work, count: workPages, noun: .page),
+            .init(.machines, count: allMachines.count(where: shows), noun: .machine),
+            .init(.reports, count: Self.reportPages.count(where: shows(page:)), noun: .page),
+            .init(.status, count: Self.statusPages.count(where: shows(page:)), noun: .page),
+        ]
+    }
+
+    /// The other sections that match.
+    func elsewhere(than section: SectionRail.Section) -> [SectionSearch.Matches] {
+        SectionSearch.elsewhere(all, shown: section)
+    }
+
+    /// The project's machines that are offline, so were not searched.
+    var offline: String? {
+        var seen = Set<MachineRef>()
+        let hosts = folders.map(\.host).filter { model.hostUnreachable($0) && seen.insert($0).inserted }
+        return SectionSearch.offline(hosts.map { model.hosts.label($0) })
+    }
+
+    /// A Work row's name.
+    static func title(_ row: WorkSectionList.Row) -> String {
+        switch row {
+        case .list(let kind): kind.title
+        case .messages: "Messages"
+        case .docs: "Docs"
+        }
+    }
+}
+
+/// A search that matches nothing in the section on show (#8739): the other sections that
+/// match, each a link there that keeps the words, and the offline machines not searched.
+struct SectionNoMatch: View {
+    let section: SectionRail.Section
+    let finds: SectionSearchFinds
+    let go: (SectionRail.Section) -> Void
+
+    var body: some View {
+        let elsewhere = finds.elsewhere(than: section)
+        ContentUnavailableView(SectionSearch.noMatchTitle(section), icon: "magnifyingglass",
+                               description: Text(SectionSearch.noMatchDetail(finds.words, elsewhere: elsewhere))) {
+            VStack(spacing: Paper.Space.xs) {
+                ForEach(elsewhere, id: \.self) { matches in
+                    Button(matches.line) { go(matches.section) }
+                        .paperLink()
+                        .help(SectionSearch.goHelp(matches.section))
+                }
+                if let offline = finds.offline {
+                    Text(offline)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.tertiary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

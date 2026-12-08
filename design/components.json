@@ -60,9 +60,9 @@
     {
       "name": "Row",
       "need": "One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`.",
-      "states": ["normal", "hover", "selected", "selected, window behind", "unread", "place and marks", "needs you", "indented", "drop target", "machine offline", "folder missing", "reading size"],
+      "states": ["normal", "hover", "selected", "selected, window behind", "unread", "place and marks", "needs you", "indented", "drop target", "machine offline", "folder missing", "search match", "reading size"],
       "tier": "mac+web",
-      "apple": {"symbol": "PaperRow", "file": "Shared/UI/PaperRow.swift", "note": "`PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()` and `.paperRowDropTarget()` from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718."},
+      "apple": {"symbol": "PaperRow", "file": "Shared/UI/PaperRow.swift", "note": "`PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()`, `.paperRowDropTarget()` and `.paperRowMatch(words)` (a search, #8739) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718."},
       "web": {"symbol": "SessionRow", "file": "Web/src/views/SessionRow.tsx", "note": "Reuse `SessionRow` for sessions (`chosen` marks the chosen row) and `RequestRow` (`RequestRow.tsx`) for requests, until the port epic of #8718."}
     },
     {

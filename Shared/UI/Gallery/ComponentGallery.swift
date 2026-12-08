@@ -653,6 +653,10 @@ extension ComponentGallery {
                 PaperRow("Clean up the docs site", availability: .folderMissing,
                          icon: "checkmark", tint: Paper.accent, time: "3 Dec")
             },
+            entry("search match") {
+                PaperRow("Price cache for 5 minutes", icon: "checkmark", tint: Paper.accent, time: "Tue")
+                    .paperRowMatch("cache")
+            },
             entry("reading size", height: 96, width: 480) {
                 PaperRow("Add Apple Pay to checkout", detail: "The card form now offers Apple Pay when the browser supports it, and the tests cover both paths.",
                          size: .reading, icon: "checkmark", tint: Paper.accent, time: "4 min")
