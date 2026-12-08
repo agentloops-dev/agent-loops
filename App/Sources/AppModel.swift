@@ -1484,6 +1484,8 @@ final class AppModel {
     @ObservationIgnored var controlRequests: DaemonClient?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
+    /// The projects opened last on this Mac (#8732): File ▸ Open Recent and Open Project's Recent.
+    let recentProjects = RecentProjects(defaults: WindowDefaults.store)
     /// The connections that ended, which turn the Connectors rows red (#3407).
     let endedConnections = EndedConnections()
     /// People (#994): the machines waiting for this person's approval, fed from the watch.

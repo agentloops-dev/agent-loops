@@ -620,6 +620,8 @@ extension AppModel {
             .keys("client.first-build", ["firstBuild.idea"]),
             .init("client.folder-windows") { $0.hasPrefix("sidebar.") && ($0.hasSuffix(".width") || $0.hasSuffix(".pane")) },
             .keys("client.install-offers", [InstallOffer.defaultsKey], records: .items),
+            // The projects opened last (#8732): one key, at most `RecentProjects.limit` of them.
+            .keys("client.recent-projects", [RecentProjects.defaultsKey]),
             .keys("client.this-mac-host", [KeptThisMacHost.defaultsKey]),
         ]
     }
