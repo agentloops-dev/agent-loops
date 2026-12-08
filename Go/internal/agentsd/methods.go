@@ -141,7 +141,7 @@ func (d *Daemon) register() {
 
 // registerQuestionsAndRuntimes serves questions and runtime calls.
 func (d *Daemon) registerQuestionsAndRuntimes() {
-	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.PermissionRequest, error) {
+	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, _ wire.ProjectScope) ([]wire.PermissionRequest, error) {
 		return d.pendingPermissions(), nil
 	})
 	On(d, wire.CallPermissionsAnswer, func(ctx context.Context, c *Client, r wire.AnswerRequest) (wire.Empty, error) {
@@ -158,7 +158,7 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 		}
 		return wire.Empty{}, Invalid("no such question is waiting")
 	})
-	On(d, wire.CallElicitationsPending, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.ElicitationRequest, error) {
+	On(d, wire.CallElicitationsPending, func(ctx context.Context, c *Client, _ wire.ProjectScope) ([]wire.ElicitationRequest, error) {
 		return d.pendingElicitations(), nil
 	})
 	On(d, wire.CallElicitationsAnswer, func(ctx context.Context, c *Client, r wire.AnswerElicitationRequest) (wire.Empty, error) {

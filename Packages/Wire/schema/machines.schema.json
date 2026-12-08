@@ -28,6 +28,10 @@
     "AdoptRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -277,6 +281,10 @@
     "AssessRuntimeRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -490,6 +498,10 @@
     "BackupSettings": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "every": {
           "$ref": "#/definitions/BackupEvery"
         },
@@ -513,6 +525,10 @@
     "BackupState": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "settings": {
           "$ref": "#/definitions/BackupSettings"
         },
@@ -662,6 +678,10 @@
       "type": "object",
       "description": "agents/branchFrom (#1658): a new session that goes on from just before the person's prompt `entryID` in `agentID`.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -714,6 +734,10 @@
       "type": "object",
       "description": "folders/bringBackFrom (#4640): Bring Back from ‹machine›… from a client. This host brings `branches` of the repository at `source` on `machine` (the control plane's id or name for it; `machineName` is the name the person knows it by, for the words), less the commits it has, and with `includeChanges` the uncommitted changes there, into the repository at `folder` here, through the control plane, as bring_back does (#2947). Branches move forward only.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -749,6 +773,10 @@
       "type": "object",
       "description": "bringBack/changed (#4640): how a bring-back that folders/bringBackFrom started goes. `read` of `total` bytes are here (0 of 0 while the bundle is made there); `finished` once it ended, whichever way: `result` is what it did, or `problem` says why it stopped, in the person's words.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "bringBack": {
           "$ref": "#/definitions/BringBackSummary"
         },
@@ -780,6 +808,10 @@
       "type": "object",
       "description": "Brings a host's branches back into this Mac's repository at `folder` (Bring back from ‹host›…, #1473): fetches the `bundle` upload, moves `branches` forward only, also where a worktree has one checked out, and applies the `patch` upload (the host's uncommitted changes) in `folder`, whose checked-out branch must be `patchOn`. It stops, and changes nothing, when a branch here has commits of its own or a worktree with a branch that moves has uncommitted changes.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -936,6 +968,10 @@
     "CatchUpRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "agents": {
           "$ref": "core.schema.json#/definitions/ListRequest"
         },
@@ -1668,6 +1704,10 @@
       "type": "object",
       "description": "docs/listAll (#5571): the docs of the caller's machines in one call. limit is 1 to 500, 200 when not said; it bounds the page, not each machine, and a cursor goes with the same limit. source narrows to one DocsSource id.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "source": {
           "type": "string"
         },
@@ -1685,6 +1725,10 @@
     "DropboxPutRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -1748,6 +1792,10 @@
       "type": "object",
       "description": "events/listAll (#5592): the newest page of each of the caller's machines' events/list in one call. limit is each machine's, as in EventsListRequest, 50 when not said, at most 100. An older page is one machine's, by events/list.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "limit": {
           "type": "integer"
         }
@@ -1922,6 +1970,10 @@
       "type": "object",
       "description": "forge/listAll (#5592): forge/issues (kind issues) or forge/pulls (kind pulls) of the caller's machines in one call. state, board, label, assignee (a login), sort and limit are as in ForgeListRequest, for each machine (label and assignee: #6383; sort: #6538). pages, for a next page, names the machines to ask and each one's cursor, as its last list gave it; without pages every machine is asked for its first page.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "kind": {
           "type": "string",
           "enum": [
@@ -4058,6 +4110,10 @@
       "type": "object",
       "description": "messages/conversationsAll (#5571): the conversations of the caller's machines in one call. limit is 1 to 100, 20 when not said; it bounds the page, not each machine, and a cursor goes with the same limit. unread: only the conversations with unread messages.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "unread": {
           "type": "boolean"
         },
@@ -4115,6 +4171,10 @@
       "type": "object",
       "description": "move/changed (#4641): how a move to another machine goes, whoever asked for it. `sent` of `total` bytes of the branch are on that machine (0 of 0 while the bundle is made); `branchSent` once they are all there and the session itself goes; `finished` once it ended, whichever way: with no `problem` the session is there and gone from here, else `problem` says why it stopped, in the person's words, and the session stays here.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -4163,6 +4223,10 @@
       "type": "object",
       "description": "The person moving an agent (053). No target takes back the person's move that is waiting.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -4262,6 +4326,10 @@
       "type": "object",
       "description": "The person moving a session to another of their machines (#3790), as move_session does (#3717). `machine` is the control plane's id or name for it, and `machineName` the name the person knows it by, for the words; `folder` is an absolute path there, or, when left out, the folder of the session's project there.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -4559,6 +4627,10 @@
     "PrewarmRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -5300,6 +5372,10 @@
       "type": "object",
       "description": "Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, applies the `patch` upload (uncommitted changes), and adds the folder as a folder. It stops, and changes nothing, when the host has changes or commits of its own.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -5364,6 +5440,10 @@
       "type": "object",
       "description": "folders/receiveSeed (#7119): the machine gets the commits of a send from `origin`, before the send. `seed` is an id of the sender's own: its first call starts the seed, and each later one says how it stands. A folder that is there fetches its own origin, when that is the same repository; a new one is fetched beside, and folders/receive with `seed` starts the folder from it, so a seed makes no folder. `origin` holds no credential. `stop` ends the seed and drops what it got.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "seed": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -5420,6 +5500,10 @@
       "type": "object",
       "description": "Asks a host about a folder named for a transfer. `folder` may start with ~/.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         }
@@ -5453,6 +5537,10 @@
     "RequestUpdate": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "request": {
           "$ref": "core.schema.json#/definitions/Request"
         }
@@ -5488,6 +5576,10 @@
     "ResumingNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -6054,6 +6146,10 @@
       "type": "object",
       "description": "Asks the source host about a Git repository for a transfer.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -6110,6 +6206,10 @@
       "type": "object",
       "description": "Makes what a send carries (#1123): a bundle of `branches` without the commits in `leavingOut` (the receiving host's), and with `includeChanges` a patch of the uncommitted changes, new files git does not ignore among them.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -6261,6 +6361,10 @@
       "type": "object",
       "description": "agents/moveIn (#3717): a session moving here from another of the person's machines, with move_session. `upload` is the export of its record and its transcript, sent with folders/receiveUpload; `folder` is the folder here it goes on in, where its branch was sent first. It keeps its id, labels and times, and goes on in this machine's root; its runtime reads the app's record ahead of its next prompt (`movedFrom`). `from` is the machine it leaves (the control plane writes `machine`), and the agent there that started it, when that agent stays there. With `carryOn`, it starts again here at once, as it was working when it moved.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "upload": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -6285,6 +6389,10 @@
       "type": "object",
       "description": "Check if the target has the session. If it does not, discard the upload so a late moveIn cannot apply it.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -6324,6 +6432,10 @@
     "SetDiskSpaceRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },

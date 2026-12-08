@@ -7,6 +7,10 @@
     "AnswerElicitationRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "requestID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -45,6 +49,10 @@
     "AnswerRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "permissionID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -113,6 +121,10 @@
     "ApprovalAnswer": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -155,6 +167,10 @@
     "ApprovalReadRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -616,6 +632,10 @@
     "CancelWaitRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         }
@@ -895,6 +915,10 @@
     "DiscardDraftRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "draftID": {
           "$ref": "core.schema.json#/definitions/UUID"
         }
@@ -907,6 +931,10 @@
     "DraftOptionsNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "draftID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -981,6 +1009,10 @@
     "ElicitationNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1595,6 +1627,10 @@
     "EventsChange": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "event": {
           "$ref": "core.schema.json#/definitions/Event"
         },
@@ -1613,6 +1649,10 @@
     "EventsListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "before": {
           "type": "integer"
         },
@@ -2104,6 +2144,10 @@
     "PinArrangeWorkflowsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -2413,6 +2457,10 @@
     "RequestsAnswer": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -2430,6 +2478,10 @@
       "type": "object",
       "description": "Later (#4233): until, atMac or both; until is after now.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -2448,6 +2500,10 @@
     "RequestsDrop": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -2463,6 +2519,10 @@
     "RequestsList": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "state": {
           "$ref": "#/definitions/RequestsListState"
         },
@@ -2501,6 +2561,10 @@
       "type": "object",
       "description": "Bring back now (#4233).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "id": {
           "$ref": "core.schema.json#/definitions/UUID"
         }
@@ -2739,6 +2803,10 @@
       "type": "object",
       "description": "workflows/trigger and workflows/fire (#2011, spec 736 FR-035): a folder or control-plane event (a server's, such as github or a channel's) or a schedule that a runs-on: workflow's trigger matched. A machine sends it to the control plane, which sends it once to one of the bot's machines. workflow is the folder's name and the workflow's id; trigger, the same words on every machine that heard it; event, the event (none for a schedule); dueAt, a schedule's due time.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "workflow": {
           "type": "string"
         },
@@ -3160,6 +3228,10 @@
     "WorkflowApproveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3180,6 +3252,10 @@
     "WorkflowArchiveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3290,6 +3366,10 @@
       "type": "object",
       "description": "workflows/claimRun (#1761, FR-034): a machine asks to run a runs-on: workflow for one trigger. The first to ask wins; the trigger is the same words on every machine that heard it.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "workflow": {
           "type": "string"
         },
@@ -3335,6 +3415,10 @@
     "WorkflowEnableRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3355,6 +3439,10 @@
     "WorkflowEndBroadcastRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3429,6 +3517,10 @@
     "WorkflowMuteRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3921,6 +4013,10 @@
     "WorkflowRemovedNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3937,6 +4033,10 @@
     "WorkflowRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -4035,6 +4135,10 @@
     "WorkflowSettingsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -4085,6 +4189,10 @@
     "WorkflowSummary": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "scope": {
           "type": "string",
           "enum": [
@@ -4328,6 +4436,10 @@
     "WorkflowWriteRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "workflowID": {
           "type": "string"
         },
@@ -4344,6 +4456,10 @@
     "WorkflowsListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
