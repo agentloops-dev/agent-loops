@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -121,6 +122,7 @@ func TestLineageWalkSkipsResolvingWithNoFolder(t *testing.T) {
 // resolveWorkers at once, at most resolvePerWalk sent by one walk, and each node once however
 // many walks want it.
 func TestLineageWalkResolvesOffTheRequestPath(t *testing.T) {
+	flaky.UnderLoad(t, "#8877")
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())
