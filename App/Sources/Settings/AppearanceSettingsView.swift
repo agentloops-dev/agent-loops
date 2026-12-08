@@ -139,3 +139,18 @@ struct AppearanceSettingsView: View {
         .paperListRow()
     }
 }
+
+/// Settings ▸ Appearance on the approved design (#8751): one `PaperSettingsSection` with the
+/// theme as a segmented row. It applies at once.
+struct AppearancePaperSettings: View {
+    @AppStorage(Appearance.defaultsKey, store: WindowDefaults.store) private var appearance = Appearance.system
+
+    var body: some View {
+        PaperSettingsSection("Theme", note: "Kept on this Mac only.") {
+            PaperSettingsRow("Appearance", help: "System follows your Mac, and changes with it.",
+                             selection: $appearance,
+                             choices: Appearance.allCases.map { ($0, $0.title) },
+                             style: .segmented)
+        }
+    }
+}

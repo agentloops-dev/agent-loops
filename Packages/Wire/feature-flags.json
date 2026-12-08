@@ -30,6 +30,12 @@
       "title": "Session summary",
       "about": "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.",
       "issue": 7318
+    },
+    {
+      "name": "settings-sharpened",
+      "title": "Settings, sharpened",
+      "about": "On the Mac: App Settings (⌘,) is one window for every project, with a search field and the rail's groups You, This app, Agents, Machines and Control plane, drawn with the approved rows; Project Settings and Folder Settings are sheets on the approved design.",
+      "issue": 8750
     }
   ]
 }

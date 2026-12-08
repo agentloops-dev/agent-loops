@@ -26,6 +26,9 @@ struct SettingsWindow: View {
     /// Settings ▸ Control plane's own view of the control plane, while the window has one
     /// (058). Without one, Devices and Servers are listed as they always were.
     @State private var control: ControlSettingsModel? = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
+    /// The rail's search, with the `settings-sharpened` flag on (#8751).
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     /// The size it opens at, and the smallest it will go. A larger window gives the extra
     /// room to the detail on Agent Configuration, and to the empty space beside a form pane, which
@@ -34,9 +37,37 @@ struct SettingsWindow: View {
 
     private var pane: Binding<SettingsPane> {
         Binding(
-            get: { SettingsPane(rawValue: paneRaw) ?? .appearance },
+            get: {
+                let kept = SettingsPane(rawValue: paneRaw) ?? .appearance
+                // Secrets is a pane of its own only with the flag on (#8751).
+                return kept == .secrets && !sharpened ? .appearance : kept
+            },
             set: { paneRaw = $0.rawValue })
     }
+
+    /// App Settings on the approved design (#8751, epic #8750).
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
+
+    /// The pane the rail chooses: another asks first when edits are not saved (#2745).
+    private var choosing: Binding<SettingsPane> {
+        Binding(get: { pane.wrappedValue },
+                set: { next in
+                    guard next != pane.wrappedValue else { return }
+                    $leaving.leave(unsaved: unsaved) { pane.wrappedValue = next }
+                })
+    }
+
+    /// The rail's groups with the flag on, and in each the panes that show and match the search.
+    private var railGroups: [SettingsRailGroup] {
+        SettingsScope.allCases.compactMap { scope in
+            let panes = scope.panes(sharpened: true).filter(shows).filter {
+                SettingsSearch.shows(title: $0.title, group: scope.title, keywords: $0.searchWords, for: query)
+            }
+            return panes.isEmpty ? nil : SettingsRailGroup(scope: scope, panes: panes)
+        }
+    }
+
+    private var minimum: CGSize { sharpened ? Self.sharpenedSize : Self.size }
 
     private var sharedPage: Binding<AgentConfigurationPage> {
         Binding(
@@ -55,36 +86,21 @@ struct SettingsWindow: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            SettingsRail(pane: Binding(get: { pane.wrappedValue },
-                                       set: { next in
-                                           guard next != pane.wrappedValue else { return }
-                                           $leaving.leave(unsaved: unsaved) { pane.wrappedValue = next }
-                                       }),
-                         shows: shows, warning: warning)
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                // Each setting states its fixed scope (#2410).
-                if let scope = scopeOnEveryMachine {
-                    ScopeLine(onEveryMachine: scope)
-                    Divider()
-                }
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+        Group {
+            if sharpened { sharpenedBody } else { classicBody }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .discardUnsavedQuestion($leaving)
-        .frame(minWidth: Self.size.width, idealWidth: Self.size.width,
+        .frame(minWidth: minimum.width, idealWidth: Self.size.width,
                maxWidth: .infinity,
-               minHeight: Self.size.height, idealHeight: Self.size.height,
+               minHeight: minimum.height, idealHeight: Self.size.height,
                maxHeight: .infinity)
         .background(Paper.ground)
         // Links in the accent, not macOS's link blue, as in the main window (#156).
         .tint(Paper.accent)
         // The Settings scene draws a window with no grow box, and ignores
         // windowResizability, so the mask is set on the window itself.
-        .background(SettingsGrowBox())
+        .background(SettingsGrowBox(floor: minimum))
         .navigationTitle(pane.wrappedValue.title)
         .navigationTitle(title)
         .task {
@@ -126,6 +142,62 @@ struct SettingsWindow: View {
         }
     }
 
+    /// The window as it was before the flag: the accent rail and the scope line.
+    private var classicBody: some View {
+        HStack(spacing: 0) {
+            SettingsRail(pane: choosing, shows: shows, warning: warning)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                // Each setting states its fixed scope (#2410).
+                if let scope = scopeOnEveryMachine {
+                    ScopeLine(onEveryMachine: scope)
+                    Divider()
+                }
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    /// The window on the approved design (#8751): the rail with its search, then the pane's
+    /// head with "Same in every window" over the pane. A search with no match says where else
+    /// settings are.
+    private var sharpenedBody: some View {
+        let groups = railGroups
+        return HStack(spacing: 0) {
+            SettingsSharpenedRail(pane: choosing, query: $query, groups: groups, warning: warning,
+                                  needsYou: needsYou, focus: $searchFocused)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                if groups.isEmpty {
+                    SettingsNoMatch(words: query) { query = "" }
+                } else {
+                    SettingsPaneHead(title: title, onEveryMachine: scopeOnEveryMachine)
+                    Divider()
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+        }
+        // ⌘F searches (#8585, "Keys"): the window has no Find menu item of its own.
+        .background {
+            Button("Search Settings") { searchFocused = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .hidden()
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// How many things a pane has that wait on the person: its count in the rail is yellow.
+    private func needsYou(_ each: SettingsPane) -> Int {
+        switch each {
+        case .signIns: model.signIn.open().count
+        case .secrets: model.userScope.offers.count
+        case .channels: model.people.openLinks().count
+        default: 0
+        }
+    }
+
     /// A folder's Project Settings ▸ Policy, on the main window (#6534), as a Stopped by a
     /// policy card opens it: the folder is selected, then the sheet asked for.
     private func openFolderPolicy(_ path: String, _ requests: WindowRequests) {
@@ -161,6 +233,8 @@ struct SettingsWindow: View {
         case .imageHosts: control != nil
         // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
         case .machineScripts: model.showsMachineScriptsSettings
+        // The person's secrets (#8751): from Status ▸ App-wide, a pane of its own with the flag on.
+        case .secrets: sharpened
         default: true
         }
     }
@@ -193,7 +267,14 @@ struct SettingsWindow: View {
         switch pane.wrappedValue {
         // The person's own (#3998), from the sidebar's Your setup (#3632, #3967).
         case .connectors: MCPServersView()
-        case .appearance: FormColumn { Form { AppearanceSettingsView() }.paperForm() }
+        // Through the window's own connection, which hears when they change (#1760).
+        case .secrets: StatusSecretsView(kind: .secrets)
+        case .appearance:
+            if sharpened {
+                PaperPaneColumn { AppearancePaperSettings() }
+            } else {
+                FormColumn { Form { AppearanceSettingsView() }.paperForm() }
+            }
         // The archive switch is a rule of Agents ▸ Policy now (#2957, FR-023).
         case .sidebar: FormColumn { Form { SidebarSettingsSection() }.paperForm() }
         case .agentsPolicy:
@@ -349,6 +430,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
     case agentConfiguration = "shared"
     /// The person's connectors (#589, #753): Settings ▸ You (#3998).
     case connectors
+    /// The person's secrets (#8751): Settings ▸ You, with the `settings-sharpened` flag on.
+    case secrets
 
     /// A pane drawn only with a control plane to show: a window left on one moves away when
     /// the Mac is forgotten (#2258).
@@ -385,6 +468,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .policy: OrgPolicyWords.title
         case .signIns: SignInWords.signInsTitle
         case .connectors: "Connectors"
+        case .secrets: SecretsPage.title
         }
     }
 
@@ -416,6 +500,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .policy: OrgPolicyWords.symbol
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
+        case .secrets: StatusSecretsKind.secrets.systemImage
         }
     }
 }
@@ -426,12 +511,28 @@ enum SettingsPane: String, Hashable, CaseIterable {
 /// the end of each turn of the run loop, which is after SwiftUI has set it, and
 /// the content is kept from going below the size the window opens at.
 private struct SettingsGrowBox: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { SettingsGrowView() }
-    func updateNSView(_ view: NSView, context: Context) { (view as? SettingsGrowView)?.apply() }
+    /// The least size of the content: smaller with the `settings-sharpened` flag on (#8751).
+    let floor: CGSize
+
+    func makeNSView(context: Context) -> NSView { SettingsGrowView(floor: floor) }
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let view = view as? SettingsGrowView else { return }
+        view.floor = floor
+        view.apply()
+    }
 }
 
 private final class SettingsGrowView: NSView {
     private var observer: CFRunLoopObserver?
+    var floor: CGSize
+
+    init(floor: CGSize) {
+        self.floor = floor
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var intrinsicContentSize: NSSize { NSSize(width: 0, height: 0) }
 
@@ -464,10 +565,7 @@ private final class SettingsGrowView: NSView {
     func apply() {
         guard let window else { return }
         if !window.styleMask.contains(.resizable) { window.styleMask.insert(.resizable) }
-        let floor = SettingsWindow.size
-        if window.contentMinSize.width < floor.width || window.contentMinSize.height < floor.height {
-            window.contentMinSize = floor
-        }
+        if window.contentMinSize != floor { window.contentMinSize = floor }
     }
 }
 
@@ -486,12 +584,35 @@ private struct ScopeLine: View {
 /// A form pane: one column, left-aligned, never stretched past 560, so a pane with one
 /// picker keeps it beside its label in a window sized for Agent Configuration's list and detail.
 private struct FormColumn<Content: View>: View {
+    @Environment(AppModel.self) private var model
     @ViewBuilder var content: Content
 
     var body: some View {
-        content
-            .frame(width: 560)
-            .frame(maxHeight: .infinity, alignment: .top)
+        // With the flag on, at most 640 (#8585): it narrows with a window of 860.
+        if model.flags.isOn(.settingsSharpened) {
+            content
+                .frame(maxWidth: SettingsWindow.sharpenedColumn)
+                .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            content
+                .frame(width: 560)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+/// A pane of `PaperSettingsSection`s with the flag on (#8751): one column of at most 640 that
+/// scrolls, with the pane's edge as a sheet has it.
+private struct PaperPaneColumn<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: Paper.Space.xxl) { content }
+                .frame(maxWidth: SettingsWindow.sharpenedColumn, alignment: .leading)
+                .padding(Paper.Space.xl)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
