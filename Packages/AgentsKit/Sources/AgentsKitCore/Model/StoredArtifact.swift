@@ -1,12 +1,6 @@
 import Foundation
 
 public extension DaemonAPI {
-    struct ArtifactFeatures: Codable, Sendable {
-        public let artifacts: Bool
-
-        public init(artifacts: Bool) { self.artifacts = artifacts }
-    }
-
     struct ArtifactBranchHeads: Codable, Sendable {
         public let head: String
         public let heads: [String]?

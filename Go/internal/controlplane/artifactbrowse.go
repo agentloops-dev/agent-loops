@@ -11,10 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-func (m *Methods) artifactBrowseAccess(ctx context.Context, topic, person string, enabled bool) error {
-	if !enabled {
-		return fail(notSupported, "Turn on Artifacts in Settings to browse project artifacts.")
-	}
+func (m *Methods) artifactBrowseAccess(ctx context.Context, topic, person string) error {
 	project := m.records.Project(topic)
 	if project == nil {
 		return fail(notPermitted, "This project is unavailable.")
@@ -37,23 +34,23 @@ func (m *Methods) artifactBrowseAccess(ctx context.Context, topic, person string
 }
 
 // artifactReadRef authorizes a project before the caller can look up its record or bytes.
-func (m *Methods) artifactReadRef(ctx context.Context, raw, person string, scoped, enabled bool) (artifacts.Ref, error) {
+func (m *Methods) artifactReadRef(ctx context.Context, raw, person string, scoped bool) (artifacts.Ref, error) {
 	ref, err := artifacts.ParseRef(raw)
 	if err != nil {
 		return artifacts.Ref{}, artifactFailure(err)
 	}
 	if scoped || m.records.Project(ref.Topic) != nil {
-		err = m.artifactBrowseAccess(ctx, ref.Topic, person, enabled || !scoped)
+		err = m.artifactBrowseAccess(ctx, ref.Topic, person)
 	}
 	return ref, err
 }
 
-func (m *Methods) listArtifacts(ctx context.Context, params json.RawMessage, person string, enabled bool) (any, error) {
+func (m *Methods) listArtifacts(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	ask, err := require[wire.ArtifactListAsk](params, "ArtifactListAsk")
 	if err != nil {
 		return nil, err
 	}
-	if err := m.artifactBrowseAccess(ctx, ask.Topic, person, enabled); err != nil {
+	if err := m.artifactBrowseAccess(ctx, ask.Topic, person); err != nil {
 		return nil, err
 	}
 	query := artifacts.Browse{Topic: ask.Topic, Name: deref(ask.Name), Kind: string(deref(ask.Kind)),
@@ -79,12 +76,12 @@ func (m *Methods) listArtifacts(ctx context.Context, params json.RawMessage, per
 }
 
 // searchArtifacts answers a project's artifacts whose name or head text matches (#5961).
-func (m *Methods) searchArtifacts(ctx context.Context, params json.RawMessage, person string, enabled bool) (any, error) {
+func (m *Methods) searchArtifacts(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	ask, err := require[wire.ArtifactSearchAsk](params, "ArtifactSearchAsk")
 	if err != nil {
 		return nil, err
 	}
-	if err := m.artifactBrowseAccess(ctx, ask.Topic, person, enabled); err != nil {
+	if err := m.artifactBrowseAccess(ctx, ask.Topic, person); err != nil {
 		return nil, err
 	}
 	hits, err := m.artifacts.Search(ctx, artifacts.Search{Topic: ask.Topic, Text: ask.Text, Kind: string(deref(ask.Kind)),
@@ -99,7 +96,7 @@ func (m *Methods) searchArtifacts(ctx context.Context, params json.RawMessage, p
 	return page, nil
 }
 
-func (m *Methods) restoreArtifact(ctx context.Context, params json.RawMessage, person string, enabled bool) (any, error) {
+func (m *Methods) restoreArtifact(ctx context.Context, params json.RawMessage, person string) (any, error) {
 	ask, err := require[wire.ArtifactRestore](params, "ArtifactRestore")
 	if err != nil {
 		return nil, err
@@ -108,7 +105,7 @@ func (m *Methods) restoreArtifact(ctx context.Context, params json.RawMessage, p
 	if err != nil || !name.Stored() {
 		return nil, fail(invalidParams, "Use the artifact's name ref.")
 	}
-	if err := m.artifactBrowseAccess(ctx, name.Topic, person, enabled); err != nil {
+	if err := m.artifactBrowseAccess(ctx, name.Topic, person); err != nil {
 		return nil, err
 	}
 	selected, err := artifacts.ParseRef(ask.Version)

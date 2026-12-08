@@ -17,7 +17,6 @@ import { hostAnswers } from "../model/capabilities";
 import { capacityReasons } from "../model/capacity";
 import { needingYou, placedSessions } from "../model/overview";
 import { ActivityPageView } from "./Activity";
-import { useArtifactPolicyFlag } from "./ConsoleArtifactPolicy";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { budgetAsks } from "./BudgetAsks";
@@ -261,7 +260,7 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
   const admin = adminOf(store);
   const r = route.value;
   // A page per machine under Machines (#3626).
-  const artifactPolicyOn = useArtifactPolicyFlag(store, section === "settings" && admin === true, down);
+  const artifactPolicyOn = section === "settings" && admin === true;
   const more = section === "machines" ? controlFirst(store, machinePages(store.hosts.value, store.macHostID.value))
     : artifactPolicyOn ? [artifactPolicyPage] : [];
   const open = openPage(section, routePageID(section, r, more), admin, more);
