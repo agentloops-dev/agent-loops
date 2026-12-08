@@ -28,8 +28,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case sessionRefs = "session-refs"
     /// Session summary (#7318).
     case sessionSummary = "session-summary"
-    /// Store sizes (#6907).
-    case storeSizes = "store-sizes"
     /// Work (#6572).
     case work = "work"
 
@@ -48,7 +46,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionParents: "Session parents"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
-        case .storeSizes: "Store sizes"
         case .work: "Work"
         }
     }
@@ -68,7 +65,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
-        case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
         case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."
         }
     }
@@ -88,7 +84,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .sessionParents: 7535
         case .sessionRefs: 7932
         case .sessionSummary: 7318
-        case .storeSizes: 6907
         case .work: 6572
         }
     }
