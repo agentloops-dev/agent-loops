@@ -124,20 +124,24 @@ func TestLineageWalkResolvesOffTheRequestPath(t *testing.T) {
 	t.Parallel()
 
 	d, _ := start(t, t.TempDir())
-	defer d.Shutdown()
 	folder := t.TempDir()
 	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	seeded(t, d, folder, nil)
 	var mu sync.Mutex
 	asked := map[int]int{}
 	running, most := 0, 0
+	started := make(chan struct{})
+	markStarted := sync.OnceFunc(func() { close(started) })
 	release := make(chan struct{})
+	releaseLookups := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(releaseLookups) // Release the lookups before start's shutdown cleanup.
 	d.resolveLookup = func(_ context.Context, _ string, _ forgeRepo, _ string, n int) (wire.LineageResolved, error) {
 		mu.Lock()
 		asked[n]++
 		running++
 		most = max(most, running)
 		mu.Unlock()
+		markStarted()
 		<-release
 		mu.Lock()
 		running--
@@ -149,26 +153,25 @@ func TestLineageWalkResolvesOffTheRequestPath(t *testing.T) {
 		g.Nodes = append(g.Nodes, wire.LineageNode{Kind: "issue", Ref: fmt.Sprintf("github:issue:alexec/agents#%d", i)})
 	}
 
-	began := time.Now()
+	// Both walks must return before the test lets any lookup finish.
 	first := d.resolvedGraph(g)
 	d.resolveMu.Lock()
 	sent := len(d.resolveAsking)
+	idle := d.resolveIdle
 	d.resolveMu.Unlock()
-	// The second walk sends only the ten the first left: the first fifty are being asked.
-	second := d.resolvedGraph(g)
-	if took := time.Since(began); took > time.Second {
-		t.Fatalf("two cold walks took %v", took)
-	}
 	if sent != resolvePerWalk {
-		t.Errorf("one walk sent %d nodes, want %d", sent, resolvePerWalk)
+		t.Fatalf("one walk sent %d nodes, want %d", sent, resolvePerWalk)
 	}
+	// Start the second walk with a lookup in progress. It sends only the ten the first left.
+	<-started
+	second := d.resolvedGraph(g)
 	for _, w := range []wire.LineageGraph{first, second} {
 		if w.Resolving == nil || !*w.Resolving || len(w.Resolved) != 0 {
 			t.Fatalf("cold walk: want resolving and nothing resolved, got %+v", w)
 		}
 	}
-	close(release)
-	d.resolveSettle(5 * time.Second)
+	releaseLookups()
+	<-idle
 	mu.Lock()
 	if most > resolveWorkers {
 		t.Errorf("%d lookups at once, want at most %d", most, resolveWorkers)
