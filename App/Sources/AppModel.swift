@@ -263,7 +263,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             // The same rule as picking a folder: what you picked is what you see,
             // and a conversation or a workflow left open underneath would be waiting
             // to reappear when the bill is closed, which is a place nobody chose to
@@ -292,7 +291,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -320,7 +318,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -345,7 +342,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -370,7 +366,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -394,7 +389,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -417,7 +411,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -442,7 +435,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -462,7 +454,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -488,7 +479,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -512,7 +502,6 @@ final class AppModel {
             guard showsWork, showsWork != oldValue else { return }
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -535,7 +524,6 @@ final class AppModel {
     var showsDocs = false {
         didSet {
             guard showsDocs, showsDocs != oldValue else { return }
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -560,7 +548,6 @@ final class AppModel {
     var showsMessages = false {
         didSet {
             guard showsMessages, showsMessages != oldValue else { return }
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -582,32 +569,6 @@ final class AppModel {
 
     /// The Messages page's list and the conversation open on it, kept while the window is open.
     let messagesList = MessagesListState()
-
-    /// Whether the window is showing the Achievements page (#3986), from its row under Usage or
-    /// View ▸ Achievements (⌘0). A page like Velocity, and not persisted for the same reason. The
-    /// window opens to the Dashboard instead (#5696), or here with the Dashboard's flag off (#6572).
-    var showsAchievements = false {
-        didSet {
-            guard showsAchievements, showsAchievements != oldValue else { return }
-            showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsDocs = false
-            showsMessages = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
 
     /// The window's places, every page's, for Back and Forward (#5784): see `AppModel+History`.
     var pageHistory = PageHistory()
@@ -717,7 +678,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         if let agent = agents.first(where: { $0.id == agentID }) {
             pendingOpen = nil
             select(FolderKey(host: agent.host, folder: agent.folderPath))
@@ -746,7 +706,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         // Not listed yet: settling the selection would pick another, so it waits (#1055).
         pendingOpen = liveFolders.contains { $0.key == key } ? nil : .folder(key)
         select(key)
@@ -798,7 +757,6 @@ final class AppModel {
             if showsWork { return .work(workPlace.kind) }
             if showsDocs { return .docs }
             if showsMessages { return .messages }
-            if showsAchievements { return .achievements }
             // Nothing else open is the home page (#5696), as the detail draws it.
             guard let key = selectedFolderKey else { return selection == nil && !composing ? homeItem : nil }
             if let id = openWorkflow { return .workflow(id, in: key) }
@@ -831,7 +789,6 @@ final class AppModel {
                 showsWork = false
                 showsDocs = false
                 showsMessages = false
-                showsAchievements = false
                 select(key)
                 openWorkflow = id
             case .pin(let path, let key):
@@ -858,8 +815,6 @@ final class AppModel {
                 showsVelocity = true
             case .cycletime:
                 showsCycletime = true
-            case .dashboard:
-                showDashboard()
             case .work(let kind):
                 // The list's row: its list, or the place in it still open.
                 showWork(workPlace.kind == kind ? workPlace : WorkPlace(kind: kind))
@@ -898,7 +853,6 @@ final class AppModel {
                 showsWork = false
                 showsDocs = false
                 showsMessages = false
-                showsAchievements = false
                 showFolder(key)
             case nil:
                 // A list that clears its own selection — which macOS does while rows
@@ -909,25 +863,16 @@ final class AppModel {
         }
     }
 
-    /// The Achievements page (#3986), from its row under Usage or View ▸ Achievements (⌘0).
-    /// With the Dashboard's flag off (#6572) it is the home page, as it was before #5696.
+    /// The Achievements page (#3986), the home page: where the window opens and where it goes
+    /// when the selection clears (the Dashboard is gone, #8894). Every page, folder page, pin,
+    /// workflow and chat closed. From its row under Usage or View ▸ Achievements (⌘0).
     func showAchievements() {
-        guard flags.isOn(.dashboard) else { return showDashboard() }
-        showsAchievements = true
-    }
-
-    /// The home page's row: the Dashboard's, or with its flag off (#6572) the Achievements page's,
-    /// which the window opened to before #5696.
-    var homeItem: SidebarItem { flags.isOn(.dashboard) ? .dashboard : .achievements }
-
-    /// The Dashboard (#5534), the home page (#5696): each work item on this Mac with its sessions,
-    /// its pull request and checks, and what waits on the person answered in place. Every page,
-    /// folder page, pin, workflow and chat closed, as the window opens and as it is when the
-    /// selection clears. From its row under Work or View ▸ Dashboard.
-    func showDashboard() {
         closePages()
         showNothing()
     }
+
+    /// The home page's row: the Achievements page's (#8894).
+    var homeItem: SidebarItem { .achievements }
 
     /// Every page about all the work closed (Cost, Time, Work, Messages, …), so the detail
     /// column draws the folder, chat, pin or workflow under them: `ContentView.detail` draws
@@ -946,7 +891,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
     }
 
     /// A folder's workflows or its archive, from its row in the sidebar (#495).
@@ -964,7 +908,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         select(key)
         folderPage = page
     }
@@ -1276,7 +1219,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         select(key)
         openPin = path
     }
@@ -1578,8 +1520,8 @@ final class AppModel {
         return listed.contains { $0.id == .mac }
     }
 
-    /// The first list is drawn, or this window has none to wait for (#6311). The forge reads at start (the
-    /// Dashboard's, Work's read ahead) wait for it: sent first, they stood between the window and its sessions.
+    /// The first list is drawn, or this window has none to wait for (#6311). The forge reads at start (Work's
+    /// read ahead) wait for it: sent first, they stood between the window and its sessions.
     var firstListDrawn: Bool { hasLoadedAgents || !hasMacHost }
 
     /// Whether a host can do what `capability` names (#1748): its row's list. True when

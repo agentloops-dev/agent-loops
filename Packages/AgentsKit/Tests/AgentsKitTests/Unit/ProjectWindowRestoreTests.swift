@@ -22,7 +22,7 @@ struct ProjectWindowRestoreTests {
     }
 
     @Test func aPickThatIsNotAProjectWindowsIsNotKept() {
-        #expect(ProjectWindowPick.stored(.dashboard) == nil)
+        #expect(ProjectWindowPick.stored(.achievements) == nil)
         #expect(ProjectWindowPick.stored(nil) == nil)
         #expect(ProjectWindowPick.item(stored: "") == nil)
         #expect(ProjectWindowPick.item(stored: #"{"kind":"session","id":"not-a-uuid"}"#) == nil)
