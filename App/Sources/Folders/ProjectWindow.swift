@@ -93,7 +93,11 @@ struct ProjectWindow: View {
             .followsPick(window: $window, chat: $chat)
             // Where a machine's or an account's notification opens (#8735): the window last
             // opened or brought to the front.
-            .onAppear { if let key { model.lastProjectWindow = key } }
+            .onAppear {
+                if let key { model.lastProjectWindow = key }
+                // Restored with no main window, it is what connects (#8733).
+                model.keepConnected()
+            }
             // A renamed project keeps its place in Open Recent (#8732).
             .onChange(of: group.map(title)) { _, name in
                 if let key, let name { model.recentProjects.rename(key, to: name) }

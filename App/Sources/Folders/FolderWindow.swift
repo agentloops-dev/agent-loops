@@ -62,6 +62,8 @@ extension AppModel {
         if let project = window.project {
             guard projectWindows[project] === window else { return }
             projectWindows[project] = nil
+            // Opened again (a Dock click, #8733), it is at the section and page it had.
+            if let pick = window.pick, projectWindowPicks[project] == nil { projectWindowPicks[project] = pick }
         } else {
             guard folderWindows[window.key] === window else { return }
             folderWindows[window.key] = nil
@@ -678,6 +680,20 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
         BackgroundStartShortcut.shared.start()
         DragonCommand.shared.tool.upgradeLegacyInstall()
+    }
+
+    /// A Dock click with no window open (#8733), with `project-windows` on: the last-used
+    /// project's window, at its section and page. With none, or its project gone, the system
+    /// opens the first scene's window, which is Welcome to Dragon Rider then. The app never
+    /// quits when its last window closes; ⌘Q quits.
+    @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !hasVisibleWindows, let model = Self.model, model.projectWindowsOn,
+              let openProjectWindow = model.openProjectWindow else { return true }
+        let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
+        guard case .project(let key) = WelcomeWindow.reopen(last: model.lastProjectWindow,
+                                                             known: groups.map { ProjectWindowKey($0.main) }) else { return true }
+        openProjectWindow(key)
+        return false
     }
 
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {

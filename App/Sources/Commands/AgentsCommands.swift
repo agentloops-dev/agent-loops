@@ -121,6 +121,9 @@ struct AgentsCommands: Commands {
     private var panes: [SidebarPane] {
         meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
     }
+    /// With project windows on, the items that need a project are off while no project's
+    /// window is in front (closing the last window, #8733): the help tag says why.
+    private var needsProject: Bool { projectWindowsOn && folderWindow?.project == nil }
     /// The key window's folder: a folder's own window's, or the main window's selected one.
     private var keyFolder: DaemonAPI.FolderSummary? {
         guard let folderWindow else { return model.selectedFolderSummary }
@@ -141,17 +144,21 @@ struct AgentsCommands: Commands {
             Button("New session") { newSession() }
                 .keyboardShortcut(MenuKeys.newSession)
                 .disabled(keyFolder == nil)
+                .needsProject(needsProject)
             Button("New session in a worktree") { newSession(inWorktree: true) }
                 .keyboardShortcut(MenuKeys.newWorktreeSession)
                 .disabled(keyFolder == nil || !model.draftWorktrees.canMakeNew)
+                .needsProject(needsProject)
             Button(BackgroundStartScene.title) { openWindow(id: BackgroundStartScene.id) }
                 .keyboardShortcut(MenuKeys.newBackgroundSession)
                 .disabled(model.foldersInListOrder.isEmpty)
+                .needsProject(needsProject)
             // Meeting mode (#7585), behind its flag: a session that listens to a meeting.
             if meetingModeOn {
                 Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
                     .keyboardShortcut(MenuKeys.newMeeting)
                     .disabled(model.foldersInListOrder.isEmpty)
+                    .needsProject(needsProject)
             }
             Divider()
             // One main window per project (#8732): ⌘O opens a project, as Open is on the Mac.
@@ -163,8 +170,10 @@ struct AgentsCommands: Commands {
             }
             Button("Add folder…") { addFolder() }
                 .keyboardShortcut(MenuKeys.addFolder(projectWindows: projectWindowsOn))
+                .needsProject(needsProject)
             Button("Clone folder from Git URL…") { requests.folderSheet = .clone() }
                 .keyboardShortcut(MenuKeys.cloneFolder)
+                .needsProject(needsProject)
             // Let's build your idea, again (#5132): the question page, for a person who is set up.
             Button(FirstBuild.newAppItem) { newApp() }
                 .keyboardShortcut(MenuKeys.newApp(projectWindows: projectWindowsOn))
@@ -184,9 +193,11 @@ struct AgentsCommands: Commands {
             Button("Show in Finder") { showInFinder() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(folderForFinder == nil)
+                .needsProject(needsProject)
             Button(ProjectSettingsWords.menuItem) { keyRequests.projectSettings = .general }
                 .keyboardShortcut(",", modifiers: [.command, .option])
                 .disabled(keyFolder == nil)
+                .needsProject(needsProject)
         }
 
         // A Markdown page's text (#1419), as Safari and Preview have it. ⌘0 is Actual
@@ -384,8 +395,14 @@ struct AgentsCommands: Commands {
         // The main window, and a folder's own (#1089). The windows open are listed
         // below these by the system, by title.
         CommandGroup(before: .windowList) {
-            Button("Dragon Rider (All folders)") { model.bringMainWindowForward(opening: openWindow) }
-                .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
+            // With project windows on, the main window is Welcome to Dragon Rider (#8733).
+            if projectWindowsOn {
+                Button(WelcomeWindow.menuItem) { model.bringMainWindowForward(opening: openWindow) }
+                    .keyboardShortcut(MenuKeys.welcome)
+            } else {
+                Button("Dragon Rider (All folders)") { model.bringMainWindowForward(opening: openWindow) }
+                    .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
+            }
             Button("Open folder in a new window") {
                 guard let key = model.selectedFolderKey else { return }
                 model.openWindow(forFolder: key, opening: openWindow)
@@ -750,5 +767,12 @@ struct AgentsCommands: Commands {
         guard !ids.isEmpty else { return }
         let next = model.selection.flatMap { ids.firstIndex(of: $0) }.map { ($0 + 1) % ids.count } ?? 0
         model.openAgent(ids[next])
+    }
+}
+
+private extension View {
+    /// Off, with the help tag "Open a project first", while `needed` (#8733).
+    @ViewBuilder func needsProject(_ needed: Bool) -> some View {
+        if needed { disabled(true).help(WelcomeWindow.openProjectFirst) } else { self }
     }
 }
