@@ -5,8 +5,8 @@ import SwiftUI
 // the sheet. Split from Paper.swift, which the Remote's widget compiles for its colours alone.
 
 /// A small control on paper: raised capsule, hairline edge, a wash while pressed.
-/// Replaces `.buttonStyle(.glass)`. With `paper-sharpened` on, it draws the sharpened look
-/// instead (`PaperSharpenedButton`, #8720).
+/// Replaces `.buttonStyle(.glass)`. On the Mac it draws the sharpened look instead
+/// (`PaperSharpenedButton`, #8720).
 struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     /// The sharpened look's corners: `radius.control`, or `radius.card` for a card button.
@@ -15,10 +15,9 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     /// not get the system's greying.
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.paperInteraction) private var interaction
-    private var sharpened = PaperSharpened()
 
     func makeBody(configuration: Configuration) -> some View {
-        if sharpened.isOn {
+        if PaperSharpened.isOn {
             PaperSharpenedButton(configuration: configuration, kind: .standard,
                                  shape: RoundedRectangle(cornerRadius: sharpenedRadius),
                                  wraps: sharpenedRadius == Paper.Radius.card)
@@ -35,23 +34,17 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     }
 }
 
-/// Whether the sharpened Paper look (epic #8718) draws: the `paper-sharpened` flag on the
-/// Mac, or the component gallery's choice. The Remote keeps today's look until the port epic.
-struct PaperSharpened: DynamicProperty {
+/// Whether the sharpened Paper look (epic #8718) draws: always on the Mac (#8727). The Remote
+/// keeps today's look until the port epic of #8718; then this and today's look go.
+enum PaperSharpened {
     #if os(macOS)
-    @AppStorage(FeatureFlag.paperSharpened.key, store: WindowDefaults.store) private var flag = false
+    static let isOn = true
     #else
-    private let flag = false
+    static let isOn = false
     #endif
-    @Environment(\.paperSharpenedOverride) private var override
-
-    var isOn: Bool { override ?? flag }
 }
 
 extension EnvironmentValues {
-    /// Set only by the component gallery (#8720), to draw an entry with `paper-sharpened` on
-    /// or off whatever the flag. Nil, as everywhere else, follows the flag.
-    @Entry var paperSharpenedOverride: Bool?
     /// A paper button that is working (`paperBusy`, #8720).
     @Entry var paperBusy: PaperBusy?
 }
@@ -226,17 +219,16 @@ extension ButtonStyle where Self == PaperButtonStyle<RoundedRectangle> {
 /// card: raised paper, the accent in its text and a 1.5 pt edge, bold (Paper v2, #4977).
 /// Colour never fills it: the old accent fill under the ground's colour read as white on
 /// a light blue in the dark. Replaces `.buttonStyle(.glassProminent)`.
-/// With `paper-sharpened` on, it is the `accent` fill with `on-accent` words instead (#8720).
+/// On the Mac it is the `accent` fill with `on-accent` words instead (#8720).
 struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     /// The sharpened look's corners: `radius.control`, or `radius.card` for a card button.
     var sharpenedRadius: CGFloat = Paper.Radius.control
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.paperInteraction) private var interaction
-    private var sharpened = PaperSharpened()
 
     func makeBody(configuration: Configuration) -> some View {
-        if sharpened.isOn {
+        if PaperSharpened.isOn {
             PaperSharpenedButton(configuration: configuration, kind: .prominent,
                                  shape: RoundedRectangle(cornerRadius: sharpenedRadius),
                                  wraps: sharpenedRadius == Paper.Radius.card)
@@ -363,9 +355,9 @@ extension View {
         #endif
     }
 
-    /// An icon control keeps its own label, hit area and accessibility modifiers. With
-    /// `paper-sharpened` on, it is a `PaperIconButtonStyle` (#8721): `isOn` draws a toggle that is
-    /// on; `.inField` keeps today's look for a glyph inside a field or a chip.
+    /// An icon control keeps its own label, hit area and accessibility modifiers. On the Mac it
+    /// is a `PaperIconButtonStyle` (#8721): `isOn` draws a toggle that is on; `.inField` keeps
+    /// the plain look for a glyph inside a field or a chip.
     func paperIconButton(_ look: PaperIconButtonLook = .plain, isOn: Bool = false) -> some View {
         modifier(PaperIconButtonModifier(look: look, isOn: isOn))
     }
@@ -405,28 +397,22 @@ struct PaperPressedRowStyle: ButtonStyle {
     }
 }
 
-/// How `.paperIconButton()` draws today, while `paper-sharpened` is off.
+/// How `.paperIconButton()` draws on the Remote, and `.inField` on the Mac too.
 enum PaperIconButtonLook {
     case plain
     case borderless
     /// A glyph that is part of a field, a chip, a tab or a picture (a search field's clear, a
-    /// label's remove, a tab's close, an image's arrow): it keeps today's plain look with the
-    /// flag on, as it is not an icon button of its own.
+    /// label's remove, a tab's close, an image's arrow): it keeps the plain look on the Mac,
+    /// as it is not an icon button of its own.
     case inField
 }
 
 private struct PaperIconButtonModifier: ViewModifier {
     let look: PaperIconButtonLook
     let isOn: Bool
-    private var sharpened = PaperSharpened()
-
-    init(look: PaperIconButtonLook, isOn: Bool) {
-        self.look = look
-        self.isOn = isOn
-    }
 
     func body(content: Content) -> some View {
-        if sharpened.isOn, look != .inField {
+        if PaperSharpened.isOn, look != .inField {
             content.buttonStyle(PaperIconButtonStyle(isOn: isOn))
         } else if look == .borderless {
             content.buttonStyle(.borderless)
@@ -493,7 +479,7 @@ private struct PaperIconButtonBody: View {
 
 /// An icon-only button (#8721): it always has a label, which VoiceOver reads, and a help tag
 /// that says the label and its key ("Close (⌘W)"). Drawn with `.paperIconButton()`: the
-/// sharpened look with `paper-sharpened` on, today's plain look off. `isOn` is a toggle's state.
+/// sharpened look on the Mac, today's plain look on the Remote. `isOn` is a toggle's state.
 struct PaperIconButton: View {
     let title: String
     let icon: String
@@ -530,12 +516,11 @@ struct PaperIconButton: View {
 }
 
 extension View {
-    /// A window toolbar's icon button (#8866). With `paper-sharpened` on, it is a
-    /// `PaperIconButtonStyle`, icon only: the icon in 28 × 28, `wash` on hover, `selection`
-    /// pressed, and `isOn` for a toggle that is on. Put `.paperToolbarBackground` on its
-    /// toolbar item too, so the system's glass does not draw under it. With the flag off, the
-    /// system draws the button as before. Keep its `Image(toolbarIcon:)`: AppKit draws a
-    /// toolbar item's asset symbol empty (#4976).
+    /// A window toolbar's icon button (#8866). On the Mac it is a `PaperIconButtonStyle`,
+    /// icon only: the icon in 28 × 28, `wash` on hover, `selection` pressed, and `isOn` for a
+    /// toggle that is on. Put `.paperToolbarBackground` on its toolbar item too, so the
+    /// system's glass does not draw under it. On the Remote the system draws the button. Keep
+    /// its `Image(toolbarIcon:)`: AppKit draws a toolbar item's asset symbol empty (#4976).
     func paperToolbarButton(isOn: Bool = false) -> some View {
         modifier(PaperToolbarButtonModifier(isOn: isOn))
     }
@@ -543,14 +528,9 @@ extension View {
 
 private struct PaperToolbarButtonModifier: ViewModifier {
     let isOn: Bool
-    private var sharpened = PaperSharpened()
-
-    init(isOn: Bool) {
-        self.isOn = isOn
-    }
 
     func body(content: Content) -> some View {
-        if sharpened.isOn {
+        if PaperSharpened.isOn {
             content
                 .labelStyle(.iconOnly)
                 .buttonStyle(PaperIconButtonStyle(isOn: isOn))
@@ -562,9 +542,9 @@ private struct PaperToolbarButtonModifier: ViewModifier {
 }
 
 extension ToolbarContent {
-    /// With `paper-sharpened` on, the toolbar item has no shared glass background, so its
-    /// `paperToolbarButton()`s draw on the window's paper (#8866). Off, the system draws the
-    /// glass as before.
+    /// On the Mac the toolbar item has no shared glass background, so its
+    /// `paperToolbarButton()`s draw on the window's paper (#8866). On the Remote the system
+    /// draws the glass.
     func paperToolbarBackground() -> some ToolbarContent {
         PaperToolbarBackground(content: self)
     }
@@ -572,14 +552,9 @@ extension ToolbarContent {
 
 private struct PaperToolbarBackground<Content: ToolbarContent>: ToolbarContent {
     let content: Content
-    private var sharpened = PaperSharpened()
-
-    init(content: Content) {
-        self.content = content
-    }
 
     var body: some ToolbarContent {
-        content.sharedBackgroundVisibility(sharpened.isOn ? .hidden : .automatic)
+        content.sharedBackgroundVisibility(PaperSharpened.isOn ? .hidden : .automatic)
     }
 }
 

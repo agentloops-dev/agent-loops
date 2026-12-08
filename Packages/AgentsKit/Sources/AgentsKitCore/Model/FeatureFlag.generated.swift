@@ -8,8 +8,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case laneLeads = "lane-leads"
     /// Meeting mode (#7327).
     case meetingMode = "meeting-mode"
-    /// Paper, sharpened (#8718).
-    case paperSharpened = "paper-sharpened"
     /// Project windows (#8729).
     case projectWindows = "project-windows"
     /// Section rail (#8559).
@@ -24,7 +22,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         switch self {
         case .laneLeads: "Lane and issue leads"
         case .meetingMode: "Meeting mode"
-        case .paperSharpened: "Paper, sharpened"
         case .projectWindows: "Project windows"
         case .sectionRail: "Section rail"
         case .sessionRefs: "Session work and capacity"
@@ -37,7 +34,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         switch self {
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
-        case .paperSharpened: "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718)."
         case .projectWindows: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front."
         case .sectionRail: "On the Mac, in a project's window (with project-windows on): a rail of five sections at the left (Sessions, Work, Machines, Reports and Status), and the sidebar lists one section at a time."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
@@ -50,7 +46,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         switch self {
         case .laneLeads: 7946
         case .meetingMode: 7327
-        case .paperSharpened: 8718
         case .projectWindows: 8729
         case .sectionRail: 8559
         case .sessionRefs: 7932

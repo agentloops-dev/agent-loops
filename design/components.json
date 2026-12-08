@@ -6,7 +6,7 @@
       "need": "An action.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`. With `paper-sharpened` on (#8720): 24 high, `radius.control` 7, the `edge` colour; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: \"Adding…\")` while it works."},
+      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, the `edge` colour; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: \"Adding…\")` while it works."},
       "web": {"symbol": "button", "file": "Web/src/styles/base.css", "note": "Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`."}
     },
     {
@@ -14,7 +14,7 @@
       "need": "The primary action: at most one in a place, and it is last.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "paperProminent", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperProminent)`. With `paper-sharpened` on (#8720): the `accent` fill with `on-accent` words, semibold."},
+      "apple": {"symbol": "paperProminent", "file": "Shared/UI/PaperControls.swift", "note": "`.buttonStyle(.paperProminent)`. On the Mac (#8720): the `accent` fill with `on-accent` words, semibold."},
       "web": {"symbol": "button.prominent", "file": "Web/src/styles/base.css", "note": "`<button class=\"prominent\">`."}
     },
     {
@@ -22,7 +22,7 @@
       "need": "An action that removes or deletes: Remove, Delete, Start a New Lock.",
       "states": ["normal", "disabled"],
       "tier": "mac",
-      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "`Button(role: .destructive)` with `.buttonStyle(.paper)`. With `paper-sharpened` on (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill."},
+      "apple": {"symbol": "paper", "file": "Shared/UI/PaperControls.swift", "note": "`Button(role: .destructive)` with `.buttonStyle(.paper)`. On the Mac (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill."},
       "web": {"note": "Not yet: the port epic of #8718."}
     },
     {
@@ -38,7 +38,7 @@
       "need": "A compact action with an icon and an accessible name.",
       "states": ["normal", "hover", "pressed", "disabled", "focused"],
       "tier": "core",
-      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. With `paper-sharpened` on: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721)."},
+      "apple": {"symbol": "PaperIconButton", "file": "Shared/UI/PaperControls.swift", "note": "`PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721)."},
       "web": {"symbol": "button.icon", "file": "Web/src/styles/status-marks.css", "note": "`<button class=\"icon\">` with an `Icon` and an `aria-label`."}
     },
     {
@@ -78,7 +78,7 @@
       "need": "A question or an approval.",
       "states": ["waiting", "answered", "inert"],
       "tier": "core",
-      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. With `paper-sharpened` (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."},
+      "apple": {"symbol": "AskCard", "file": "Shared/UI/Chat/AskCard.swift", "note": "`size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare."},
       "web": {"symbol": "Ask", "file": "Web/src/views/Ask.tsx", "note": "See the question and approval cards in `Cards.tsx`."}
     },
     {
@@ -150,7 +150,7 @@
       "need": "A message about a whole pane.",
       "states": ["info", "success", "warning", "failure", "busy"],
       "tier": "core",
-      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "With `paper-sharpened` on (#8724): the 3 pt state edge and one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×."},
+      "apple": {"symbol": "PaneBanner", "file": "Shared/UI/Messages.swift", "note": "On the Mac (#8724): the 3 pt state edge and one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×."},
       "web": {"symbol": "MessageBanner", "file": "Web/src/views/MessageKinds.tsx"}
     },
     {

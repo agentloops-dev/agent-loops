@@ -290,16 +290,16 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 <!-- design.sh gen: components -->
 | Component | For | Mac and Remote | Web | States | Tier |
 |---|---|---|---|---|---|
-| Button | An action. | `paper` (`PaperControls.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. With `paper-sharpened` on (#8720): 24 high, `radius.control` 7, the `edge` colour; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: "Adding…")` while it works. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
-| Primary button | The primary action: at most one in a place, and it is last. | `paperProminent` (`PaperControls.swift`). `.buttonStyle(.paperProminent)`. With `paper-sharpened` on (#8720): the `accent` fill with `on-accent` words, semibold. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
-| Destructive button | An action that removes or deletes: Remove, Delete, Start a New Lock. | `paper` (`PaperControls.swift`). `Button(role: .destructive)` with `.buttonStyle(.paper)`. With `paper-sharpened` on (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill. | Not yet: the port epic of #8718. | normal, disabled | Mac only |
+| Button | An action. | `paper` (`PaperControls.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. On the Mac (#8720): 24 high, `radius.control` 7, the `edge` colour; small 20 in a row, large 28 only for an empty state's one way forward; `.paperBusy(isOn, verb: "Adding…")` while it works. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
+| Primary button | The primary action: at most one in a place, and it is last. | `paperProminent` (`PaperControls.swift`). `.buttonStyle(.paperProminent)`. On the Mac (#8720): the `accent` fill with `on-accent` words, semibold. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
+| Destructive button | An action that removes or deletes: Remove, Delete, Start a New Lock. | `paper` (`PaperControls.swift`). `Button(role: .destructive)` with `.buttonStyle(.paper)`. On the Mac (#8720): `tint.failure` words, an icon only when it helps (`trash-2`), never a red fill. | Not yet: the port epic of #8718. | normal, disabled | Mac only |
 | Link | The ways to say no or not now, help, navigation, or showing more in a line of text. It never starts work. | `AskDecline` (`Chat/AskCard.swift`). `AskDecline(title, action:)` for a way to say no or not now on a card or a sheet's foot: `accent` words, no edge, underline on hover (#8720). A SwiftUI `Link` for a URL, or `.paperLink()` (`PaperControls.swift`) on a `Button` with a local action in a line of text. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
-| Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. With `paper-sharpened` on: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721). | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, hover, pressed, disabled, focused | Core |
+| Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. On the Mac: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721). | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, hover, pressed, disabled, focused | Core |
 | Menu and split button | A choice of actions under one button (Later ▾), or the primary action with its other forms (Approve ▸ Approve for This Session). | `PaperSplitButton` (`PaperControls.swift`). `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()` for a menu button: the words and a `chevron-down` of 12. `PaperSplitButton(title, menuLabel:, action:) { … }` for a split button: one accent fill with a rule between the parts (#8720). | Not yet: the port epic of #8718. | menu, split | Mac only |
 | Card button | A button whose label wraps. | `paperCard` (`PaperControls.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
 | Row | One item in a list (#8583): a session, folder, request, page, machine, work item or inspector row, in the sidebars and the settings rails too. It takes the place of `.paperRow()` and `PaperSelectionRow`. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()`, `.paperRowDropTarget()` and `.paperRowMatch(words)` (a search, #8739) from the list; `size: .reading` for a page's list (#8722). The Remote keeps `.paperRow()` and `PaperSelectionRow` (`Paper.swift`, `PaperControls.swift`) until the port epic of #8718. | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions (`chosen` marks the chosen row) and `RequestRow` (`RequestRow.tsx`) for requests, until the port epic of #8718. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, search match, reading size | Mac + web |
 | Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |
-| Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. With `paper-sharpened` (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
+| Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. On the Mac (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
 | Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
 | Switch | One setting that is on or off. | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style): one setting that applies at once. `.toggleStyle(.checkbox)` to pick items in a list. On a settings page, `PaperSettingsRow` (below). See the On hold switch in `Work/WorkTimelineView.swift`. | `.switch-row` (`Web/src/styles/sheets.css`). `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. | on, off, disabled | Core |
 | Picker | One choice from a set: a menu, a radio group or a segmented control. | `ProjectPicker` (`ProjectPicker.swift`). SwiftUI `Picker` for a set of choices; `.pickerStyle(.radioGroup)` for 2–5 choices that need words; `.pickerStyle(.segmented)`, at most one in a toolbar. `ProjectPicker` only in Folder Settings ▸ Move…. | `MachinePicker` (`MachinePicker.tsx`). A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). | normal, disabled | Core |
@@ -308,7 +308,7 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 | Help tag | The name, the key and why it is off, for every icon-only control and every off control. | `helpTag` (`PopoverAndHelpTag.swift`). `.helpTag(name, key:, off:)`, the system's tool tip: "Archive (⌘⌫)", with the reason on a second line (#8724). | Not yet: the port epic of #8718. | normal | Mac only |
 | Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title (action + object), content and one footer: a link on the left, Cancel, then the primary. `Paper.SheetWidth` for the width: `narrow` 420, `regular` 520, `wide` 640, and `settings` 820 for a sheet with a rail. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
 | Alert | A message that stops the person until they answer. | `heldAlert` (`HeldAlert.swift`). `.heldAlert`, which uses SwiftUI's native alert. | `Alerts` (`MessageKinds.tsx`). `Alerts` and `ask`, which use a native `<dialog>`. | open | Core |
-| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). With `paper-sharpened` on (#8724): the 3 pt state edge and one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×. | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
+| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). On the Mac (#8724): the 3 pt state edge and one of the tones (failure, warning, needs you as the only yellow, info, success) or busy; only info has a ×. | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
 | Field note | A message about one field. | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. | info, warning, failure | Core |
 | Sheet note | A message about a sheet's or a card's action. | `SheetNote` (`Messages.swift`). | `.sheet-note` (`Web/src/styles/sheets.css`). `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. | info, warning, failure | Core |
 | Toast | A short message that goes away by itself. | `Toast` (`Messages.swift`). A success goes after 4 seconds, a toast with Undo (`undo: true`) after 8, and a failure stays until it is closed. | `Toasts` (`MessageKinds.tsx`). | info, success, failure | Core |
@@ -327,7 +327,7 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 ### Approved components (#8585)
 
 The table above is the approved one (#8726): each row names the Mac component that the
-redesign built, behind `paper-sharpened` (#8720–#8725, #8866). Use them so:
+redesign built (#8720–#8725, #8866). The Mac draws only this look (#8727). Use them so:
 
 - **Mac first.** A row with the tier Mac only, or a Remote or web cell that says "Not yet",
   is the port epic's work (#8560). Until then the Remote keeps `.paperRow()` and
@@ -362,21 +362,21 @@ redesign built, behind `paper-sharpened` (#8720–#8725, #8866). Use them so:
   grows; its words are never cut.
 - **Order:** links on the left; at most two buttons on the right; the primary last. In a
   sheet: Cancel, then the primary.
-- **Built on the Mac (#8720), behind `paper-sharpened`:** `.paper`, `.paperProminent` and the
-  card styles draw this look while the flag is on (`PaperSharpenedButton`,
+- **Built on the Mac (#8720):** `.paper`, `.paperProminent` and the
+  card styles draw this look on the Mac (`PaperSharpenedButton`,
   `Shared/UI/PaperControls.swift`); `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()`;
   `PaperSplitButton`; `.paperBusy(isOn, verb: "Adding…")`; `AskDecline` underlines on hover.
-  The gallery draws each button state twice, today's and sharpened.
-- **Icon buttons built on the Mac (#8721), behind `paper-sharpened`:** `.paperIconButton()` draws
-  `PaperIconButtonStyle` while the flag is on, so every icon-only button in a pane, a strip or a
+  The Mac's gallery draws the sharpened look; the Remote's draws today's until the port epic.
+- **Icon buttons built on the Mac (#8721):** `.paperIconButton()` draws
+  `PaperIconButtonStyle` on the Mac, so every icon-only button in a pane, a strip or a
   row's hover controls takes this look; `.paperIconButton(isOn:)` is a toggle. A new one is
   `PaperIconButton("Reload", icon: "arrow.clockwise", shortcut: KeyboardShortcut("r"))`, with its
   label and the help tag "Reload (⌘R)". A glyph in a field, a chip, a tab or a picture keeps
-  today's look with `.paperIconButton(.inField)`.
-- **The window toolbar's icon buttons (#8866), behind `paper-sharpened`:** `.paperToolbarButton(isOn:)`
+  the plain look with `.paperIconButton(.inField)`.
+- **The window toolbar's icon buttons (#8866):** `.paperToolbarButton(isOn:)`
   on each toolbar button draws `PaperIconButtonStyle`, icon only, and `.paperToolbarBackground()` on
   its `ToolbarItem` or `ToolbarItemGroup` takes away the system's shared glass under it. Keep
-  `Image(toolbarIcon:)` for the icon. With the flag off, the system draws them as before. A split
+  `Image(toolbarIcon:)` for the icon. A split
   menu (New), a picker, the system's sidebar button and a button with words keep the system's look.
 
 ### Controls (Approved, #8585)
@@ -390,7 +390,7 @@ redesign built, behind `paper-sharpened` (#8720–#8725, #8866). Use them so:
 - **Built on the Mac (#8725):** `PaperSettingsSection` and `PaperSettingsRow`
   (`Shared/UI/PaperSettings.swift`) draw a settings page's groups and rows: a switch, a
   checkbox, a radio group or a segmented control, each with a `PaperSettingState` (locked,
-  saving, failed). The settings epic moves Settings to them, behind `paper-sharpened`.
+  saving, failed). The settings epic moves Settings to them.
 - **Field:** 26 high, the label always shown, checked on blur or on the primary; a failed
   field has the failure edge and a field note.
 - **Menus** are the system's own. An item that cannot run is off, not hidden.
@@ -466,8 +466,7 @@ hand-off, sandbox and policy stops).
 - **VoiceOver:** the state first, then title, source and body; actions as custom actions;
   codes spelt out.
 - **Needs you:** at most 3 cards (1 on a phone); the rest fold under "N more requests".
-- **Built on the Mac (#8723), behind `paper-sharpened`:** `AskCard` draws this look while
-  the flag is on: `size: .sidebar` is the compact size; `.askKind(.notice(.failure))` makes
+- **Built on the Mac (#8723):** `AskCard` draws this look on the Mac: `size: .sidebar` is the compact size; `.askKind(.notice(.failure))` makes
   a Notice; `.askAnswer(.answering(verb:))`, `.failed(_:)` and `.answeredElsewhere(_:)`
   (with `onSettled`, which takes the card away after 4 s) are the states; answered here
   and dismissed are a `Toast`. `.askVoiceOverActions(_:)` gives the rotor the foot's
@@ -874,7 +873,7 @@ warning, needs you as the only yellow, info, success, busy). An empty state has 
 action. A failed read with nothing to show uses the empty shape; with data, it is a banner
 and the data stays. Loading is the shape of the rows; a refresh keeps the rows.
 
-**Built on the Mac (#8724), behind `paper-sharpened`:** `PaneBanner` has the `rule` round
+**Built on the Mac (#8724):** `PaneBanner` has the `rule` round
 it, the 3 pt edge in the tone's tint (the `rule` for info), the icon at 16 and a bold head.
 `MessageTone.warning` is the orange warning tone; `.attention` is Needs you. Only an info
 banner has a ×, with `closes(_:)`. The toast already has its times: 4 seconds, 8 seconds

@@ -36,7 +36,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
-    private var sharpened = PaperSharpened()
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -53,14 +52,14 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     }
 
     var body: some View {
-        if sharpened.isOn {
+        if PaperSharpened.isOn {
             sharp
         } else {
             today
         }
     }
 
-    /// Today's look, while `paper-sharpened` is off and on the Remote.
+    /// Today's look, on the Remote until the port epic of #8718.
     private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
@@ -452,7 +451,6 @@ struct AskDecline: View {
     let title: String
     let action: () -> Void
     /// The sharpened look (#8720) underlines the words on hover: accent words, no edge.
-    private var sharpened = PaperSharpened()
     @State private var hovering = false
     @Environment(\.paperInteraction) private var interaction
 
@@ -463,7 +461,7 @@ struct AskDecline: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).underline(sharpened.isOn && (hovering || interaction == .hover))
+            Text(title).underline(PaperSharpened.isOn && (hovering || interaction == .hover))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
