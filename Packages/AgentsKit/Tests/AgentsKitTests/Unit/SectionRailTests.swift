@@ -45,18 +45,18 @@ struct SectionRailTests {
     }
 
     @Test func workIsPlanForgeAndTeamWithoutTheDashboard() {
-        #expect(WorkSectionList.groups(work: true, docs: true) == [.plan, .forge, .team])
-        #expect(WorkSectionList.rows(.plan, work: true, docs: true)
+        #expect(WorkSectionList.groups(work: true) == [.plan, .forge, .team])
+        #expect(WorkSectionList.rows(.plan, work: true)
             == [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)])
-        #expect(WorkSectionList.rows(.forge, work: true, docs: true)
+        #expect(WorkSectionList.rows(.forge, work: true)
             == [.list(.issue), .list(.pr), .list(.release), .list(.deploy)])
-        #expect(WorkSectionList.rows(.team, work: true, docs: true) == [.messages, .docs])
-        #expect(!WorkSectionList.rows(.team, work: true, docs: true).map(\.item).contains(.dashboard))
+        #expect(WorkSectionList.rows(.team, work: true) == [.messages, .docs])
+        #expect(!WorkSectionList.rows(.team, work: true).map(\.item).contains(.dashboard))
     }
 
     @Test func pagesAFlagTurnsOffAreNotListed() {
-        #expect(WorkSectionList.groups(work: false, docs: false) == [.team])
-        #expect(WorkSectionList.rows(.team, work: false, docs: false) == [.messages])
+        #expect(WorkSectionList.groups(work: false) == [.team])
+        #expect(WorkSectionList.rows(.team, work: false) == [.messages, .docs])
     }
 
     @Test func machinesAreThisProjectsThenTheOthers() {

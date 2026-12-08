@@ -70,22 +70,22 @@ public enum WorkSectionList {
         }
     }
 
-    /// The rows of each group, in order. `work`: the Work flag; `docs`: the Docs flag. The
-    /// Dashboard is not in Team: it is being removed (#8894).
-    public static func rows(_ group: Group, work: Bool, docs: Bool) -> [Row] {
+    /// The rows of each group, in order. `work`: the Work flag. The Dashboard is not in Team:
+    /// it is being removed (#8894).
+    public static func rows(_ group: Group, work: Bool) -> [Row] {
         switch group {
         case .plan:
             work ? [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)] : []
         case .forge:
             work ? [.list(.issue), .list(.pr), .list(.release), .list(.deploy)] : []
         case .team:
-            [.messages] + (docs ? [.docs] : [])
+            [.messages, .docs]
         }
     }
 
     /// The groups that have a row, in order.
-    public static func groups(work: Bool, docs: Bool) -> [Group] {
-        Group.allCases.filter { !rows($0, work: work, docs: docs).isEmpty }
+    public static func groups(work: Bool) -> [Group] {
+        Group.allCases.filter { !rows($0, work: work).isEmpty }
     }
 }
 
