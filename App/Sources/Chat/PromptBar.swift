@@ -1056,23 +1056,17 @@ struct PromptBar: View {
 
     /// The permission mode, as its value alone: it is the leftmost pill, and that is
     /// what it is.
-    /// Folders and MCP servers a new agent may reach, beside where it starts.
+    /// Folders and MCP servers a new agent may reach, beside where it starts: the same
+    /// pill as its neighbours (#8969), with the name in its tooltip and at the top of its list.
     private var reachButton: some View {
-        Button {
-            isShowingReach = true
-        } label: {
-            HStack(spacing: 4) {
-                Text(reachTitle)
-                Image(icon: "chevron.down")
-                    // Decorative: a glyph in a capsule, not text (FR-015).
-                    .glyph(size: 8, weight: .semibold)
-                    .foregroundStyle(.secondary)
+        SelectCapsule(name: "Reach", title: reachTitle) { dismiss in
+            SelectChoice(title: "Choose folders and connectors…", description: nil, isChosen: false) {
+                dismiss()
+                // After the popover has closed: a sheet does not open over one closing.
+                Task { @MainActor in isShowingReach = true }
             }
         }
-        .buttonStyle(.paper)
-        .appText(.fine)
-        .fixedSize()
-        .help("Folders and connectors this agent may reach")
+        .accessibilityLabel("Reach")
     }
 
     @ViewBuilder
@@ -1455,15 +1449,16 @@ struct PromptBar: View {
         }
     }
 
-    /// What an agent can reach beyond its own folder, said in the control itself.
+    /// What an agent can reach beyond its own folder, said in the pill itself; the name
+    /// "Reach" is in its tooltip (#8969).
     private var reachTitle: String {
         let folders = model.draftFolders.count
         let servers = model.draftServers.count
-        if folders == 0 && servers == 0 { return "Reach: this folder" }
+        if folders == 0 && servers == 0 { return "This folder" }
         var parts: [String] = []
         if folders > 0 { parts.append("\(folders + 1) folders") }
         if servers > 0 { parts.append(servers == 1 ? "1 connector" : "\(servers) connectors") }
-        return "Reach: " + parts.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
 
     /// Said in the runtime list, so a runtime that cannot be used says why there, and
