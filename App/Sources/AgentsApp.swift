@@ -80,6 +80,19 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_240, height: 760)
 
+        // File ▸ Open Project… (⌘O, #8732, behind `project-windows`): a small window of its own,
+        // never a sheet, so it works with no project window. One only; never restored at launch.
+        Window(OpenProjectScene.title, id: OpenProjectScene.id) {
+            OpenProjectWindow()
+                .environment(model)
+                // New Project… adds a folder in the main window.
+                .environment(requests)
+        }
+        .windowResizability(.contentSize)
+        // Centred on the screen (the design system, Open Project… (⌘O)).
+        .defaultWindowPlacement { _, _ in WindowPlacement(.center) }
+        .restorationBehavior(.disabled)
+
         // The Dashboard in a window of its own (#5772), from Open in New Window on its sidebar row or
         // Window ▸ Open Dashboard in New Window. One only: opening it again brings it forward. Saved and
         // opened again at launch. A `Window`, so a second one cannot be made.

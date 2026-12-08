@@ -229,10 +229,9 @@ struct WelcomeView: View {
         dismiss()
     }
 
-    /// Open Project…: the search over the recent projects, which this window lists. #8732's
-    /// Open Project… window takes its place when it lands.
+    /// Open Project…: its window (#8732), which lists every project, open and recent.
     private func openProject() {
-        searching = true
+        openWindow(id: OpenProjectScene.id)
     }
 
     /// New Project…: a folder makes a project. The system's folder panel, with the Add Folder

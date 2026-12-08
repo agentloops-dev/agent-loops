@@ -19,6 +19,8 @@ enum MenuKeys {
     static let cloneFolder = KeyboardShortcut("o", modifiers: [.command, .shift])
     /// Window ▸ Welcome to Dragon Rider (#8733), with project windows on.
     static let welcome = KeyboardShortcut("1", modifiers: [.command, .shift])
+    /// File ▸ Open Project… (#8732), with `project-windows` on, where Add Folder… is ⇧⌘A.
+    static let openProject = KeyboardShortcut("o")
     /// New App… (#5132): Let's build your idea, again. No key with project windows on: ⇧⌘A
     /// is Add Folder… there (#8736).
     static func newApp(projectWindows: Bool) -> KeyboardShortcut? {

@@ -87,6 +87,8 @@ struct ProjectWindow: View {
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
                 window = opened
                 model.keepWindowOpeners(openWindow)
+                // File ▸ Open Recent and Open Project's Recent (#8732).
+                if let group { model.recentProjects.note(key, name: title(group)) }
             }
             .followsPick(window: $window, chat: $chat)
             // Where a machine's or an account's notification opens (#8735): the window last
@@ -95,6 +97,10 @@ struct ProjectWindow: View {
                 if let key { model.lastProjectWindow = key }
                 // Restored with no main window, it is what connects (#8733).
                 model.keepConnected()
+            }
+            // A renamed project keeps its place in Open Recent (#8732).
+            .onChange(of: group.map(title)) { _, name in
+                if let key, let name { model.recentProjects.rename(key, to: name) }
             }
             .onChange(of: appearsActive) {
                 if appearsActive, let key { model.lastProjectWindow = key }
@@ -127,6 +133,8 @@ struct ProjectWindow: View {
                 guard state == .removed else { return }
                 model.problem = ProjectWindowRestore.removedLine(title: snapshot?.title)
                 storedSnapshot = ""
+                // And it leaves Open Recent (the design system, Restore at start-up).
+                if let key { model.recentProjects.forget(key) }
                 model.bringMainWindowForward(opening: openWindow)
                 dismiss()
             }

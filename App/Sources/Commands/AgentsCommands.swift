@@ -161,6 +161,13 @@ struct AgentsCommands: Commands {
                     .needsProject(needsProject)
             }
             Divider()
+            // One main window per project (#8732): ⌘O opens a project, as Open is on the Mac.
+            if projectWindowsOn {
+                Button(OpenProjectList.Words.menuItem) { openWindow(id: OpenProjectScene.id) }
+                    .keyboardShortcut(MenuKeys.openProject)
+                OpenRecentMenu(model: model, openWindow: openWindow)
+                Divider()
+            }
             Button("Add folder…") { addFolder() }
                 .keyboardShortcut(MenuKeys.addFolder(projectWindows: projectWindowsOn))
                 .needsProject(needsProject)
@@ -696,6 +703,9 @@ struct AgentsCommands: Commands {
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
+        if projectWindowsOn {
+            add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
+        }
         add("Add folder…", MenuKeys.addFolder(projectWindows: projectWindowsOn)) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add(FirstBuild.newAppItem, MenuKeys.newApp(projectWindows: projectWindowsOn), keywords: ["Let's build your idea", "first build"],
