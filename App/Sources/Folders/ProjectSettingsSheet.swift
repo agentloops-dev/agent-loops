@@ -456,38 +456,57 @@ private struct ProjectGeneralPane: View {
         }
     }
 
+    /// A folder's machine, path and state.
+    @ViewBuilder private func folderPlace(_ line: FolderLine) -> some View {
+        Text(machineName(line.machine))
+            .frame(minWidth: 80, alignment: .leading)
+        Text(FolderPlace.path(line.path, on: line.local?.host ?? line.machine))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+            .help(line.path.path)
+        Text(state(line))
+            .appText(.fine)
+            .foregroundStyle(.secondary)
+            .fixedSize()
+    }
+
+    /// Folder Settings…, and Remove from Project when the project has more than one folder.
+    @ViewBuilder private func folderButtons(_ line: FolderLine) -> some View {
+        if let local = line.local {
+            Button(ProjectSettingsWords.folderMenuItem) {
+                requests.folderSettings = FolderSettingsAsk(folder: local.key)
+                requests.projectSettings = nil
+            }
+            .buttonStyle(.paper)
+            .appText(.fine)
+            .fixedSize()
+            // A project of one folder has nothing to remove it from.
+            if lines.count > 1 {
+                Button(ProjectSettingsWords.removeFromProject) { removing = local }
+                    .buttonStyle(.paper)
+                    .appText(.fine)
+                    .fixedSize()
+                    .disabled(model.hostUnreachable(local.host))
+                    .help(ProjectSettingsWords.removeHelp)
+            }
+        }
+    }
+
     private var folders: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(lines) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(machineName(line.machine))
-                        .frame(minWidth: 80, alignment: .leading)
-                    Text(FolderPlace.path(line.path, on: line.local?.host ?? line.machine))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                        .help(line.path.path)
-                    Text(state(line))
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    if let local = line.local {
-                        Button(ProjectSettingsWords.folderMenuItem) {
-                            requests.folderSettings = FolderSettingsAsk(folder: local.key)
-                            requests.projectSettings = nil
-                        }
-                        .buttonStyle(.paper)
-                        .appText(.fine)
-                        .fixedSize()
-                        // A project of one folder has nothing to remove it from.
-                        if lines.count > 1 {
-                            Button(ProjectSettingsWords.removeFromProject) { removing = local }
-                                .buttonStyle(.paper)
-                                .appText(.fine)
-                                .fixedSize()
-                                .disabled(model.hostUnreachable(local.host))
-                                .help(ProjectSettingsWords.removeHelp)
-                        }
+                // The buttons go under the folder when the pane has no room for them
+                // beside it, so the row never clips the sheet at its least width (#8920).
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        folderPlace(line)
+                        Spacer(minLength: 8)
+                        folderButtons(line)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) { folderPlace(line) }
+                        HStack(spacing: 10) { folderButtons(line) }
                     }
                 }
             }
@@ -500,7 +519,8 @@ private struct ProjectGeneralPane: View {
                           placeholder: ProjectSettingsWords.addOnAnotherMachine, keep: { others.contains($0.id) }) { machine in
                 if let machine { addFolder(on: machine) }
             }
-            .fixedSize()
+            // No `.fixedSize()`: it truncates when the pane is narrow, so it never clips
+            // the sheet at its least width (#8920).
             .disabled(otherMachines.isEmpty)
             .help(otherMachines.isEmpty ? ProjectSettingsWords.noOtherMachine
                   : "Choose a folder of this project on another machine")
