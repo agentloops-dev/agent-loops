@@ -22,7 +22,7 @@
     {
       "name": "section-rail",
       "title": "Section rail",
-      "about": "On the Mac, in a project's window (with project-windows on): a rail of five sections at the left (Sessions, Work, Machines, Reports and Status), and the sidebar lists one section at a time.",
+      "about": "On the Mac, in a project's window (with project-windows on): a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time.",
       "issue": 8559
     },
     {

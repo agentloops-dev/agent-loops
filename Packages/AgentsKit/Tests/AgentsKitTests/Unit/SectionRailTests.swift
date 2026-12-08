@@ -12,10 +12,11 @@ struct SectionRailTests {
         #expect(SectionRail.section(stored: SectionRail.Section.machines.rawValue) == .machines)
     }
 
-    @Test func theRailIsFiveTabsInOrder() {
-        #expect(SectionRail.Section.allCases.map(\.rawValue) == ["Sessions", "Work", "Machines", "Reports", "Status"])
-        #expect(SectionRail.position(of: .machines) == "tab 3 of 5")
-        #expect(SectionRail.position(of: .sessions) == "tab 1 of 5")
+    @Test func theRailIsEightTabsInOrder() {
+        #expect(SectionRail.Section.allCases.map(\.rawValue)
+            == ["Sessions", "Work", "Workflows", "Artifacts", "Connectors", "Machines", "Reports", "Status"])
+        #expect(SectionRail.position(of: .machines) == "tab 6 of 8")
+        #expect(SectionRail.position(of: .sessions) == "tab 1 of 8")
     }
 
     @Test func aWindowUnder860IsNarrow() {
@@ -33,9 +34,11 @@ struct SectionRailTests {
         #expect(SectionRail.home(of: .work(.issue)) == .work)
         #expect(SectionRail.home(of: .velocity) == .reports)
         #expect(SectionRail.home(of: .events) == .status)
-        // A folder's own rows in Sessions keep the rail where it is.
-        #expect(SectionRail.home(of: .workflow("w", in: key)) == nil)
-        #expect(SectionRail.home(of: .folderMCPServers(key)) == nil)
+        // Workflows, artifacts and connectors have sections of their own (#8909).
+        #expect(SectionRail.home(of: .workflow("w", in: key)) == .workflows)
+        #expect(SectionRail.home(of: .archivedWorkflows(key)) == .workflows)
+        #expect(SectionRail.home(of: .projectArtifacts(key)) == .artifacts)
+        #expect(SectionRail.home(of: .folderMCPServers(key)) == .connectors)
         #expect(SectionRail.home(of: nil) == nil)
     }
 
@@ -44,7 +47,7 @@ struct SectionRailTests {
         #expect(SectionRail.foot(project: "shop", folders: 1, sessions: 1) == "shop · 1 folder · 1 session")
     }
 
-    @Test func workIsPlanForgeAndTeamWithoutTheDashboard() {
+    @Test func workIsPlanForgeAndTeam() {
         #expect(WorkSectionList.Group.allCases == [.plan, .forge, .team])
         #expect(WorkSectionList.rows(.plan)
             == [.list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot)])
@@ -73,6 +76,7 @@ struct SectionRailTests {
         #expect(SectionRail.badge(of: .status, sessions: 2, machines: 1, status: low) == .dot(low))
         #expect(SectionRail.badge(of: .work, sessions: 2, machines: 1, status: low) == nil)
         #expect(SectionRail.badge(of: .reports, sessions: 2, machines: 1, status: low) == nil)
+        #expect(SectionRail.badge(of: .connectors, sessions: 2, machines: 1, status: low) == nil)
         // Nothing waits: no badge, not a 0.
         #expect(SectionRail.badge(of: .sessions, sessions: 0, machines: 0, status: nil) == nil)
         #expect(SectionRail.badge(of: .machines, sessions: 0, machines: 0, status: nil) == nil)
@@ -105,5 +109,29 @@ struct SectionRailTests {
         #expect(RuntimeTally(working: 0, total: 3).rowWords == "None of 3 runtimes working")
         #expect(RuntimeTally(working: 0, total: 0).rowWords == "No runtime installed")
         #expect(low.rowWords == low.lowWords)
+    }
+
+    @Test func workflowsAreEachFoldersOwnThenThePersonsOnce() {
+        let api = FolderKey(host: .mac, folder: URL(filePath: "/tmp/work/api"))
+        let web = FolderKey(host: .mac, folder: URL(filePath: "/tmp/work/web"))
+        func flow(_ id: String, _ key: FolderKey, user: Bool = false, archived: Bool = false) -> WorkflowSummary {
+            WorkflowSummary(workflow: Workflow(workflowID: id, folder: key.folder), scope: user ? "user" : "folder",
+                            isArchived: archived)
+        }
+        let held: [FolderKey: [WorkflowSummary]] = [
+            api: [flow("nightly", api), flow("triage", api, user: true), flow("old", api, archived: true)],
+            web: [flow("deploy", web), flow("triage", web, user: true)],
+        ]
+        let groups = WorkflowsSectionList.groups([(api, "api"), (web, "web")]) { held[$0] ?? [] }
+        #expect(groups.map(\.title) == ["api", "web", "User workflows"])
+        #expect(groups.map { $0.rows.map(\.workflowID) } == [["nightly"], ["deploy"], ["triage"]])
+        #expect(groups.last?.folder == api)
+        // One folder: its own are "Folder workflows".
+        let one = WorkflowsSectionList.groups([(web, "web")]) { held[$0] ?? [] }
+        #expect(one.map(\.title) == ["Folder workflows", "User workflows"])
+        // Archived: a row for each folder with some.
+        let archived = WorkflowsSectionList.archived([api, web]) { held[$0] ?? [] }
+        #expect(archived.map(\.folder) == [api])
+        #expect(archived.map(\.count) == [1])
     }
 }
