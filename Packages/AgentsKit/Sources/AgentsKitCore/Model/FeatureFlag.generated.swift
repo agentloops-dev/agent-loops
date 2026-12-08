@@ -18,8 +18,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     case sessionRefs = "session-refs"
     /// Session summary (#7318).
     case sessionSummary = "session-summary"
-    /// Work (#6572).
-    case work = "work"
 
     /// What Settings calls it.
     public var title: String {
@@ -31,7 +29,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .projectWindows: "Project windows"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
-        case .work: "Work"
         }
     }
 
@@ -45,7 +42,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .projectWindows: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
-        case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."
         }
     }
 
@@ -59,7 +55,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
         case .projectWindows: 8729
         case .sessionRefs: 7932
         case .sessionSummary: 7318
-        case .work: 6572
         }
     }
 }

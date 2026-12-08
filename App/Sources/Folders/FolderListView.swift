@@ -123,26 +123,21 @@ struct FolderListView: View {
             // Work (#3119): a row per list (#4004), as the web's Work section has them; an item's
             // page keeps its list's row picked. New Session is the first row of each folder's
             // Sessions (#5267), so the rows with no header went: Docs and Messages are Work's first.
-            // With Work's flag off (#6572) the rows left have no header, and no list is read ahead.
-            if model.flags.isOn(.work) {
-                Section(isExpanded: $showsWorkLists) {
-                    // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
-                    workListRow(.goals)
-                    workPages
-                    ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
-                        workListRow(kind)
-                    }
-                    // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
-                    // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
-                    .task(id: model.firstListDrawn ? model.workSource : nil) {
-                        guard model.firstListDrawn else { return }
-                        await model.prefetchWork()
-                    }
-                } header: {
-                    Text("Work").appText(.supporting)
+            Section(isExpanded: $showsWorkLists) {
+                // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
+                workListRow(.goals)
+                workPages
+                ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
+                    workListRow(kind)
                 }
-            } else {
-                Section { workPages }
+                // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
+                // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
+                .task(id: model.firstListDrawn ? model.workSource : nil) {
+                    guard model.firstListDrawn else { return }
+                    await model.prefetchWork()
+                }
+            } header: {
+                Text("Work").appText(.supporting)
             }
 
             // The pages about all the work, a group like a folder's, above the smart

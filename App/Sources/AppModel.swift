@@ -632,8 +632,6 @@ final class AppModel {
 
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace) {
-        // Work is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.work) else { return showDashboard() }
         // The list Work opens on is no place yet: a page opened from it puts it first, so Back finds it (#3257).
         if place.fromList, workHistory.current == nil { workHistory.go(WorkPlace(kind: place.kind)) }
         if place != workHistory.current { workHistory.go(place) }
@@ -921,11 +919,6 @@ final class AppModel {
     /// The home page's row: the Dashboard's, or with its flag off (#6572) the Achievements page's,
     /// which the window opened to before #5696.
     var homeItem: SidebarItem { flags.isOn(.dashboard) ? .dashboard : .achievements }
-
-    /// A feature was turned off while its page was open: the home page in its place (#6572).
-    func leaveHiddenPages() {
-        if showsWork && !flags.isOn(.work) { showDashboard() }
-    }
 
     /// The Dashboard (#5534), the home page (#5696): each work item on this Mac with its sessions,
     /// its pull request and checks, and what waits on the person answered in place. Every page,
