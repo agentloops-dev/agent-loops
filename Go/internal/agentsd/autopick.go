@@ -502,8 +502,9 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 	if len(offers) == 0 {
 		offers = d.runtimeOffers(a.RuntimeID)
 	}
+	answer := d.agentAnswer(a)
 	matches := func(m wire.AutoMapping, field wire.AutoField) bool {
-		return agentMatchesMapping(a, offers, m, field)
+		return agentMatchesMapping(a, offers, m, field, nil)
 	}
 	preferred := wire.Levels{}
 	if a.Levels != nil {
@@ -526,15 +527,23 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 			break
 		}
 	}
-	for _, l := range preferLevel(permissionLevels, preferred.Permission) {
-		m := cellMapping(a.RuntimeID, wire.AutoFieldPermission, l, settings, offers)
-		if m.Mark == wire.AutoMarkNearestSafer && l == string(wire.PermissionLevelPlan) {
-			// A runtime with no plan mode: its Ask cell is the same, and says it truly.
-			continue
+	// Ask and Approve for me can differ only in how the app answers requests (Grok, #8988), so
+	// the answer is compared first. When no cell has the agent's options and its answer (a
+	// cell the person moved), the options alone decide, as before.
+	for _, answer := range []*wire.ClientPermissionMode{answer, nil} {
+		for _, l := range preferLevel(permissionLevels, preferred.Permission) {
+			m := cellMapping(a.RuntimeID, wire.AutoFieldPermission, l, settings, offers)
+			if m.Mark == wire.AutoMarkNearestSafer && l == string(wire.PermissionLevelPlan) {
+				// A runtime with no plan mode: its Ask cell is the same, and says it truly.
+				continue
+			}
+			if agentMatchesMapping(a, offers, m, wire.AutoFieldPermission, answer) {
+				p := wire.PermissionLevel(l)
+				out.Permission = &p
+				break
+			}
 		}
-		if matches(m, wire.AutoFieldPermission) {
-			p := wire.PermissionLevel(l)
-			out.Permission = &p
+		if out.Permission != nil {
 			break
 		}
 	}
@@ -581,8 +590,24 @@ func agentOptionValue(a *wire.Agent, id string) string {
 	return ""
 }
 
+// agentAnswer is how the app answers agent a's permission requests now: its own answer, else
+// the person's in Settings, as agentAlwaysApproves says it. It is nil on a runtime whose
+// requests the app does not answer.
+func (d *Daemon) agentAnswer(a *wire.Agent) *wire.ClientPermissionMode {
+	if !clientAnswered[a.RuntimeID] {
+		return nil
+	}
+	if d.agentAlwaysApproves(a) {
+		return yesToAll
+	}
+	return requestCards
+}
+
 // agentMatchesMapping says if agent a has the native setting of cell mapping m for field.
-func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoMapping, field wire.AutoField) bool {
+// answer is how the app answers a's permission requests (agentAnswer); a permission cell
+// that sets an answer matches only that answer (#8988). With answer nil, the answer is not
+// compared.
+func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoMapping, field wire.AutoField, answer *wire.ClientPermissionMode) bool {
 	if m.Native == nil || m.Mark == wire.AutoMarkNotPossible {
 		return false
 	}
@@ -596,8 +621,8 @@ func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoM
 			return false
 		}
 	}
-	if field == wire.AutoFieldPermission && m.Native.ClientPermission != nil && a.Auto != nil {
-		return a.ClientPermission != nil && *a.ClientPermission == *m.Native.ClientPermission
+	if field == wire.AutoFieldPermission && m.Native.ClientPermission != nil && answer != nil {
+		return *answer == *m.Native.ClientPermission
 	}
 	return true
 }

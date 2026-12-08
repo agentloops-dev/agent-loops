@@ -244,6 +244,8 @@ func (d *Daemon) setClientPermissions(in wire.ClientPermissionSettings) (wire.Cl
 	}
 	saved.SetBy = d.clientPermissionsState().SetBy
 	Broadcast(d, wire.NotifyClientPermissionsChanged, saved)
+	// An agent that follows Settings now answers otherwise, so its level can move (#8988).
+	d.goJob("rematch levels", d.rematchLevels)
 	return saved, nil
 }
 
