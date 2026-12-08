@@ -728,7 +728,7 @@ struct FolderFold: View {
                     // match is one click away as it was.
                     searchMatches(fold)
                 } else {
-                    if summary.project != nil, model.artifactFeaturesOn {
+                    if summary.project != nil {
                         FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
                     }
                     // Its connectors (#753), under every group even with none yet (#1422):

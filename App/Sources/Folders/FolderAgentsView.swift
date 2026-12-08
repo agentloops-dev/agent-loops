@@ -31,7 +31,8 @@ struct FolderAgentsView: View {
     private var folder: URL? { windowFolder?.folder ?? model.selectedFolder }
     private var summary: DaemonAPI.FolderSummary? {
         guard let windowFolder else { return model.selectedFolderSummary }
-        return model.liveFolders.first { $0.key == windowFolder }
+        // Its own folder, observed alone: not every folder's change (#8883).
+        return model.observedFolder(windowFolder).flatMap { $0.folder.isArchived ? nil : $0 }
     }
 
     var body: some View {

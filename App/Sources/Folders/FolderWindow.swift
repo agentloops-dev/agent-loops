@@ -485,7 +485,6 @@ struct FolderWindowColumns: View {
                     }
                 }
                 .environment(\.poppedChat, chat)
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.paneWidth = $0 }
                 .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()
             }
@@ -607,13 +606,14 @@ private struct FolderWindowSidebar: View {
             sessions
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     HStack {
+                        // A cog with no words (#8908); the menu item has the key, the help tag shows it.
                         Button {
                             window.requests.projectSettings = .general
                         } label: {
-                            Label(ProjectSettingsWords.menuItem, icon: "gearshape")
+                            Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
                         }
-                        .buttonStyle(.paper)
-                        .foregroundStyle(.secondary)
+                        .paperIconButton()
+                        .help(ProjectSettingsWords.footerHelp)
                         Spacer()
                     }
                     .appText(.supporting)

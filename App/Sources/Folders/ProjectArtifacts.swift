@@ -2,15 +2,10 @@ import AgentsKitCore
 import SwiftUI
 
 extension AppModel {
-    var artifactFeaturesOn: Bool {
-        (try? userScope.settings?.artifactFeatures?.decode(DaemonAPI.ArtifactFeatures.self))?.artifacts == true
-    }
-
     /// The owned documents that a prompt in this folder can attach (#7995), asked of the
-    /// machine the session or the draft is on. Empty with the artifacts feature off, or when
-    /// that machine does not answer: the @ list then shows files only.
+    /// machine the session or the draft is on. Empty when that machine does not answer:
+    /// the @ list then shows files only.
     func ownedDocuments(forAgent agentID: UUID?, folder: URL) async -> [DaemonAPI.OwnedDocument] {
-        guard artifactFeaturesOn else { return [] }
         let client = agentID.map { client(forAgent: $0) } ?? draftHostClient
         let list = try? await client.call(DaemonAPI.Method.artifactsOwned,
                                           DaemonAPI.OwnedDocumentsAsk(folder: folder),
@@ -19,41 +14,12 @@ extension AppModel {
     }
 }
 
-struct ProjectArtifactsSetting: View {
-    @Environment(AppModel.self) private var model
-    @State private var saving = false
-    @State private var problem: String?
-
-    var body: some View {
-        Section {
-            Toggle("Artifacts", isOn: Binding(get: { model.artifactFeaturesOn }, set: set))
-                .toggleStyle(.switch)
-                .accessibilityLabel("Artifacts")
-                .disabled(saving || model.userScope.settings == nil)
-            if let problem { Text(problem).foregroundStyle(Paper.secondary) }
-        } footer: {
-            Text("Browse project artifacts and their versions.")
-                .appText(.fine)
-                .foregroundStyle(Paper.secondary)
-        }
-        .paperListRow()
-    }
-
-    private func set(_ enabled: Bool) {
-        saving = true
-        Task {
-            problem = await model.setUserPart(.artifactFeatures, DaemonAPI.ArtifactFeatures(artifacts: enabled))
-            saving = false
-        }
-    }
-}
-
 struct ProjectArtifactsPage: View {
     @Environment(AppModel.self) private var model
     let folder: FolderKey
 
     var body: some View {
-        if model.artifactFeaturesOn, let summary = model.work.folder(folder), let project = summary.project,
+        if let summary = model.work.folder(folder), let project = summary.project,
            let client = model.controlRequests, let pairing = ControlConfig.client, let store = model.workCache {
             ProjectArtifactBrowser(project: project, title: model.projectNames.name(of: project) ?? summary.name,
                                    client: client, cache: ProjectArtifactCache(store: store, client: pairing, project: project)) {
@@ -69,7 +35,7 @@ struct ProjectArtifactsPage: View {
                 .id("\(pairing)/\(project)")
         } else {
             ContentUnavailableView("Artifacts unavailable", icon: "archivebox",
-                                   description: Text("Check Settings and your connection to the control plane."))
+                                   description: Text("Check your connection to the control plane."))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

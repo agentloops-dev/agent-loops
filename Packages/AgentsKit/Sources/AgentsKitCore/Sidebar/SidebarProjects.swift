@@ -9,7 +9,7 @@ import Observation
 /// (`Web/src/model/sidebar.ts`) is the same.
 public enum SidebarProjects {
     /// One group of the sidebar: a project's folders, the main one first.
-    public struct Group: Identifiable, Sendable {
+    public struct Group: Identifiable, Equatable, Sendable {
         /// The folder the group's row stands for: the one on this machine, or the first in
         /// the sidebar's order. Its fold, menu, pages and workflows are the group's.
         public let main: DaemonAPI.FolderSummary

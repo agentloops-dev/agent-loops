@@ -336,6 +336,8 @@ func settingsNote(_ words: String) -> some View {
 /// The words Project Settings and Folder Settings say about where a setting is kept.
 enum ProjectSettingsWords {
     static let menuItem = "Project Settings…"
+    /// The help tag of the project window's cog (#8908), with the menu item's key.
+    static let footerHelp = "Project Settings… ⌥⌘,"
     static let folderTitle = "Folder Settings"
     static let folderMenuItem = "Folder Settings…"
 
