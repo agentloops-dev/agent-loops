@@ -397,7 +397,6 @@ struct FolderWindowColumns: View {
                     }
                 }
                 .environment(\.poppedChat, chat)
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.paneWidth = $0 }
                 .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()
             }

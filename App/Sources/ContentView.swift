@@ -97,8 +97,6 @@ struct ContentView: View {
             }
         }
         .paperGround()
-        // What the chat does not need is how wide the sidebar opens (`SidebarFrame.open`).
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.paneWidth = $0 }
         // Its toggle is in the detail's toolbar.
     }
 
