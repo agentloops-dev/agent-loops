@@ -30,6 +30,8 @@ struct ProjectWindow: View {
     /// Its title, folders and last rows, kept with the window (#8730): what it shows while
     /// every machine of the project is offline, and what the toast names when it is gone.
     @SceneStorage("projectWindow.snapshot") private var storedSnapshot = ""
+    /// The rail's section on show (#8564), kept with the window (#8557).
+    @SceneStorage("projectWindow.section") private var storedSection = ""
 
     /// The project's folders, the one on this Mac first, in the sidebar's order.
     private var group: SidebarProjects.Group? {
@@ -87,6 +89,7 @@ struct ProjectWindow: View {
                 let opened = model.openProjectWindowState(key, main: main)
                 // Restored at start-up: at the section and page it was left at (#8730).
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
+                opened.section = SectionRail.section(stored: storedSection)
                 window = opened
                 model.keepWindowOpeners(openWindow)
                 // File ▸ Open Recent and Open Project's Recent (#8732).
@@ -120,6 +123,9 @@ struct ProjectWindow: View {
         return content
             .onChange(of: window?.pick) { _, pick in
                 if let kept = ProjectWindowPick.stored(pick) { storedPick = kept }
+            }
+            .onChange(of: window?.section) { _, section in
+                if let section { storedSection = section.rawValue }
             }
             // Kept while its folders are here.
             .onChange(of: next, initial: true) { _, next in

@@ -56,6 +56,12 @@
       "issue": 8729
     },
     {
+      "name": "section-rail",
+      "title": "Section rail",
+      "about": "On the Mac, in a project's window (with project-windows on): a rail of five sections at the left (Sessions, Work, Machines, Reports and Status), and the sidebar lists one section at a time.",
+      "issue": 8559
+    },
+    {
       "name": "session-parents",
       "title": "Session parents",
       "about": "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac.",

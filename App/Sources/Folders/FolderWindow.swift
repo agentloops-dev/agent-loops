@@ -25,6 +25,10 @@ final class FolderWindowState {
     /// The folder last used in a project's window (#8736): of the session last picked, or the
     /// new session's. Where New Session (⌘N) starts with no session picked.
     var lastFolder: FolderKey?
+    /// The rail's section on show (#8564, behind `section-rail`): kept with the window.
+    var section: SectionRail.Section = SectionRail.first
+    /// In a narrow window, the list shown over the page from the rail (#8564).
+    var listOverPage = false
     /// Its own inspector, kept for this folder's window (Alex, #1089).
     let frame: SidebarFrame
     let terminal = FolderTerminalFrame()
@@ -318,28 +322,16 @@ struct FolderWindowColumns: View {
     var others: [DaemonAPI.FolderSummary] = []
     let chat: PoppedChat?
     @State private var columns = NavigationSplitViewVisibility.all
+    /// Under 860 pt with the rail (#8564): the list hides on its own and comes over the page.
+    @State private var isNarrow = false
+    /// The list as it was before the window went narrow, to put it back as it was.
+    @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
+
+    /// The section rail (#8564): a project's window, with `section-rail` on.
+    private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            FolderWindowSidebar(window: window, summary: summary, others: others)
-                .columnFloor()
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
-        } detail: {
-            GeometryReader { pane in
-                VStack(spacing: 0) {
-                    detail(inPaneOf: pane.size.width)
-                        .frame(maxHeight: .infinity)
-                    if window.terminal.isOpen, summary.exists {
-                        FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
-                    }
-                }
-            }
-            .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
-            .toolbar {
-                FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
-                                     agent: chat.flatMap { model.work.agent($0.id) })
-            }
-        }
+        railed(split)
         .environment(window.frame)
         .environment(window.terminal)
         .environment(window.requests)
@@ -373,6 +365,102 @@ struct FolderWindowColumns: View {
         }
         // Add Folder… in a project's window (#8736): no project picker.
         .addsFolderToProject(window)
+    }
+
+    /// The rail at the far left, then the list and the page (#8564). The rail is outside the
+    /// split view, so hiding the list (⌃⌘S) or a narrow window keeps it.
+    @ViewBuilder
+    private func railed(_ content: some View) -> some View {
+        if hasRail {
+            HStack(spacing: 0) {
+                SectionRailView(window: window, press: press)
+                content
+                    .overlay(alignment: .leading) { listOverPage }
+            }
+            .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
+            // A pick from outside the list (a notification, a menu, a link) shows its section;
+            // any pick puts the list over the page away.
+            .onChange(of: window.pick) { _, pick in
+                if let home = SectionRail.home(of: pick), home != window.section {
+                    withAnimation(Paper.Motion.standard) { window.section = home }
+                }
+                window.listOverPage = false
+            }
+        } else {
+            content
+        }
+    }
+
+    /// A narrow window's list (#8564): over the page at level 1, from a press on the rail. A
+    /// pick, Escape or a click on the page puts it away.
+    @ViewBuilder
+    private var listOverPage: some View {
+        if isNarrow, window.listOverPage {
+            ZStack(alignment: .leading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { window.listOverPage = false }
+                    .accessibilityHidden(true)
+                FolderWindowSidebar(window: window, summary: summary, others: others)
+                    .frame(width: Paper.Size.sidebarWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Paper.sidebar)
+                    .paperShadow(.floating)
+                    .onExitCommand { window.listOverPage = false }
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// A press on a rail item: its section, and the list when it is hidden or the window is narrow.
+    private func press(_ section: SectionRail.Section) {
+        let same = window.section == section
+        withAnimation(Paper.Motion.standard) {
+            window.section = section
+            if isNarrow {
+                window.listOverPage = !(same && window.listOverPage)
+            } else if columns == .detailOnly {
+                columns = .all
+            }
+        }
+    }
+
+    /// The window crossed 860 pt: under it the list hides, over it the list is as it was.
+    private func narrow(_ narrow: Bool) {
+        guard narrow != isNarrow else { return }
+        isNarrow = narrow
+        if narrow {
+            columnsBeforeNarrow = columns
+            columns = .detailOnly
+        } else {
+            columns = columnsBeforeNarrow ?? .all
+            window.listOverPage = false
+        }
+    }
+
+    private var split: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            FolderWindowSidebar(window: window, summary: summary, others: others)
+                .columnFloor()
+                .navigationSplitViewColumnWidth(min: hasRail ? Paper.Size.sidebarWidthMin : 220,
+                                                ideal: hasRail ? Paper.Size.sidebarWidth : 260,
+                                                max: hasRail ? Paper.Size.sidebarWidthMax : 380)
+        } detail: {
+            GeometryReader { pane in
+                VStack(spacing: 0) {
+                    detail(inPaneOf: pane.size.width)
+                        .frame(maxHeight: .infinity)
+                    if window.terminal.isOpen, summary.exists {
+                        FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
+                    }
+                }
+            }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
+            .toolbar {
+                FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
+                                     agent: chat.flatMap { model.work.agent($0.id) })
+            }
+        }
     }
 
     /// The folder a project's window drafts a new session in (#8736): the one its pick names,
@@ -416,6 +504,9 @@ struct FolderWindowColumns: View {
         case .machine(let host):
             // A machine's notification, in the last-used project window (#8735).
             MachineDestination(host: host)
+        case let pick? where hasRail && SectionPageDetail.shows(pick):
+            // A page from the rail's Work, Machines, Reports or Status list (#8564).
+            SectionPageDetail(pick: pick)
         case .pin(let path, let key):
             // A pinned view, or a server's list view (#2032), as the main window draws it.
             if let pin = model.work.pinOrView(path, in: key.folder), let view = pin.view {
@@ -490,7 +581,55 @@ private struct FolderWindowSidebar: View {
         return folders.first { $0.key == key }
     }
 
+    /// The section rail (#8564): a project's window, with `section-rail` on.
+    private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
+
     var body: some View {
+        if hasRail {
+            // The top line, the section's list (a cross-fade when the section changes, no
+            // slide) and the foot line (#8564). New Session is the top line's +.
+            VStack(spacing: 0) {
+                SectionListTop(window: window)
+                Group {
+                    if window.section == .sessions {
+                        sessions
+                    } else {
+                        SectionPagesList(window: window, folders: folders)
+                    }
+                }
+                .id(window.section)
+                .transition(.opacity)
+                .frame(maxHeight: .infinity)
+                SectionListFoot(folders: folders)
+            }
+            .background(Paper.sidebar)
+        } else {
+            sessions
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    HStack {
+                        Button {
+                            window.requests.projectSettings = .general
+                        } label: {
+                            Label(ProjectSettingsWords.menuItem, icon: "gearshape")
+                        }
+                        .buttonStyle(.paper)
+                        .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .appText(.supporting)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .overlay(alignment: .top) { Divider() }
+                }
+                .toolbar {
+                    ToolbarItem { FolderNewSessionButton(window: window) }
+                        .paperToolbarBackground()
+                }
+        }
+    }
+
+    /// Its sessions: the cards, the smart groups and the project's folders.
+    private var sessions: some View {
         List(selection: $picked) {
             if isProject {
                 // The machine and account cards, the same in every window (#8731).
@@ -510,26 +649,6 @@ private struct FolderWindowSidebar: View {
         .environment(\.sidebarRowSize, .small)
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button {
-                    window.requests.projectSettings = .general
-                } label: {
-                    Label(ProjectSettingsWords.menuItem, icon: "gearshape")
-                }
-                .buttonStyle(.paper)
-                .foregroundStyle(.secondary)
-                Spacer()
-            }
-            .appText(.supporting)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .overlay(alignment: .top) { Divider() }
-        }
-        .toolbar {
-            ToolbarItem { FolderNewSessionButton(window: window) }
-                .paperToolbarBackground()
-        }
         .onAppear { folds.set(summary.key, open: true) }
         .onChange(of: picked) { _, picks in
             if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }

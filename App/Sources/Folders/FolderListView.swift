@@ -1329,7 +1329,7 @@ private struct RuntimeMissingLine: View {
 /// that hides itself until the first pound is spent is a row nobody can use to find
 /// out that nothing has been — and while the cost was going unbanked, it was the only
 /// way in and it was never there.
-private struct CostRow: View {
+struct CostRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
