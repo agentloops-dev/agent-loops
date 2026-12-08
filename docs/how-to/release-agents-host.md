@@ -303,6 +303,11 @@ A control plane passes `SHA256SUMS.sig` on as it is. One with no internet serves
 in its releases folder: put `SHA256SUMS`, `SHA256SUMS.sig` and the Linux tarballs in
 `<releases folder>/<version>/`.
 
+Set `AGENTS_CONTROL_RELEASE_VERSION` to a stable version such as `0.20.0` to offer that
+host release from a development control plane. The Google Cloud deploy scripts use the
+last release tag for a development build by default. A stable build offers its own release
+unless you set this variable.
+
 ### A mirror, or your own build
 
 `AGENTS_RELEASE_DOWNLOADS` changes only where the files come from. Their signature is

@@ -30,12 +30,19 @@ func TestAControlPlaneWithAReleaseFolderServesSums(t *testing.T) {
 	t.Cleanup(down.Close)
 
 	with := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
-		cfg.Version = version
+		cfg.Version = "0.20.1-dev.50+g0f615183b"
+		cfg.ReleaseVersion = version
 		cfg.ReleaseFolder = t.TempDir()
 		cfg.ReleaseSource = down.URL
 	})
+	if code, body := getText(t, with.url+"/v1/releases/VERSION"); code != http.StatusOK || body != version+"\n" {
+		t.Fatalf("VERSION: %d %q", code, body)
+	}
 	if code, body := getText(t, with.url+"/v1/releases/"+version+"/SHA256SUMS"); code != http.StatusOK || body != sums {
 		t.Fatalf("with a folder: %d %q", code, body)
+	}
+	if code, body := getText(t, with.url+"/v1/releases/"+version+"/SHA256SUMS.sig"); code != http.StatusOK || body != sig {
+		t.Fatalf("signature: %d %q", code, body)
 	}
 
 	bare := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
