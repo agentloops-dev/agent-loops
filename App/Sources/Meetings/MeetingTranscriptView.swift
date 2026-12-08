@@ -386,7 +386,7 @@ struct MeetingCapsule: View {
         .padding(.leading, 14)
         .padding(.trailing, state == .ended ? 14 : 8)
         .padding(.vertical, 7)
-        .paperRaised(in: Capsule())
+        .paperRaised(in: Capsule()) // design-token-ignore pill-shadow: It floats over the transcript.
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Meeting: \(MeetingLines.capsuleTitle(state))")
     }

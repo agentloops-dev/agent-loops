@@ -739,9 +739,11 @@ prompt bar and a toast, `shadow.sheet` for a sheet or a dialog, and a focus ring
 
 | Level | What | How |
 |---|---|---|
-| 0 · page | Ground, rail, sidebar, rows, cards, wells, the transcript | No shadow. A `rule` sets parts apart. A card is `raised` with a rule. |
+| 0 · page | Ground, rail, sidebar, rows, cards, wells, the transcript, pills (also the pills in the prompt bar) | No shadow. A `rule` sets parts apart. A card is `raised` with a rule. A pill is `.paperPill()`: `raised`, a rule, no shadow (#8918). |
 | 1 · floating | The prompt bar, menus, popovers, toasts, suggestions, the find bar, a list or inspector over the page, a dragged row | `raised`, a rule, `shadow.floating`. |
 | 2 · modal | Sheets, alerts, Open Project… | `raised`, `shadow.sheet`, over a dimmed page (`scrim`). |
+
+A capsule that floats over the page (Jump to end, a "3 new" button, the meeting capsule) is level 1. The design lint's `pill-shadow` rule fails on `.paperRaised(in: .capsule)` unless a `design-token-ignore pill-shadow:` comment says what it floats over.
 
 The web uses sharp inset shadows for rules that follow corners or leave the layout in
 place. Their tokens are in the `web` group in `design/tokens.json`. The web uses gradient

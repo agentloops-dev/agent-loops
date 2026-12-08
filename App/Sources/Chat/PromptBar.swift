@@ -489,7 +489,7 @@ struct PromptBar: View {
             .padding(.vertical, 4)
             .appText(.fine)
             .fixedSize()
-            .paperRaised(in: .capsule)
+            .paperPill()
             .help(agent.accountID == nil ? "Runtime" : "Runtime and account")
             .accessibilityLabel("Runtime: \(name)")
     }
@@ -1026,7 +1026,7 @@ struct PromptBar: View {
                     ContextMeter(agent: agent)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .paperRaised(in: Capsule())
+                        .paperPill()
                 }
             }
             // The raised capsules are drawn to their own edge, and a scroll view clips

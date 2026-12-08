@@ -124,7 +124,7 @@ struct LevelPill: View, Equatable {
         .menuIndicator(.hidden)
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(LevelWords.field(field))
         .accessibilityLabel(LevelWords.field(field))
         .accessibilityValue(title)
