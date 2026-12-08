@@ -29,6 +29,9 @@ final class FolderWindowState {
     var section: SectionRail.Section = SectionRail.first
     /// In a narrow window, the list shown over the page from the rail (#8564).
     var listOverPage = false
+    /// The words in the rail's search field (#8739): kept when the section changes, so a
+    /// click on another section that matches shows it with the same search.
+    var search = ""
     /// Its own inspector, kept for this folder's window (Alex, #1089).
     let frame: SidebarFrame
     let terminal = FolderTerminalFrame()
@@ -590,15 +593,20 @@ private struct FolderWindowSidebar: View {
                 // slide) and the foot line (#8564). New Session is the top line's +.
                 VStack(spacing: 0) {
                     SectionListTop(window: window)
-                    // Search in Sessions, under the top line (#8564); the other sections get theirs with #8739.
-                    if window.section == .sessions {
-                        SectionSearchField(query: $query)
-                    }
+                    // Search under the top line (#8564), of the section on show only (#8739).
+                    SectionSearchField(query: Bindable(window).search, section: window.section)
                     Group {
                         if window.section == .sessions {
-                            sessions
+                            let finds = SectionSearchFinds(model: model, folders: folders, words: searched)
+                            if finds.sessionsShown {
+                                sessions
+                            } else {
+                                SectionNoMatch(section: .sessions, finds: finds) { section in
+                                    withAnimation(Paper.Motion.standard) { window.section = section }
+                                }
+                            }
                         } else {
-                            SectionPagesList(window: window, folders: folders)
+                            SectionPagesList(window: window, folders: folders, words: searched)
                         }
                     }
                     .id(window.section)
@@ -606,6 +614,8 @@ private struct FolderWindowSidebar: View {
                     .frame(maxHeight: .infinity)
                     SectionListFoot(folders: folders)
                 }
+                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
+                                        query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
                 // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
@@ -644,7 +654,9 @@ private struct FolderWindowSidebar: View {
             FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
                        others: others, draft: draft)
         }
-        .modifier(ProjectSearch(isOn: isProject, field: !hasRail, query: $query, searched: $searched))
+        // With the rail, the list's column searches (#8739): see `body`.
+        .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
+        .paperRowMatch(hasRail ? searched : "")
         .listStyle(.sidebar)
         .focused($listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
@@ -680,8 +692,12 @@ private struct ProjectSearch: ViewModifier {
     /// The system's field at the top of the column; with the rail (#8564) the list draws its
     /// own under its top line (`SectionSearchField`), so this only filters.
     var field = true
+    /// Asks every machine for the archived sessions and what was said that match (#8739), as
+    /// the main window's search does.
+    var asksHosts = false
     @Binding var query: String
     @Binding var searched: String
+    @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
         if isOn, field {
@@ -700,6 +716,8 @@ private struct ProjectSearch: ViewModifier {
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
             searched = words
+            // The words cleared leave the main window's matches as they are.
+            if asksHosts, !words.isEmpty { await model.searchSessions(words) }
         }
     }
 }
