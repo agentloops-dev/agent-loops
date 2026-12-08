@@ -6,7 +6,6 @@ import { CallFailed } from "../wire/link";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
 import { rootCommandAfter, rootCommandLead, rootSudoWarning } from "../model/machineSetup";
-import { flagOn } from "../model/featureFlags";
 import { signRecord } from "../wire/lockRecords";
 import { EditDiff } from "./chat/Rows";
 import { Icon } from "./Icon";
@@ -14,7 +13,7 @@ import { LastUpdate } from "./LastUpdate";
 import { Modal } from "./Modal";
 
 export function showsSetupScripts(store: Store, host: string, capability: Parameters<Store["has"]>[1] = Capability.hostMachineSetup2): boolean {
-  return flagOn("machine-scripts") && store.has(host, capability);
+  return store.has(host, capability);
 }
 
 export async function approveSetupScript(store: Store, sender: string, script: SetupScript, target?: string) {

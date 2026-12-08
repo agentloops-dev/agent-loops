@@ -137,10 +137,10 @@ extension AppModel {
         return carrier == .mac || isOnThisMac(carrier)
     }
 
-    /// New Machine's *Your scripts* (#7157), behind the flag, when this Mac carries the provider
+    /// New Machine's *Your scripts* (#7157), when this Mac carries the provider
     /// and so sends the scripts; nil else, and the sheet draws none.
     func newMachineScripts(_ provider: ProviderID?) -> NewMachineScripts? {
-        guard flags.isOn(.machineScripts), self.host(.mac, has: Capability.hostMachineSetup2) else { return nil }
+        guard self.host(.mac, has: Capability.hostMachineSetup2) else { return nil }
         let summary = provider.flatMap { id in machineProviders.first { $0.id == id } } ?? machineProviders.first
         guard let summary, carriedHere(summary) else { return nil }
         return NewMachineScripts(sender: hosts.label(.mac), canSign: lock.canSign,
@@ -159,11 +159,10 @@ extension AppModel {
                                  })
     }
 
-    /// A machine's failed Root set-up or Your set-up, behind the flag (#7558): a new session
+    /// A machine's failed Root set-up or Your set-up (#7558): a new session
     /// starts there all the same, with a warning, and does not wait for the set-up.
     func failedSetupScript(_ host: MachineRef) -> DaemonAPI.MachineSetupStep? {
-        guard flags.isOn(.machineScripts) else { return nil }
-        return MachineSetupWords.failedScript(hosts.controlRows[host]?.setup)
+        MachineSetupWords.failedScript(hosts.controlRows[host]?.setup)
     }
 
     /// Run Again, and Try Again of a failed Your set-up (#7155): the machine runs its copy again.
@@ -177,9 +176,9 @@ extension AppModel {
         }
     }
 
-    /// "Your scripts" on a machine's page: behind its flag, on a machine that takes a sent script.
+    /// "Your scripts" on a machine's page: on a machine that takes a sent script.
     func showsMachineScripts(_ host: MachineRef) -> Bool {
-        flags.isOn(.machineScripts) && host != .mac && self.host(host, has: Capability.hostMachineSetup2)
+        host != .mac && self.host(host, has: Capability.hostMachineSetup2)
             && self.host(.mac, has: Capability.hostMachineSetup2)
     }
 }
@@ -187,10 +186,10 @@ extension AppModel {
 // MARK: Settings ▸ Machines ▸ Machine scripts (#7512)
 
 extension AppModel {
-    /// The Machine scripts row of Settings ▸ Machines (#7271): behind its flag, on a Mac whose host
+    /// The Machine scripts row of Settings ▸ Machines (#7271): on a Mac whose host
     /// reads the scripts.
     var showsMachineScriptsSettings: Bool {
-        flags.isOn(.machineScripts) && host(.mac, has: Capability.hostMachineSetup2)
+        host(.mac, has: Capability.hostMachineSetup2)
     }
 
     /// root.sh or setup.sh from its set-up step (#7929): opens this Mac's script for editing, as
