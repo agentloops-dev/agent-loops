@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	verified "github.com/agentloops-dev/agent-loops/Go/internal/verified/controlplane"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -135,7 +136,7 @@ func fanOut[T any](hosts []string, cursor string, limit int, ask func(host, page
 			continue
 		}
 		// A shorter page than before (an item went): nothing to skip past its end.
-		next[i] = min(places[host].Took, len(pages[i].Items))
+		next[i] = verified.FanTook(places[host].Took, len(pages[i].Items))
 	}
 	out.Items = mergeFanPages(out.Items, hosts, pages, answered, next, limit, newer)
 	if moveFanPlaces(places, hosts, pages, answered, next) {

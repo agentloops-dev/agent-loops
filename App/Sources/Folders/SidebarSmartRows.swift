@@ -42,7 +42,7 @@ struct SmartFold: View {
                     }
                 }
                 // Each under the session that started it when this group lists that too (#835).
-                ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .smart(row))) { item in
+                ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
                     SessionSidebarRow(agent: item.item.agent, place: place(of: item.item.agent),
                                       tree: item.item, folds: folds)
                 }
@@ -370,9 +370,9 @@ private struct ReviewPullListRow: View {
         await model.dismissReview(pull, in: folder)
     }
 
-    /// Opens its Work page, else (also with Work off, #6572) its forge page, and draws it read from then on (#3464).
+    /// Opens its Work page, else its forge page, and draws it read from then on (#3464).
     private func open() {
-        if model.flags.isOn(.work), let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
+        if let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
         Task { await model.openReview(pull, in: folder) }
     }
 }

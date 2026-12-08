@@ -16,7 +16,7 @@ A set-up record for it is a file, `$ROOT/control/store/v1/machine-setup/<id>.jso
 control plane restart (kill its pid, start it with the same command line, write `control.pid`).
 `stop.sh` on each root stops both.
 
-`preferences/set` takes the map itself (`{"flag:machine-scripts":true}`), not
+`preferences/set` takes the map itself (`{"flag:dashboard":true}`), not
 `{"preferences":{…}}`; the wrong shape saves a key named `preferences` and no flag shows.
 A new session on another machine: `walk.py context "<machine>:<folder>" "New Session"`.
 

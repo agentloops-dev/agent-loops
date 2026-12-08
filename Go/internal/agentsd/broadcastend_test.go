@@ -43,7 +43,7 @@ func TestLabelledWorkflowFileReadsItsEnd(t *testing.T) {
 const diskBroadcastFile = "---\nname: Disk\nagent: labelled\non:\n  - machine.disk_low\nuntil:\n  - machine.disk_ok\nmatch: [volume]\nfor: 4h\n" +
 	"to:\n  labels: lane\nend-message: Disk space is normal again. Carry on.\n---\nDisk is low: build nothing big.\n"
 
-// diskSetUp is a daemon with the flag on, the disk workflow approved, and a session labelled
+// diskSetUp is a daemon with the disk workflow approved, and a session labelled
 // lane in its folder.
 func diskSetUp(t *testing.T, root string) (*Daemon, *conn, string, wire.Agent) {
 	t.Helper()
@@ -52,7 +52,6 @@ func diskSetUp(t *testing.T, root string) (*Daemon, *conn, string, wire.Agent) {
 	dir := folder(t, c, 1)
 	writeLabelledWorkflow(t, dir, "disk", diskBroadcastFile)
 	approveAll(t, c, store.FolderURL(dir))
-	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 	lane := seeded(t, d, dir, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
 	})

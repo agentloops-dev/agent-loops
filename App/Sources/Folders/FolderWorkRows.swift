@@ -161,7 +161,6 @@ private struct WorkRow<Leading: View, Detail: View, Trailing: View>: View {
 /// selection lights it, as it does a session's row (066).
 struct WorkflowListRow: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(FeatureFlag.labelledWorkflows.key, store: WindowDefaults.store) private var labelledWorkflowsOn = false
     /// In a folder's own window, how it opens what is picked (#1090).
     @Environment(\.windowOpen) private var windowOpen
 
@@ -181,7 +180,7 @@ struct WorkflowListRow: View {
             WorkflowStatusIcon(summary: summary, accented: true)
                 .appText(.fine)
         } detail: {
-            if labelledWorkflowsOn, !summary.isUnapproved, WorkflowBroadcastWords.hasStatus(summary) {
+            if !summary.isUnapproved, WorkflowBroadcastWords.hasStatus(summary) {
                 let words = WorkflowBroadcastWords.row(summary, ending: model.endingWorkflowBroadcasts)
                 Text(words)
                     .padding(.leading, Paper.SidebarRow.indent)

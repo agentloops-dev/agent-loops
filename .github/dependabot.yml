@@ -42,7 +42,9 @@ updates:
     commit-message:
       prefix: "workspace:"
 
-  # The OpenCost plugin uses the upstream SDK in the Go module.
+  # The OpenCost plugin uses the upstream SDK in the Go module. go2lean is the Go module's
+  # tool (#8913): its bump must also set `rev` in Go/lean/lakefile.toml to the same tag, or
+  # the go2lean workflow fails.
   - package-ecosystem: gomod
     directory: /Go
     schedule:
@@ -50,6 +52,7 @@ updates:
     allow:
       - dependency-name: github.com/opencost/opencost/core
       - dependency-name: github.com/hashicorp/go-plugin
+      - dependency-name: github.com/kitproj/go2lean
     labels:
       - dependencies
       - integration

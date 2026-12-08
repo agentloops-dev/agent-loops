@@ -123,26 +123,21 @@ struct FolderListView: View {
             // Work (#3119): a row per list (#4004), as the web's Work section has them; an item's
             // page keeps its list's row picked. New Session is the first row of each folder's
             // Sessions (#5267), so the rows with no header went: Docs and Messages are Work's first.
-            // With Work's flag off (#6572) the rows left have no header, and no list is read ahead.
-            if model.flags.isOn(.work) {
-                Section(isExpanded: $showsWorkLists) {
-                    // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
-                    workListRow(.goals)
-                    workPages
-                    ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
-                        workListRow(kind)
-                    }
-                    // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
-                    // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
-                    .task(id: model.firstListDrawn ? model.workSource : nil) {
-                        guard model.firstListDrawn else { return }
-                        await model.prefetchWork()
-                    }
-                } header: {
-                    Text("Work").appText(.supporting)
+            Section(isExpanded: $showsWorkLists) {
+                // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
+                workListRow(.goals)
+                workPages
+                ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
+                    workListRow(kind)
                 }
-            } else {
-                Section { workPages }
+                // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
+                // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
+                .task(id: model.firstListDrawn ? model.workSource : nil) {
+                    guard model.firstListDrawn else { return }
+                    await model.prefetchWork()
+                }
+            } header: {
+                Text("Work").appText(.supporting)
             }
 
             // The pages about all the work, a group like a folder's, above the smart
@@ -704,7 +699,7 @@ struct FolderFold: View {
                         .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
                 }
                 // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn) : [],
+                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: true) : [],
                                        in: .sessions)) { row in
                     // A session on another machine of the project says which (#3278).
                     SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
@@ -715,7 +710,7 @@ struct FolderFold: View {
                 // search holds Sessions.
                 ForEach(fold.issueGroups) { group in
                     IssueGroupHeading(title: group.title, count: group.sessions.count)
-                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .sessions)) { row in
+                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
                         SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
                                           tree: row.item, folds: folds, isNested: true)
                     }
@@ -893,7 +888,7 @@ struct SessionSidebarRow: View {
 
     /// Its lead and its starter, when the lead is not the session that started it (#7539).
     private var parentHelp: String? {
-        guard model.sessionParentsOn, let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
+        guard let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
         return SessionParents.help(lead: SessionParents.title(lead),
                                    starter: agent.startedByAgent.flatMap { model.work.agent($0) }.map(SessionParents.title))
     }
@@ -906,7 +901,7 @@ struct SessionSidebarRow: View {
         }
             .padding(.leading, isNested ? 22 : 0)
             .padding(.vertical, 2)
-            // Onto a lead, and a lead taking a drop (#7539, flag session-parents).
+            // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
             .listRowInsets(.vertical, 2)
             .sidebarInk(.session(agent.id))

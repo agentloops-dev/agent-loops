@@ -19,6 +19,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	verified "github.com/agentloops-dev/agent-loops/Go/internal/verified/controlplane"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -563,19 +564,11 @@ func (b *backupStore) prune(ctx context.Context, owner, host string, keep int64)
 // overKeep is the oldest of the host's complete backups past the newest keep, and past
 // backupHostQuota bytes counted from the newest; the newest is always kept.
 func (b *backupStore) overKeep(h *hostBackups, keep int64) []string {
-	drop := []string{}
-	if n := len(h.complete) - int(keep); n > 0 {
-		drop = h.complete[:n]
+	sizes := make([]int64, len(h.complete))
+	for i, name := range h.complete {
+		sizes[i] = h.bytes[name]
 	}
-	var bytes int64
-	for i := len(h.complete) - 1; i >= len(drop); i-- {
-		bytes += h.bytes[h.complete[i]]
-		if bytes > b.quota && i < len(h.complete)-1 {
-			drop = h.complete[:i+1]
-			break
-		}
-	}
-	return drop
+	return h.complete[:verified.OverKeep(sizes, int(keep), b.quota)]
 }
 
 // deleteBackups deletes each named backup of the host: its .json first, then its parts.

@@ -197,6 +197,91 @@ func TestAPlaceInLineIsAWait(t *testing.T) {
 	waitFor(t, "its turn over", func() bool { return d.Store.Agent(a.ID).State == wire.AgentStateFinished })
 }
 
+// A wait on lease.granted names a session in agent, or it is refused before it is
+// registered (#8927): with resource alone it woke on a grant to another session. A grant
+// wakes the wait that names its session and no other, and the line's own wait still starts
+// the session that gets the lease.
+func TestAGrantWakesOnlyTheNamedSession(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := t.TempDir()
+	client := func(a wire.Agent) *mcpClient {
+		m := appClient(t, d, a.ID)
+		m.post("initialize", map[string]any{}, 1)
+		return m
+	}
+	holder := client(seeded(t, d, dir, nil))
+	queued := seeded(t, d, dir, nil)
+	inLine := client(queued)
+	other := seeded(t, d, dir, nil)
+	otherM := client(other)
+	watcher := seeded(t, d, dir, nil)
+	watcherM := client(watcher)
+
+	for i, args := range []map[string]any{
+		{"events": "lease.granted", "where": map[string]any{"resource": "screen"}},
+		{"events": "lease.granted"},
+		{"events": "lease.granted", "where": map[string]any{"agent": "", "resource": "screen"}},
+		{"events": "lease.granted", "where": map[string]any{"agent": []string{string(other.ID), " "}}},
+		{"events": []string{"pr.merged", "lease.granted"}, "where": map[string]any{"pr": 1, "resource": "screen"}},
+		{"events": "lease.*", "where": map[string]any{"resource": "screen"}},
+	} {
+		args["until_minutes"] = 10
+		text, isErr := otherM.tool(10+i, "wait_for_event", args)
+		if !isErr || !strings.Contains(text, "Name your session ID in `agent`") || !strings.HasSuffix(text, "Nothing is waiting.") {
+			t.Fatal(args, text)
+		}
+		if d.Store.Agent(other.ID).EventWait != nil {
+			t.Fatal("a refused wait was registered", args)
+		}
+	}
+
+	holder.tool(2, "lease_resource", map[string]any{"name": "screen"})
+	inLine.tool(2, "lease_resource", map[string]any{"name": "screen"})
+	wait := func(m *mcpClient, id wire.UUID, who wire.UUID) chan string {
+		answered := make(chan string, 1)
+		go func() {
+			text, _ := m.tool(20, "wait_for_event", map[string]any{"events": "lease.granted",
+				"where": map[string]any{"agent": string(who), "resource": "screen"}, "until_minutes": 10})
+			answered <- text
+		}()
+		waitFor(t, "the wait", func() bool { w := d.Store.Agent(id).EventWait; return w != nil && w.Ending == nil })
+		return answered
+	}
+	notWoken := wait(otherM, other.ID, other.ID)
+	woken := wait(watcherM, watcher.ID, queued.ID)
+
+	holder.tool(3, "release_resource", map[string]any{"name": "screen"})
+	// The line's own wait starts the session that got the lease.
+	waitFor(t, "the queued session started", func() bool {
+		for _, u := range userMessages(d, queued.ID) {
+			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") {
+				return true
+			}
+		}
+		return false
+	})
+	// The wait that names the queued session wakes.
+	select {
+	case <-woken:
+	case <-afterLimit(t):
+		t.Fatal("the grant did not wake the wait that names its session")
+	}
+	// The wait that names another session does not.
+	if w := d.Store.Agent(other.ID).EventWait; w == nil || w.Ending != nil {
+		t.Fatalf("a grant to another session woke the wait: %+v", w)
+	}
+	select {
+	case text := <-notWoken:
+		t.Fatal("a grant to another session answered the wait:", text)
+	default:
+	}
+	d.endWait(other.ID, "agent", true)
+}
+
 // The line and the waits outlive a restart and agree after it: a place whose wait was lost
 // is still started when its turn comes, and a wait whose place was lost ends, the agent
 // started again and told why (#2361). The Linux agentsd is this one.

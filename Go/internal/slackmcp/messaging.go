@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/paging"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/slack-go/slack"
@@ -57,12 +58,8 @@ type replyArgs struct {
 // tsCursor is a read_messages cursor: the ts of the oldest message of the last page.
 var tsCursor = regexp.MustCompile(`^\d+\.\d+$`)
 
-func pageLimit(n int) int {
-	if n <= 0 {
-		return defaultLimit
-	}
-	return min(maxLimit, n)
-}
+// pageLimit is a page's size (proved in package verified/paging).
+func pageLimit(n int) int { return paging.Limit(n, defaultLimit, maxLimit) }
 
 // addMessagingTools puts list_conversations, read_messages and reply on server.
 func addMessagingTools(server *mcp.Server, w *Workspace) {

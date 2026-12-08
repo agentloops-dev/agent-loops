@@ -9,8 +9,8 @@ import UniformTypeIdentifiers
 /// that is new or changed since it was approved for new machines. There is no editor: the files
 /// are the person's, and their dotfiles can keep them. New root.sh and New setup.sh write an
 /// example where there is none. Read with `setup/scripts`, the same read as New Machine and a
-/// machine's page, when the page opens and when the app comes to the front again. Behind the
-/// flag `machine-scripts`; the Mac only (web: #7160; the Remote does not have it).
+/// machine's page, when the page opens and when the app comes to the front again. Always on
+/// since #8899; the Mac only (web: #7160; the Remote does not have it).
 struct MachineScriptsSettingsView: View {
     @Environment(AppModel.self) private var model
 

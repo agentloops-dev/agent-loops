@@ -9,7 +9,6 @@ and one session labelled with an issue. Scratch data only.
     eval "$(.claude/skills/run-app/scripts/launch.sh --slug <slug> --seeded --env AGENTS_TEST_GITHUB_URL=http://127.0.0.1:8931)"
     .claude/skills/run-app/scripts/rpc.py $ROOT call connections/sign-in/token '{"provider":"github","token":"walk"}'
     .claude/skills/run-app/scripts/rpc.py $ROOT call folders/add "{\\"folder\\":\\"file://$ROOT/shop\\"}"
-    .claude/skills/run-app/scripts/rpc.py $ROOT call preferences/set '{"flag:work":true}'
 
 The issue copies stand in for the forge poll's, which the fixture does not serve. The host reads the goals and
 lanes from git: commit them (git -C $ROOT/shop add -A && git -C $ROOT/shop commit -m docs) after the folder is added.
