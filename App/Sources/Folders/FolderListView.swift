@@ -642,6 +642,9 @@ struct FolderFold: View {
     /// The folder a project's window drafts a new session in (#8736): its "New session" row
     /// is at the top until the prompt is sent.
     var draft: DaemonAPI.FolderSummary? = nil
+    /// The section rail is on (#8909): workflows, artifacts and connectors are sections of
+    /// their own, so the fold has sessions and the archived sessions only.
+    var pagesInRail = false
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -705,26 +708,30 @@ struct FolderFold: View {
                 }
                 // Then its workflows, after the sessions (Alex, #495), in a Workflows fold
                 // of their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
-                FolderWorkflowRows(fold: fold, folds: folds)
+                if !pagesInRail {
+                    FolderWorkflowRows(fold: fold, folds: folds)
+                }
                 if fold.isSearching {
                     // What matched in the archive, in the group while searching, so a
                     // match is one click away as it was.
                     searchMatches(fold)
                 } else {
-                    if summary.project != nil {
+                    if summary.project != nil, !pagesInRail {
                         FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
                     }
                     // Its connectors (#753), under every group even with none yet (#1422):
                     // a page, red when one does not answer or a slot's connection ended,
                     // with how many (#1569). The project's, one row for all its folders (#3407).
-                    let place = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
-                    let servers = model.work.mcpServers(in: place)
-                    let tally = MCPHealthWords.tally(servers)
-                    let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
-                    FolderPageRow(title: "Connectors", systemImage: "server.rack",
-                                   item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
-                                   count: servers.count)
-                        .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
+                    if !pagesInRail {
+                        let place = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
+                        let servers = model.work.mcpServers(in: place)
+                        let tally = MCPHealthWords.tally(servers)
+                        let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
+                        FolderPageRow(title: "Connectors", systemImage: "server.rack",
+                                      item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
+                                      count: servers.count)
+                            .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
+                    }
                     // The archive, a row each for its sessions and its workflows opening a page
                     // (#495, #4448): never a fold inside the group. Each only with something in it,
                     // its count in the help, nothing at the row's end (#587).
@@ -735,7 +742,7 @@ struct FolderFold: View {
                             .help(ArchivedPage.sessionCount(sessions))
                     }
                     let flows = fold.archivedWorkflows.count
-                    if flows > 0 {
+                    if flows > 0, !pagesInRail {
                         FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
                                       item: .archivedWorkflows(key))
                             .help(ArchivedPage.workflowCount(flows))
@@ -781,7 +788,7 @@ struct FolderFold: View {
     /// ones, the archived capped until Show all (#176).
     @ViewBuilder
     private func searchMatches(_ fold: SidebarFolderFold) -> some View {
-        ForEach(FoldedRow.rows(fold.archivedWorkflows, in: .archivedWorkflows)) { row in
+        ForEach(FoldedRow.rows(pagesInRail ? [] : fold.archivedWorkflows, in: .archivedWorkflows)) { row in
             WorkflowListRow(summary: row.item, folder: key)
         }
         let shown = fold.archivedShown(showingAll: showsAllMatches)
