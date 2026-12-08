@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import { useReadWhenUp } from "../model/linkReads";
 import { signal, useSignal } from "@preact/signals";
 import { go, replace, route, routeHash, usageAsked } from "../route";
-import { flagOn } from "../model/featureFlags";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
 import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
@@ -480,7 +479,7 @@ function ValuePane({ store, scope, part, initial, admin, down }: { store: Store;
     const n = r.node;
     return (
       <li key={n.ref}>
-        {flagOn("work") && hasPage(n) ? <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a> : <span>{nodeName(n)}</span>}
+        {hasPage(n) ? <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a> : <span>{nodeName(n)}</span>}
         <span class="quiet small">{rowLine(r)}</span>
       </li>
     );
@@ -652,7 +651,7 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
         <ul class="report-list">
           {epics.map((n) => (
             <li key={n.ref}>
-              {flagOn("work") ? <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a> : <span>{nodeName(n)}</span>}
+              <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a>
               <span class="quiet small">{landsWords(lands.value[n.ref])}</span>
             </li>
           ))}

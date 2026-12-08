@@ -254,18 +254,16 @@ struct AgentsCommands: Commands {
             // Status ▸ Accounts, a page of its own (#5258).
             Button("Accounts") { inMain { model.showAccounts() } }
                 .disabled(ControlConfig.endpoint == nil)
-            // The Dashboard and Work each with its flag on (#6572); Docs always (#8897).
+            // The Dashboard with its flag on (#6572); Work (#8902) and Docs (#8897) always.
             if model.flags.isOn(.dashboard) {
                 // The page the window opens to (#5696).
                 Button("Dashboard") { inMain { model.showDashboard() } }
                 Button("Open Dashboard in a new window") { openWindow(id: DashboardWindowScene.id) }
             }
-            if model.flags.isOn(.work) {
-                // A list each, as the sidebar's Work group (#4004).
-                Menu("Work") {
-                    ForEach(WorkList.Kind.allCases) { kind in
-                        Button(kind.title) { inMain { model.sidebarItem = .work(kind) } }
-                    }
+            // A list each, as the sidebar's Work group (#4004).
+            Menu("Work") {
+                ForEach(WorkList.Kind.allCases) { kind in
+                    Button(kind.title) { inMain { model.sidebarItem = .work(kind) } }
                 }
             }
             Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
@@ -644,8 +642,6 @@ struct AgentsCommands: Commands {
             requests.showsFileSearch = false
             requests.commandMenu = actions
         }
-        // With Work off (#6572) the menu has no issues or PRs, so nothing is read.
-        guard model.flags.isOn(.work) else { return }
         Task {
             // The Work lists' issues and PRs, read once; a list read already is not read again.
             await model.workLists[.issue].load(model: model)
@@ -731,7 +727,7 @@ struct AgentsCommands: Commands {
         add("Events", MenuKeys.events) { model.showEvents() }
         add("Resources", MenuKeys.resources) { model.showResources() }
         add("Runtimes", MenuKeys.runtimes) { model.showRuntimes() }
-        for kind in WorkList.Kind.allCases where model.flags.isOn(.work) {
+        for kind in WorkList.Kind.allCases {
             add("Work: \(kind.title)") { model.sidebarItem = .work(kind) }
         }
         add("Achievements") { model.showAchievements() }

@@ -18,5 +18,4 @@ export const featureFlags: readonly FeatureFlagInfo[] = [
   { name: "project-windows", title: "Project windows", about: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front.", issue: 8729 },
   { name: "session-refs", title: "Session work and capacity", about: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.", issue: 7932 },
   { name: "session-summary", title: "Session summary", about: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.", issue: 7318 },
-  { name: "work", title: "Work", about: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline.", issue: 6572 },
 ];
