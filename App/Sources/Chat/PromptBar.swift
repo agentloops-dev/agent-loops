@@ -1322,14 +1322,27 @@ struct PromptBar: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
     }
 
+    /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
+    /// to ("Unassigned" when nothing is), with the name in its tooltip and at the top of
+    /// its list.
     private var draftCharge: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Menu {
-                Button("Search issues and epics…") { pickingCharge = true }
-                Button("Clear choice") { draftWorkRefs = nil }
-            } label: {
-                Text("Charge to · \(SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))")
+            SelectCapsule(name: "Charge to",
+                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text)) { dismiss in
+                SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
+                    dismiss()
+                    // After the popover has closed: a sheet does not open over one closing.
+                    Task { @MainActor in pickingCharge = true }
+                }
+                SelectChoice(title: "Clear choice", description: nil, isChosen: false) {
+                    draftWorkRefs = nil
+                    dismiss()
+                }
+                .disabled(draftWorkRefs == nil)
             }
+            .accessibilityLabel("Charge to")
+            // Level with the pills beside it; the caption hangs below.
+            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
             if let caption = PromptBarFolder.caption(model.work.folder(folderKey), projectName: model.projectNames.name(of:)) {
                 Text(caption)
                     .appText(.fine)
