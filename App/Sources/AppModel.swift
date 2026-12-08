@@ -1451,6 +1451,9 @@ final class AppModel {
     @ObservationIgnored private var controlHosts: [MachineRef: DaemonClient] = [:]
     /// The control plane's own connection, as the watch made it: for Start on a strip (#691).
     @ObservationIgnored var controlRequests: DaemonClient?
+    /// The organisation's cost centres, for the Charge to pill (#8970): nil before they are
+    /// read, with no control plane, or for a person who is not an admin.
+    var costCentres: DaemonAPI.CostCentres?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
     /// The projects opened last on this Mac (#8732): File ▸ Open Recent and Open Project's Recent.

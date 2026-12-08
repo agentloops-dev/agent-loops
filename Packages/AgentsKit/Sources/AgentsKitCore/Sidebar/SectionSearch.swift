@@ -87,6 +87,7 @@ public enum SectionSearch {
         public static let release = Noun("release", "releases")
         public static let item = Noun("item", "items")
         public static let machine = Noun("machine", "machines")
+        public static let workflow = Noun("workflow", "workflows")
         public static let page = Noun("page", "pages")
     }
 

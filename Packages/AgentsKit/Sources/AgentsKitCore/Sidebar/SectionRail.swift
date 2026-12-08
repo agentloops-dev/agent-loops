@@ -1,6 +1,6 @@
 import Foundation
 
-/// The section rail of a project's window (#8564, epic #8559): five sections at the left, and
+/// The section rail of a project's window (#8564, epic #8559): eight sections at the left, and
 /// the sidebar lists one of them. Behind the `section-rail` flag (#8557). What the rail and
 /// its lists decide, apart from how they are drawn (`docs/reference/design-system.md`, Layout).
 public enum SectionRail {
@@ -27,15 +27,10 @@ public enum SectionRail {
     }
 
     /// The section to show when something picks `pick` from outside the list (a notification,
-    /// a menu, a link), or nil to stay where the rail is. A workflow, a folder's artifacts and
-    /// its connectors are rows of a folder in Sessions too, so they keep the section on show.
+    /// a menu, a link), or nil to stay where the rail is. Workflows, artifacts and connectors
+    /// have sections of their own (#8909), not rows of a folder in Sessions.
     public static func home(of pick: SidebarItem?) -> Section? {
-        switch pick {
-        case nil, .workflow, .archivedWorkflows, .projectArtifacts, .folderMCPServers:
-            nil
-        default:
-            ProjectWindowTitle.section(of: pick)
-        }
+        pick.map { ProjectWindowTitle.section(of: $0) }
     }
 
     /// A rail item's badge (#8565): a number on Sessions and Machines, a dot on Status. Each
@@ -79,7 +74,8 @@ public enum SectionRail {
         case .machines: machines > 0 ? .count(machines) : nil
         case .status: status.map(Badge.dot)
         // Reports keeps today's dot on its Cost row until the daily limit moves to Status (#8774).
-        case .work, .reports: nil
+        // Workflows, Artifacts and Connectors (#8909): what waits there shows in Needs you and on its row.
+        case .work, .workflows, .artifacts, .connectors, .reports: nil
         }
     }
 
@@ -136,6 +132,68 @@ public enum WorkSectionList {
             [.list(.issue), .list(.pr), .list(.release), .list(.deploy)]
         case .team:
             [.messages, .docs]
+        }
+    }
+}
+
+/// Workflows' list in the rail (#8909): the project's live workflows, a group for each
+/// folder's own (by the folder's name when the project has several), then the person's own
+/// once, then a row for each folder's archived workflows.
+public enum WorkflowsSectionList {
+    /// One group of rows: its heading, the folder its rows open in, and the workflows.
+    public struct Group: Equatable, Sendable {
+        public let title: String
+        public let folder: FolderKey
+        public let rows: [WorkflowSummary]
+
+        public init(title: String, folder: FolderKey, rows: [WorkflowSummary]) {
+            self.title = title
+            self.folder = folder
+            self.rows = rows
+        }
+    }
+
+    /// The heading of the person's own workflows.
+    public static let userTitle = "User workflows"
+    /// The heading of a folder's own workflows when the project has one folder.
+    public static let folderTitle = "Folder workflows"
+
+    /// The groups of `folders` (each with its name), in order, with `workflows` of each.
+    /// A workflow of the person's, listed by every folder on its machine, is listed once,
+    /// in the first folder that has it. An empty group is left out.
+    public static func groups(_ folders: [(key: FolderKey, label: String)],
+                              workflows: (FolderKey) -> [WorkflowSummary]) -> [Group] {
+        var own: [Group] = []
+        var user: [WorkflowSummary] = []
+        var userFolder: FolderKey?
+        var seen = Set<String>()
+        for folder in folders {
+            let live = workflows(folder.key).filter { !$0.isArchived }
+            let mine = live.filter { $0.scope != "user" }
+            if !mine.isEmpty {
+                own.append(Group(title: folders.count == 1 ? folderTitle : folder.label, folder: folder.key, rows: mine))
+            }
+            for flow in live where flow.scope == "user" && seen.insert("\(folder.key.host.rawValue)|\(flow.workflowID)").inserted {
+                user.append(flow)
+                userFolder = userFolder ?? folder.key
+            }
+        }
+        if let userFolder, !user.isEmpty { own.append(Group(title: userTitle, folder: userFolder, rows: user)) }
+        return own
+    }
+
+    /// A folder's Archived Workflows row: the folder, and how many it has.
+    public struct Archived: Hashable, Sendable {
+        public let folder: FolderKey
+        public let count: Int
+    }
+
+    /// How many archived workflows each folder has, for its Archived Workflows row; folders
+    /// with none are left out.
+    public static func archived(_ folders: [FolderKey], workflows: (FolderKey) -> [WorkflowSummary]) -> [Archived] {
+        folders.compactMap { key in
+            let count = workflows(key).count(where: \.isArchived)
+            return count > 0 ? Archived(folder: key, count: count) : nil
         }
     }
 }

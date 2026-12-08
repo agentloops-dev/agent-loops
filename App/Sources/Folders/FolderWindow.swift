@@ -652,7 +652,7 @@ private struct FolderWindowSidebar: View {
             }
             // A project's folders are one group, as the main window's sidebar has them (#3278).
             FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
-                       others: others, draft: draft)
+                       others: others, draft: draft, pagesInRail: hasRail)
         }
         // With the rail, the list's column searches (#8739): see `body`.
         .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))

@@ -130,7 +130,7 @@ Technical English) and the one word list (#8643).
 | Required | A field or answer that must have a value. Not "needed". |
 | Session | The record of work with an agent. Use *agent* for the worker and *transcript* for the messages and tool calls in a session. |
 | Sidebar | The list on the left, beside the rail. Use *rail* for the column of section icons, and *inspector* for the files, shell and other panes on the right. |
-| Section | One of the rail's five places: Sessions, Work, Machines, Reports, Status. |
+| Section | One of the rail's eight places: Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports, Status. |
 | Project window | The main window of one project. Its title is the project; its subtitle is "section · page". |
 | Same in every window | A machine or account item, or an app-wide page part, that every project window shows the same. |
 | Dragon Rider | The name of the app. |
@@ -205,8 +205,11 @@ count (rail badges, Needs you) counts only the window's project.
 From left to right: the **rail** (56), the **sidebar** with the section's list (290, from
 240 to 360), the **page or chat** (a reading column of at most 760), and the **inspector**.
 
-- **The rail** never hides in the main window. Five items, each 40 × 44 with an icon of 20
-  and a one-word label (`fine`): **Sessions, Work, Machines, Reports, Status**. The chosen
+- **The rail** never hides in the main window. Eight items, each 40 × 44 with an icon of 20
+  and a one-word label (`fine`): **Sessions, Work, Workflows, Artifacts, Connectors,
+  Machines, Reports, Status** (#8909): project work first, then the app's places. A project
+  window with the rail is at least as high as its eight items under the toolbar (448); should
+  the rail be shorter, its items scroll and none is cut. The chosen
   item has `selection` and the 3 pt accent bar. Number badges (Sessions, Machines) are a
   ring in `tint.attention`, "99+" over 99. A dot badge (Status) is in the failure or
   warning tint, with the words in the help tag and VoiceOver. Reports has no dot: the daily
@@ -217,14 +220,19 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   search field, the rows, and a foot line ("shop · 2 folders · 40 sessions").
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
     needs you now" when empty, not yellow), the smart groups (Pinned, For review, Working,
-    Unread), then the folders. A folder header names its machine ("web · This Mac").
+    Unread), then the folders. A folder header names its machine ("web · This Mac"). A folder
+    has its sessions and Archived Sessions; no Workflows, Artifacts or Connectors rows.
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
+  - **Workflows:** each folder's workflows (by the folder's name when the project has
+    several), then User workflows once, then Archived Workflows. A row opens the workflow.
+  - **Artifacts:** All artifacts, the project's artifact page.
+  - **Connectors:** All connectors, with how many, red when one does not answer.
   - **Machines:** Needs you, **This project** (machines with this project's folders, or that
     Auto machine picks for it), **Other machines** (folded). The badge counts only this
     project's machines' needs. + opens app Settings ▸ Machines.
   - **Reports:** Cost, Velocity, Cycle time, Achievements.
-  - **Status:** a project group (Autopilot, Connectors, Events) and an **App-wide** group
+  - **Status:** a project group (Autopilot, Events) and an **App-wide** group
     (Runtimes and allowances, Secrets, Accounts, Environment, Your connectors), "Same in
     every window".
 - **Search** searches only the section on show. When nothing matches, it lists the other

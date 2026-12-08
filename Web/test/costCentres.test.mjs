@@ -89,3 +89,24 @@ test("the shared cost key is said on the page", () => {
   assert.match(c.sharedKey, /share of direct spend/);
   assert.match(c.sharedKey, /Unassigned spend is never spread/);
 });
+
+test("Charge to names the centre of the feature, else the project, from its day on (#8970)", () => {
+  const centres = { centres: [platform, mobile], rules: [
+    rule("2026-11-01", "shop", "platform"),
+    rule("2026-11-01", "feature:cost", "mobile", "feature"),
+    rule("2026-11-25", "feature:cost", "", "feature"),
+  ] };
+  assert.equal(c.centreOn(centres, "2026-11-10", "feature:cost", "shop")?.name, "Mobile");
+  assert.equal(c.centreOn(centres, "2026-11-26", "feature:cost", "shop")?.name, "Platform");
+  assert.equal(c.centreOn(centres, "2026-10-31", undefined, "shop"), null);
+  assert.equal(c.chargeCentreName(centres, "shop", [], new Date("2026-12-08T12:00:00Z")), "Platform");
+  assert.equal(c.chargeCentreName(null, "shop", []), null);
+});
+
+test("Charge to shows the chosen issue, else the centre, else Unassigned (#8970)", async () => {
+  const s = await load("src/model/sessionCharge.ts");
+  const ref = { key: { provider: "github", instance: "github.com", scopeKind: "repository", scopeID: "o/r", itemKind: "issue", itemID: "42" } };
+  assert.equal(s.chargePreview([ref], [], "", "Platform"), "#42");
+  assert.equal(s.chargePreview(undefined, [], "", "Platform"), "Platform");
+  assert.equal(s.chargePreview(undefined, [], "", null), "Unassigned");
+});

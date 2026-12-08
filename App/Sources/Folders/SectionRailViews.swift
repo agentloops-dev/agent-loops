@@ -3,10 +3,14 @@ import AppKit
 import SwiftUI
 
 /// The section rail of a project's window (#8564, epic #8559), behind `section-rail`: 56 pt at
-/// the far left in the `rail` colour, with a rule to the sidebar, and five items of 40 × 44.
+/// the far left in the `rail` colour, with a rule to the sidebar, and eight items of 40 × 44.
 /// The chosen one has `selection` and the 3 pt accent bar. It never hides: a narrow window
 /// and a hidden list keep it (`docs/reference/design-system.md`, Layout). VoiceOver reads it
-/// as a tab group: "Machines, tab 3 of 5".
+/// as a tab group: "Machines, tab 6 of 8".
+///
+/// The eight items fit the window's least height (#8909): the window floor of a project's
+/// window is `leastWindowHeight` with the rail. Should the rail still be shorter (a toolbar
+/// taller than the floor allows for), the items scroll in it and none is cut.
 struct SectionRailView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
@@ -16,17 +20,29 @@ struct SectionRailView: View {
     /// A press on an item: show its section, and the list if it is hidden.
     let press: (SectionRail.Section) -> Void
 
+    /// The rail's items, their gaps and its top and bottom air.
+    static var itemsHeight: CGFloat {
+        let count = CGFloat(SectionRail.Section.allCases.count)
+        return count * Paper.Size.railItemHeight + (count - 1) * Paper.Space.xs + 2 * Paper.Space.s
+    }
+
+    /// The least height of a project's window with the rail: its items under a toolbar of 52.
+    static var leastWindowHeight: CGFloat { max(420, (itemsHeight + 52).rounded(.up)) }
+
     var body: some View {
         let badges = badges
-        VStack(spacing: Paper.Space.xs) {
-            ForEach(SectionRail.Section.allCases, id: \.self) { section in
-                SectionRailItem(section: section, isChosen: window.section == section, badge: badges[section]) {
-                    press(section)
+        ScrollView(.vertical) {
+            VStack(spacing: Paper.Space.xs) {
+                ForEach(SectionRail.Section.allCases, id: \.self) { section in
+                    SectionRailItem(section: section, isChosen: window.section == section, badge: badges[section]) {
+                        press(section)
+                    }
                 }
             }
-            Spacer(minLength: 0)
+            .padding(.vertical, Paper.Space.s)
         }
-        .padding(.top, Paper.Space.s)
+        .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(width: Paper.Size.railWidth)
         .frame(maxHeight: .infinity)
         // The rail's colour runs up under the title bar, as the sidebar's does.
@@ -88,10 +104,12 @@ private struct SectionRailItem: View {
                     }
                 }
                 .animation(Paper.Motion.quick, value: badge)
+            // Wider than the item, never wider than the rail: "Connectors" scales a little (#8909).
             Text(section.rawValue)
                 .appText(.fine)
                 .lineLimit(1)
-                .fixedSize()
+                .minimumScaleFactor(0.8)
+                .frame(width: Paper.Size.railWidth - Paper.Space.xs)
         }
         .foregroundStyle(isChosen ? Paper.ink : Paper.secondary)
         .frame(width: Paper.Size.railItemWidth, height: Paper.Size.railItemHeight)
@@ -154,6 +172,9 @@ extension SectionRail.Section {
         switch self {
         case .sessions: "bubble.left"
         case .work: "checklist"
+        case .workflows: "flowchart"
+        case .artifacts: "shippingbox"
+        case .connectors: "bolt.horizontal.circle"
         case .machines: "desktopcomputer"
         case .reports: "chart.bar"
         // The wireframe's `activity` is not in the icon set: Broadcast, live.
@@ -282,8 +303,8 @@ struct SectionListFoot: View {
     }
 }
 
-/// The list of Work, Machines, Reports or Status (#8564): rows of the sidebar's list, each a
-/// page. Sessions keeps the folder window's own list.
+/// The list of Work, Workflows, Artifacts, Connectors, Machines, Reports or Status (#8564,
+/// #8909): rows of the sidebar's list, each a page. Sessions keeps the folder window's own list.
 struct SectionPagesList: View {
     @Environment(AppModel.self) private var model
     let window: FolderWindowState
@@ -329,6 +350,9 @@ struct SectionPagesList: View {
                 .contains { finds.shows($0, title: SectionSearchFinds.title($0)) }
         case .machines:
             return finds.allMachines.contains(where: finds.shows) || finds.shows(page: "All Machines")
+        case .workflows: return finds.workflowCount > 0 || finds.shows(page: ArchivedPage.Workflows.title)
+        case .artifacts: return SectionSearchFinds.artifactPages.contains(where: finds.shows(page:))
+        case .connectors: return SectionSearchFinds.connectorPages.contains(where: finds.shows(page:))
         case .reports: return SectionSearchFinds.reportPages.contains(where: finds.shows(page:))
         case .status: return SectionSearchFinds.statusPages.contains(where: finds.shows(page:))
         }
@@ -339,6 +363,9 @@ struct SectionPagesList: View {
             switch window.section {
             case .sessions: EmptyView()
             case .work: work
+            case .workflows: workflows
+            case .artifacts: artifacts
+            case .connectors: connectors
             case .machines: machines
             case .reports: reports
             case .status: status
@@ -443,6 +470,98 @@ struct SectionPagesList: View {
         return list.lists == nil ? nil : list.rows.count
     }
 
+    // MARK: Workflows
+
+    /// The project's live workflows (#8909): each folder's own, then the person's, then a row
+    /// for each folder's archived ones. Each row opens the workflow's page, as in Sessions.
+    @ViewBuilder
+    private var workflows: some View {
+        let keys = folders.map(\.key)
+        let finds = finds
+        let groups = WorkflowsSectionList.groups(folders.map { ($0.key, label($0)) }) { model.work.workflows(in: $0.folder) }
+            .compactMap { group in
+                let rows = group.rows.filter(finds.shows)
+                return rows.isEmpty ? nil : WorkflowsSectionList.Group(title: group.title, folder: group.folder, rows: rows)
+            }
+        let archived = finds.shows(page: ArchivedPage.Workflows.title)
+            ? WorkflowsSectionList.archived(keys) { model.work.workflows(in: $0.folder) } : []
+        if groups.isEmpty, archived.isEmpty, !finds.isSearching {
+            SectionListEmpty(words: "No workflows yet. A workflow is a file in a folder’s .agents/workflows.")
+        }
+        ForEach(groups, id: \.title) { group in
+            Section(isExpanded: finds.isSearching ? .constant(true) : folded("Workflows/" + group.title)) {
+                ForEach(group.rows) { WorkflowListRow(summary: $0, folder: group.folder) }
+            } header: {
+                Text(group.title).appText(.label).foregroundStyle(Paper.secondary)
+            }
+        }
+        if !archived.isEmpty {
+            Section {
+                ForEach(archived, id: \.folder) { entry in
+                    let title = folders.count == 1 ? ArchivedPage.Workflows.title
+                        : "\(ArchivedPage.Workflows.title) · \(folders.first { $0.key == entry.folder }.map(label) ?? "")"
+                    pageRow(title, icon: ArchivedPage.Workflows.systemImage, item: .archivedWorkflows(entry.folder),
+                            count: entry.count, help: ArchivedPage.workflowCount(entry.count))
+                }
+            }
+        }
+    }
+
+    /// A folder's name in the list: `server:Folder` on a server, as in Sessions.
+    private func label(_ summary: DaemonAPI.FolderSummary) -> String {
+        SidebarOrder.label(summary) { model.hosts.label($0) }
+    }
+
+    // MARK: Artifacts
+
+    /// The project's artifacts (#8909): one row, the page that lists, searches and opens
+    /// them. Kept by the control plane for a project, so a folder in no project has none.
+    @ViewBuilder
+    private var artifacts: some View {
+        let finds = finds
+        if !finds.shows(page: "All artifacts") {
+            EmptyView()
+        } else if let main = folders.first(where: { $0.project != nil }) {
+            pageRow("All artifacts", icon: "shippingbox", item: .projectArtifacts(main.key), count: nil,
+                    help: "Every build output, image, package and report the project keeps")
+        } else {
+            SectionListEmpty(words: "Artifacts are kept for a project. This folder is in none.")
+        }
+    }
+
+    // MARK: Connectors
+
+    /// The project's connectors (#8909): one row for all its folders (#3407), red when one
+    /// does not answer or a slot's connection ended, with how many.
+    @ViewBuilder
+    private var connectors: some View {
+        let finds = finds
+        if finds.shows(page: "All connectors"), let place = (folders.first { $0.host == .mac }
+            ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key {
+            let servers = model.work.mcpServers(in: place)
+            let tally = MCPHealthWords.tally(servers)
+            let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
+            pageRow("All connectors", icon: "bolt.horizontal.circle", item: .folderMCPServers(place),
+                    count: servers.count, warns: tally?.failing == true || ended != nil,
+                    help: [tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
+        }
+    }
+
+    /// One page's row: a `PaperRow` with its icon (red when it warns) and its count.
+    private func pageRow(_ title: String, icon: String, item: SidebarItem, count: Int?, warns: Bool = false,
+                         help: String) -> some View {
+        let words = count.flatMap { $0 > 0 ? "\($0)" : nil }
+        return PaperRow(title, trailingWords: words) {
+            PaperRowIcon(icon: icon, tint: warns ? StateTint.failure.color : nil)
+        } trailing: {
+            PaperRowTime(text: words)
+        }
+        .paperRowSelected(window.pick == item)
+        .help(help)
+        .listRowInsets(EdgeInsets())
+        .tag(item)
+    }
+
     // MARK: Machines
 
     /// This project (the machines with its folders), then Other machines, folded with their
@@ -518,30 +637,17 @@ struct SectionPagesList: View {
 
     // MARK: Status
 
-    /// The project's group (Connectors, Events), then App-wide (Runtimes, Secrets, Accounts,
+    /// The project's group (Events; its connectors have a section of their own, #8909), then App-wide (Runtimes, Secrets, Accounts,
     /// Environment), "Same in every window" (#8558).
     @ViewBuilder
     private var status: some View {
         let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
         let finds = finds
         let kinds = [StatusSecretsKind.secrets, .accounts, .environment].filter { finds.shows(page: $0.title) }
-        if finds.shows(page: "Connectors") || finds.shows(page: "Events") {
+        if finds.shows(page: "Events") {
             Section {
-                // The project's connectors, one row for all its folders (#3407), as its fold in Sessions has it.
-                if finds.shows(page: "Connectors"), let place = (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) }
-                    ?? folders.first)?.key {
-                    let servers = model.work.mcpServers(in: place)
-                    let tally = MCPHealthWords.tally(servers)
-                    let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
-                    FolderPageRow(title: "Connectors", systemImage: "server.rack",
-                                  item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
-                                  count: servers.count)
-                        .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
-                }
-                if finds.shows(page: "Events") {
-                    EventsRow().activityIcon("list.bullet.rectangle")
-                        .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
-                }
+                EventsRow().activityIcon("list.bullet.rectangle")
+                    .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
             } header: {
                 Text("This project").appText(.label).foregroundStyle(Paper.secondary)
             }
@@ -570,7 +676,7 @@ struct SectionPagesList: View {
 
     // MARK: Folds
 
-    /// A Work group's fold, open until folded, kept by name.
+    /// A Work or Workflows group's fold, open until folded, kept by name.
     private func folded(_ name: String) -> Binding<Bool> {
         Binding(get: { !foldedWords.split(separator: "\n").contains(Substring(name)) },
                 set: { open in
@@ -578,6 +684,19 @@ struct SectionPagesList: View {
                     if open { names.remove(name) } else { names.insert(name) }
                     foldedWords = names.sorted().joined(separator: "\n")
                 })
+    }
+}
+
+/// A line in a section's list with no rows: what would be here, in `fine`.
+private struct SectionListEmpty: View {
+    let words: String
+
+    var body: some View {
+        Text(words)
+            .appText(.fine)
+            .foregroundStyle(Paper.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .listRowSeparator(.hidden)
     }
 }
 
@@ -711,8 +830,21 @@ struct SectionSearchFinds {
     func shows(page title: String) -> Bool { !isSearching || SectionSearch.matches(title, words) }
 
     static let reportPages = ["Cost", "Velocity", "Cycle time", "Achievements"]
+    static let artifactPages = ["All artifacts"]
+    static let connectorPages = ["All connectors"]
+
+    // MARK: Workflows
+
+    /// Whether a workflow's row is shown: its name matches.
+    func shows(_ workflow: WorkflowSummary) -> Bool { !isSearching || SectionSearch.matches(workflow.workflow.name, words) }
+
+    /// How many of the project's live workflows match.
+    var workflowCount: Int {
+        let groups = WorkflowsSectionList.groups(folders.map { ($0.key, $0.name) }) { model.work.workflows(in: $0.folder) }
+        return groups.reduce(0) { $0 + $1.rows.count(where: shows) }
+    }
     static var statusPages: [String] {
-        ["Connectors", "Events", "Runtimes"] + [StatusSecretsKind.secrets, .accounts, .environment].map(\.title)
+        ["Events", "Runtimes"] + [StatusSecretsKind.secrets, .accounts, .environment].map(\.title)
     }
 
     // MARK: Every section
@@ -729,6 +861,9 @@ struct SectionSearchFinds {
             .init(.sessions, count: sessions, noun: .session),
             items > 0 ? .init(.work, count: items, noun: SectionSearch.workNoun(counts))
                 : .init(.work, count: workPages, noun: .page),
+            .init(.workflows, count: workflowCount, noun: .workflow),
+            .init(.artifacts, count: Self.artifactPages.count(where: shows(page:)), noun: .page),
+            .init(.connectors, count: Self.connectorPages.count(where: shows(page:)), noun: .page),
             .init(.machines, count: allMachines.count(where: shows), noun: .machine),
             .init(.reports, count: Self.reportPages.count(where: shows(page:)), noun: .page),
             .init(.status, count: Self.statusPages.count(where: shows(page:)), noun: .page),

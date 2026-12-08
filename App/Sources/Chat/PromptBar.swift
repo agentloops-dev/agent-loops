@@ -1325,12 +1325,14 @@ struct PromptBar: View {
     }
 
     /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
-    /// to ("Unassigned" when nothing is), with the name in its tooltip and at the top of
+    /// to, the chosen issue or else its cost centre (#8970) ("Unassigned" when nothing is), with the name in its tooltip and at the top of
     /// its list.
     private var draftCharge: some View {
         VStack(alignment: .leading, spacing: 2) {
             SelectCapsule(name: "Charge to",
-                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text)) { dismiss in
+                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text,
+                                                               costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
+                                                                                                         labels: draftLabels))) { dismiss in
                 SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
                     dismiss()
                     // After the popover has closed: a sheet does not open over one closing.
@@ -1343,6 +1345,7 @@ struct PromptBar: View {
                 .disabled(draftWorkRefs == nil)
             }
             .accessibilityLabel("Charge to")
+            .task(id: folderKey) { await model.loadCostCentres() }
             // Level with the pills beside it; the caption hangs below.
             .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
             // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
