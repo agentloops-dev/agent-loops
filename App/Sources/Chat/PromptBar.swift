@@ -84,15 +84,22 @@ struct PromptBar: View {
                            runtime: model.promptRuntimeName(for: agent?.runtimeID ?? model.draftRuntimeID))
     }
 
+    /// The folder this bar works in: its window's own (a project's or a folder's), else the
+    /// main window's selected one (#8884).
+    private var folderKey: FolderKey? { PromptBarFolder.key(window: windowFolder, selected: model.selectedFolderKey) }
+    private var folderHost: MachineRef { PromptBarFolder.host(window: windowFolder, selectedHost: model.selectedFolderHost) }
+
     /// Which conversation the words in this bar belong to, and are kept against. A folder
     /// page's bar is that folder's; the chat's is its agent's.
     private var draftKey: DraftKey {
         if let agent { return .agent(agent.id) }
         // The project's (#5376): On ▾ moves to its folder on another machine, the words stay.
-        guard folderIsFixed, let key = (startsInBackground ? windowFolder : nil) ?? model.selectedFolderKey else {
+        guard folderIsFixed, let key = folderKey else {
             return .newAgent(folder: nil)
         }
-        return .newSession(in: key, folders: model.liveFolders)
+        // Its folder alone, so the bar does not draw again for every folder's change (#8883).
+        let live = model.observedFolder(key).flatMap { $0.folder.isArchived ? nil : $0 }
+        return .newSession(in: key, folders: live.map { [$0] } ?? [])
     }
 
     // MARK: What the agent thinks you might ask
@@ -191,7 +198,7 @@ struct PromptBar: View {
         .chatColumn()
         .padding(.vertical, 20)
         .sheet(isPresented: $pickingCharge) {
-            if let key = model.selectedFolderKey {
+            if let key = folderKey {
                 ChargePicker(cost: nil, offersFeatures: false) { query in
                     try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50),
                                               on: key.host)
@@ -268,8 +275,14 @@ struct PromptBar: View {
         // Until a folder is chosen, the first agent to arrive names it. After that,
         // another folder's agent arriving is not a reason to list this one's
         // worktrees again (#285).
-        .onChange(of: model.work.agentCount) { prepareWhenFolderChanges() }
-        .onChange(of: draftFolderAgentCount) { loadWorktreesWhenFolderChanges() }
+        // In a view of their own, so a new session in the draft's folder, or in any folder,
+        // draws that view again and not this bar, in every window (#8883).
+        .background {
+            if isNew {
+                DraftFolderWatch(host: folderHost, onAgentArrived: prepareWhenFolderChanges,
+                                 onFolderAgentsChanged: loadWorktreesWhenFolderChanges)
+            }
+        }
         .modifier(KeepsDrafts(text: $text, attachments: $attachments,
                               lostSomething: $draftLostSomething, key: draftKey))
             // After an error stop, "Carry on" waits in an empty bar.
@@ -340,7 +353,7 @@ struct PromptBar: View {
                         SessionLabelEditor(agent: agent)
                             .fixedSize(horizontal: true, vertical: false)
                         // Its lead, said as the runtime is: it changes in the sidebar (#7539).
-                        if model.sessionParentsOn, let lead = model.lead(of: agent) {
+                        if let lead = model.lead(of: agent) {
                             Text(SessionParents.under(SessionParents.title(lead)))
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
@@ -484,7 +497,7 @@ struct PromptBar: View {
             .padding(.vertical, 4)
             .appText(.fine)
             .fixedSize()
-            .paperRaised(in: .capsule)
+            .paperPill()
             .help(agent.accountID == nil ? "Runtime" : "Runtime and account")
             .accessibilityLabel("Runtime: \(name)")
     }
@@ -492,7 +505,7 @@ struct PromptBar: View {
     /// A server with nothing to start agents with says so where the runtime is chosen
     /// (037, FR-012).
     private var noServerRuntime: String? {
-        let host = model.selectedFolderHost
+        let host = folderHost
         guard agent == nil, host != .mac, !model.hosts.isOffline(host), model.availableRuntimes.isEmpty else { return nil }
         let label = model.hosts.label(host)
         return "No agent runtime on \(label). Install one there and log in, then choose Check again."
@@ -887,7 +900,7 @@ struct PromptBar: View {
     }
 
     private func owned(in folder: URL?, agentID: UUID?) async -> [DaemonAPI.OwnedDocument] {
-        guard let folder, model.artifactFeaturesOn else { return [] }
+        guard let folder else { return [] }
         if let ownedDocuments, ownedDocuments.folder == folder, Date().timeIntervalSince(ownedDocuments.at) < 60 {
             return ownedDocuments.documents
         }
@@ -1021,7 +1034,7 @@ struct PromptBar: View {
                     ContextMeter(agent: agent)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .paperRaised(in: Capsule())
+                        .paperPill()
                 }
             }
             // The raised capsules are drawn to their own edge, and a scroll view clips
@@ -1239,7 +1252,7 @@ struct PromptBar: View {
            let machine = model.draftAutoMachinePick(for: model.draftProjectID)?.machine {
             return model.sameMachine(machine, .mac) ? .mac : machine
         }
-        return model.selectedFolderHost
+        return folderHost
     }
     /// Offline, and not a stopped workspace that keeps what is sent until it is up (#691 US3).
     private var targetOffline: Bool { model.hosts.isOffline(targetHost) && !model.startsWhenUsed(targetHost) }
@@ -1267,7 +1280,7 @@ struct PromptBar: View {
     /// Why nothing can be sent on this Mac's host now, in its organisation's words (#998): the
     /// kill switch, or no policy it can trust. A server says its own when it refuses.
     private var policyRefusal: String? {
-        guard (agent?.host ?? model.selectedFolderHost) == .mac else { return nil }
+        guard (agent?.host ?? folderHost) == .mac else { return nil }
         return model.policyState?.composerReason
     }
 
@@ -1325,8 +1338,9 @@ struct PromptBar: View {
             } label: {
                 Text("Charge to · \(SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))")
             }
-            if let key = model.selectedFolderKey, let folder = model.work.folder(key) {
-                Text(model.projectNames.name(of: folder.project) ?? folder.name)
+            // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
+            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey), projectName: model.projectNames.name(of:)) {
+                Text(caption)
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1336,14 +1350,14 @@ struct PromptBar: View {
 
     private var labelDraft: some View {
         LabelTagField(labels: draftLabels.map { SessionLabel(value: $0, owner: .person) },
-                      suggestions: model.draftCwd.map { model.labelSuggestions(in: $0, on: model.selectedFolderHost) } ?? [],
+                      suggestions: model.draftCwd.map { model.labelSuggestions(in: $0, on: folderHost) } ?? [],
                       add: { draftLabels += $0 },
                       remove: { value in draftLabels.removeAll { SessionLabelPolicy.key($0) == SessionLabelPolicy.key(value) } })
             // Held with the words while they start, so the caret the prompt field gives
             // up does not fall into it (#650).
             .disabled(model.isStarting)
-            .task(id: model.draftCwd.map { FolderKey(host: model.selectedFolderHost, folder: $0) }) {
-                if let folder = model.draftCwd { await model.loadLabelVocabulary(in: folder, on: model.selectedFolderHost) }
+            .task(id: model.draftCwd.map { FolderKey(host: folderHost, folder: $0) }) {
+                if let folder = model.draftCwd { await model.loadLabelVocabulary(in: folder, on: folderHost) }
             }
     }
 
@@ -1455,7 +1469,7 @@ struct PromptBar: View {
     /// A server's runtimes are left in one run: the allowance below is the Mac's own, so
     /// splitting by it would label a server's runtime with the Mac's state. Runtimes is
     /// where the Mac's own standing is read.
-    private var splitsByAllowance: Bool { model.selectedFolderHost == .mac }
+    private var splitsByAllowance: Bool { folderHost == .mac }
 
     private var availableRuntimes: [RuntimeStatus] {
         guard splitsByAllowance else { return model.availableRuntimes }
@@ -1489,14 +1503,6 @@ struct PromptBar: View {
         PromptWords.runtimeName(id)
     }
 
-    /// How many agents the draft's folder holds. Moves when that folder does, and
-    /// not when any other does (#285).
-    private var draftFolderAgentCount: Int {
-        guard isNew, let folder = model.draftCwd else { return 0 }
-        let counts = model.work.counts(in: FolderKey(host: model.selectedFolderHost, folder: folder))
-        return counts.values.reduce(0, +)
-    }
-
     private func prepareWhenFolderChanges() {
         guard isNew else { return }
         guard model.draftCwd == nil else { return }
@@ -1511,7 +1517,7 @@ struct PromptBar: View {
 
     /// The new agent's host answers: this Mac's daemon, or the folder's server.
     private var hostReachable: Bool {
-        let host = model.selectedFolderHost
+        let host = folderHost
         return host == .mac ? model.isConnected : !model.hosts.isOffline(host)
     }
 
@@ -1723,7 +1729,7 @@ struct PromptBar: View {
     private func worktreeDescription(_ worktree: DaemonAPI.WorktreeSummary) -> String {
         guard worktree.exists else { return "Missing" }
         let branch = worktree.branch ?? "detached"
-        let size = model.work.size(of: worktree, on: model.selectedFolderKey?.host ?? .mac)
+        let size = model.work.size(of: worktree, on: folderKey?.host ?? .mac)
             .map { " · \($0.words)" } ?? ""
         switch worktree.agents.count {
         case 0: return branch + size
@@ -1776,5 +1782,33 @@ private struct OnReachable: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: reachable) { _, now in if now { act() } }
+    }
+}
+
+/// What a new session's bar does when sessions arrive (#8883): until a folder is chosen, the
+/// first agent to arrive names it; after that, a new session in the draft's folder lists its
+/// worktrees again. It reads the counts itself, so they draw only this empty view again.
+private struct DraftFolderWatch: View {
+    @Environment(AppModel.self) private var model
+    /// The machine of the bar's folder: its window's, else the main window's (#8884).
+    let host: MachineRef
+    let onAgentArrived: () -> Void
+    let onFolderAgentsChanged: () -> Void
+
+    /// Every session's count, read only while no folder is chosen: another folder's agent
+    /// arriving is not a reason to list this one's worktrees again (#285).
+    private var agentCount: Int { model.draftCwd == nil ? model.work.agentCount : -1 }
+
+    /// How many agents the draft's folder holds. Moves when that folder does, and not when
+    /// any other does (#285).
+    private var draftFolderAgentCount: Int {
+        guard let folder = model.draftCwd else { return 0 }
+        return model.work.counts(in: FolderKey(host: host, folder: folder)).values.reduce(0, +)
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: agentCount) { onAgentArrived() }
+            .onChange(of: draftFolderAgentCount) { onFolderAgentsChanged() }
     }
 }

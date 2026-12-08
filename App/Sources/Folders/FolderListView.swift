@@ -453,7 +453,7 @@ struct FolderListView: View {
         }
     }
 
-    /// The rows above Work's lists: the Dashboard and Docs each with its flag on (#6572), and Messages.
+    /// The rows above Work's lists: the Dashboard with its flag on (#6572), Docs and Messages.
     private func workListRow(_ kind: WorkList.Kind) -> some View {
         HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
             .help(kind.sidebarHelp)
@@ -477,14 +477,12 @@ struct FolderListView: View {
                     Button("Open in New Window") { openWindow(id: DashboardWindowScene.id) }
                 }
         }
-        if model.flags.isOn(.docs) {
-            // Docs (#3321): the folders' docs and the docs connectors'.
-            HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
-                .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
-                .activityIcon("doc.text")
-                .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
-                .contextMenu { docsWindowButton }
-        }
+        // Docs (#3321): the folders' docs and the docs connectors'.
+        HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
+            .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
+            .activityIcon("doc.text")
+            .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
+            .contextMenu { docsWindowButton }
         // Messages (#4344): the messaging connectors' conversations. Under it in grey, the
         // unread count and what the last message woke (#4934).
         MessagesRow()
@@ -706,7 +704,7 @@ struct FolderFold: View {
                         .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
                 }
                 // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn) : [],
+                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: true) : [],
                                        in: .sessions)) { row in
                     // A session on another machine of the project says which (#3278).
                     SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
@@ -717,7 +715,7 @@ struct FolderFold: View {
                 // search holds Sessions.
                 ForEach(fold.issueGroups) { group in
                     IssueGroupHeading(title: group.title, count: group.sessions.count)
-                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .sessions)) { row in
+                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
                         SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
                                           tree: row.item, folds: folds, isNested: true)
                     }
@@ -730,7 +728,7 @@ struct FolderFold: View {
                     // match is one click away as it was.
                     searchMatches(fold)
                 } else {
-                    if summary.project != nil, model.artifactFeaturesOn {
+                    if summary.project != nil {
                         FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
                     }
                     // Its connectors (#753), under every group even with none yet (#1422):
@@ -895,7 +893,7 @@ struct SessionSidebarRow: View {
 
     /// Its lead and its starter, when the lead is not the session that started it (#7539).
     private var parentHelp: String? {
-        guard model.sessionParentsOn, let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
+        guard let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
         return SessionParents.help(lead: SessionParents.title(lead),
                                    starter: agent.startedByAgent.flatMap { model.work.agent($0) }.map(SessionParents.title))
     }
@@ -908,7 +906,7 @@ struct SessionSidebarRow: View {
         }
             .padding(.leading, isNested ? 22 : 0)
             .padding(.vertical, 2)
-            // Onto a lead, and a lead taking a drop (#7539, flag session-parents).
+            // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
             .listRowInsets(.vertical, 2)
             .sidebarInk(.session(agent.id))

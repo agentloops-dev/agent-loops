@@ -2,7 +2,6 @@ package controlplane
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -35,12 +34,6 @@ func TestAgentArtifactsCheckTheFlagTheFolderAndTheAuthor(t *testing.T) {
 	kind := wire.ArtifactKindBuild
 	put := wire.ArtifactAgentAsk{Put: &wire.ArtifactPut{Topic: project.ID, ID: "app", Kind: &kind,
 		Layers: []wire.ArtifactLayerPut{{Title: "app.tar.gz", MediaType: "application/gzip", Data: []byte("one")}}}}
-	if _, err := send(put); err == nil || !strings.Contains(err.Error(), "Artifacts") {
-		t.Fatalf("published with the flag off: %v", err)
-	}
-	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
-		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
-	})
 	if _, err := send(put); err == nil {
 		t.Fatal("published before the folder joined the project")
 	}

@@ -138,6 +138,10 @@ struct AgentsCommands: Commands {
         // Command line section installs it, as VS Code and Docker put theirs in the app menu.
         CommandGroup(after: .appSettings) {
             Button(DragonCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
+            // Add Machine… (#8734), with one window per project: Settings ▸ Machines, the same in every window.
+            if projectWindowsOn {
+                Button(ProjectMenus.addMachine) { model.settingsPaneAsked = .machines; openSettings() }
+            }
         }
 
         CommandGroup(replacing: .newItem) {
@@ -161,8 +165,10 @@ struct AgentsCommands: Commands {
                     .needsProject(needsProject)
             }
             Divider()
-            // One main window per project (#8732): ⌘O opens a project, as Open is on the Mac.
+            // One main window per project (#8732, #8734): a folder makes a new project; ⌘O opens
+            // one, as Open is on the Mac.
             if projectWindowsOn {
+                Button(ProjectMenus.newProject) { newProject() }
                 Button(OpenProjectList.Words.menuItem) { openWindow(id: OpenProjectScene.id) }
                     .keyboardShortcut(MenuKeys.openProject)
                 OpenRecentMenu(model: model, openWindow: openWindow)
@@ -248,7 +254,7 @@ struct AgentsCommands: Commands {
             // Status ▸ Accounts, a page of its own (#5258).
             Button("Accounts") { inMain { model.showAccounts() } }
                 .disabled(ControlConfig.endpoint == nil)
-            // The Dashboard, Work and Docs each with its flag on (#6572).
+            // The Dashboard and Work each with its flag on (#6572); Docs always (#8897).
             if model.flags.isOn(.dashboard) {
                 // The page the window opens to (#5696).
                 Button("Dashboard") { inMain { model.showDashboard() } }
@@ -262,9 +268,7 @@ struct AgentsCommands: Commands {
                     }
                 }
             }
-            if model.flags.isOn(.docs) {
-                Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
-            }
+            Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
             Button(MessagesList.title) { inMain { model.sidebarItem = .messages } }
             // ⌘1…n are the inspector panes, so ⌘0 is next to them (#3986); Actual Size keeps it
             // while a Markdown page is in front.
@@ -372,11 +376,9 @@ struct AgentsCommands: Commands {
             Button("Branch") { act { await model.fork($0.id) } }
                 .keyboardShortcut(MenuKeys.branch)
                 .disabled(agent == nil || agent?.state == .archived)
-            // Under a lead, at the top or under its starter (#7539, flag session-parents).
-            if model.sessionParentsOn {
-                Button(model.parentMenuTitle) { model.movingUnderLead = agent?.id }
-                    .disabled(!(agent.map(model.canSetParent) ?? false))
-            }
+            // Under a lead, at the top or under its starter (#7539).
+            Button(model.parentMenuTitle) { model.movingUnderLead = agent?.id }
+                .disabled(!(agent.map(model.canSetParent) ?? false))
             if model.sessionRefsOn {
                 Button(SessionWorkRefs.editTitle) { model.editingRefs = agent?.id }
                     .disabled(!(agent.map(model.canEditRefs) ?? false))
@@ -403,20 +405,24 @@ struct AgentsCommands: Commands {
                 Button("Dragon Rider (All folders)") { model.bringMainWindowForward(opening: openWindow) }
                     .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
             }
-            Button("Open folder in a new window") {
-                guard let key = model.selectedFolderKey else { return }
-                model.openWindow(forFolder: key, opening: openWindow)
-            }
-            .keyboardShortcut("o", modifiers: [.command, .option])
-            .disabled(folderWindow != nil || model.selectedFolderKey == nil)
-            Menu("Open folder window") {
-                ForEach(foldersInListOrder, id: \.key) { summary in
-                    Button(SidebarOrder.label(summary) { model.hosts.label($0) }) {
-                        model.openWindow(forFolder: summary.key, opening: openWindow)
+            // With project windows on, each project window is listed below by the system, as
+            // "project — section · page" (#8734); a project opens from File ▸ Open Project….
+            if !projectWindowsOn {
+                Button("Open folder in a new window") {
+                    guard let key = model.selectedFolderKey else { return }
+                    model.openWindow(forFolder: key, opening: openWindow)
+                }
+                .keyboardShortcut("o", modifiers: [.command, .option])
+                .disabled(folderWindow != nil || model.selectedFolderKey == nil)
+                Menu("Open folder window") {
+                    ForEach(foldersInListOrder, id: \.key) { summary in
+                        Button(SidebarOrder.label(summary) { model.hosts.label($0) }) {
+                            model.openWindow(forFolder: summary.key, opening: openWindow)
+                        }
                     }
                 }
+                .disabled(foldersInListOrder.isEmpty)
             }
-            .disabled(foldersInListOrder.isEmpty)
             #if DEBUG
             // Each standard component in each state, light and dark (#8629). Debug builds only.
             Button(ComponentGallery.title) { openWindow(id: ComponentGallery.id) }
@@ -532,6 +538,15 @@ struct AgentsCommands: Commands {
             folderWindow.requests.folderSheet = .chooseFolder()
         } else {
             requests.folderSheet = .chooseFolder()
+        }
+    }
+
+    /// File ▸ New Project… (#8734): the folder panel; the new folder's project window opens.
+    private func newProject() {
+        Task {
+            guard let key = await model.newProject() else { return }
+            model.lastProjectWindow = key
+            openWindow(id: ProjectWindowScene.id, value: key)
         }
     }
 
@@ -704,7 +719,9 @@ struct AgentsCommands: Commands {
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
         if projectWindowsOn {
+            add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
             add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
+            add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = .machines; openSettings() }
         }
         add("Add folder…", MenuKeys.addFolder(projectWindows: projectWindowsOn)) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
@@ -719,7 +736,7 @@ struct AgentsCommands: Commands {
         }
         add("Achievements") { model.showAchievements() }
         add("Cost", MenuKeys.cost, keywords: ["spend", "tokens", "time"]) { model.showsSpending = true }
-        add("Docs", when: model.flags.isOn(.docs)) { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
+        add("Docs") { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
         add("Settings…", KeyboardShortcut(","), keywords: ["preferences"]) { openSettings() }
         return actions
     }

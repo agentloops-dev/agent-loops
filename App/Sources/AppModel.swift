@@ -619,8 +619,6 @@ final class AppModel {
 
     /// Open Docs at a place: the list, or a doc's page.
     func showDocs(_ place: DocsPlace = DocsPlace()) {
-        // Docs is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.docs) else { return showDashboard() }
         if place.ref != nil, docsHistory.current == nil { docsHistory.go(DocsPlace()) }
         if place != docsHistory.current { docsHistory.go(place) }
         showsDocs = true
@@ -810,7 +808,7 @@ final class AppModel {
             if folderPage == .archivedSessions { return .archivedSessions(key) }
             if folderPage == .archivedWorkflows { return .archivedWorkflows(key) }
             if folderPage == .mcpServers { return .folderMCPServers(key) }
-            if folderPage == .artifacts, artifactFeaturesOn { return .projectArtifacts(key) }
+            if folderPage == .artifacts { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
             return composing ? .folder(key) : homeItem
@@ -845,7 +843,7 @@ final class AppModel {
             case .archivedWorkflows(let key):
                 showFolderPage(.archivedWorkflows, of: key)
             case .projectArtifacts(let key):
-                if artifactFeaturesOn { showFolderPage(.artifacts, of: key) }
+                showFolderPage(.artifacts, of: key)
             case .folderMCPServers(let key):
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
@@ -926,7 +924,7 @@ final class AppModel {
 
     /// A feature was turned off while its page was open: the home page in its place (#6572).
     func leaveHiddenPages() {
-        if (showsWork && !flags.isOn(.work)) || (showsDocs && !flags.isOn(.docs)) { showDashboard() }
+        if showsWork && !flags.isOn(.work) { showDashboard() }
     }
 
     /// The Dashboard (#5534), the home page (#5696): each work item on this Mac with its sessions,
@@ -1129,6 +1127,8 @@ final class AppModel {
     @ObservationIgnored var openFolderWindow: ((FolderKey) -> Void)?
     /// Brings a project's window forward, or opens it (#8735): as `openFolderWindow`, by project.
     @ObservationIgnored var openProjectWindow: ((ProjectWindowKey) -> Void)?
+    /// Opens File ▸ Open Project…'s window (#8734), for the Dock's menu.
+    @ObservationIgnored var openOpenProject: (() -> Void)?
     /// What a project's window picks when it opens (#8735): a notification clicked while
     /// the window was closed, waiting for the window's state.
     @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
@@ -1147,11 +1147,20 @@ final class AppModel {
     /// Whether the connection is kept by the model rather than by the main window (#8733):
     /// with `project-windows` on, every window can close and the app stays connected.
     @ObservationIgnored private var connectionKept = false
+    /// Whether the model keeps the Dock's badge and face (#8734), and the face it showed last.
+    @ObservationIgnored var dockTileKept = false
+    @ObservationIgnored var dockMood: IconMood?
+    /// The sidebar's groups, made once for each change of the folders, and each window's own
+    /// observed group or folder (#8883). Kept current by `keepProjectGroups()`.
+    @ObservationIgnored let projectGroups = ProjectGroups()
+    @ObservationIgnored var projectGroupsKept = false
 
     /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
     func keepConnected() {
         guard !connectionKept else { return }
         connectionKept = true
+        // The Dock's badge and face too, with no main window to keep them (#8734).
+        keepDockTile()
         Task { await stayConnected() }
     }
 
@@ -1333,7 +1342,7 @@ final class AppModel {
     /// Deliberately not kept with the rest of the form: a worktree is decided per
     /// agent, so it goes back to the folder after every start (FR-004).
     var draftWorktree: WorktreeChoice?
-    /// The lead New Session puts the session under (#7539, flag `session-parents`); nil for none.
+    /// The lead New Session puts the session under (#7539); nil for none.
     var draftParentID: UUID?
     /// What the draft folder's repository has, for the Worktree chooser. Not a
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
@@ -1494,6 +1503,8 @@ final class AppModel {
             return true
         }
         #endif
+        // Once for every window, from the start, not from a view's body (#8883).
+        keepProjectGroups()
     }
     /// Every host the control plane has besides this Mac's, each with a client of its own
     /// over `controlLink` (058, US3): what `HostSet` is for servers reached by ssh from
@@ -3859,7 +3870,9 @@ final class AppModel {
 
         case DaemonAPI.Notification.runtimeAccountChanged:
             guard let account = try? params?.decode(RuntimeAccount.self) else { return }
-            accounts[account.runtimeID] = account
+            // Set only when it changed: every New Session bar reads it, and each start says it
+            // again (#8883).
+            if accounts[account.runtimeID] != account { accounts[account.runtimeID] = account }
             if account.state == .ready { signInsPutAway.remove(account.runtimeID) }
 
         case DaemonAPI.Notification.signInNeeded:

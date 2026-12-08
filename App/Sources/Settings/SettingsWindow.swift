@@ -159,7 +159,7 @@ struct SettingsWindow: View {
         case .bots: control != nil && model.people.you?.isAdmin == true
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
-        // The person's root.sh and setup.sh (#7512), behind the flag machine-scripts.
+        // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
         case .machineScripts: model.showsMachineScriptsSettings
         default: true
         }
@@ -207,7 +207,6 @@ struct SettingsWindow: View {
         case .earlyFeatures:
             FormColumn {
                 Form {
-                    ProjectArtifactsSetting()
                     EarlyFeaturesSection(said: model.partsMaturity)
                 }
                 .paperForm()
@@ -224,7 +223,7 @@ struct SettingsWindow: View {
         case .autoDetect:
             if let control { ControlSettingsView(control: control, page: .autoDetect) }
         case .machineScripts:
-            // A window left on it after the flag went off opens This Mac.
+            // A window left on it when this Mac's host cannot read the scripts opens This Mac.
             if model.showsMachineScriptsSettings { FormColumn { MachineScriptsSettingsView() } } else { FormColumn { MacSettingsView() } }
         case .runtimes:
             HStack(spacing: 0) {

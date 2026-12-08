@@ -4194,7 +4194,7 @@
         },
         "broadcastReachable": {
           "type": "integer",
-          "description": "Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on."
+          "description": "Sessions that would match a new broadcast now. Sent for labelled workflows."
         },
         "broadcastsReadAt": {
           "$ref": "core.schema.json#/definitions/WireDate",

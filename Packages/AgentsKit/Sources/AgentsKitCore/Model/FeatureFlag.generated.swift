@@ -4,51 +4,33 @@
 /// The feature flags in work, from Packages/Wire/feature-flags.json (#6254). FeatureFlag.swift
 /// says where each one is kept and how a client reads it.
 public enum FeatureFlag: String, CaseIterable, Sendable {
-    /// Commit trailers (#6373).
-    case commitTrailers = "commit-trailers"
     /// Dashboard (#6572).
     case dashboard = "dashboard"
-    /// Docs (#6572).
-    case docs = "docs"
-    /// Labelled workflows (#6951).
-    case labelledWorkflows = "labelled-workflows"
     /// Lane and issue leads (#7946).
     case laneLeads = "lane-leads"
-    /// Machine scripts (#7151).
-    case machineScripts = "machine-scripts"
     /// Meeting mode (#7327).
     case meetingMode = "meeting-mode"
     /// Paper, sharpened (#8718).
     case paperSharpened = "paper-sharpened"
     /// Project windows (#8729).
     case projectWindows = "project-windows"
-    /// Session parents (#7535).
-    case sessionParents = "session-parents"
     /// Session work and capacity (#7932).
     case sessionRefs = "session-refs"
     /// Session summary (#7318).
     case sessionSummary = "session-summary"
-    /// Store sizes (#6907).
-    case storeSizes = "store-sizes"
     /// Work (#6572).
     case work = "work"
 
     /// What Settings calls it.
     public var title: String {
         switch self {
-        case .commitTrailers: "Commit trailers"
         case .dashboard: "Dashboard"
-        case .docs: "Docs"
-        case .labelledWorkflows: "Labelled workflows"
         case .laneLeads: "Lane and issue leads"
-        case .machineScripts: "Machine scripts"
         case .meetingMode: "Meeting mode"
         case .paperSharpened: "Paper, sharpened"
         case .projectWindows: "Project windows"
-        case .sessionParents: "Session parents"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
-        case .storeSizes: "Store sizes"
         case .work: "Work"
         }
     }
@@ -56,19 +38,13 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// What it turns on, in one line.
     public var about: String {
         switch self {
-        case .commitTrailers: "The Commit trailers group in Agents ▸ Policy: the trailers on each agent's commits."
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
-        case .docs: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page."
-        case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
-        case .machineScripts: "On the Mac and web: approve root.sh and setup.sh for new machines. The set-up steps show progress and failures."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .paperSharpened: "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718)."
         case .projectWindows: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front."
-        case .sessionParents: "Put a session under a lead or director: in New Session, and by a drag in the sidebar. On the Mac."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
-        case .storeSizes: "Reports ▸ Store sizes on the web page: how large each data store is, and how much of its limits it uses."
         case .work: "Work in the sidebar: issues, pull requests, releases, deploys and the timeline."
         }
     }
@@ -76,19 +52,13 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// The issue of the feature in work.
     public var issue: Int {
         switch self {
-        case .commitTrailers: 6373
         case .dashboard: 6572
-        case .docs: 6572
-        case .labelledWorkflows: 6951
         case .laneLeads: 7946
-        case .machineScripts: 7151
         case .meetingMode: 7327
         case .paperSharpened: 8718
         case .projectWindows: 8729
-        case .sessionParents: 7535
         case .sessionRefs: 7932
         case .sessionSummary: 7318
-        case .storeSizes: 6907
         case .work: 6572
         }
     }

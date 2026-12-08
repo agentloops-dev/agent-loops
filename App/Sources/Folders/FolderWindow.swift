@@ -132,6 +132,7 @@ extension AppModel {
     func keepWindowOpeners(_ openWindow: OpenWindowAction) {
         openFolderWindow = { [weak self] key in self?.openWindow(forFolder: key, opening: openWindow) }
         openProjectWindow = { key in openWindow(id: ProjectWindowScene.id, value: key) }
+        openOpenProject = { openWindow(id: OpenProjectScene.id) }
     }
 
     /// A session in its project's window with `project-windows` on (#8735): the window
@@ -396,7 +397,6 @@ struct FolderWindowColumns: View {
                     }
                 }
                 .environment(\.poppedChat, chat)
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.paneWidth = $0 }
                 .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()
             }
@@ -490,6 +490,27 @@ private struct FolderWindowSidebar: View {
     }
 
     var body: some View {
+        // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
+        // list draws its rows over its inset, so the last rows showed through Project Settings.
+        VStack(spacing: 0) {
+            sessions
+            settingsFooter
+        }
+        .background(Paper.sidebar)
+        .toolbar {
+            ToolbarItem { FolderNewSessionButton(window: window) }
+                .paperToolbarBackground()
+        }
+        .onAppear { folds.set(summary.key, open: true) }
+        .onChange(of: picked) { _, picks in
+            if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }
+        }
+        .onChange(of: window.pick, initial: true) { _, pick in
+            if let pick, !picked.contains(pick) { picked = [pick] }
+        }
+    }
+
+    private var sessions: some View {
         List(selection: $picked) {
             if isProject {
                 // The machine and account cards, the same in every window (#8731).
@@ -509,33 +530,25 @@ private struct FolderWindowSidebar: View {
         .environment(\.sidebarRowSize, .small)
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button {
-                    window.requests.projectSettings = .general
-                } label: {
-                    Label(ProjectSettingsWords.menuItem, icon: "gearshape")
-                }
-                .buttonStyle(.paper)
-                .foregroundStyle(.secondary)
-                Spacer()
+    }
+
+    /// Project Settings, at the foot of the sidebar on its own solid ground (#8891).
+    private var settingsFooter: some View {
+        HStack {
+            // A cog with no words (#8908); the menu item has the key, the help tag shows it.
+            Button {
+                window.requests.projectSettings = .general
+            } label: {
+                Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
             }
-            .appText(.supporting)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .overlay(alignment: .top) { Divider() }
+            .paperIconButton()
+            .help(ProjectSettingsWords.footerHelp)
+            Spacer()
         }
-        .toolbar {
-            ToolbarItem { FolderNewSessionButton(window: window) }
-                .paperToolbarBackground()
-        }
-        .onAppear { folds.set(summary.key, open: true) }
-        .onChange(of: picked) { _, picks in
-            if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }
-        }
-        .onChange(of: window.pick, initial: true) { _, pick in
-            if let pick, !picked.contains(pick) { picked = [pick] }
-        }
+        .appText(.supporting)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -704,7 +717,12 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        guard let model = Self.model, model.openFolderWindow != nil else { return nil }
+        guard let model = Self.model else { return nil }
+        // One window per project (#8734): its windows, New Session, Open Project… and Open Recent.
+        if model.projectWindowsOn, model.openProjectWindow != nil {
+            return ProjectDockMenu.menu(model: model, target: self)
+        }
+        guard model.openFolderWindow != nil else { return nil }
         let menu = NSMenu()
         let folders = SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers)
         for summary in folders {
@@ -721,6 +739,32 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
         guard let stored = item.representedObject as? String, let key = FolderKey(stored: stored) else { return }
         NSApp.activate()
         Self.model?.openFolderWindow?(key)
+    }
+
+    /// A project window, or a recent project, from the Dock (#8734).
+    @MainActor @objc func openProject(_ item: NSMenuItem) {
+        guard let stored = item.representedObject as? String, let key = ProjectWindowKey(stored: stored) else { return }
+        NSApp.activate()
+        Self.model?.lastProjectWindow = key
+        Self.model?.openProjectWindow?(key)
+    }
+
+    /// New Session in the last-used project, from the Dock (#8734).
+    @MainActor @objc func newSession(_ item: NSMenuItem) {
+        guard let stored = item.representedObject as? String, let key = ProjectWindowKey(stored: stored) else { return }
+        NSApp.activate()
+        Self.model?.newSessionInProject(key)
+    }
+
+    /// Open Project…, from the Dock (#8734).
+    @MainActor @objc func showOpenProject(_ item: NSMenuItem) {
+        NSApp.activate()
+        Self.model?.openOpenProject?()
+    }
+
+    /// Open Recent ▸ Clear Menu, from the Dock (#8734).
+    @MainActor @objc func clearRecent(_ item: NSMenuItem) {
+        Self.model?.recentProjects.clear()
     }
 }
 

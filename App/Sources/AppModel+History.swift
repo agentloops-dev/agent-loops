@@ -42,8 +42,6 @@ extension AppModel {
             return work.folder(key).map { !$0.folder.isArchived } ?? false
         case .work:
             return flags.isOn(.work)
-        case .docs:
-            return flags.isOn(.docs)
         case .dashboard:
             return flags.isOn(.dashboard)
         default:

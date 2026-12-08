@@ -43,7 +43,6 @@ func TestBroadcastHoldQueuesAgentStartsUntilEnd(t *testing.T) {
 	url := store.FolderURL(dir)
 	writeLabelledWorkflow(t, dir, "pause", holdWorkflow)
 	approveAll(t, c, url)
-	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 	var summary wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 3, "workflows/run", map[string]any{"folder": url, "workflowID": "pause"}), &summary)
 	if len(summary.Broadcasts) != 1 {

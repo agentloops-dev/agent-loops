@@ -45,7 +45,7 @@ Check the build and say whether it is green.
 | `agent:` `standing` | | Each run goes to the workflow's own agent, which keeps its conversation from run to run. |
 | `on:` `once` | `at:`, and optionally `time-zone:` and `grace:` | An alarm (#4966): runs once, at a set time, then archives itself. **At** is a date and a time, such as `"2026-11-13T09:15"`, in **time-zone** (an IANA name such as `Europe/London`), else in your time zone; a time with an offset, such as `"2026-11-13T09:15:00+01:00"`, is that instant. **Grace** is how late it may still run, from `1m` to `7d`; without it, an hour. When the time comes while the Mac is off or asleep or Dragon Rider is stopped, it runs on wake or restart if it is still inside its grace; past it, it does not run: it is archived as missed (`workflow.refused`, `missed_while_closed`). Archived, the file stays, and its page keeps when it ran, what it started and how late. An alarm still waits for your approval, but it is on as soon as you approve it (Alex, 2026-11-12): approved after its time but inside its grace, it runs at once. `manage_workflows` refuses an alarm already past its grace. Its page shows the time it is due, and after it ran, "by its one-time alarm, 12 minutes late". It runs on each machine that runs the folder's workflows, as a schedule does, and is not sent to a bot's machines (`runs-on:` with a bot's name). |
 | `agent:` `triggering` | | Each run goes to the agent that set it off. For an event, it is the agent the event is about. A schedule, or an event with no agent, has no such agent, so it does not run. |
-| `agent:` `labelled` | `to:`, and optionally `deliver:` | Each run starts no agent: it sends the file's words to the sessions of the folder that match `to:`. Behind **Labelled workflows** in Settings ▸ This app ▸ Early Features. See [Send to labelled sessions](#send-to-labelled-sessions). |
+| `agent:` `labelled` | `to:`, and optionally `deliver:` | Each run starts no agent: it sends the file's words to the sessions of the folder that match `to:`. See [Send to labelled sessions](#send-to-labelled-sessions). |
 | `to:` | `labels:` or `event-credential:`, with optional filters | For `agent: labelled` only, and it needs it: a file with `agent: labelled` and no `to:` stops the workflow, and its page says why. A session matches when it has every label in `labels:`, none of `not-labels:`, ran on `runtime:` (the runtime Auto picked, on Auto), and is on `account:`, an account profile's id, or `default` for the runtime's own sign-in. |
 | `to: event-credential:` | `true` or `false` | With `true`, send to sessions that use the runtime and account in the trigger event. The event must supply both values. You can omit `labels:` or use it to limit delivery further. |
 | `deliver:` | `next-turn`, `steer` or `wake` | For `agent: labelled` only. Without it, `next-turn`. See [Send to labelled sessions](#send-to-labelled-sessions). |
@@ -285,9 +285,7 @@ Draft release notes from the commits since the last tag.
 ## Send to labelled sessions
 
 A workflow with `agent: labelled` sends its words to sessions that are already there, and
-starts none (#6954, epic #6951). Turn on **Labelled workflows** in Settings ▸ This app ▸
-Early Features first: with it off, a run sends nothing, and the workflow's page says the
-feature is off.
+starts none (#6954, epic #6951).
 
 ```markdown
 ---

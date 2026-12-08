@@ -27,11 +27,11 @@ struct SidebarView: View {
     var body: some View {
         HStack(spacing: 0) {
             ResizeHandle(windowWidth: windowWidth)
-            // Capped here as well as when it opens: a width chosen when the inspector
-            // shared the whole window is too much for the chat's column alone, and the
-            // conversation keeps its minimum whatever was stored.
+            // Held inside the room's limits here as well as when it opens and is dragged:
+            // the window narrows and widens under a width kept, and the session and the
+            // inspector each keep their third whatever was stored (#8903).
             content
-                .frame(width: min(frame.width, SidebarFrame.maximumWidth(inWindowOf: windowWidth)))
+                .frame(width: SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth))
         }
         .background(Paper.ground)
     }
@@ -202,7 +202,8 @@ private struct ResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
-                        let start = widthWhenDragBegan ?? frame.width
+                        let start = widthWhenDragBegan
+                            ?? SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth)
                         widthWhenDragBegan = start
                         frame.setWidth(start - value.translation.width,
                                        inWindowOf: windowWidth)

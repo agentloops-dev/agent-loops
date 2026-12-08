@@ -18,11 +18,6 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 	if person == "" || (node.Kind != lineage.KindArtifact && node.Kind != lineage.KindDeploy) {
 		return node, nil
 	}
-	enabled, err := m.artifactFeaturesEnabled(ctx, person)
-	if err != nil || !enabled {
-		return node, err
-	}
-
 	var links []wire.LineageLink
 	if node.Kind == lineage.KindArtifact {
 		ref, err := artifacts.ParseRef(node.Ref)

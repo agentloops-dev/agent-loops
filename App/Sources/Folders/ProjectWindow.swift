@@ -31,10 +31,10 @@ struct ProjectWindow: View {
     /// every machine of the project is offline, and what the toast names when it is gone.
     @SceneStorage("projectWindow.snapshot") private var storedSnapshot = ""
 
-    /// The project's folders, the one on this Mac first, in the sidebar's order.
+    /// The project's folders, the one on this Mac first, in the sidebar's order: its own
+    /// observed group, so a change in another project does not draw this window again (#8883).
     private var group: SidebarProjects.Group? {
-        guard let key else { return nil }
-        return key.group(in: SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers)))
+        key.flatMap { model.projectGroup($0) }
     }
 
     var body: some View {
@@ -67,6 +67,8 @@ struct ProjectWindow: View {
         .navigationTitle(AppCheckout.windowTitle(group.map(title) ?? snapshot?.title))
         .navigationSubtitle(group == nil && snapshot == nil ? "" : subtitle)
         .focusedSceneValue(\.folderWindow, window)
+        // Window ▸ "project — section · page" (#8734).
+        .projectWindowsMenuItem()
         .tint(Paper.accent)
     }
 
@@ -114,14 +116,20 @@ struct ProjectWindow: View {
     /// What it keeps for the next start-up, and what it does when its project is gone (#8730).
     private func restoring(_ content: some View, group: SidebarProjects.Group?, snapshot: ProjectWindowSnapshot?,
                            state: ProjectWindowRestore.State) -> some View {
-        let next: ProjectWindowSnapshot? = group.map(self.snapshot)
+        // Not the rows: reading them in the body drew the window again for each session's
+        // change (#8883). They are kept when the pick changes or the window goes.
+        let shape = group.map { SnapshotShape(title: title($0), folders: $0.folders.map(\.key)) }
         return content
             .onChange(of: window?.pick) { _, pick in
                 if let kept = ProjectWindowPick.stored(pick) { storedPick = kept }
+                keepSnapshot()
             }
-            // Kept while its folders are here.
-            .onChange(of: next, initial: true) { _, next in
-                if let next { storedSnapshot = next.stored }
+            // Kept while its folders are here: when they change, and when it opens.
+            .onChange(of: shape, initial: true) { keepSnapshot() }
+            .onChange(of: appearsActive) { if !appearsActive { keepSnapshot() } }
+            .onDisappear { keepSnapshot() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                keepSnapshot()
             }
             // Whether its project is still there, when none of its folders is.
             .task(id: RemovedCheck(key: key, live: group != nil, foldersLoaded: model.hasLoadedFolders)) {
@@ -138,6 +146,19 @@ struct ProjectWindow: View {
                 model.bringMainWindowForward(opening: openWindow)
                 dismiss()
             }
+    }
+
+    /// What, when it changes, makes the window keep its snapshot again.
+    private struct SnapshotShape: Equatable {
+        let title: String
+        let folders: [FolderKey]
+    }
+
+    /// Keeps the snapshot for the next start-up, while its folders are here.
+    private func keepSnapshot() {
+        guard let group else { return }
+        let stored = snapshot(group).stored
+        if stored != storedSnapshot { storedSnapshot = stored }
     }
 
     private struct RemovedCheck: Equatable {
@@ -163,13 +184,13 @@ struct ProjectWindow: View {
             pending: { $0 == .mac ? !model.hasLoadedFolders : model.hosts.isOffline($0) })
     }
 
-    /// The window as the next start-up shows it before its data loads.
+    /// The window as the next start-up shows it before its data loads: the project's newest
+    /// rows, of every folder (#8883).
     private func snapshot(_ group: SidebarProjects.Group) -> ProjectWindowSnapshot {
-        let folders = [group.main] + group.others
-        let rows = folders.flatMap { folder in
-            AgentGroup.allCases.flatMap { model.work.agents(in: folder.key, group: $0) }
-                .map { ProjectWindowSnapshot.Row(id: $0.id, title: $0.title ?? "Untitled", folder: folder.key) }
-        }
+        let folders = group.folders
+        let rows = ProjectWindowSnapshot.rows(folders.map { folder in
+            (key: folder.key, agents: AgentGroup.allCases.flatMap { model.work.agents(in: folder.key, group: $0) })
+        })
         return ProjectWindowSnapshot(title: title(group),
                                      folders: folders.map { .init(key: $0.key, name: $0.name) },
                                      rows: rows)
