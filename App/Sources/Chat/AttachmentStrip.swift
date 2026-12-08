@@ -38,7 +38,7 @@ struct AttachmentStrip: View {
                     .appText(.supporting)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .paperRaised(in: .capsule)
+                    .paperPill()
                     .help(attachment.displayName)
                 }
             }

@@ -142,7 +142,7 @@ private struct ResourceRow: View {
                             .appText(.fine).fontWeight(.semibold)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
-                            .paperRaised(in: Capsule())
+                            .paperPill()
                     }
                 }
                 if let declared = state.declared {

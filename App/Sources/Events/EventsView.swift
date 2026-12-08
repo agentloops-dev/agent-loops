@@ -201,7 +201,7 @@ struct EventsView: View {
                         .appText(.fine)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .paperRaised(in: Capsule())
+                        .paperRaised(in: Capsule()) // design-token-ignore pill-shadow: It floats over the list.
                         .padding(.top, 8)
                     }
                 }
@@ -318,7 +318,7 @@ struct EventsView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(on ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear), in: Capsule())
-                    .paperRaised(in: Capsule())
+                    .paperPill()
                     .contentShape(Capsule())
             }
             .paperRowButton()
