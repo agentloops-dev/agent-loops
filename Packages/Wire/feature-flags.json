@@ -26,6 +26,12 @@
       "issue": 8729
     },
     {
+      "name": "section-rail",
+      "title": "Section rail",
+      "about": "On the Mac, in a project's window (with project-windows on): a rail of five sections at the left (Sessions, Work, Machines, Reports and Status), and the sidebar lists one section at a time.",
+      "issue": 8559
+    },
+    {
       "name": "session-refs",
       "title": "Session work and capacity",
       "about": "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits.",
