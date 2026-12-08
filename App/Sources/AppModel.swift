@@ -1342,7 +1342,7 @@ final class AppModel {
     /// Deliberately not kept with the rest of the form: a worktree is decided per
     /// agent, so it goes back to the folder after every start (FR-004).
     var draftWorktree: WorktreeChoice?
-    /// The lead New Session puts the session under (#7539, flag `session-parents`); nil for none.
+    /// The lead New Session puts the session under (#7539); nil for none.
     var draftParentID: UUID?
     /// What the draft folder's repository has, for the Worktree chooser. Not a
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
