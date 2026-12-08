@@ -14,7 +14,7 @@ import (
 
 // artifactAgent is artifacts/agent (#5959): a machine publishes or reads artifacts for one
 // of its sessions. It acts as the machine's owner, in the project of a folder the machine
-// joined, and only when the owner turned on Artifacts.
+// joined.
 func (m *Methods) artifactAgent(ctx context.Context, host string, params json.RawMessage) (any, error) {
 	ask, err := require[wire.ArtifactAgentAsk](params, "ArtifactAgentAsk")
 	if err != nil {
@@ -33,18 +33,11 @@ func (m *Methods) artifactAgent(ctx context.Context, host string, params json.Ra
 	if m.records.Host(host) == nil || person == "" || m.s.suspended(person) {
 		return nil, fail(notPermitted, "Only a joined machine publishes or reads artifacts for its sessions.")
 	}
-	enabled, err := m.artifactFeaturesEnabled(ctx, person)
-	if err != nil {
-		return nil, err
-	}
-	if !enabled {
-		return nil, fail(notSupported, "Turn on Artifacts in Settings to publish and read artifacts.")
-	}
 	topic, err := m.artifactAgentTopic(ask)
 	if err != nil {
 		return nil, err
 	}
-	if err := m.artifactBrowseAccess(ctx, topic, person, enabled); err != nil {
+	if err := m.artifactBrowseAccess(ctx, topic, person); err != nil {
 		return nil, err
 	}
 	folders, err := m.s.joinedFolders(ctx)
@@ -65,7 +58,7 @@ func (m *Methods) artifactAgent(ctx context.Context, host string, params json.Ra
 		get := *ask.Get
 		get.ProjectScoped = new(true)
 		raw, _ := json.Marshal(get)
-		got, err := m.getArtifact(ctx, raw, person, enabled)
+		got, err := m.getArtifact(ctx, raw, person)
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +66,7 @@ func (m *Methods) artifactAgent(ctx context.Context, host string, params json.Ra
 		return wire.ArtifactAgentResult{Got: &out}, nil
 	case ask.List != nil:
 		raw, _ := json.Marshal(*ask.List)
-		page, err := m.listArtifacts(ctx, raw, person, enabled)
+		page, err := m.listArtifacts(ctx, raw, person)
 		if err != nil {
 			return nil, err
 		}
@@ -83,7 +76,7 @@ func (m *Methods) artifactAgent(ctx context.Context, host string, params json.Ra
 		versions := *ask.Versions
 		versions.ProjectScoped = new(true)
 		raw, _ := json.Marshal(versions)
-		page, err := m.artifactVersions(ctx, raw, person, enabled)
+		page, err := m.artifactVersions(ctx, raw, person)
 		if err != nil {
 			return nil, err
 		}

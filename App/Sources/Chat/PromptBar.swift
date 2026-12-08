@@ -97,7 +97,9 @@ struct PromptBar: View {
         guard folderIsFixed, let key = folderKey else {
             return .newAgent(folder: nil)
         }
-        return .newSession(in: key, folders: model.liveFolders)
+        // Its folder alone, so the bar does not draw again for every folder's change (#8883).
+        let live = model.observedFolder(key).flatMap { $0.folder.isArchived ? nil : $0 }
+        return .newSession(in: key, folders: live.map { [$0] } ?? [])
     }
 
     // MARK: What the agent thinks you might ask
@@ -273,8 +275,14 @@ struct PromptBar: View {
         // Until a folder is chosen, the first agent to arrive names it. After that,
         // another folder's agent arriving is not a reason to list this one's
         // worktrees again (#285).
-        .onChange(of: model.work.agentCount) { prepareWhenFolderChanges() }
-        .onChange(of: draftFolderAgentCount) { loadWorktreesWhenFolderChanges() }
+        // In a view of their own, so a new session in the draft's folder, or in any folder,
+        // draws that view again and not this bar, in every window (#8883).
+        .background {
+            if isNew {
+                DraftFolderWatch(host: folderHost, onAgentArrived: prepareWhenFolderChanges,
+                                 onFolderAgentsChanged: loadWorktreesWhenFolderChanges)
+            }
+        }
         .modifier(KeepsDrafts(text: $text, attachments: $attachments,
                               lostSomething: $draftLostSomething, key: draftKey))
             // After an error stop, "Carry on" waits in an empty bar.
@@ -892,7 +900,7 @@ struct PromptBar: View {
     }
 
     private func owned(in folder: URL?, agentID: UUID?) async -> [DaemonAPI.OwnedDocument] {
-        guard let folder, model.artifactFeaturesOn else { return [] }
+        guard let folder else { return [] }
         if let ownedDocuments, ownedDocuments.folder == folder, Date().timeIntervalSince(ownedDocuments.at) < 60 {
             return ownedDocuments.documents
         }
@@ -1343,7 +1351,8 @@ struct PromptBar: View {
             .accessibilityLabel("Charge to")
             // Level with the pills beside it; the caption hangs below.
             .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
-            if let caption = PromptBarFolder.caption(model.work.folder(folderKey), projectName: model.projectNames.name(of:)) {
+            // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
+            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey), projectName: model.projectNames.name(of:)) {
                 Text(caption)
                     .appText(.fine)
                     .foregroundStyle(.secondary)
@@ -1505,14 +1514,6 @@ struct PromptBar: View {
 
     private func runtimeName(_ id: String) -> String {
         PromptWords.runtimeName(id)
-    }
-
-    /// How many agents the draft's folder holds. Moves when that folder does, and
-    /// not when any other does (#285).
-    private var draftFolderAgentCount: Int {
-        guard isNew, let folder = model.draftCwd else { return 0 }
-        let counts = model.work.counts(in: FolderKey(host: folderHost, folder: folder))
-        return counts.values.reduce(0, +)
     }
 
     private func prepareWhenFolderChanges() {
@@ -1794,5 +1795,33 @@ private struct OnReachable: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: reachable) { _, now in if now { act() } }
+    }
+}
+
+/// What a new session's bar does when sessions arrive (#8883): until a folder is chosen, the
+/// first agent to arrive names it; after that, a new session in the draft's folder lists its
+/// worktrees again. It reads the counts itself, so they draw only this empty view again.
+private struct DraftFolderWatch: View {
+    @Environment(AppModel.self) private var model
+    /// The machine of the bar's folder: its window's, else the main window's (#8884).
+    let host: MachineRef
+    let onAgentArrived: () -> Void
+    let onFolderAgentsChanged: () -> Void
+
+    /// Every session's count, read only while no folder is chosen: another folder's agent
+    /// arriving is not a reason to list this one's worktrees again (#285).
+    private var agentCount: Int { model.draftCwd == nil ? model.work.agentCount : -1 }
+
+    /// How many agents the draft's folder holds. Moves when that folder does, and not when
+    /// any other does (#285).
+    private var draftFolderAgentCount: Int {
+        guard let folder = model.draftCwd else { return 0 }
+        return model.work.counts(in: FolderKey(host: host, folder: folder)).values.reduce(0, +)
+    }
+
+    var body: some View {
+        Color.clear
+            .onChange(of: agentCount) { onAgentArrived() }
+            .onChange(of: draftFolderAgentCount) { onFolderAgentsChanged() }
     }
 }

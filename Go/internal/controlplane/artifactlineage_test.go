@@ -18,12 +18,6 @@ func TestArtifactLineagePinsSubjectsAndDeploys(t *testing.T) {
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	host := p.host("BUILD-MAC")
 	_, admin := p.client("Window")
-	setFlag := func(client *controllink.Session, on bool) {
-		t.Helper()
-		value, err := json.Marshal(map[string]bool{"artifacts": on})
-		must(t, err)
-		call(t, client, "", "user/setSettings", wire.UserSettingsPart{Part: wire.UserSettingsPartNameArtifactFeatures, Value: value})
-	}
 	kind := wire.ArtifactKindBuild
 	layer := wire.ArtifactLayerPut{MediaType: "text/plain", Title: "build", Data: []byte("output")}
 	put := func(request wire.ArtifactPut) wire.ArtifactPutResult {
@@ -35,10 +29,6 @@ func TestArtifactLineagePinsSubjectsAndDeploys(t *testing.T) {
 	}
 	base := put(wire.ArtifactPut{Topic: "project", ID: "base", Kind: &kind})
 	buildRequest := wire.ArtifactPut{Topic: "project", ID: "output", Kind: &kind, Subject: &base.Artifact.Ref, Layers: []wire.ArtifactLayerPut{layer}}
-	if got := callError(t, admin, "", "artifacts/put", buildRequest); !strings.Contains(got, "Turn on") {
-		t.Fatalf("subject write with flag off: %s", got)
-	}
-	setFlag(admin, true)
 	crossTopic := buildRequest
 	crossTopic.Topic = "other"
 	if got := callError(t, admin, "", "artifacts/put", crossTopic); !strings.Contains(got, "same topic") {
@@ -89,15 +79,7 @@ func TestArtifactLineagePinsSubjectsAndDeploys(t *testing.T) {
 		}
 	}
 	member := p.invite(admin, "Bea", wire.UserRoleMember)
-	setFlag(member.window, true)
 	if graph := walk(member.window, built); len(graph.Links) != 0 {
 		t.Fatalf("member saw another project's lineage: %+v", graph.Links)
-	}
-	setFlag(admin, false)
-	if graph := walk(admin, built); len(graph.Links) != 0 {
-		t.Fatalf("artifact lineage available with flag off: %+v", graph.Links)
-	}
-	if graph := walk(admin, deploy); len(graph.Links) != 0 {
-		t.Fatalf("deploy artifact links available with flag off: %+v", graph.Links)
 	}
 }

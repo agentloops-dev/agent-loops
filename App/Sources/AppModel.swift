@@ -808,7 +808,7 @@ final class AppModel {
             if folderPage == .archivedSessions { return .archivedSessions(key) }
             if folderPage == .archivedWorkflows { return .archivedWorkflows(key) }
             if folderPage == .mcpServers { return .folderMCPServers(key) }
-            if folderPage == .artifacts, artifactFeaturesOn { return .projectArtifacts(key) }
+            if folderPage == .artifacts { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
             return composing ? .folder(key) : homeItem
@@ -843,7 +843,7 @@ final class AppModel {
             case .archivedWorkflows(let key):
                 showFolderPage(.archivedWorkflows, of: key)
             case .projectArtifacts(let key):
-                if artifactFeaturesOn { showFolderPage(.artifacts, of: key) }
+                showFolderPage(.artifacts, of: key)
             case .folderMCPServers(let key):
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
@@ -1150,6 +1150,10 @@ final class AppModel {
     /// Whether the model keeps the Dock's badge and face (#8734), and the face it showed last.
     @ObservationIgnored var dockTileKept = false
     @ObservationIgnored var dockMood: IconMood?
+    /// The sidebar's groups, made once for each change of the folders, and each window's own
+    /// observed group or folder (#8883). Kept current by `keepProjectGroups()`.
+    @ObservationIgnored let projectGroups = ProjectGroups()
+    @ObservationIgnored var projectGroupsKept = false
 
     /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
     func keepConnected() {
@@ -1499,6 +1503,8 @@ final class AppModel {
             return true
         }
         #endif
+        // Once for every window, from the start, not from a view's body (#8883).
+        keepProjectGroups()
     }
     /// Every host the control plane has besides this Mac's, each with a client of its own
     /// over `controlLink` (058, US3): what `HostSet` is for servers reached by ssh from
@@ -3864,7 +3870,9 @@ final class AppModel {
 
         case DaemonAPI.Notification.runtimeAccountChanged:
             guard let account = try? params?.decode(RuntimeAccount.self) else { return }
-            accounts[account.runtimeID] = account
+            // Set only when it changed: every New Session bar reads it, and each start says it
+            // again (#8883).
+            if accounts[account.runtimeID] != account { accounts[account.runtimeID] = account }
             if account.state == .ready { signInsPutAway.remove(account.runtimeID) }
 
         case DaemonAPI.Notification.signInNeeded:
