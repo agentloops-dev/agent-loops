@@ -137,6 +137,8 @@ func (d *Daemon) register() {
 	d.registerUserScope()
 	d.registerQuestionsAndRuntimes()
 	d.registerAgentCalls()
+	// Last: it wraps the handlers above of the methods that name a record (#8959).
+	d.checkRecordsInProject()
 }
 
 // registerQuestionsAndRuntimes serves questions and runtime calls.

@@ -43,17 +43,23 @@ func (d *Daemon) registerLineageSessions() {
 		if r.Number <= 0 {
 			return wire.LineageSessions{}, Invalid("lineage/sessions: an issue number is 1 or more")
 		}
-		return d.sessionsOnIssue(int(r.Number)), nil
+		project, err := askedProject(r.Project)
+		if err != nil {
+			return wire.LineageSessions{}, err
+		}
+		return d.sessionsOnIssueIn(int(r.Number), project), nil
 	})
 }
 
-// issueNodes is #n in the forge repo of each of this machine's folders, each once.
-func (d *Daemon) issueNodes(n int) []wire.LineageNode {
+// issueNodes is #n in the forge repo of each of this machine's folders, each once: of the
+// folders in project only, when it is not "" (#8959).
+func (d *Daemon) issueNodes(n int, project string) []wire.LineageNode {
 	seen := map[forgeRepo]bool{}
 	var out []wire.LineageNode
 	for _, p := range d.Store.Folders() {
-		r := d.folderRepo(store.FolderPath(p.Folder))
-		if r.forge == "" || seen[r] {
+		folder := store.FolderPath(p.Folder)
+		r := d.folderRepo(folder)
+		if r.forge == "" || seen[r] || project != "" && projectOfFolder(folder) != project {
 			continue
 		}
 		seen[r] = true
@@ -64,7 +70,11 @@ func (d *Daemon) issueNodes(n int) []wire.LineageNode {
 
 // sessionsOnIssue is lineage/sessions. Ended links count: a session that worked on an issue
 // stays one of its sessions, as the cost rollup counts it.
-func (d *Daemon) sessionsOnIssue(n int) wire.LineageSessions {
+func (d *Daemon) sessionsOnIssue(n int) wire.LineageSessions { return d.sessionsOnIssueIn(n, "") }
+
+// sessionsOnIssueIn is sessionsOnIssue of the repositories of project's folders only, when
+// project is not "": lineage/sessions names an issue by its number alone (#8959).
+func (d *Daemon) sessionsOnIssueIn(n int, project string) wire.LineageSessions {
 	out := wire.LineageSessions{Matches: []wire.LineageSessionMatch{}}
 	limited := false
 	seen := map[string]bool{}
@@ -81,7 +91,7 @@ func (d *Daemon) sessionsOnIssue(n int) wire.LineageSessions {
 		out.Matches = append(out.Matches, wire.LineageSessionMatch{AgentID: wire.UUID(id), On: on})
 	}
 	graph := d.lineage()
-	for _, root := range d.issueNodes(n) {
+	for _, root := range d.issueNodes(n, project) {
 		issues := []wire.LineageNode{root}
 		children, more := subIssueNodes(graph, root)
 		if more {
