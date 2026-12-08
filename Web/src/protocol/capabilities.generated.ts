@@ -227,6 +227,7 @@ export const enum Capability {
   preferences1 = "preferences/1",
   presence1 = "presence/1",
   processes1 = "processes/1",
+  projectScope1 = "project.scope/1",
   projectsBoards1 = "projects.boards/1",
   projectsRepository1 = "projects.repository/1",
   projectsSessions1 = "projects.sessions/1",
@@ -1217,6 +1218,7 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     Capability.machineAccounts1,
     Capability.user3,
     Capability.user6,
+    Capability.projectScope1,
   ],
   host: [
     Capability.hostWire1,
@@ -1245,5 +1247,6 @@ export const DeclaredCapabilities: Readonly<Record<string, readonly Capability[]
     Capability.hostUserParts1,
     Capability.providersCarry4,
     Capability.providersCarry2,
+    Capability.projectScope1,
   ],
 };

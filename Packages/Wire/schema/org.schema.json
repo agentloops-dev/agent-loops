@@ -321,6 +321,10 @@
     "AnswerSandboxRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1529,6 +1533,10 @@
       "type": "object",
       "description": "The live tile's latest look at the Mac's screen while an agent holds the screen lease (#3004, US4, FR-011): a downscaled JPEG of the whole screen, base64, or, while the screen is locked, locked and no image (FR-012). Sent only to the clients showing that agent, never recorded, never replayed (FR-016).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1800,6 +1808,10 @@
       "type": "object",
       "description": "env/changed (#5259): a file of variables changed on this machine, so the Environment page reads env/list again. folder is the folder whose .agents/env changed; yours is ~/.agents/env.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "folder": {
           "type": "string",
           "description": "The folder, as a path, whose .agents/env changed."
@@ -1886,6 +1898,10 @@
       "type": "object",
       "description": "env/list (#5259). With folder, only ~/.agents/env and that folder's file.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string",
           "description": "A folder, as a path or a file URL."
@@ -1897,6 +1913,10 @@
       "type": "object",
       "description": "env/resolve (#5259): a folder, or a running session's folder.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string",
           "description": "A folder, as a path or a file URL."
@@ -2013,6 +2033,10 @@
       "type": "object",
       "description": "env/write (#5259): add, change or remove one variable of a folder's .agents/env, keeping the other lines and comments. The file is left not committed. ~/.agents/env is the person's settings: a client changes it with user/setSettings, part environment. Refused when the name is not allowed in a repo's file or the value looks like a secret.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string",
           "description": "The folder, as a path or a file URL."
@@ -2065,6 +2089,10 @@
       "type": "object",
       "description": "git/trailers (#6365): the session whose folder's effective commitTrailers rule applies, and the pull request whose totals Cost, Tokens and Duration give.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "session": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -2402,6 +2430,10 @@
     "GuardedChangeRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -4514,6 +4546,10 @@
     "PermissionNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -5040,6 +5076,10 @@
       "type": "object",
       "description": "policy/effective (#2957): the rules for an agent in folder, or, with no folder, outside any folder layer.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         }
@@ -5075,6 +5115,10 @@
       "type": "object",
       "description": "policy/folder (#2957): the folder's own layer, from .agents/policy.json.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         }
@@ -6990,6 +7034,10 @@
       "type": "object",
       "description": "secrets/sessionRemove (#3548): take one session's secret out now.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -7007,6 +7055,10 @@
       "type": "object",
       "description": "secrets/sessionSet (#3548): set a secret for one session that is not archived. The value is one line.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -7052,6 +7104,10 @@
       "type": "object",
       "description": "An agent's own answer to permission requests (#2658, FR-019); no mode follows Settings.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -7068,6 +7124,10 @@
       "type": "object",
       "description": "policy/setFolder (#2957): writes .agents/policy.json in a stable order and approves it. A value looser than the person's own effective value is kept, and the result shows it capped.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -7084,6 +7144,10 @@
     "SetPinnedRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -7100,6 +7164,10 @@
     "SetSandboxRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },

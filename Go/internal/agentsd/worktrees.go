@@ -959,7 +959,7 @@ func (d *Daemon) registerWorktrees() {
 	On(d, wire.CallWorktreesList, func(ctx context.Context, c *Client, r wire.WorktreesListRequest) (wire.WorktreesListResponse, error) {
 		return d.listWorktrees(store.FolderPath(r.Folder)), nil
 	})
-	On(d, wire.CallWorktreesAll, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.FolderWorktrees, error) {
+	On(d, wire.CallWorktreesAll, func(ctx context.Context, c *Client, _ wire.ProjectScope) ([]wire.FolderWorktrees, error) {
 		out := []wire.FolderWorktrees{}
 		seen := map[string]bool{}
 		for _, p := range d.folders(false) {

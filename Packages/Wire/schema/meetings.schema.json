@@ -219,6 +219,10 @@
       "type": "object",
       "description": "meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -268,6 +272,10 @@
       "type": "object",
       "description": "meetings/changed: what changed in a meeting, sent to every client.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -299,6 +307,10 @@
       "type": "object",
       "description": "meetings/list: a page of this machine's meetings, newest first.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "cursor": {
           "type": "string",
           "description": "The cursor of the page before."
@@ -389,6 +401,10 @@
       "type": "object",
       "description": "A meeting, by its id.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         }
@@ -465,6 +481,10 @@
       "type": "object",
       "description": "meetings/segments: the segments after a seq.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -487,6 +507,10 @@
       "type": "object",
       "description": "meetings/setActionItem: a person's new or changed action item. Each field it changes is then the person's (editedByPerson).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -512,6 +536,10 @@
       "type": "object",
       "description": "meetings/setNotes: a person's notes. Refused (changedElsewhere) when the notes moved past baseRevision.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -534,6 +562,10 @@
       "type": "object",
       "description": "meetings/setSpeaker: a name for a voice, for the whole meeting.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -562,6 +594,10 @@
       "type": "object",
       "description": "meetings/setState: listen, pause or end. An ended meeting does not start again.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "meetingID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -599,6 +635,10 @@
       "type": "object",
       "description": "meetings/start: a new meeting, with a new session in the folder for its agent.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },

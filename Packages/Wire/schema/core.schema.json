@@ -1311,6 +1311,17 @@
       ],
       "additionalProperties": false
     },
+    "ProjectScope": {
+      "type": "object",
+      "description": "The params of a project-scoped method that takes nothing else (#8952): the project it asks about.",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        }
+      },
+      "additionalProperties": false
+    },
     "ProviderID": {
       "type": "string",
       "x-ts-type": "string & { readonly __brand: \"ProviderID\" }"
@@ -1521,6 +1532,10 @@
     "SetCeilingRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "#/definitions/UUID"
         },
@@ -1539,6 +1554,10 @@
     "SetHelperLimitsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "#/definitions/URLString"
         },
@@ -1556,6 +1575,10 @@
       "type": "object",
       "description": "Change a running agent's model level or permission mode on its own runtime (#2658): each is mapped as at its start. An Auto agent keeps its runtime.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "#/definitions/UUID"
         },

@@ -271,6 +271,12 @@ export interface Admitted {
 }
 
 export interface AdoptRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   runtimeID: string;
   sessionID: string;
   cwd: URLString;
@@ -514,11 +520,22 @@ export interface AgentConfigEditorFile {
 export type AgentConfigEditorFiles = AgentConfigEditorFile[];
 
 export interface AgentConfigEditorRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: URLString;
   kind: "skills" | "personas" | "workflows";
 }
 
 export interface AgentConfigEditorSaveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder?: URLString;
   kind: "skills" | "personas" | "workflows";
   path: string;
@@ -634,10 +651,21 @@ export type AgentPurpose =
   | { providerDraft: { id: UUID } };
 
 export interface AgentRemovedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
 }
 
 export interface AgentRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
 }
 
@@ -688,6 +716,11 @@ export type AgentState =
  * stop the agent.
  */
 export interface AgentStopRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   byAdmin?: boolean;
 }
@@ -753,6 +786,11 @@ export interface AgentsExport {
  * the two.
  */
 export interface AgentsExportRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID?: UUID;
   folder?: URLString;
 }
@@ -764,6 +802,12 @@ export interface AgentsExportRequest {
  * folder; without it, each in the folder it had where it was exported.
  */
 export interface AgentsImportRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   upload: UUID;
   folder?: URLString;
 }
@@ -854,6 +898,11 @@ export interface AnnounceReply {
 }
 
 export interface AnswerElicitationRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   requestID: UUID;
   action: AnswerElicitationRequestAction;
   content: Record<string, JSONValue>;
@@ -871,12 +920,22 @@ export type AnswerElicitationRequestAction =
   | "cancel";
 
 export interface AnswerRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   permissionID: UUID;
   optionID: string;
   sendID?: UUID;
 }
 
 export interface AnswerSandboxRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   carryOn: boolean;
 }
@@ -924,6 +983,12 @@ export type ApprovalAction =
   | "dismiss";
 
 export interface ApprovalAnswer {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   kind: ApprovalKind;
   key: string;
@@ -942,6 +1007,12 @@ export type ApprovalKind =
   | "deploy";
 
 export interface ApprovalReadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   kind: ApprovalKind;
   key: string;
@@ -1000,6 +1071,11 @@ export interface Artifact {
  * parent.
  */
 export interface ArtifactAgentAsk {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   /** A folder this machine joined to the project that the request names. */
   folder: URLString;
   /** The session that asks: the author of a put. */
@@ -1029,6 +1105,12 @@ export interface ArtifactBranchHeads {
 
 /** A machine reads or captures a bound document in one of its joined folders. */
 export interface ArtifactDocumentAsk {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   topic: string;
   id: string;
@@ -1067,6 +1149,11 @@ export interface ArtifactDocumentState {
  * version for a digest (agents:artifact:<topic>#sha256:…).
  */
 export interface ArtifactGet {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   ref: string;
   /** Also send each layer's bytes, at most 24 MiB in all; a larger version is refused. */
   content?: boolean;
@@ -1116,6 +1203,11 @@ export interface ArtifactLayerPut {
 
 /** Read one page of the artifacts in a project. */
 export interface ArtifactListAsk {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   topic: string;
   name?: string;
   kind?: ArtifactKind;
@@ -1170,6 +1262,12 @@ export interface ArtifactPolicySet {
  * layers and 24 MiB in all.
  */
 export interface ArtifactPut {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   topic: string;
   id: string;
   /** Sets the name; the first version's default is the id. */
@@ -1213,6 +1311,11 @@ export interface ArtifactPutResult {
 
 /** Append a copy of an older version when the selected artifact still has the expected head. */
 export interface ArtifactRestore {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   ref: string;
   version: string;
   expectedHead: string;
@@ -1221,6 +1324,11 @@ export interface ArtifactRestore {
 
 /** Search one project's artifacts by name and text, best first. */
 export interface ArtifactSearchAsk {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   topic: string;
   text: string;
   kind?: ArtifactKind;
@@ -1262,6 +1370,11 @@ export interface ArtifactVersionPage {
 
 /** artifacts/versions: an artifact's versions, newest first. */
 export interface ArtifactVersionsAsk {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   /** The artifact's name ref, agents:artifact:<topic>#<id>. */
   ref: string;
   /** Only versions numbered below this. */
@@ -1274,6 +1387,11 @@ export interface ArtifactVersionsAsk {
 }
 
 export interface ArtifactWriteRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   path: string;
   text: string;
@@ -1286,6 +1404,12 @@ export interface ArtifactWriteRequest {
 }
 
 export interface AssessRuntimeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   runtimeID: string;
   folder: URLString;
   model?: string;
@@ -1322,6 +1446,12 @@ export interface AttentionNeed {
 }
 
 export interface AttentionNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   needID: NeedID;
   need?: Need;
   to?: Surface;
@@ -1643,6 +1773,12 @@ export interface AutoPreview {
 }
 
 export interface AutoPreviewRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   cwd: URLString;
   levels?: Levels;
   sandbox?: SandboxChoice;
@@ -1761,10 +1897,22 @@ export type AutopilotMode =
   | "on";
 
 export interface AutopilotRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
 export interface AutopilotResumeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   /** The paused issue or epic, as autopilot/status names it. */
   ref: string;
@@ -1819,6 +1967,12 @@ export type AutopilotRowState =
   | "paused";
 
 export interface AutopilotSetRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   mode: AutopilotMode;
 }
@@ -1897,6 +2051,12 @@ export interface BackupRestoreResult {
 }
 
 export interface BackupSettings {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   every: BackupEvery;
   keep: number;
   folder?: string;
@@ -1908,6 +2068,12 @@ export interface BackupSettings {
 }
 
 export interface BackupState {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   settings: BackupSettings;
   folder: string;
   backups: Backup[];
@@ -2036,6 +2202,11 @@ export interface BotStopRun {
  * `entryID` in `agentID`.
  */
 export interface BranchFromRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   entryID: UUID;
 }
@@ -2062,6 +2233,12 @@ export interface BringBack {
  * through the control plane, as bring_back does (#2947). Branches move forward only.
  */
 export interface BringBackFromRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   machine: string;
   machineName?: string;
@@ -2076,6 +2253,12 @@ export interface BringBackFromRequest {
  * whichever way: `result` is what it did, or `problem` says why it stopped, in the person's words.
  */
 export interface BringBackNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   bringBack: BringBackSummary;
   read: number;
   total: number;
@@ -2092,6 +2275,12 @@ export interface BringBackNotification {
  * commits of its own or a worktree with a branch that moves has uncommitted changes.
  */
 export interface BringBackRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   bundle?: UUID;
   patch?: UUID;
@@ -2612,6 +2801,11 @@ export interface BuildsHistory {
  * reads, as reports/value's; a machine leaves it out.
  */
 export interface BuildsHistoryRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   repo: string;
   from: WireDate;
   to: WireDate;
@@ -2705,6 +2899,11 @@ export interface BuildsRunRef {
  * said. scope is for builds/runAll (#5232), as builds/historyAll's.
  */
 export interface BuildsRunRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   repo: string;
   ref: string;
   attempt?: number;
@@ -3024,6 +3223,11 @@ export interface BusWantedPoll {
 }
 
 export interface CancelWaitRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
 }
 
@@ -3164,6 +3368,12 @@ export interface CatalogPreviewAnswer {
 }
 
 export interface CatalogPreviewRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   result: CatalogResult;
   destination: SkillDestination;
 }
@@ -3229,6 +3439,12 @@ export interface CatalogSearchAnswer {
 }
 
 export interface CatalogSearchRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   query: string;
   kind?: CatalogKind;
   marketplace?: string;
@@ -3276,6 +3492,11 @@ export type CatchUpPart =
   | "costs";
 
 export interface CatchUpRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agents?: ListRequest;
   parts?: string[];
 }
@@ -3334,6 +3555,11 @@ export interface ChangedFileDetail {
 }
 
 export interface ChangesFileRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   path: string;
   whole: boolean;
@@ -3347,6 +3573,11 @@ export interface ChangesList {
 }
 
 export interface ChangesListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
 }
 
@@ -3478,6 +3709,11 @@ export type ChargeMethod =
   | "other";
 
 export interface ChargeSessionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   target: LineageNode;
 }
@@ -4035,6 +4271,12 @@ export interface ConnectorCodespaces {
 
 /** Lists or changes the folder's GitHub Codespaces (#1591). */
 export interface ConnectorCodespacesRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   action: "list" | "create" | "start" | "stop" | "prepareSSH";
   id?: string;
@@ -4137,12 +4379,24 @@ export type ConnectorSetupReading =
   | "fresh";
 
 export interface ConnectorSetupRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: string;
   reading?: ConnectorSetupReading;
 }
 
 /** Skip a slot, or set it up again. Kept in the folder's .agents/folder.json. */
 export interface ConnectorSkipRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: string;
   slot: ConnectorSlotKind;
   skipped: boolean;
@@ -4279,6 +4533,11 @@ export interface ContentBlockAnnotations {
 }
 
 export interface ContinueInFolderRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   text: string;
   attachments: Attachment[];
@@ -4290,6 +4549,11 @@ export interface ContinueInFolderRequest {
  * on another account of its runtime.
  */
 export interface ContinueInNewRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   /**
    * The account the new session uses: an added account, an org account (org:<route id>) or default
@@ -4310,6 +4574,11 @@ export interface ContinueInNewRequest {
  * Auto, in the same worktree or the same folder.
  */
 export interface ContinueInNewSessionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   /** As StartRequest.requestID: a retry answers with the first new session. */
   requestID?: UUID;
@@ -4320,6 +4589,11 @@ export interface ContinueInNewSessionRequest {
  * the same runtime, which the person chose.
  */
 export interface ContinueOnAccountRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   /**
    * The account to continue on: an added or org account's id, or default for the runtime's own
@@ -4961,6 +5235,12 @@ export interface DeletePreview {
 }
 
 export interface DeleteSessionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   runtimeID: string;
   sessionID: string;
   confirmed?: boolean;
@@ -5287,6 +5567,11 @@ export interface DeploysDelivery {
  * reports/value's; a machine leaves it out.
  */
 export interface DeploysDeliveryRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   range: ReportRange;
   tier?: EnvironmentTier;
   scope?: ReportScope;
@@ -5309,6 +5594,12 @@ export interface DeploysSync {
  * replayed (FR-016).
  */
 export interface DesktopControlLiveFrame {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   /** Base64 JPEG. Absent while the screen is locked. */
   image?: string;
@@ -5434,6 +5725,11 @@ export interface DirectoryListing {
 }
 
 export interface DiscardDraftRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   draftID: UUID;
 }
 
@@ -5523,6 +5819,11 @@ export interface DocsListAll {
  * narrows to one DocsSource id.
  */
 export interface DocsListAllRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   source?: string;
   limit?: number;
   /** Opaque: the last page's cursor, as the answer gave it. Absent for the first page. */
@@ -5535,6 +5836,11 @@ export interface DocsListAllRequest {
  * search for nothing. limit is 1 to 500, 200 when not said; cursor is the last page's.
  */
 export interface DocsListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
   source?: string;
   cursor?: string;
@@ -5557,6 +5863,11 @@ export interface DocsMatch {
  * text.
  */
 export interface DocsReadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   ref: string;
   from?: number;
   to?: number;
@@ -5600,6 +5911,11 @@ export interface DocsSearch {
  * finds it. limit is 1 to 100 docs, 20 when not said.
  */
 export interface DocsSearchRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   query: string;
   sources?: string[];
   limit?: number;
@@ -5703,6 +6019,12 @@ export type DomainClaimState =
   | "proved";
 
 export interface DraftOptionsNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   draftID: UUID;
   options: ConfigOption[];
   commands: SlashCommand[];
@@ -5722,6 +6044,12 @@ export type DriveApproval =
   | "off";
 
 export interface DropboxPutRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   subfolder?: string;
   name: string;
@@ -5739,6 +6067,11 @@ export interface EarnedAchievement {
 
 /** agents/editQueued (#1552): a queued prompt's new words, in its place in the queue. */
 export interface EditQueuedRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   promptID: UUID;
   text: string;
@@ -5827,6 +6160,12 @@ export interface ElicitationHandOff {
 }
 
 export interface ElicitationNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   requestID: UUID;
   request?: ElicitationRequest;
@@ -5936,6 +6275,12 @@ export type EndedReason =
   | "stoppedByAdmin";
 
 export interface EntryNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   entry: TranscriptEntry;
   index?: number;
@@ -5947,6 +6292,12 @@ export interface EntryNotification {
  * env/list again. folder is the folder whose .agents/env changed; yours is ~/.agents/env.
  */
 export interface EnvChanged {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   /** The folder, as a path, whose .agents/env changed. */
   folder?: string;
   /** ~/.agents/env changed. */
@@ -6001,12 +6352,22 @@ export interface EnvList {
 
 /** env/list (#5259). With folder, only ~/.agents/env and that folder's file. */
 export interface EnvListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   /** A folder, as a path or a file URL. */
   folder?: string;
 }
 
 /** env/resolve (#5259): a folder, or a running session's folder. */
 export interface EnvResolveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   /** A folder, as a path or a file URL. */
   folder?: string;
   agentID?: UUID;
@@ -6070,6 +6431,12 @@ export type EnvVariableState =
  * in a repo's file or the value looks like a secret.
  */
 export interface EnvWriteRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   /** The folder, as a path or a file URL. */
   folder: string;
   name: string;
@@ -6244,6 +6611,12 @@ export type EventWaitEndingCanceller =
   | "archiveRequested";
 
 export interface EventsChange {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   event?: Event;
   waiting: WaitingAgent[];
 }
@@ -6265,10 +6638,20 @@ export interface EventsListAll {
  * page is one machine's, by events/list.
  */
 export interface EventsListAllRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   limit?: number;
 }
 
 export interface EventsListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   before?: number;
   limit: number;
   scope?: EventScope;
@@ -6335,6 +6718,11 @@ export interface FileCompletion {
  * holds it. line from 1; column from 1, in UTF-16 units as the text views count.
  */
 export interface FileCompletionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   path: string;
   text: string;
@@ -6378,6 +6766,11 @@ export interface FileDiagnostics {
  * editor holds it (text) or as it is on disk.
  */
 export interface FileDiagnosticsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   path: string;
   text?: string;
@@ -6389,6 +6782,11 @@ export interface FileMentionDTO {
 }
 
 export interface FileMentionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   term: string;
 }
@@ -6410,17 +6808,33 @@ export interface FilesBrowseRequest {
 }
 
 export interface FilesChangedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   folders: string[];
   many?: boolean;
 }
 
 export interface FilesListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   folder: string;
 }
 
 export interface FilesReadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   path: string;
   knownStamp?: FileStamp;
@@ -6441,11 +6855,21 @@ export interface FilesTextRequest {
 }
 
 export interface FilesWatchRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   folder: string;
 }
 
 export interface FilesWriteRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   name: string;
   data: Base64;
@@ -6470,6 +6894,11 @@ export interface FindMatch {
  * case.
  */
 export interface FindRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   text: string;
   limit?: number;
@@ -6611,10 +7040,22 @@ export interface FolderPlugin {
 }
 
 export interface FolderRemovedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   folder: URLString;
 }
 
 export interface FolderRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -6668,6 +7109,11 @@ export interface FoldersFindRequest {
 }
 
 export interface FoldersListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   includeArchived: boolean;
 }
 
@@ -6708,6 +7154,11 @@ export type ForgeAction =
  * Linear.
  */
 export interface ForgeAddChildRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   title?: string;
   level?: string;
@@ -6719,6 +7170,11 @@ export interface ForgeAddChildRequest {
  * when the head moved).
  */
 export interface ForgeApproveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   sha: string;
 }
@@ -6728,6 +7184,11 @@ export interface ForgeApproveRequest {
  * by their login on the forge. At most 10 of each at once.
  */
 export interface ForgeAssignRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   add?: string[];
   remove?: string[];
@@ -6738,6 +7199,11 @@ export interface ForgeAssignRequest {
  * node. GitHub and Linear.
  */
 export interface ForgeBlockedByRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   add?: LineageNode[];
   remove?: LineageNode[];
@@ -6766,6 +7232,11 @@ export interface ForgeBoardsAll {
  * forge/boards (#3282): the boards of every folder's project on this machine, or of one folder's.
  */
 export interface ForgeBoardsRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
 }
 
@@ -6838,6 +7309,11 @@ export interface ForgeChanges {
  * the same source, kinds and updatedSince.
  */
 export interface ForgeChangesRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   source?: string;
   kinds: ("issue" | "pr")[];
   updatedSince?: WireDate;
@@ -6875,6 +7351,11 @@ export interface ForgeChecks {
  * 1 to 100 of them.
  */
 export interface ForgeChecksRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   source: string;
   numbers: number[];
 }
@@ -6910,6 +7391,11 @@ export type ForgeCloseReason =
  * a transition, and on a pull request.
  */
 export interface ForgeCloseRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   reopen?: boolean;
   transition?: string;
@@ -6945,6 +7431,11 @@ export type ForgeCommentCount =
  * machine it is.
  */
 export interface ForgeCommentRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   body: string;
 }
@@ -7028,6 +7519,11 @@ export type ForgeEventKind =
  * workflow has one), else the label on hold.
  */
 export interface ForgeHoldRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   on: boolean;
 }
@@ -7052,6 +7548,11 @@ export interface ForgeIds {
  * said. pageCursor is the last page's nextPageCursor, with the same source, kinds and states.
  */
 export interface ForgeIdsRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   source: string;
   kinds: ("issue" | "pr")[];
   states?: ("open" | "closed")[];
@@ -7205,6 +7706,11 @@ export interface ForgeItemDetail {
  * comments the cursor of the page after it.
  */
 export interface ForgeItemRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   cursor?: string;
 }
@@ -7223,6 +7729,11 @@ export interface ForgeLabel {
  * name.
  */
 export interface ForgeLabelRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   add?: string[];
   remove?: string[];
@@ -7299,6 +7810,11 @@ export interface ForgeListAll {
  * every machine is asked for its first page.
  */
 export interface ForgeListAllRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   kind: "issues" | "pulls";
   state?: string;
   board?: string;
@@ -7335,6 +7851,11 @@ export interface ForgeListError {
  * that changed at or after that time (#6349); an earlier daemon leaves it out and lists every item.
  */
 export interface ForgeListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
   state?: string;
   label?: string;
@@ -7365,6 +7886,11 @@ export interface ForgeLog {
 
 /** forge/log (#3130): the end of a pull request's failed checks' logs, or of one check by name. */
 export interface ForgeLogRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   check?: string;
 }
@@ -7399,6 +7925,11 @@ export type ForgeMergeMethod =
  * its checks pass.
  */
 export interface ForgeMergeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   sha: string;
   method?: ForgeMergeMethod;
@@ -7424,6 +7955,12 @@ export interface ForgeNext {
  * includes blocked rows for Work Next.
  */
 export interface ForgeNextRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: string;
   epic?: LineageNode;
   level?: string;
@@ -7465,6 +8002,11 @@ export interface ForgeNextWorker {
 
 /** forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request. */
 export interface ForgeNodeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
 }
 
@@ -7502,6 +8044,11 @@ export interface ForgePlanChild {
 
 /** forge/plan (#3267): the epic's lineage node, an issue on GitHub, GitLab or Linear. */
 export interface ForgePlanRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
 }
 
@@ -7518,6 +8065,11 @@ export interface ForgePlanStep {
  * takes off the other two.
  */
 export interface ForgePriorityRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   priority?: "high" | "medium" | "low";
 }
@@ -7581,6 +8133,11 @@ export interface ForgeReleasePull {
 
 /** forge/release (#4426): a release's lineage node, as ForgeRelease.node says it. */
 export interface ForgeReleaseRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
 }
 
@@ -7600,6 +8157,11 @@ export interface ForgeReleases {
  * at most limit (1 to 100, 30 when absent) of each repo.
  */
 export interface ForgeReleasesRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
   limit?: number;
 }
@@ -7609,6 +8171,11 @@ export interface ForgeReleasesRequest {
  * shows (refused when the head moved). body is the review text, and it is required.
  */
 export interface ForgeRequestChangesRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   sha: string;
   body: string;
@@ -7719,6 +8286,11 @@ export interface GitTrailers {
  * pull request whose totals Cost, Tokens and Duration give.
  */
 export interface GitTrailersRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   session: UUID;
   /**
    * The pull request's number. Absent: the totals are the session's own, and Approved-by is left
@@ -7855,6 +8427,12 @@ export interface GuardedChangeReading {
 }
 
 export interface GuardedChangeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   path: string;
   digest?: string;
@@ -8072,6 +8650,12 @@ export interface KeptRequestID {
 }
 
 export interface LabelVocabularyRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -8388,6 +8972,11 @@ export interface LineageDeliveryWeek {
  * now. Nothing is removed: the link keeps its start and gets an end.
  */
 export interface LineageEndRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   from: LineageNode;
   to: LineageNode;
   rel: string;
@@ -8528,6 +9117,11 @@ export interface LineageEstimateRange {
  * absent).
  */
 export interface LineageEstimateRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   startAt?: WireDate;
 }
@@ -8667,6 +9261,11 @@ export interface LineageForecastLands {
  * same figures with another lane limit or runtime mix; a what-if forecast is never kept.
  */
 export interface LineageForecastRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node?: LineageNode;
   /** A milestone's name (#4620): its items are the store's issues in it. Not with node. */
   milestone?: string;
@@ -8799,6 +9398,11 @@ export interface LineageLink {
  * unchanged.
  */
 export interface LineageLinkRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   from: LineageNode;
   to: LineageNode;
   rel: string;
@@ -8835,6 +9439,11 @@ export interface LineageNode {
  * 2 when not said: issue, sessions, PRs).
  */
 export interface LineageNodeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   depth?: number;
 }
@@ -8891,6 +9500,11 @@ export interface LineagePlanChild {
 
 /** lineage/plan (#7074): the issue nodes in an epic's plan, at most 500. */
 export interface LineagePlanRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   nodes: LineageNode[];
 }
 
@@ -9012,6 +9626,11 @@ export interface LineageSessionsOn {
  * me when absent for a member, the organisation for an admin.
  */
 export interface LineageSessionsOnRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   nodes: LineageNode[];
   scope?: ReportScope;
 }
@@ -9022,10 +9641,20 @@ export interface LineageSessionsOnRequest {
  * #<number> in the forge repo of each of this machine's folders.
  */
 export interface LineageSessionsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   number: number;
 }
 
 export interface LineageSetEpicEstimateRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   /** A positive amount in US dollars. */
   dollars: number;
@@ -9070,6 +9699,11 @@ export interface LineageSyncAnswer {
  * (principle 7).
  */
 export interface LineageWalkAllRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   node: LineageNode;
   depth?: number;
   scope?: ReportScope;
@@ -9164,6 +9798,12 @@ export interface LiveBoard {
  * agent; never recorded, never replayed (as FR-016 of #3004).
  */
 export interface LiveFrame {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   source: LiveSource;
   agentID: UUID;
   /** Base64 JPEG. Absent while the screen is locked, or when no picture could be taken. */
@@ -9495,11 +10135,23 @@ export interface MCPAddAnswer {
 }
 
 export interface MCPAddByHandRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   verifyID: UUID;
   destination: SkillDestination;
 }
 
 export interface MCPAddRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   previewID: UUID;
   destination: SkillDestination;
   secrets: Record<string, string>;
@@ -9512,6 +10164,12 @@ export type MCPApprovalState =
   | { waiting: { digest: string; isNew: boolean } };
 
 export interface MCPApproveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   name: string;
   digest: string;
@@ -9592,6 +10250,11 @@ export interface MCPHandValue {
 }
 
 export interface MCPHealthCheckRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
 }
 
@@ -9626,6 +10289,12 @@ export interface MCPListAnswer {
 }
 
 export interface MCPListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
 }
 
@@ -9656,6 +10325,12 @@ export type MCPPreviewProblem =
   | { noPersonalHome: Record<string, never> };
 
 export interface MCPPreviewRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   result: MCPCatalogResult;
   destination: SkillDestination;
   run?: MCPRunKind;
@@ -9672,6 +10347,12 @@ export interface MCPRemoveAnswer {
 }
 
 export interface MCPRemoveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   name: string;
   forgetSecret?: string;
@@ -9736,6 +10417,12 @@ export interface MCPSetSecretRequest {
  * layer: yours for personal, the folder's .agents/policy.json for a folder (#4099).
  */
 export interface MCPSetToolLevelRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   /** The connector's name. */
   name: string;
@@ -9829,6 +10516,12 @@ export interface MCPToolsAnswer {
 }
 
 export interface MCPToolsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   name: string;
 }
@@ -9902,11 +10595,23 @@ export type MCPVerifyOutcome =
   | { failed: { _0: string } };
 
 export interface MCPVerifyRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   server: MCPHandServer;
 }
 
 export interface MCPViewsForgetRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   name: string;
 }
@@ -11394,6 +12099,11 @@ export type MeetingActionItemState =
  * (its text is not changed).
  */
 export interface MeetingAppendRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
   /** At most 200. */
   segments: MeetingSegment[];
@@ -11414,6 +12124,12 @@ export type MeetingAuthor =
 
 /** meetings/changed: what changed in a meeting, sent to every client. */
 export interface MeetingChangedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   meetingID: UUID;
   meeting?: Meeting;
   notes?: MeetingNotes;
@@ -11425,6 +12141,11 @@ export interface MeetingChangedNotification {
 
 /** meetings/list: a page of this machine's meetings, newest first. */
 export interface MeetingListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   /** The cursor of the page before. */
   cursor?: string;
   /** At most 50; 50 when absent. */
@@ -11458,6 +12179,11 @@ export interface MeetingRead {
 
 /** A meeting, by its id. */
 export interface MeetingRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
 }
 
@@ -11493,6 +12219,11 @@ export interface MeetingSegmentsPage {
 
 /** meetings/segments: the segments after a seq. */
 export interface MeetingSegmentsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
   /** 0 for the first. */
   afterSeq: number;
@@ -11505,6 +12236,11 @@ export interface MeetingSegmentsRequest {
  * person's (editedByPerson).
  */
 export interface MeetingSetActionItemRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
   item: MeetingActionItem;
   /** Cancel the pending filing or close the issue for this item. */
@@ -11521,6 +12257,11 @@ export interface MeetingSetActionItemRequest {
  * baseRevision.
  */
 export interface MeetingSetNotesRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
   markdown: string;
   /** The revision the change was made to; 0 before the first write. */
@@ -11529,6 +12270,11 @@ export interface MeetingSetNotesRequest {
 
 /** meetings/setSpeaker: a name for a voice, for the whole meeting. */
 export interface MeetingSetSpeakerRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
   /** The voice's stream. */
   source: string;
@@ -11540,6 +12286,11 @@ export interface MeetingSetSpeakerRequest {
 
 /** meetings/setState: listen, pause or end. An ended meeting does not start again. */
 export interface MeetingSetStateRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   meetingID: UUID;
   state: MeetingState;
 }
@@ -11556,6 +12307,12 @@ export interface MeetingSpeaker {
 
 /** meetings/start: a new meeting, with a new session in the folder for its agent. */
 export interface MeetingStartRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   /** At most 200 characters; "Meeting" and the time when absent. */
   title?: string;
@@ -11635,6 +12392,11 @@ export interface MessagesConversationsAll {
  * same limit. unread: only the conversations with unread messages.
  */
 export interface MessagesConversationsAllRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   unread?: boolean;
   limit?: number;
   /** Opaque: the last page's cursor, as the answer gave it. Absent for the first page. */
@@ -11647,6 +12409,11 @@ export interface MessagesConversationsAllRequest {
  * unread: only the conversations with unread messages.
  */
 export interface MessagesConversationsRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
   cursor?: string;
   limit?: number;
@@ -11668,6 +12435,11 @@ export interface MessagesError {
  * of every folder's when folder is absent.
  */
 export interface MessagesMarkAllReadRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
 }
 
@@ -11714,6 +12486,12 @@ export interface MessagesRead {
  * said.
  */
 export interface MessagesReadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   server: string;
   folder: string;
   conversation: string;
@@ -11736,6 +12514,12 @@ export interface MessagesReplied {
  * the conversation itself). The connector's reply tool sends it, as the connector's replyAs says.
  */
 export interface MessagesReplyRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   server: string;
   folder: string;
   conversation: string;
@@ -11934,6 +12718,12 @@ export type MoveAsker =
  * person's words, and the session stays here.
  */
 export interface MoveNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   machine: string;
   machineName: string;
@@ -11948,6 +12738,11 @@ export interface MoveNotification {
 
 /** The person moving an agent (053). No target takes back the person's move that is waiting. */
 export interface MoveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   target?: MoveTarget;
   removeLeft: boolean;
@@ -11975,6 +12770,11 @@ export interface MoveToMachineAnswer {
  * session's project there.
  */
 export interface MoveToMachineRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   machine: string;
   machineName?: string;
@@ -12201,6 +13001,12 @@ export interface OTLPExport {
 }
 
 export interface OptionsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   runtimeID: string;
   cwd: URLString;
   mcpServers: MCPServer[];
@@ -12740,6 +13546,12 @@ export interface OwnedDocumentList {
  * is a joined folder, or a linked worktree of one.
  */
 export interface OwnedDocumentsAsk {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -12754,6 +13566,12 @@ export type PRCostComment =
   | "cost";
 
 export interface PagesChangedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   folder: URLString;
   folders: string[];
 }
@@ -12864,6 +13682,12 @@ export type PermissionLevel =
   | "bypassPermissions";
 
 export interface PermissionNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   request?: PermissionRequest;
   requestID: UUID;
@@ -13090,6 +13914,12 @@ export interface PersonaFile {
 }
 
 export interface PersonaFileSaveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder?: URLString;
   origin: PersonaOrigin;
   id: string;
@@ -13137,11 +13967,22 @@ export interface PersonaUpdatePreviewAnswer {
 }
 
 export interface PersonasFilesRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: URLString;
   origin: PersonaOrigin;
 }
 
 export interface PersonasListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -13150,21 +13991,45 @@ export interface PersonasManagedAnswer {
 }
 
 export interface PinArrangeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   paths: string[];
 }
 
 export interface PinArrangeSessionsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   agentIDs: UUID[];
 }
 
 export interface PinArrangeWorkflowsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowIDs: string[];
 }
 
 export interface PinHideViewRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   uri: string;
   hidden: boolean;
@@ -13176,17 +14041,35 @@ export type PinKind =
   | "view";
 
 export interface PinPathRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   path: string;
 }
 
 export interface PinReadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   path: string;
   knownStamp?: FileStamp;
 }
 
 export interface PinRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   path: string;
   title?: string;
@@ -13194,6 +14077,11 @@ export interface PinRequest {
 }
 
 export interface PinSessionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder: URLString;
   agentID: UUID;
 }
@@ -13214,6 +14102,12 @@ export interface PinView {
 }
 
 export interface PinWriteRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   path: string;
   text: string;
@@ -13249,6 +14143,12 @@ export interface PinnerView {
 }
 
 export interface PinsChangedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   folder: URLString;
   pins: PinView[];
   sessions?: UUID[];
@@ -13413,16 +14313,34 @@ export interface PlaneMoveRow {
 }
 
 export interface PluginApproveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   plugin: URLString;
   digest: string;
 }
 
 export interface PluginsList {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   folder: URLString;
   plugins: FolderPlugin[];
 }
 
 export interface PluginsListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -13494,6 +14412,11 @@ export interface PolicyConnectorRule {
  * folder layer.
  */
 export interface PolicyEffectiveRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: URLString;
 }
 
@@ -13509,6 +14432,12 @@ export interface PolicyEnvironment {
 
 /** policy/folder (#2957): the folder's own layer, from .agents/policy.json. */
 export interface PolicyFolderRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -13828,6 +14757,13 @@ export interface PresenceReport {
   watching?: UUID;
   active: boolean;
   mayNotify?: boolean;
+  /**
+   * The projects (their IDs) this connection shows (#8952): a Mac connection sends the projects of
+   * its open windows. A host with project.scope/1 sends a project-scoped notification only to the
+   * connections that watch its project. A connection that names none gets every notification, as
+   * before.
+   */
+  projects?: string[];
   showing?: UUID;
   alsoShowing?: UUID[];
 }
@@ -13846,6 +14782,11 @@ export type PreviewProblem =
   | { skipped: { _0: string[] } };
 
 export interface PrewarmRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   why: PrewarmRequestWhy;
 }
@@ -13942,6 +14883,12 @@ export interface Project {
 }
 
 export interface ProjectAdmissionConfigure {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   limits?: ProjectAdmissionLimits;
 }
@@ -14050,6 +14997,12 @@ export interface ProjectPendingStart {
 }
 
 export interface ProjectPendingStartCancel {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   id: UUID;
 }
@@ -14060,6 +15013,12 @@ export interface ProjectPendingStarts {
 }
 
 export interface ProjectPendingStartsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   after?: string;
   limit?: number;
@@ -14083,6 +15042,17 @@ export interface ProjectRepositorySet {
 /** projects/remove (#2317): the project. Refused while a folder names it. */
 export interface ProjectRequest {
   id: string;
+}
+
+/**
+ * The params of a project-scoped method that takes nothing else (#8952): the project it asks about.
+ */
+export interface ProjectScope {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
 }
 
 /**
@@ -14172,6 +15142,11 @@ export type PromptOrigin =
   | "agent";
 
 export interface PromptRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   text: string;
   attachments: Attachment[];
@@ -14649,6 +15624,12 @@ export interface ReadTokenRevoke {
  * when the host has changes or commits of its own.
  */
 export interface ReceiveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: string;
   bundle?: UUID;
   patch?: UUID;
@@ -14683,6 +15664,12 @@ export interface ReceiveSeed {
  * it got.
  */
 export interface ReceiveSeedRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   seed: UUID;
   folder: string;
   origin: string;
@@ -14704,6 +15691,12 @@ export interface ReceiveState {
 
 /** Asks a host about a folder named for a transfer. `folder` may start with ~/. */
 export interface ReceiveStateRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: string;
 }
 
@@ -14743,6 +15736,12 @@ export interface RelayTokens {
 }
 
 export interface RememberedOptionsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   runtimeID: string;
   cwd: URLString;
 }
@@ -14774,6 +15773,11 @@ export interface RemoveResourceRequest {
 }
 
 export interface RenameRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   title: string;
 }
@@ -15565,6 +16569,12 @@ export type RequestState =
   | "dropped";
 
 export interface RequestUpdate {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   request: Request;
 }
 
@@ -15574,23 +16584,43 @@ export interface RequestWaiter {
 }
 
 export interface RequestsAnswer {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   id: UUID;
   answer: RequestAnswer;
 }
 
 /** Later (#4233): until, atMac or both; until is after now. */
 export interface RequestsDefer {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   id: UUID;
   until?: WireDate;
   atMac?: boolean;
 }
 
 export interface RequestsDrop {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   id: UUID;
   why?: RequestDroppedWhy;
 }
 
 export interface RequestsList {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   state?: RequestsListState;
   /** Only this folder's, by URL. */
   folder?: string;
@@ -15608,6 +16638,11 @@ export type RequestsListState =
 
 /** Bring back now (#4233). */
 export interface RequestsUndefer {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   id: UUID;
 }
 
@@ -15656,6 +16691,12 @@ export interface ResourceState {
 }
 
 export interface ResumingNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   isResuming: boolean;
 }
@@ -15700,6 +16741,12 @@ export interface RetentionState {
  * host keeps it, so that pull request is not listed again.
  */
 export interface ReviewDismissRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   /** The pull request's page, as its ReviewPull says it. */
   url: URLString;
@@ -15710,6 +16757,12 @@ export interface ReviewDismissRequest {
  * host keeps it, so its row is drawn read on every client.
  */
 export interface ReviewOpenRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   /** The pull request's page, as its ReviewPull says it. */
   url: URLString;
@@ -16019,6 +17072,11 @@ export interface SaidMatch {
  * when folder says.
  */
 export interface SaidSearchRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   text: string;
   folder?: URLString;
   limit?: number;
@@ -16497,6 +17555,12 @@ export interface SendFacts {
 
 /** Asks the source host about a Git repository for a transfer. */
 export interface SendFactsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   /** Measures the untracked files too, with a bound (#7121). Only the Send sheet asks. */
   measureUntracked?: boolean;
@@ -16524,6 +17588,12 @@ export interface SendPack {
  * git does not ignore among them.
  */
 export interface SendPackRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   branches: string[];
   leavingOut: string[];
@@ -16658,6 +17728,11 @@ export interface SessionCallReply {
  * sends machine as the starter's machine; the control plane sends it on as the ended session's.
  */
 export interface SessionEnded {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   predecessorID?: UUID;
   successorID?: UUID;
   runtimeID?: string;
@@ -16689,6 +17764,12 @@ export type SessionLabelOwner =
  * there. With `carryOn`, it starts again here at once, as it was working when it moved.
  */
 export interface SessionMoveIn {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   upload: UUID;
   folder: string;
   from: StartedFrom;
@@ -16700,6 +17781,11 @@ export interface SessionMoveIn {
  * apply it.
  */
 export interface SessionMoveResolve {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   upload: UUID;
 }
@@ -16819,6 +17905,11 @@ export interface SessionSecret {
 
 /** secrets/sessionRemove (#3548): take one session's secret out now. */
 export interface SessionSecretRemoveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   name: string;
 }
@@ -16828,6 +17919,11 @@ export interface SessionSecretRemoveRequest {
  * line.
  */
 export interface SessionSecretSetRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   name: string;
   value: string;
@@ -16888,11 +17984,22 @@ export interface SessionWorkRef {
 }
 
 export interface SessionsListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   runtimeID: string;
   cwd: URLString;
 }
 
 export interface SetCeilingRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   ceiling?: Cost;
   tokenCeiling?: number;
@@ -16900,11 +18007,22 @@ export interface SetCeilingRequest {
 
 /** An agent's own answer to permission requests (#2658, FR-019); no mode follows Settings. */
 export interface SetClientPermissionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   mode?: ClientPermissionMode;
 }
 
 export interface SetDiskSpaceRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   diskSpace: DiskThresholds;
 }
@@ -16914,6 +18032,12 @@ export interface SetDiskSpaceRequest {
  * looser than the person's own effective value is kept, and the result shows it capped.
  */
 export interface SetFolderPolicyRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   rules: PolicyRules;
 }
@@ -16925,11 +18049,22 @@ export interface SetFolderProjectRequest {
 }
 
 export interface SetHelperLimitsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   limits: HelperLimits;
 }
 
 export interface SetLabelsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   add: string[];
   remove: string[];
@@ -16940,6 +18075,11 @@ export interface SetLabelsRequest {
  * mapped as at its start. An Auto agent keeps its runtime.
  */
 export interface SetLevelsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   levels: Levels;
 }
@@ -16952,23 +18092,44 @@ export interface SetLimitsRequest {
 }
 
 export interface SetMutedRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   muted: boolean;
 }
 
 export interface SetOptionRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   optionID: string;
   value: JSONValue;
 }
 
 export interface SetPRCostCommentRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   prCostComment: PRCostComment;
 }
 
 /** agents/setParent (#7538). */
 export interface SetParentRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   placement: SessionPlacement;
   parentID?: UUID;
@@ -16977,6 +18138,12 @@ export interface SetParentRequest {
 }
 
 export interface SetPinnedRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   pinned: boolean;
 }
@@ -16986,6 +18153,11 @@ export interface SetPinnedRequest {
  * setting is cleared and the session follows its issue again ("From issue").
  */
 export interface SetPriorityRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   priority?: SessionPriority;
 }
@@ -16996,6 +18168,11 @@ export interface SetProviderRequest {
 }
 
 export interface SetRefsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   add?: SessionRefInput[];
   remove?: SessionRefKey[];
@@ -17004,16 +18181,32 @@ export interface SetRefsRequest {
 }
 
 export interface SetSandboxRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   choice?: SandboxChoice;
 }
 
 export interface SetUnreadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   unread: boolean;
 }
 
 export interface SetWorkingHoursRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   /**
    * Absent, or hours that limit nothing, takes the setting out: 09:00-17:00, Mon-Fri. Never named.
@@ -17283,6 +18476,11 @@ export type SharedReach = "unchecked" | { gets: string } | { ownCopy: string } |
  * `.agents` (#754), which has no per-runtime reach.
  */
 export interface SharedRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: string;
 }
 
@@ -17349,6 +18547,11 @@ export interface SharedSnapshot {
 }
 
 export interface ShellAttachRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   shell?: number;
   rows?: number;
@@ -17373,6 +18576,11 @@ export interface ShellAttachResponse {
 }
 
 export interface ShellInputRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   shell?: number;
   bytes: Base64;
@@ -17397,6 +18605,12 @@ export interface ShellOpenResponse {
 }
 
 export interface ShellOutputNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   shell: number;
   bytes: Base64;
@@ -17404,11 +18618,21 @@ export interface ShellOutputNotification {
 }
 
 export interface ShellRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   shell?: number;
 }
 
 export interface ShellResizeRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   shell?: number;
   rows: number;
@@ -17416,6 +18640,11 @@ export interface ShellResizeRequest {
 }
 
 export interface ShellSignalRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   shell?: number;
   signal: number;
@@ -17428,12 +18657,24 @@ export type ShellState =
   | { released: { reason: string } };
 
 export interface ShellStateNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   shell: number;
   state: ShellState;
 }
 
 export interface ShowFileNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   agentID: UUID;
   file: ShownFile;
 }
@@ -17768,6 +19009,12 @@ export interface SkillAddAnswer {
 }
 
 export interface SkillAddRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   previewID: UUID;
   destination: SkillDestination;
   replace: boolean;
@@ -17789,6 +19036,12 @@ export type SkillDestinationKind =
   | "folder";
 
 export interface SkillNameRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
   name: string;
 }
@@ -17829,6 +19082,12 @@ export interface SkillsListAnswer {
 }
 
 export interface SkillsListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   destination: SkillDestination;
 }
 
@@ -17882,6 +19141,11 @@ export interface StartOptions {
 }
 
 export interface StartRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   runtimeID: string;
   cwd: URLString;
   prompt: string;
@@ -17973,6 +19237,11 @@ export interface StartingPoint {
 }
 
 export interface StopBackgroundRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   itemID: string;
 }
@@ -18154,6 +19423,11 @@ export interface TeamPerson {
  * machine that heard it; event, the event (none for a schedule); dueAt, a schedule's due time.
  */
 export interface TeamTrigger {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   workflow: string;
   trigger: string;
   runsOn: string[];
@@ -18332,6 +19606,11 @@ export interface TranscriptPage {
 }
 
 export interface TranscriptRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   before?: number;
   limit: number;
@@ -18429,6 +19708,11 @@ export interface TurnsPage {
 }
 
 export interface TurnsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   before?: number;
   limit: number;
@@ -18440,6 +19724,11 @@ export interface TurnsRequest {
  * and the result names it.
  */
 export interface UndoTurnRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   turn: UUID;
   confirmed?: boolean;
@@ -18469,6 +19758,11 @@ export interface UnpushedWork {
 }
 
 export interface UnqueueRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   promptID: UUID;
 }
@@ -19014,6 +20308,11 @@ export interface ViewAsk {
 }
 
 export interface ViewCallRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   viewID: UUID;
   name: string;
@@ -19024,6 +20323,11 @@ export interface ViewCallRequest {
 }
 
 export interface ViewContextRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   viewID: UUID;
   uri?: string;
@@ -19032,6 +20336,11 @@ export interface ViewContextRequest {
 }
 
 export interface ViewLogRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   viewID: UUID;
   level?: string;
@@ -19046,6 +20355,11 @@ export interface ViewPin {
 }
 
 export interface ViewReadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   uri: string;
   server?: string;
@@ -19062,6 +20376,11 @@ export interface ViewResource {
 }
 
 export interface ViewShowRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   agentID: UUID;
   server: string;
   uri: string;
@@ -19385,6 +20704,11 @@ export type Weekday =
  * scope.
  */
 export interface WorkConfirmLeadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * session's folder is in it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   target: LeadTarget;
   folder: URLString;
   session: UUID;
@@ -19636,6 +20960,12 @@ export interface WorkLeadRefusal {
  * the folder itself) is the scope.
  */
 export interface WorkLeadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   target: LeadTarget;
   folder: URLString;
 }
@@ -19670,6 +21000,12 @@ export interface WorkReport {
  * is the scope.
  */
 export interface WorkSetIssueLeadAutopilotRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   target: LeadTarget;
   folder: URLString;
   autopilot: boolean;
@@ -19694,6 +21030,12 @@ export interface WorkStartLead {
  * one from the target. runtimeId is the runtime, Auto when none.
  */
 export interface WorkStartLeadRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   target: LeadTarget;
   folder: URLString;
   requestId: UUID;
@@ -19968,12 +21310,24 @@ export interface WorkflowApproval {
 }
 
 export interface WorkflowApproveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   digest: string;
 }
 
 export interface WorkflowArchiveRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   archived: boolean;
@@ -20010,6 +21364,11 @@ export type WorkflowCause =
  * The first to ask wins; the trigger is the same words on every machine that heard it.
  */
 export interface WorkflowClaim {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   workflow: string;
   trigger: string;
   schedule?: ScheduleClaim;
@@ -20034,12 +21393,24 @@ export type WorkflowDeliver =
   | "wake";
 
 export interface WorkflowEnableRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   enabled: boolean;
 }
 
 export interface WorkflowEndBroadcastRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   broadcastID: UUID;
@@ -20083,6 +21454,12 @@ export interface WorkflowLimitSettings {
 }
 
 export interface WorkflowMCPClearMissedRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   name: string;
@@ -20095,6 +21472,12 @@ export type WorkflowMode =
   | "triggering";
 
 export interface WorkflowMuteRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   muted: boolean;
@@ -20137,11 +21520,23 @@ export type WorkflowRefusal =
   | { outsideHours: { until?: WireDate } };
 
 export interface WorkflowRemovedNotification {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
 }
 
 export interface WorkflowRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
 }
@@ -20172,6 +21567,12 @@ export interface WorkflowSettings {
 }
 
 export interface WorkflowSettingsRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
   workflowID: string;
   settings: WorkflowSettings;
@@ -20203,6 +21604,12 @@ export interface WorkflowSettingsRequest {
  * its default (`isEnabled` true; false, 0, [] or absent for the rest).
  */
 export interface WorkflowSummary {
+  /**
+   * The project (its ID) the record is in (#8952): a host with project.scope/1 sends this
+   * notification only to the connections that watch the project (presence/report's projects), and
+   * to every connection that names no projects.
+   */
+  project?: string;
   scope?: "folder" | "user";
   content?: string;
   workflow: Workflow;
@@ -20294,11 +21701,21 @@ export type WorkflowWhenDone =
   | "archive";
 
 export interface WorkflowWriteRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * record belongs to it. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   workflowID: string;
   content: string;
 }
 
 export interface WorkflowsListRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
   folder?: URLString;
   scope?: "folder" | "user";
   /**
@@ -20315,6 +21732,12 @@ export type WorktreeChoice =
   | { branch: { _0: string } };
 
 export interface WorktreeRemovalRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   root: URLString;
   confirmed: boolean;
   folder: URLString;
@@ -20354,6 +21777,12 @@ export interface WorktreeSummary {
 }
 
 export interface WorktreesListRequest {
+  /**
+   * The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the
+   * folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores
+   * the field.
+   */
+  project?: string;
   folder: URLString;
 }
 
@@ -20478,7 +21907,7 @@ export interface Methods {
   "artifacts/get": { params: ArtifactGet; result: ArtifactGot };
   "artifacts/getPolicy": { params: ArtifactPolicyAsk; result: ArtifactPolicyResult };
   "artifacts/setPolicy": { params: ArtifactPolicySet; result: ArtifactPolicyResult };
-  "attention/pending": { params: Empty; result: AttentionPending };
+  "attention/pending": { params: ProjectScope; result: AttentionPending };
   "audit/export": { params: AuditQuery; result: AuditExport };
   "audit/list": { params: AuditQuery; result: AuditList };
   "audit/setSinks": { params: AuditSinks; result: AuditSinksState };
@@ -20574,7 +22003,7 @@ export interface Methods {
   "docs/search": { params: DocsSearchRequest; result: DocsSearch };
   "dropbox/put": { params: DropboxPutRequest; result: DropboxPutResponse };
   "elicitations/answer": { params: AnswerElicitationRequest; result: Empty };
-  "elicitations/pending": { params: Empty; result: ElicitationRequest[] };
+  "elicitations/pending": { params: ProjectScope; result: ElicitationRequest[] };
   "env/discard": { params: Empty; result: Empty };
   "env/list": { params: EnvListRequest; result: EnvList };
   "env/resolve": { params: EnvResolveRequest; result: EnvResolved };
@@ -20614,7 +22043,7 @@ export interface Methods {
   "forge/assign": { params: ForgeAssignRequest; result: ForgeDone };
   "forge/blocked-by": { params: ForgeBlockedByRequest; result: ForgeDone };
   "forge/boards": { params: ForgeBoardsRequest; result: ForgeBoards };
-  "forge/boardsAll": { params: Empty; result: ForgeBoardsAll };
+  "forge/boardsAll": { params: ProjectScope; result: ForgeBoardsAll };
   "forge/cancel-auto-merge": { params: ForgeNodeRequest; result: ForgeDone };
   "forge/changes": { params: ForgeChangesRequest; result: ForgeChanges };
   "forge/checks": { params: ForgeChecksRequest; result: ForgeChecks };
@@ -20752,7 +22181,7 @@ export interface Methods {
   "people/setForgeLogins": { params: ForgeLogins; result: Empty };
   "people/setRole": { params: PersonRoleRequest; result: Empty };
   "permissions/answer": { params: AnswerRequest; result: Empty };
-  "permissions/pending": { params: Empty; result: PermissionRequest[] };
+  "permissions/pending": { params: ProjectScope; result: PermissionRequest[] };
   "personas/add": { params: SkillAddRequest; result: PersonaAddAnswer };
   "personas/check-updates": { params: SkillsListRequest; result: SkillUpdatesAnswer };
   "personas/files": { params: PersonasFilesRequest; result: PersonaFilesAnswer };
@@ -20767,7 +22196,7 @@ export interface Methods {
   "pins/arrangeSessions": { params: PinArrangeSessionsRequest; result: Empty };
   "pins/arrangeWorkflows": { params: PinArrangeWorkflowsRequest; result: Empty };
   "pins/hideView": { params: PinHideViewRequest; result: Empty };
-  "pins/list": { params: Empty; result: FolderPins[] };
+  "pins/list": { params: ProjectScope; result: FolderPins[] };
   "pins/pin": { params: PinRequest; result: PinView[] };
   "pins/pinSession": { params: PinSessionRequest; result: Empty };
   "pins/pinWorkflow": { params: WorkflowRequest; result: Empty };
@@ -20867,7 +22296,7 @@ export interface Methods {
   "sealing/work": { params: Empty; result: SealingWork };
   "secrets/localList": { params: Empty; result: LocalSecrets };
   "secrets/localRemove": { params: LocalSecretRemoveRequest; result: LocalSecrets };
-  "secrets/sessionList": { params: Empty; result: SessionSecrets };
+  "secrets/sessionList": { params: ProjectScope; result: SessionSecrets };
   "secrets/sessionRemove": { params: SessionSecretRemoveRequest; result: SessionSecrets };
   "secrets/sessionSet": { params: SessionSecretSetRequest; result: SessionSecrets };
   "secrets/setNeedsApproval": { params: SecretNeedsApprovalRequest; result: Empty };
@@ -20946,7 +22375,7 @@ export interface Methods {
   "workflows/setMuted": { params: WorkflowMuteRequest; result: WorkflowSummary };
   "workflows/settings": { params: WorkflowSettingsRequest; result: WorkflowSummary };
   "workflows/write": { params: WorkflowWriteRequest; result: WorkflowSummary };
-  "worktrees/all": { params: Empty; result: FolderWorktrees[] };
+  "worktrees/all": { params: ProjectScope; result: FolderWorktrees[] };
   "worktrees/check": { params: WorktreeRemovalRequest; result: RemovalCheck };
   "worktrees/list": { params: WorktreesListRequest; result: WorktreesListResponse };
   "worktrees/remove": { params: WorktreeRemovalRequest; result: WorktreeRemoved };
@@ -21379,12 +22808,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddAccountRequest: { required: ["runtimeID", "name"], optional: [] },
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
-  AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
+  AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: ["project"] },
   Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
-  AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
-  AgentConfigEditorSaveRequest: { required: ["kind", "path", "content"], optional: ["folder", "delete"] },
+  AgentConfigEditorRequest: { required: ["kind"], optional: ["project", "folder"] },
+  AgentConfigEditorSaveRequest: { required: ["kind", "path", "content"], optional: ["project", "folder", "delete"] },
   AgentConfigFile: { required: ["path", "time", "counter", "machine", "digest"], optional: ["contents", "deleted"] },
   AgentConfigFileRequest: { required: ["path", "time", "counter"], optional: ["contents", "deleted"] },
   AgentConfigFiles: { required: ["files"], optional: ["updated"] },
@@ -21392,61 +22821,61 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
   AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough"] },
   AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
-  AgentRemovedNotification: { required: ["agentID"], optional: [] },
-  AgentRequest: { required: ["agentID"], optional: [] },
+  AgentRemovedNotification: { required: ["agentID"], optional: ["project"] },
+  AgentRequest: { required: ["agentID"], optional: ["project"] },
   AgentSecretOffer: { required: ["offer", "name", "savedAt", "sealed"], optional: ["needsApproval", "description", "agent"] },
-  AgentStopRequest: { required: ["agentID"], optional: ["byAdmin"] },
+  AgentStopRequest: { required: ["agentID"], optional: ["project", "byAdmin"] },
   AgentWorktree: { required: ["name", "root", "madeByApp", "folder"], optional: ["branch", "base"] },
   AgentsChange: { required: ["title", "sha"], optional: ["number", "date"] },
   AgentsChanges: { required: ["base", "head", "ahead", "behind", "changes", "complete"], optional: [] },
   AgentsChangesRequest: { required: ["base", "head"], optional: ["limit"] },
   AgentsExport: { required: ["file", "agents", "name"], optional: [] },
-  AgentsExportRequest: { required: [], optional: ["agentID", "folder"] },
-  AgentsImportRequest: { required: ["upload"], optional: ["folder"] },
+  AgentsExportRequest: { required: [], optional: ["project", "agentID", "folder"] },
+  AgentsImportRequest: { required: ["upload"], optional: ["project", "folder"] },
   AllowanceHandoff: { required: ["successorID", "turnID", "at", "status"], optional: ["noticePending"] },
   AllowanceReading: { required: ["spent", "nearlySpent", "at"], optional: ["window", "used", "resetsAt"] },
   AllowanceState: { required: ["credentialKey", "entryID", "status", "since", "changedAt", "learnedFrom", "spent", "rateLimitStreak"], optional: ["lastRateLimit", "reading", "weeks", "modelsOut"] },
   AllowanceStateModelOut: { required: ["model", "since", "retryAfter"], optional: ["name"] },
   AnnounceReply: { required: ["device"], optional: [] },
-  AnswerElicitationRequest: { required: ["requestID", "action", "content"], optional: ["reason", "sendID"] },
-  AnswerRequest: { required: ["permissionID", "optionID"], optional: ["sendID"] },
-  AnswerSandboxRequest: { required: ["agentID", "carryOn"], optional: [] },
+  AnswerElicitationRequest: { required: ["requestID", "action", "content"], optional: ["project", "reason", "sendID"] },
+  AnswerRequest: { required: ["permissionID", "optionID"], optional: ["project", "sendID"] },
+  AnswerSandboxRequest: { required: ["agentID", "carryOn"], optional: ["project"] },
   AppViewCall: { required: ["id", "server", "tool", "resourceUri", "state"], optional: ["arguments", "result", "reason", "pinnable"] },
   AppViewPolicy: { required: ["connectDomains", "resourceDomains", "frameDomains", "baseUriDomains", "refused"], optional: [] },
   Approval: { required: ["kind", "key", "title", "line", "actions"], optional: ["digest", "since", "agentID"] },
-  ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["digest", "note"] },
-  ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: [] },
+  ApprovalAnswer: { required: ["folder", "kind", "key", "action"], optional: ["project", "digest", "note"] },
+  ApprovalReadRequest: { required: ["folder", "kind", "key"], optional: ["project"] },
   Artifact: { required: ["id", "topic", "ref", "name", "kind", "head", "versions", "created", "updated"], optional: ["labels", "heads", "deleted", "size", "branches", "latestBranch"] },
-  ArtifactAgentAsk: { required: ["folder", "session"], optional: ["put", "get", "list", "versions"] },
+  ArtifactAgentAsk: { required: ["folder", "session"], optional: ["project", "put", "get", "list", "versions"] },
   ArtifactAgentResult: { required: [], optional: ["put", "got", "page", "versions"] },
   ArtifactBranchHeads: { required: ["head"], optional: ["heads"] },
-  ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
+  ArtifactDocumentAsk: { required: ["folder", "topic", "id", "path", "mode"], optional: ["project", "branch", "revision", "head", "knownContent", "captureID", "capture", "author", "cursor", "layer"] },
   ArtifactDocumentBinding: { required: ["id", "path"], optional: [] },
   ArtifactDocumentState: { required: ["head", "content", "diverged"], optional: ["restore", "bindings", "next", "layer"] },
-  ArtifactGet: { required: ["ref"], optional: ["content", "projectScoped"] },
+  ArtifactGet: { required: ["ref"], optional: ["project", "content", "projectScoped"] },
   ArtifactGot: { required: ["artifact", "version"], optional: [] },
   ArtifactLayer: { required: ["mediaType", "digest", "size"], optional: ["title", "data"] },
   ArtifactLayerPut: { required: ["mediaType", "title", "data"], optional: [] },
-  ArtifactListAsk: { required: ["topic"], optional: ["name", "kind", "label", "cursor", "limit", "changedSince"] },
+  ArtifactListAsk: { required: ["topic"], optional: ["project", "name", "kind", "label", "cursor", "limit", "changedSince"] },
   ArtifactListPage: { required: ["artifacts"], optional: ["next"] },
   ArtifactPolicyAsk: { required: ["topic"], optional: ["id", "number"] },
   ArtifactPolicyResult: { required: ["revision", "configured", "effective", "enforcement"], optional: ["lockMode", "retainUntil", "hold", "notice"] },
   ArtifactPolicyRules: { required: ["mutability", "retainDays"], optional: ["mode"] },
   ArtifactPolicySet: { required: ["topic", "revision"], optional: ["id", "number", "policy", "mode", "retainUntil", "hold"] },
-  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
+  ArtifactPut: { required: ["topic", "id", "layers"], optional: ["project", "name", "kind", "labels", "subject", "parents", "capture", "tombstone", "resolutionBranch"] },
   ArtifactPutResult: { required: ["artifact", "version"], optional: ["diverged"] },
-  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["branch"] },
-  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["kind", "label", "limit"] },
+  ArtifactRestore: { required: ["ref", "version", "expectedHead"], optional: ["project", "branch"] },
+  ArtifactSearchAsk: { required: ["topic", "text"], optional: ["project", "kind", "label", "limit"] },
   ArtifactVersion: { required: ["number", "digest", "ref", "created", "author"], optional: ["parents", "capture", "tombstone", "layers", "retainUntil", "hold", "enforcement", "lockMode", "branch", "revision"] },
   ArtifactVersionPage: { required: ["versions"], optional: ["next"] },
-  ArtifactVersionsAsk: { required: ["ref"], optional: ["before", "limit", "projectScoped", "branch"] },
-  ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["base"] },
-  AssessRuntimeRequest: { required: ["runtimeID", "folder"], optional: ["model"] },
+  ArtifactVersionsAsk: { required: ["ref"], optional: ["project", "before", "limit", "projectScoped", "branch"] },
+  ArtifactWriteRequest: { required: ["agentID", "path", "text"], optional: ["project", "base"] },
+  AssessRuntimeRequest: { required: ["runtimeID", "folder"], optional: ["project", "model"] },
   AssessRuntimeResult: { required: ["agentID", "reportPath"], optional: ["model"] },
   Attachment: { required: ["id", "block", "displayName"], optional: ["byteCount"] },
   AttentionDelivery: { required: ["needID"], optional: ["to"] },
   AttentionNeed: { required: [], optional: ["need", "headline", "buzz", "withdraw", "waiting"] },
-  AttentionNotification: { required: ["needID", "alert"], optional: ["need", "to"] },
+  AttentionNotification: { required: ["needID", "alert"], optional: ["project", "need", "to"] },
   AttentionPending: { required: ["needs", "deliveries"], optional: [] },
   AttentionTurn: { required: ["agentID", "phase"], optional: ["endedAt"] },
   AuditActor: { required: ["user"], optional: ["userName", "client", "clientName", "event", "scim", "refresh"] },
@@ -21472,25 +22901,25 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoOverride: { required: ["runtimeID", "field", "level", "native"], optional: [] },
   AutoPick: { required: ["runtimeID", "levels", "native", "skipped"], optional: [] },
   AutoPreview: { required: ["skipped"], optional: ["runtimeID", "native"] },
-  AutoPreviewRequest: { required: ["cwd"], optional: ["levels", "sandbox", "needs"] },
+  AutoPreviewRequest: { required: ["cwd"], optional: ["project", "levels", "sandbox", "needs"] },
   AutoSettings: { required: ["order", "excluded", "overrides"], optional: ["selectionMode", "weights", "allowanceContinuation", "selectionRevision", "setBy"] },
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
   AutopilotLog: { required: ["entries"], optional: ["updated"] },
   AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
-  AutopilotRequest: { required: ["folder"], optional: [] },
-  AutopilotResumeRequest: { required: ["folder", "ref"], optional: [] },
+  AutopilotRequest: { required: ["folder"], optional: ["project"] },
+  AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
   AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["openPRs"] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
-  AutopilotSetRequest: { required: ["folder", "mode"], optional: [] },
+  AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project"] },
   AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },
   BackgroundItem: { required: ["id", "kind", "name", "state", "canStop", "isStopping", "startedAt"], optional: ["taskType", "detail", "command", "parentID", "toolCallID", "outputFilePath", "summary", "lastToolName", "endedAt"] },
   Backup: { required: ["id", "machine", "rootID", "madeAt", "bytes", "agents", "thisMachine"], optional: [] },
   BackupMakeRequest: { required: [], optional: ["wait"] },
   BackupRestoreRequest: { required: ["id"], optional: [] },
   BackupRestoreResult: { required: ["restored", "skipped"], optional: [] },
-  BackupSettings: { required: ["every", "keep"], optional: ["folder", "target"] },
-  BackupState: { required: ["settings", "folder", "backups", "making"], optional: ["lastError", "canUseControl", "sameDisk"] },
+  BackupSettings: { required: ["every", "keep"], optional: ["project", "folder", "target"] },
+  BackupState: { required: ["settings", "folder", "backups", "making"], optional: ["project", "lastError", "canUseControl", "sameDisk"] },
   BackupStoreCommit: { required: ["name", "parts", "machine", "rootID", "madeAt", "bytes", "agents", "keep"], optional: [] },
   BackupStoreList: { required: ["backups"], optional: [] },
   BackupStorePart: { required: ["name", "part", "data"], optional: [] },
@@ -21502,12 +22931,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BotMade: { required: ["user"], optional: [] },
   BotMake: { required: ["name", "group"], optional: ["caps"] },
   BotStopRun: { required: ["host", "agent"], optional: [] },
-  BranchFromRequest: { required: ["agentID", "entryID"], optional: [] },
+  BranchFromRequest: { required: ["agentID", "entryID"], optional: ["project"] },
   BranchSummary: { required: ["name"], optional: ["remote"] },
   BringBack: { required: ["moved", "applied"], optional: [] },
-  BringBackFromRequest: { required: ["folder", "machine", "source", "branches", "includeChanges"], optional: ["machineName"] },
-  BringBackNotification: { required: ["bringBack", "read", "total", "finished"], optional: ["problem", "result"] },
-  BringBackRequest: { required: ["folder", "branches"], optional: ["bundle", "patch", "patchOn"] },
+  BringBackFromRequest: { required: ["folder", "machine", "source", "branches", "includeChanges"], optional: ["project", "machineName"] },
+  BringBackNotification: { required: ["bringBack", "read", "total", "finished"], optional: ["project", "problem", "result"] },
+  BringBackRequest: { required: ["folder", "branches"], optional: ["project", "bundle", "patch", "patchOn"] },
   BringBackSummary: { required: ["id", "folder", "machine", "machineName", "source", "startedAt"], optional: [] },
   BrowserAckRequest: { required: ["ack"], optional: [] },
   BrowserClearRequest: { required: [], optional: ["site"] },
@@ -21535,13 +22964,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BuildsDay: { required: ["day", "figures"], optional: [] },
   BuildsFigures: { required: ["runs", "green", "reruns", "toGreen", "run", "runner", "turn"], optional: [] },
   BuildsHistory: { required: ["repo", "reader", "workflows", "jobs", "branches", "total", "days", "changes"], optional: ["defaultBranch", "longestRunnerWait", "readAt", "filledFrom"] },
-  BuildsHistoryRequest: { required: ["repo", "from", "to"], optional: ["timeZone", "workflow", "job", "branch", "pullRequests", "scope"] },
+  BuildsHistoryRequest: { required: ["repo", "from", "to"], optional: ["project", "timeZone", "workflow", "job", "branch", "pullRequests", "scope"] },
   BuildsJob: { required: ["name", "made", "started", "ended", "steps"], optional: ["conclusion", "runner"] },
   BuildsPoint: { required: ["ref", "made", "ran", "queue"], optional: [] },
   BuildsRun: { required: ["ref", "id", "attempt", "workflow", "made", "started", "ended", "turn", "jobs"], optional: ["event", "branch", "headSha", "pr", "url", "default", "tag", "conclusion"] },
   BuildsRunAnswer: { required: ["run", "attempts"], optional: ["before"] },
   BuildsRunRef: { required: ["ref", "id", "attempt", "made"], optional: ["url", "headSha", "branch", "pr", "conclusion"] },
-  BuildsRunRequest: { required: ["repo", "ref"], optional: ["attempt", "scope"] },
+  BuildsRunRequest: { required: ["repo", "ref"], optional: ["project", "attempt", "scope"] },
   BuildsRunnerWait: { required: ["run", "job", "wait", "ran"], optional: [] },
   BuildsStat: { required: ["median", "p90", "n"], optional: [] },
   BuildsStep: { required: ["name", "number", "started", "ended"], optional: ["conclusion"] },
@@ -21566,7 +22995,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BusWantHolder: { required: ["poll"], optional: ["holder"] },
   BusWanted: { required: ["wants"], optional: [] },
   BusWantedPoll: { required: ["poll", "project", "server", "event"], optional: ["arguments"] },
-  CancelWaitRequest: { required: ["agentID"], optional: [] },
+  CancelWaitRequest: { required: ["agentID"], optional: ["project"] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
   CapacityReport: { required: ["level"], optional: ["loadPerCore5"] },
   CapacityState: { required: ["level"], optional: ["words", "reason", "reasons"] },
@@ -21577,23 +23006,23 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   CatalogItem: { required: ["kind", "name"], optional: ["source", "version", "byHand"] },
   CatalogPerson: { required: ["id", "name"], optional: [] },
   CatalogPreviewAnswer: { required: [], optional: ["preview", "error"] },
-  CatalogPreviewRequest: { required: ["result", "destination"], optional: [] },
+  CatalogPreviewRequest: { required: ["result", "destination"], optional: ["project"] },
   CatalogRequest: { required: ["id", "kind", "name", "user", "userName", "at", "state"], optional: ["source", "why", "group", "groupName", "decidedBy", "decidedAt"] },
   CatalogRequestList: { required: ["requests"], optional: [] },
   CatalogResult: { required: ["id", "name", "owner", "repo", "skillID", "installs", "known"], optional: ["marketplace", "skillPath"] },
   CatalogRevoke: { required: ["kind", "name"], optional: ["group", "user"] },
   CatalogSearchAnswer: { required: ["results"], optional: ["error"] },
-  CatalogSearchRequest: { required: ["query"], optional: ["kind", "marketplace", "destination"] },
+  CatalogSearchRequest: { required: ["query"], optional: ["project", "kind", "marketplace", "destination"] },
   CatalogUsage: { required: ["rows", "machines"], optional: [] },
   CatalogUseRow: { required: ["kind", "name", "version", "machines", "people"], optional: ["source"] },
   CatchUpLeases: { required: ["leases", "hosted", "health"], optional: [] },
-  CatchUpRequest: { required: [], optional: ["agents", "parts"] },
+  CatchUpRequest: { required: [], optional: ["project", "agents", "parts"] },
   CatchUpSnapshot: { required: ["agents", "permissions", "elicitations", "attention", "resuming", "folders"], optional: ["agentChanges", "disk", "storeNotes", "achievements", "workflows", "pins", "leases"] },
   ChangedFile: { required: ["path", "source", "state", "editCount", "beyondReported", "inProgress", "outsideFolder"], optional: ["relativePath", "added", "removed", "firstLine", "oldPath"] },
   ChangedFileDetail: { required: ["file", "edits"], optional: ["hunks", "whole"] },
-  ChangesFileRequest: { required: ["agentID", "path", "whole"], optional: [] },
+  ChangesFileRequest: { required: ["agentID", "path", "whole"], optional: ["project"] },
   ChangesList: { required: ["files", "git", "reportsEdits"], optional: ["more"] },
-  ChangesListRequest: { required: ["agentID"], optional: [] },
+  ChangesListRequest: { required: ["agentID"], optional: ["project"] },
   ChannelDKIM: { required: ["result"], optional: ["domain"] },
   ChannelLink: { required: ["channel", "identity", "user", "approvedBy", "approvedAt"], optional: ["name", "userName"] },
   ChannelLinkChecked: { required: [], optional: ["user", "userName", "refused"] },
@@ -21604,7 +23033,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ChannelOpen: { required: ["client"], optional: ["device", "fanOut", "fanOutLock", "actor"] },
   ChannelSender: { required: ["channel", "identity"], optional: ["name", "email", "dkim"] },
   ChargeAssignment: { required: ["target", "at"], optional: ["epic", "feature"] },
-  ChargeSessionRequest: { required: ["agentID", "target"], optional: [] },
+  ChargeSessionRequest: { required: ["agentID", "target"], optional: ["project"] },
   ChargeWork: { required: ["project", "method"], optional: ["kind", "account", "model", "node", "epic", "feature", "adjustment"] },
   ChartHint: { required: ["mark", "x", "y"], optional: ["color", "title"] },
   ClientAnnounce: { required: ["id", "publicKey", "name", "kind"], optional: [] },
@@ -21644,20 +23073,20 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ConnectionsListAll: { required: ["lists", "unreached", "notAsked"], optional: [] },
   ConnectorCodespace: { required: ["id", "name", "repository", "state", "ssh"], optional: ["ref"] },
   ConnectorCodespaces: { required: ["codespaces"], optional: ["repository", "message"] },
-  ConnectorCodespacesRequest: { required: ["folder", "action"], optional: ["id", "name"] },
+  ConnectorCodespacesRequest: { required: ["folder", "action"], optional: ["project", "id", "name"] },
   ConnectorEvents: { required: ["state", "names", "workflows"], optional: ["server", "message"] },
   ConnectorProof: { required: ["title"], optional: ["number", "outcome", "url", "at"] },
   ConnectorSetup: { required: ["folder", "slots", "events", "done"], optional: ["repository", "forge", "site", "repositoryURL", "connection", "installed", "installURL", "repositories", "project", "projectName"] },
-  ConnectorSetupRequest: { required: ["folder"], optional: ["reading"] },
-  ConnectorSkipRequest: { required: ["folder", "slot", "skipped"], optional: [] },
+  ConnectorSetupRequest: { required: ["folder"], optional: ["project", "reading"] },
+  ConnectorSkipRequest: { required: ["folder", "slot", "skipped"], optional: ["project"] },
   ConnectorSlot: { required: ["slot", "choice", "state"], optional: ["proof", "readAt", "message", "repository", "fromProject", "servers", "docsServers", "messagingServers"] },
   ConnectorWorkflow: { required: ["id", "name"], optional: [] },
   ConsoleStopAgent: { required: ["host", "agent"], optional: [] },
   ContentBlockAnnotations: { required: [], optional: ["audience", "priority"] },
-  ContinueInFolderRequest: { required: ["agentID", "text", "attachments"], optional: ["requestID"] },
-  ContinueInNewRequest: { required: ["agentID"], optional: ["accountID", "requestID", "auto"] },
-  ContinueInNewSessionRequest: { required: ["agentID"], optional: ["requestID"] },
-  ContinueOnAccountRequest: { required: ["agentID", "accountID"], optional: ["requestID"] },
+  ContinueInFolderRequest: { required: ["agentID", "text", "attachments"], optional: ["project", "requestID"] },
+  ContinueInNewRequest: { required: ["agentID"], optional: ["project", "accountID", "requestID", "auto"] },
+  ContinueInNewSessionRequest: { required: ["agentID"], optional: ["project", "requestID"] },
+  ContinueOnAccountRequest: { required: ["agentID", "accountID"], optional: ["project", "requestID"] },
   ContinueWhenBack: { required: ["at", "resetKnown"], optional: [] },
   ControlAuth: { required: ["id", "nonce", "mac", "kind"], optional: ["epoch", "capabilities", "page", "publicKey"] },
   ControlCapacityBoard: { required: ["copies"], optional: [] },
@@ -21701,7 +23130,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeclaredResource: { required: ["name", "displayName", "description", "holders"], optional: ["defaultMinutes", "maximumMinutes"] },
   DefaultAccountRequest: { required: ["runtimeID"], optional: ["accountID"] },
   DeletePreview: { required: ["count", "bytes"], optional: [] },
-  DeleteSessionRequest: { required: ["runtimeID", "sessionID"], optional: ["confirmed"] },
+  DeleteSessionRequest: { required: ["runtimeID", "sessionID"], optional: ["project", "confirmed"] },
   DeliveredRoute: { required: ["id", "name", "kind", "runtimes", "defaultFor", "secretFields", "version", "sealed", "sealVersion"], optional: ["vendor", "settings", "models", "waiting"] },
   Deploy: { required: ["system", "id", "target", "version", "state", "rawState"], optional: ["ref", "started", "finished", "rollback", "share", "observed", "url", "checks"] },
   DeployArtifact: { required: ["kind", "system", "id"], optional: ["ref", "name", "builtFrom"] },
@@ -21722,9 +23151,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeployTargetsRequest: { required: [], optional: [] },
   DeployVersion: { required: ["artifacts"], optional: ["name", "system", "id", "ref"] },
   DeploysDelivery: { required: ["since", "at", "windowDays", "deploys", "targets"], optional: ["resolving"] },
-  DeploysDeliveryRequest: { required: ["range"], optional: ["tier", "scope"] },
+  DeploysDeliveryRequest: { required: ["range"], optional: ["project", "tier", "scope"] },
   DeploysSync: { required: ["deploys"], optional: ["resolving"] },
-  DesktopControlLiveFrame: { required: ["agentID", "capturedAt"], optional: ["image", "locked", "narration"] },
+  DesktopControlLiveFrame: { required: ["agentID", "capturedAt"], optional: ["project", "image", "locked", "narration"] },
   DesktopControlPause: { required: ["app", "pausedAt"], optional: [] },
   DesktopControlSettings: { required: ["enabled"], optional: ["mode"] },
   DestinationStateAnswer: { required: ["destinationState"], optional: [] },
@@ -21738,7 +23167,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DiffLine: { required: ["kind", "text"], optional: ["newLine"] },
   DirectoryEntry: { required: ["url", "name", "isDirectory"], optional: ["size", "modifiedAt"] },
   DirectoryListing: { required: ["url", "entries", "omitted"], optional: [] },
-  DiscardDraftRequest: { required: ["draftID"], optional: [] },
+  DiscardDraftRequest: { required: ["draftID"], optional: ["project"] },
   DiskAlarm: { required: ["reading", "level", "threshold", "worktrees"], optional: [] },
   DiskReading: { required: ["volume", "mount", "freeBytes", "totalBytes"], optional: [] },
   DiskState: { required: ["alarms"], optional: [] },
@@ -21747,23 +23176,23 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Doc: { required: ["ref", "title", "source"], optional: ["folder", "path", "url", "updated"] },
   DocsList: { required: ["docs", "sources"], optional: ["cursor"] },
   DocsListAll: { required: ["docs", "sources", "unreached", "notAsked"], optional: ["cursor"] },
-  DocsListAllRequest: { required: [], optional: ["source", "limit", "cursor"] },
-  DocsListRequest: { required: [], optional: ["folder", "source", "cursor", "limit"] },
+  DocsListAllRequest: { required: [], optional: ["project", "source", "limit", "cursor"] },
+  DocsListRequest: { required: [], optional: ["project", "folder", "source", "cursor", "limit"] },
   DocsMatch: { required: ["snippet"], optional: ["line"] },
-  DocsReadRequest: { required: ["ref"], optional: ["from", "to", "unchangedSince"] },
+  DocsReadRequest: { required: ["ref"], optional: ["project", "from", "to", "unchangedSince"] },
   DocsReading: { required: ["doc", "text", "from", "to", "lines"], optional: ["next", "unchanged"] },
   DocsSearch: { required: ["results", "sources"], optional: ["each"] },
-  DocsSearchRequest: { required: ["query"], optional: ["sources", "limit", "each"] },
+  DocsSearchRequest: { required: ["query"], optional: ["project", "sources", "limit", "each"] },
   DocsSearchResult: { required: ["doc", "matches"], optional: [] },
   DocsSearchWord: { required: ["word", "results"], optional: [] },
   DocsServer: { required: ["name", "state"], optional: ["proof", "message"] },
   DocsSource: { required: ["id", "kind", "name", "state"], optional: ["folder", "message"] },
   DomainClaim: { required: ["domain", "provider", "state", "txtName", "txtValue", "sendHere", "require"], optional: ["lastGood", "failingSince", "claimed"] },
-  DraftOptionsNotification: { required: ["draftID", "options", "commands"], optional: ["failure"] },
-  DropboxPutRequest: { required: ["folder", "name", "data"], optional: ["subfolder"] },
+  DraftOptionsNotification: { required: ["draftID", "options", "commands"], optional: ["project", "failure"] },
+  DropboxPutRequest: { required: ["folder", "name", "data"], optional: ["project", "subfolder"] },
   DropboxPutResponse: { required: ["path"], optional: [] },
   EarnedAchievement: { required: ["id", "at"], optional: [] },
-  EditQueuedRequest: { required: ["agentID", "promptID", "text"], optional: [] },
+  EditQueuedRequest: { required: ["agentID", "promptID", "text"], optional: ["project"] },
   EditQueuedResult: { required: ["edited"], optional: [] },
   EffectiveLayerValue: { required: ["layer", "words", "kept"], optional: ["value"] },
   EffectivePolicy: { required: ["rules", "foldersWithRules", "behind"], optional: ["folder", "organisation"] },
@@ -21771,58 +23200,58 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   EffectiveSandbox: { required: ["state", "requested"], optional: ["reason"] },
   ElicitationAnswer: { required: ["question", "answer"], optional: [] },
   ElicitationHandOff: { required: ["step"], optional: ["reason", "window"] },
-  ElicitationNotification: { required: ["agentID", "requestID"], optional: ["request"] },
+  ElicitationNotification: { required: ["agentID", "requestID"], optional: ["project", "request"] },
   ElicitationRequest: { required: ["id", "agentID", "mode", "scope", "askedAt"], optional: ["elicitationID", "message", "secret", "handOff"] },
   ElicitationSchema: { required: ["properties"], optional: ["title", "description"] },
   ElicitationSchemaProperty: { required: ["name", "isRequired", "kind"], optional: ["title", "description", "defaultValue"] },
   ElicitationSchemaPropertyChoice: { required: ["value", "title"], optional: ["description"] },
   ElicitationSecret: { required: ["name", "isSet"], optional: ["url", "canBeSessionOnly", "canAskBeforeUse", "description"] },
   Empty: { required: [], optional: [] },
-  EntryNotification: { required: ["agentID", "entry"], optional: ["index", "oversized"] },
-  EnvChanged: { required: [], optional: ["folder", "yours"] },
+  EntryNotification: { required: ["agentID", "entry"], optional: ["project", "index", "oversized"] },
+  EnvChanged: { required: [], optional: ["project", "folder", "yours"] },
   EnvFile: { required: ["layer", "path", "exists", "variables"], optional: ["folder", "problem", "uncommitted", "changedByHand"] },
   EnvList: { required: ["files"], optional: [] },
-  EnvListRequest: { required: [], optional: ["folder"] },
-  EnvResolveRequest: { required: [], optional: ["folder", "agentID"] },
+  EnvListRequest: { required: [], optional: ["project", "folder"] },
+  EnvResolveRequest: { required: [], optional: ["project", "folder", "agentID"] },
   EnvResolved: { required: ["folder", "variables"], optional: [] },
   EnvResolvedVariable: { required: ["name", "state"], optional: ["value", "layer", "over", "reason"] },
   EnvVariable: { required: ["name", "value", "line", "state"], optional: ["description", "reason"] },
-  EnvWriteRequest: { required: ["folder", "name"], optional: ["value", "description"] },
+  EnvWriteRequest: { required: ["folder", "name"], optional: ["project", "value", "description"] },
   Event: { required: ["position", "name", "at", "count", "scope", "sentence", "details", "chainDepth", "consequences"], optional: ["lastAt", "publisher", "message", "actor", "specversion", "id", "type", "provider", "topic", "subject", "source", "time", "producer", "data"] },
   EventDraft: { required: ["name", "at", "scope", "sentence", "details", "chainDepth"], optional: ["message"] },
   EventPattern: { required: ["name", "filters"], optional: ["anyOf", "provider", "topics", "subject", "debounce"] },
   EventPublisher: { required: ["agentID", "title"], optional: [] },
   EventRaiseRequest: { required: ["draft"], optional: ["consequences"] },
   EventWait: { required: ["id", "patterns", "from", "since"], optional: ["deadline", "ending", "resumePromptID", "serverEvents", "forPerson"] },
-  EventsChange: { required: ["waiting"], optional: ["event"] },
+  EventsChange: { required: ["waiting"], optional: ["project", "event"] },
   EventsListAll: { required: ["pages", "unreached", "notAsked"], optional: [] },
-  EventsListAllRequest: { required: [], optional: ["limit"] },
-  EventsListRequest: { required: ["limit"], optional: ["before", "scope", "groups"] },
+  EventsListAllRequest: { required: [], optional: ["project", "limit"] },
+  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups"] },
   EventsPage: { required: ["events", "waiting", "hasMore"], optional: ["producer"] },
   FeatureUsage: { required: ["days", "features"], optional: ["since"] },
   FeatureUsageAll: { required: ["usage", "unreached", "notAsked"], optional: [] },
   FeatureUse: { required: ["method", "week", "quarter", "clients"], optional: ["lastUsed"] },
   FileCompletion: { required: ["label"], optional: ["insert", "detail"] },
-  FileCompletionRequest: { required: ["agentID", "path", "text", "line", "column"], optional: [] },
+  FileCompletionRequest: { required: ["agentID", "path", "text", "line", "column"], optional: ["project"] },
   FileCompletions: { required: ["items"], optional: ["reason"] },
   FileDiagnostic: { required: ["line", "column", "severity", "message"], optional: ["source"] },
   FileDiagnostics: { required: ["diagnostics"], optional: ["server", "reason"] },
-  FileDiagnosticsRequest: { required: ["agentID", "path"], optional: ["text"] },
+  FileDiagnosticsRequest: { required: ["agentID", "path"], optional: ["project", "text"] },
   FileMentionDTO: { required: ["path", "relativePath"], optional: [] },
-  FileMentionRequest: { required: ["agentID", "term"], optional: [] },
+  FileMentionRequest: { required: ["agentID", "term"], optional: ["project"] },
   FileStamp: { required: ["size", "modifiedAt"], optional: [] },
   FilesBrowseRequest: { required: [], optional: ["path"] },
-  FilesChangedNotification: { required: ["agentID", "folders"], optional: ["many"] },
-  FilesListRequest: { required: ["agentID", "folder"], optional: [] },
-  FilesReadRequest: { required: ["agentID", "path"], optional: ["knownStamp"] },
+  FilesChangedNotification: { required: ["agentID", "folders"], optional: ["project", "many"] },
+  FilesListRequest: { required: ["agentID", "folder"], optional: ["project"] },
+  FilesReadRequest: { required: ["agentID", "path"], optional: ["project", "knownStamp"] },
   FilesSaveTextRequest: { required: ["path", "text"], optional: ["onlyIfAbsent"] },
   FilesText: { required: [], optional: ["text"] },
   FilesTextRequest: { required: ["path"], optional: [] },
-  FilesWatchRequest: { required: ["agentID", "folder"], optional: [] },
-  FilesWriteRequest: { required: ["agentID", "name", "data"], optional: [] },
+  FilesWatchRequest: { required: ["agentID", "folder"], optional: ["project"] },
+  FilesWriteRequest: { required: ["agentID", "name", "data"], optional: ["project"] },
   FilesWriteResponse: { required: ["path"], optional: [] },
   FindMatch: { required: ["index", "entryID", "line"], optional: [] },
-  FindRequest: { required: ["agentID", "text"], optional: ["limit"] },
+  FindRequest: { required: ["agentID", "text"], optional: ["project", "limit"] },
   FindResult: { required: ["matches", "more"], optional: [] },
   FirstBuildStartRequest: { required: ["idea", "starter", "runtimeID"], optional: ["another"] },
   FleetBoard: { required: ["machines"], optional: [] },
@@ -21834,75 +23263,75 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderMCPServer: { required: ["name", "summary", "approval", "missingSecrets", "secretNames", "entryDigest"], optional: ["managed", "signIn", "views", "approvedFrom"] },
   FolderPins: { required: ["folder", "pins"], optional: ["sessions", "workflows", "views", "reviews"] },
   FolderPlugin: { required: ["folder", "name", "carries", "folderPath"], optional: ["awaitingApproval"] },
-  FolderRemovedNotification: { required: ["folder"], optional: [] },
-  FolderRequest: { required: ["folder"], optional: [] },
+  FolderRemovedNotification: { required: ["folder"], optional: ["project"] },
+  FolderRequest: { required: ["folder"], optional: ["project"] },
   FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "effectiveHelperTotal", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
-  FoldersListRequest: { required: ["includeArchived"], optional: [] },
-  ForgeAddChildRequest: { required: ["node"], optional: ["title", "level", "issue"] },
-  ForgeApproveRequest: { required: ["node", "sha"], optional: [] },
-  ForgeAssignRequest: { required: ["node"], optional: ["add", "remove"] },
-  ForgeBlockedByRequest: { required: ["node"], optional: ["add", "remove"] },
+  FoldersListRequest: { required: ["includeArchived"], optional: ["project"] },
+  ForgeAddChildRequest: { required: ["node"], optional: ["project", "title", "level", "issue"] },
+  ForgeApproveRequest: { required: ["node", "sha"], optional: ["project"] },
+  ForgeAssignRequest: { required: ["node"], optional: ["project", "add", "remove"] },
+  ForgeBlockedByRequest: { required: ["node"], optional: ["project", "add", "remove"] },
   ForgeBoards: { required: ["boards"], optional: [] },
   ForgeBoardsAll: { required: ["boards", "unreached", "notAsked"], optional: [] },
-  ForgeBoardsRequest: { required: [], optional: ["folder"] },
+  ForgeBoardsRequest: { required: [], optional: ["project", "folder"] },
   ForgeCapabilities: { required: ["forge", "issues", "pulls", "labelColors", "avatars", "stateReason", "commentCount"], optional: ["createdAt", "closedAt", "children", "linkedPulls", "events", "total", "releases", "branches", "mergedBy", "mergeCommit", "size", "reviewers", "closes", "checkTimes", "priority", "hold", "commentsMost"] },
   ForgeChanges: { required: ["items", "highWater"], optional: ["nextPageCursor", "errors", "forges"] },
-  ForgeChangesRequest: { required: ["kinds"], optional: ["source", "updatedSince", "pageCursor", "limit"] },
+  ForgeChangesRequest: { required: ["kinds"], optional: ["project", "source", "updatedSince", "pageCursor", "limit"] },
   ForgeCheck: { required: ["name", "state"], optional: ["url", "startedAt", "finishedAt"] },
   ForgeChecks: { required: ["pulls", "at"], optional: [] },
-  ForgeChecksRequest: { required: ["source", "numbers"], optional: [] },
+  ForgeChecksRequest: { required: ["source", "numbers"], optional: ["project"] },
   ForgeChecksRow: { required: ["node"], optional: ["state", "checks", "review", "mergeable", "autoMerge"] },
-  ForgeCloseRequest: { required: ["node"], optional: ["reopen", "transition", "reason"] },
+  ForgeCloseRequest: { required: ["node"], optional: ["project", "reopen", "transition", "reason"] },
   ForgeComment: { required: ["author", "body", "at"], optional: ["avatar", "url", "bot"] },
-  ForgeCommentRequest: { required: ["node", "body"], optional: [] },
+  ForgeCommentRequest: { required: ["node", "body"], optional: ["project"] },
   ForgeDiff: { required: ["files", "cut"], optional: ["url"] },
   ForgeDiffFile: { required: ["path", "change", "additions", "deletions", "hunks"], optional: ["previousPath", "note"] },
   ForgeDiffHunk: { required: ["oldStart", "newStart", "lines"], optional: [] },
   ForgeDone: { required: [], optional: ["url", "auto", "reran", "item"] },
   ForgeEvent: { required: ["kind", "at"], optional: ["actor", "label", "assignee", "source"] },
-  ForgeHoldRequest: { required: ["node", "on"], optional: [] },
+  ForgeHoldRequest: { required: ["node", "on"], optional: ["project"] },
   ForgeIds: { required: ["at", "nodes"], optional: ["nextPageCursor"] },
-  ForgeIdsRequest: { required: ["source", "kinds"], optional: ["states", "pageCursor"] },
+  ForgeIdsRequest: { required: ["source", "kinds"], optional: ["project", "states", "pageCursor"] },
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
   ForgeImageRequest: { required: ["url"], optional: ["show"] },
   ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
   ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "children", "linkedPulls", "events"] },
-  ForgeItemRequest: { required: ["node"], optional: ["cursor"] },
+  ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },
   ForgeLabel: { required: ["name"], optional: ["color"] },
-  ForgeLabelRequest: { required: ["node"], optional: ["add", "remove"] },
+  ForgeLabelRequest: { required: ["node"], optional: ["project", "add", "remove"] },
   ForgeLabels: { required: ["labels"], optional: [] },
   ForgeLead: { required: ["session", "state"], optional: ["title"] },
   ForgeLinked: { required: ["node", "title", "state"], optional: ["url"] },
   ForgeList: { required: ["items"], optional: ["cursor", "total", "errors", "forges", "readAt", "scopes"] },
   ForgeListAll: { required: ["lists", "unreached", "notAsked"], optional: [] },
-  ForgeListAllRequest: { required: ["kind"], optional: ["state", "board", "label", "assignee", "sort", "limit", "fresh", "pages"] },
+  ForgeListAllRequest: { required: ["kind"], optional: ["project", "state", "board", "label", "assignee", "sort", "limit", "fresh", "pages"] },
   ForgeListError: { required: ["forge", "message"], optional: [] },
-  ForgeListRequest: { required: [], optional: ["folder", "state", "label", "assignee", "query", "cursor", "limit", "feature", "board", "updatedSince", "sort", "fresh"] },
+  ForgeListRequest: { required: [], optional: ["project", "folder", "state", "label", "assignee", "query", "cursor", "limit", "feature", "board", "updatedSince", "sort", "fresh"] },
   ForgeLog: { required: ["text"], optional: [] },
-  ForgeLogRequest: { required: ["node"], optional: ["check"] },
+  ForgeLogRequest: { required: ["node"], optional: ["project", "check"] },
   ForgeLogins: { required: [], optional: ["github", "gitlab", "linear", "jira", "forgejo", "bitbucket", "azureDevOps"] },
-  ForgeMergeRequest: { required: ["node", "sha"], optional: ["method", "auto"] },
+  ForgeMergeRequest: { required: ["node", "sha"], optional: ["project", "method", "auto"] },
   ForgeNext: { required: ["rows", "readAt"], optional: ["errors"] },
-  ForgeNextRequest: { required: ["folder"], optional: ["epic", "level", "blocked"] },
+  ForgeNextRequest: { required: ["folder"], optional: ["project", "epic", "level", "blocked"] },
   ForgeNextRow: { required: ["item", "place", "reasons", "onHold", "ready", "waitsFor", "ownKey"], optional: [] },
   ForgeNextWait: { required: ["ref", "title", "why", "workedOn"], optional: [] },
   ForgeNextWorker: { required: ["kind", "ref", "name"], optional: [] },
-  ForgeNodeRequest: { required: ["node"], optional: [] },
+  ForgeNodeRequest: { required: ["node"], optional: ["project"] },
   ForgePlan: { required: ["item", "children", "steps"], optional: ["lead", "standing"] },
   ForgePlanChild: { required: ["item", "blockedBy", "step"], optional: ["blockedOutside"] },
-  ForgePlanRequest: { required: ["node"], optional: [] },
+  ForgePlanRequest: { required: ["node"], optional: ["project"] },
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
-  ForgePriorityRequest: { required: ["node"], optional: ["priority"] },
+  ForgePriorityRequest: { required: ["node"], optional: ["project", "priority"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
   ForgeReleasePull: { required: ["node", "number", "title", "sha"], optional: [] },
-  ForgeReleaseRequest: { required: ["node"], optional: [] },
+  ForgeReleaseRequest: { required: ["node"], optional: ["project"] },
   ForgeReleases: { required: ["releases"], optional: ["none", "errors"] },
-  ForgeReleasesRequest: { required: [], optional: ["folder", "limit"] },
-  ForgeRequestChangesRequest: { required: ["node", "sha", "body"], optional: [] },
+  ForgeReleasesRequest: { required: [], optional: ["project", "folder", "limit"] },
+  ForgeRequestChangesRequest: { required: ["node", "sha", "body"], optional: ["project"] },
   ForgeReviewer: { required: ["login", "state"], optional: ["avatar"] },
   ForgeSource: { required: ["source", "forge", "kinds"], optional: ["folder"] },
   ForgeSources: { required: ["sources"], optional: ["errors"] },
@@ -21911,7 +23340,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeTransition: { required: ["id", "name"], optional: ["category"] },
   FoundFolder: { required: ["folder", "exists", "isRepository", "isFolder"], optional: ["typed"] },
   GitTrailers: { required: ["lines"], optional: [] },
-  GitTrailersRequest: { required: ["session"], optional: ["pr"] },
+  GitTrailersRequest: { required: ["session"], optional: ["project", "pr"] },
   Goal: { required: ["objective", "status", "at"], optional: ["iterations", "reason", "tokensUsed", "tokenBudget", "timeUsedSeconds"] },
   Group: { required: ["id", "name", "everyone", "members"], optional: ["caps", "source", "role"] },
   GroupList: { required: ["groups"], optional: [] },
@@ -21923,7 +23352,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   GuardedChange: { required: ["path", "changedBy", "changedByIDs", "byGit", "since"], optional: ["digest", "askedIn", "policy"] },
   GuardedChangePolicy: { required: ["looser", "words"], optional: ["was"] },
   GuardedChangeReading: { required: ["path", "lines"], optional: ["digest", "approved", "current"] },
-  GuardedChangeRequest: { required: ["folder", "path"], optional: ["digest"] },
+  GuardedChangeRequest: { required: ["folder", "path"], optional: ["project", "digest"] },
   GuardedDiffLine: { required: ["kind", "text"], optional: [] },
   HandoverMember: { required: ["id", "name", "kind"], optional: ["knownEpoch", "version", "online", "lastSeen"] },
   HandoverStatus: { required: ["phase", "controlKey", "hasRecords", "endpoints", "members"], optional: ["epoch", "forwardingUntil"] },
@@ -21946,7 +23375,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   KeptListQuery: { required: [], optional: ["query", "kind", "limit", "cursor"] },
   KeptRequest: { required: ["id", "host", "kind", "text", "at"], optional: ["agentID", "folder", "runtimeID", "failed"] },
   KeptRequestID: { required: ["host", "id"], optional: [] },
-  LabelVocabularyRequest: { required: ["folder"], optional: [] },
+  LabelVocabularyRequest: { required: ["folder"], optional: ["project"] },
   LeadTarget: { required: ["kind", "ref"], optional: [] },
   Lease: { required: ["resource", "displayName", "holder", "grantedAt", "expiresAt", "warned"], optional: [] },
   LeaseNameRequest: { required: ["token", "name"], optional: [] },
@@ -21963,12 +23392,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageDelivery: { required: ["since", "at", "windowDays", "leadTime", "deploymentFrequency", "changeFailureRate", "recoveryTime", "reworkRate", "flowEfficiency", "approvalWait", "approvalShare", "ciTimeToGreen", "failedRounds"], optional: [] },
   LineageDeliveryFigure: { required: ["count", "weeks"], optional: ["value", "p90", "band"] },
   LineageDeliveryWeek: { required: ["since", "count"], optional: ["value"] },
-  LineageEndRequest: { required: ["from", "to", "rel"], optional: [] },
+  LineageEndRequest: { required: ["from", "to", "rel"], optional: ["project"] },
   LineageEstimate: { required: ["node", "closedIssues", "matches"], optional: ["type", "level", "step", "matchedBy", "cost", "inputTokens", "outputTokens", "workingSeconds", "leadTimeSeconds", "cycleTimeSeconds", "landsAt", "openChildren", "closedChildren", "spent", "children", "kept", "actual", "loaded", "overhead"] },
   LineageEstimateDates: { required: ["median", "p10", "p90"], optional: [] },
   LineageEstimateKept: { required: ["at", "matches"], optional: ["setBy", "matchedBy", "cost", "costP10", "costP90", "outputTokens", "outputTokensP10", "outputTokensP90", "workingSeconds", "workingSecondsP10", "workingSecondsP90", "cycleTimeSeconds", "landsAt"] },
   LineageEstimateRange: { required: ["median", "p10", "p90"], optional: [] },
-  LineageEstimateRequest: { required: ["node"], optional: ["startAt"] },
+  LineageEstimateRequest: { required: ["node"], optional: ["project", "startAt"] },
   LineageFigures: { required: ["node", "cost", "sessions", "running", "runtimes"], optional: ["leadTimeSeconds", "limited", "delivery"] },
   LineageForecast: { required: ["at", "windowDays", "landings", "burn", "serviceLevels"], optional: ["node", "milestone", "lands", "noForecast", "toComplete", "kept", "spend", "overhead", "assumes", "whatIf"] },
   LineageForecastAll: { required: ["forecasts", "unreached", "notAsked"], optional: [] },
@@ -21976,7 +23405,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageForecastBurn: { required: ["credentialKey", "window", "used", "at", "resetsAt", "lasts"], optional: ["runsOutAt"] },
   LineageForecastKept: { required: ["at", "p50", "p85", "windowDays", "share", "open"], optional: [] },
   LineageForecastLands: { required: ["p50", "p85", "open", "closed", "stepsLeft", "share", "groups"], optional: ["growing"] },
-  LineageForecastRequest: { required: [], optional: ["node", "milestone", "folder", "whatIf"] },
+  LineageForecastRequest: { required: [], optional: ["project", "node", "milestone", "folder", "whatIf"] },
   LineageForecastRuntime: { required: ["runtime", "share", "hours", "rate"], optional: [] },
   LineageForecastServiceLevel: { required: ["level", "closed", "p50Seconds", "p85Seconds"], optional: [] },
   LineageForecastSpend: { required: ["week", "month"], optional: ["loadedWeek", "loadedMonth"] },
@@ -21985,15 +23414,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageForecastWhatIfEffect: { required: ["pace", "cost"], optional: ["lanes", "mix"] },
   LineageGraph: { required: ["nodes", "links"], optional: ["limited", "resolving", "resolved", "states"] },
   LineageLink: { required: ["from", "to", "rel", "source", "at"], optional: ["endedAt"] },
-  LineageLinkRequest: { required: ["from", "to", "rel", "source"], optional: [] },
+  LineageLinkRequest: { required: ["from", "to", "rel", "source"], optional: ["project"] },
   LineageLinks: { required: ["links"], optional: ["limited", "states"] },
   LineageNode: { required: ["kind", "ref"], optional: [] },
-  LineageNodeRequest: { required: ["node"], optional: ["depth"] },
+  LineageNodeRequest: { required: ["node"], optional: ["project", "depth"] },
   LineageOverhead: { required: ["windowDays", "linked", "unlinked", "uncounted"], optional: ["currency", "unlinkedRatio", "epicRatio"] },
   LineagePRCI: { required: ["headSha"], optional: ["pushedAt", "greenAt"] },
   LineagePlan: { required: ["children"], optional: [] },
   LineagePlanChild: { required: ["cost", "links"], optional: [] },
-  LineagePlanRequest: { required: ["nodes"], optional: [] },
+  LineagePlanRequest: { required: ["nodes"], optional: ["project"] },
   LineageResolved: { required: ["title"], optional: ["state", "labels", "closedAt", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
   LineageSessionIssue: { required: ["node"], optional: ["title"] },
@@ -22002,20 +23431,20 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineageSessionState: { required: ["state", "at"], optional: [] },
   LineageSessions: { required: ["matches"], optional: ["issues", "limited"] },
   LineageSessionsOn: { required: ["sessions"], optional: ["limited"] },
-  LineageSessionsOnRequest: { required: ["nodes"], optional: ["scope"] },
-  LineageSessionsRequest: { required: ["number"], optional: [] },
-  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: [] },
+  LineageSessionsOnRequest: { required: ["nodes"], optional: ["project", "scope"] },
+  LineageSessionsRequest: { required: ["number"], optional: ["project"] },
+  LineageSetEpicEstimateRequest: { required: ["node", "dollars", "hours"], optional: ["project"] },
   LineageStateChange: { required: ["node", "state", "at"], optional: [] },
   LineageSync: { required: [], optional: ["links", "states", "reset"] },
   LineageSyncAnswer: { required: [], optional: ["full"] },
-  LineageWalkAllRequest: { required: ["node"], optional: ["depth", "scope"] },
+  LineageWalkAllRequest: { required: ["node"], optional: ["project", "depth", "scope"] },
   ListCursor: { required: ["lastActivityAt", "id"], optional: ["archivedAt"] },
   ListRequest: { required: ["includeArchived", "archivedCommands", "archivedOnly", "lean"], optional: ["folder", "startedByWorkflow", "limit", "agentID", "after", "query", "project", "changedSince"] },
   ListRevision: { required: ["epoch", "revision"], optional: [] },
   ListedSkill: { required: ["name", "folder"], optional: ["description", "managed"] },
   LiveAgent: { required: ["host", "hostName", "owner", "ownerName", "bot", "agent", "runtime", "state"], optional: ["waitsOnOthers", "workflow", "since", "costToDate", "heardAt"] },
   LiveBoard: { required: ["agents"], optional: [] },
-  LiveFrame: { required: ["source", "agentID", "capturedAt"], optional: ["image", "locked", "narration", "title", "width", "height"] },
+  LiveFrame: { required: ["source", "agentID", "capturedAt"], optional: ["project", "image", "locked", "narration", "title", "width", "height"] },
   LocalSecret: { required: ["name", "setAt"], optional: ["lastOp", "backedUp", "needsApproval", "description"] },
   LocalSecretRemoveRequest: { required: ["name"], optional: [] },
   LocalSecrets: { required: ["secrets"], optional: ["keyProblem"] },
@@ -22038,31 +23467,31 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LockSignature: { required: ["at", "key", "sig"], optional: ["to"] },
   MCPAPIBudget: { required: ["resource", "limit", "remaining", "at"], optional: ["resetAt"] },
   MCPAddAnswer: { required: [], optional: ["server", "error"] },
-  MCPAddByHandRequest: { required: ["verifyID", "destination"], optional: [] },
-  MCPAddRequest: { required: ["previewID", "destination", "secrets", "plain", "replace"], optional: [] },
-  MCPApproveRequest: { required: ["destination", "name", "digest"], optional: [] },
+  MCPAddByHandRequest: { required: ["verifyID", "destination"], optional: ["project"] },
+  MCPAddRequest: { required: ["previewID", "destination", "secrets", "plain", "replace"], optional: ["project"] },
+  MCPApproveRequest: { required: ["destination", "name", "digest"], optional: ["project"] },
   MCPCatalogResult: { required: ["id", "title", "description", "version", "publisher", "known", "runs"], optional: ["remoteHost", "marketplace", "levels"] },
   MCPEventTrigger: { required: ["event", "arguments"], optional: ["servers"] },
   MCPHandServer: { required: ["name", "kind", "command", "args", "env", "url", "headers"], optional: [] },
   MCPHandValue: { required: ["name", "value", "secret"], optional: ["secretName"] },
-  MCPHealthCheckRequest: { required: [], optional: ["folder"] },
+  MCPHealthCheckRequest: { required: [], optional: ["project", "folder"] },
   MCPHealthFileProblem: { required: ["message"], optional: ["folder"] },
   MCPHealthSnapshot: { required: ["servers", "problems", "at"], optional: [] },
   MCPLevels: { required: ["tools", "events", "views", "workflows", "tested"], optional: [] },
   MCPListAnswer: { required: ["servers"], optional: ["problem", "approvalsProblem"] },
-  MCPListRequest: { required: ["destination"], optional: [] },
+  MCPListRequest: { required: ["destination"], optional: ["project"] },
   MCPPreview: { required: ["previewID", "result", "nameHere", "chosenRun", "commandOrURL", "entry", "variables", "reach", "destinationState", "problems"], optional: ["host"] },
   MCPPreviewAnswer: { required: [], optional: ["preview", "error"] },
-  MCPPreviewRequest: { required: ["result", "destination"], optional: ["run"] },
+  MCPPreviewRequest: { required: ["result", "destination"], optional: ["project", "run"] },
   MCPPublisherInfo: { required: ["label", "namespace", "known"], optional: [] },
   MCPRemoveAnswer: { required: ["ok"], optional: [] },
-  MCPRemoveRequest: { required: ["destination", "name"], optional: ["forgetSecret"] },
+  MCPRemoveRequest: { required: ["destination", "name"], optional: ["project", "forgetSecret"] },
   MCPSearchAnswer: { required: ["results"], optional: ["error"] },
   MCPServer: { required: ["name", "transport"], optional: [] },
   MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["budgets", "live", "checkedAt", "lastError", "tools", "levels", "folder"] },
   MCPSetSecretAnswer: { required: ["set"], optional: [] },
   MCPSetSecretRequest: { required: ["name", "value"], optional: ["needsApproval"] },
-  MCPSetToolLevelRequest: { required: ["destination", "name"], optional: ["tool", "level"] },
+  MCPSetToolLevelRequest: { required: ["destination", "name"], optional: ["project", "tool", "level"] },
   MCPSignInAnswer: { required: [], optional: ["flowID", "authorizationURL", "needsClient", "callback", "error"] },
   MCPSignInClient: { required: ["id"], optional: ["secret"] },
   MCPSignInFlowRequest: { required: ["flowID"], optional: [] },
@@ -22072,13 +23501,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPSignOutRequest: { required: ["target"], optional: [] },
   MCPToolRow: { required: ["name", "writes", "level"], optional: ["title", "own", "cap", "capLine"] },
   MCPToolsAnswer: { required: ["name", "tools"], optional: ["writes", "writesCap", "writesCapLine", "problem"] },
-  MCPToolsRequest: { required: ["destination", "name"], optional: [] },
+  MCPToolsRequest: { required: ["destination", "name"], optional: ["project"] },
   MCPTriggerFailure: { required: ["code", "message", "since"], optional: [] },
   MCPTriggerStatus: { required: ["name", "state"], optional: ["server", "lastPolledAt", "lastEventAt", "missedSince", "failure", "retryAt"] },
   MCPVariable: { required: ["name", "description", "kind", "required", "alreadySet"], optional: ["placeholder"] },
   MCPVerifyAnswer: { required: [], optional: ["verifyID", "outcome", "entry", "error"] },
-  MCPVerifyRequest: { required: ["destination", "server"], optional: [] },
-  MCPViewsForgetRequest: { required: ["destination", "name"], optional: [] },
+  MCPVerifyRequest: { required: ["destination", "server"], optional: ["project"] },
+  MCPViewsForgetRequest: { required: ["destination", "name"], optional: ["project"] },
   MacPathRequest: { required: ["path"], optional: ["app"] },
   MacTerminalRequest: { required: [], optional: ["path"] },
   MachineAccountsCall: { required: [], optional: ["add", "ops", "remove"] },
@@ -22191,38 +23620,38 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Meeting: { required: ["id", "agentID", "folder", "title", "state", "startedAt", "sources", "speakers", "lastSeq", "sentThroughSeq", "updatedAt"], optional: ["endedAt", "segmentsRemoved", "notesFile", "notesFileError"] },
   MeetingActionItem: { required: ["id", "meetingID", "text", "quote", "segmentSeqs", "state", "updatedAt"], optional: ["owner", "due", "dueOn", "issue", "editedByPerson", "fileAfter", "filingRepo", "filingError"] },
   MeetingActionItemIssue: { required: ["forge", "repo", "number", "url"], optional: [] },
-  MeetingAppendRequest: { required: ["meetingID", "segments"], optional: [] },
+  MeetingAppendRequest: { required: ["meetingID", "segments"], optional: ["project"] },
   MeetingAppended: { required: ["lastSeq", "sentThroughSeq"], optional: [] },
-  MeetingChangedNotification: { required: ["meetingID", "lastSeq"], optional: ["meeting", "notes", "actionItems"] },
-  MeetingListRequest: { required: [], optional: ["cursor", "limit"] },
+  MeetingChangedNotification: { required: ["meetingID", "lastSeq"], optional: ["project", "meeting", "notes", "actionItems"] },
+  MeetingListRequest: { required: [], optional: ["project", "cursor", "limit"] },
   MeetingNotes: { required: ["meetingID", "markdown", "revision", "updatedAt", "updatedBy"], optional: [] },
   MeetingPage: { required: ["meetings"], optional: ["cursor"] },
   MeetingRead: { required: ["meeting", "actionItems"], optional: ["notes"] },
-  MeetingRequest: { required: ["meetingID"], optional: [] },
+  MeetingRequest: { required: ["meetingID"], optional: ["project"] },
   MeetingSegment: { required: ["seq", "source", "audioStart", "audioEnd", "text", "speakerSettled"], optional: ["speakerIndex"] },
   MeetingSegmentsPage: { required: ["segments", "more"], optional: [] },
-  MeetingSegmentsRequest: { required: ["meetingID", "afterSeq"], optional: ["limit"] },
-  MeetingSetActionItemRequest: { required: ["meetingID", "item"], optional: ["withdraw", "baseUpdatedAt"] },
-  MeetingSetNotesRequest: { required: ["meetingID", "markdown", "baseRevision"], optional: [] },
-  MeetingSetSpeakerRequest: { required: ["meetingID", "source", "index", "name"], optional: [] },
-  MeetingSetStateRequest: { required: ["meetingID", "state"], optional: [] },
+  MeetingSegmentsRequest: { required: ["meetingID", "afterSeq"], optional: ["project", "limit"] },
+  MeetingSetActionItemRequest: { required: ["meetingID", "item"], optional: ["project", "withdraw", "baseUpdatedAt"] },
+  MeetingSetNotesRequest: { required: ["meetingID", "markdown", "baseRevision"], optional: ["project"] },
+  MeetingSetSpeakerRequest: { required: ["meetingID", "source", "index", "name"], optional: ["project"] },
+  MeetingSetStateRequest: { required: ["meetingID", "state"], optional: ["project"] },
   MeetingSpeaker: { required: ["source", "index"], optional: ["name"] },
-  MeetingStartRequest: { required: ["folder", "sources"], optional: ["title", "runtimeID"] },
+  MeetingStartRequest: { required: ["folder", "sources"], optional: ["project", "title", "runtimeID"] },
   MeetingStarted: { required: ["meeting", "agentID"], optional: [] },
   MessageSender: { required: ["agentID", "title"], optional: [] },
   MessagesConversation: { required: ["server", "folder", "conversation"], optional: ["replyAs"] },
   MessagesConversations: { required: ["conversations"], optional: ["cursor", "errors"] },
   MessagesConversationsAll: { required: ["conversations", "errors", "unreached", "notAsked"], optional: ["cursor"] },
-  MessagesConversationsAllRequest: { required: [], optional: ["unread", "limit", "cursor"] },
-  MessagesConversationsRequest: { required: [], optional: ["folder", "cursor", "limit", "unread"] },
+  MessagesConversationsAllRequest: { required: [], optional: ["project", "unread", "limit", "cursor"] },
+  MessagesConversationsRequest: { required: [], optional: ["project", "folder", "cursor", "limit", "unread"] },
   MessagesError: { required: ["server", "folder", "message"], optional: [] },
-  MessagesMarkAllReadRequest: { required: [], optional: ["folder"] },
+  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder"] },
   MessagesMarked: { required: ["server", "folder", "marked"], optional: [] },
   MessagesMarkedAllRead: { required: ["marked"], optional: ["errors"] },
   MessagesRead: { required: ["server", "folder", "conversation", "messages", "untrusted"], optional: ["cursor", "markedRead"] },
-  MessagesReadRequest: { required: ["server", "folder", "conversation"], optional: ["cursor", "thread", "limit"] },
+  MessagesReadRequest: { required: ["server", "folder", "conversation"], optional: ["project", "cursor", "thread", "limit"] },
   MessagesReplied: { required: ["server", "folder", "conversation", "message"], optional: [] },
-  MessagesReplyRequest: { required: ["server", "folder", "conversation", "text"], optional: ["thread"] },
+  MessagesReplyRequest: { required: ["server", "folder", "conversation", "text"], optional: ["project", "thread"] },
   MessagingConversation: { required: ["source", "id", "title", "kind"], optional: ["unread", "lastActivity", "sender", "link"] },
   MessagingConversations: { required: ["conversations"], optional: ["cursor", "replyAs"] },
   MessagingListRequest: { required: [], optional: ["cursor", "limit", "unread"] },
@@ -22235,10 +23664,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MessagingServer: { required: ["name", "word", "state"], optional: ["proof", "message", "events"] },
   MissingFolder: { required: ["branchKept"], optional: [] },
   MoveAnswer: { required: ["when", "message"], optional: ["agent"] },
-  MoveNotification: { required: ["agentID", "machine", "machineName", "folder", "startedAt", "sent", "total", "branchSent", "finished"], optional: ["problem"] },
-  MoveRequest: { required: ["agentID", "removeLeft", "discardChanges"], optional: ["target"] },
+  MoveNotification: { required: ["agentID", "machine", "machineName", "folder", "startedAt", "sent", "total", "branchSent", "finished"], optional: ["project", "problem"] },
+  MoveRequest: { required: ["agentID", "removeLeft", "discardChanges"], optional: ["project", "target"] },
   MoveToMachineAnswer: { required: ["folder", "carriesOn"], optional: [] },
-  MoveToMachineRequest: { required: ["agentID", "machine"], optional: ["machineName", "folder"] },
+  MoveToMachineRequest: { required: ["agentID", "machine"], optional: ["project", "machineName", "folder"] },
   Multiplier: { required: ["prsMerged", "reverts", "agentsWorking", "since", "baseline"], optional: ["multiplier", "engineerHours", "changedBy", "bestWeek", "mostAtOnce", "firstMergeAt"] },
   MultiplierBaseline: { required: ["prsPerWeek", "hoursPerWeek", "source"], optional: ["line"] },
   MultiplierCountParams: { required: [], optional: ["timeZone", "prsPerWeek"] },
@@ -22250,7 +23679,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   NoticeLimits: { required: ["burst", "cooldownMinutes"], optional: [] },
   NoticeTaken: { required: ["sent", "left", "nextAt"], optional: [] },
   OTLPExport: { required: ["endpoint", "every"], optional: ["lastSent", "lastFailure", "failedAt"] },
-  OptionsRequest: { required: ["runtimeID", "cwd", "mcpServers"], optional: [] },
+  OptionsRequest: { required: ["runtimeID", "cwd", "mcpServers"], optional: ["project"] },
   OptionsResponse: { required: ["draftID", "options", "commands"], optional: [] },
   OrgPolicy: { required: ["version", "issued", "changedBy", "requires"], optional: ["sessionEnvironments", "permissionMode", "permissionRequests", "sandbox", "runtimes", "marketplaces", "budgets", "helpers", "environment", "workflows", "noticeLimits", "archiveMyChats", "stopAll", "requireFollowing", "groups", "notices", "commitTrailers"] },
   OrgProvider: { required: ["id", "name", "preset", "issuer", "clientID"], optional: ["accountClaim", "tenant", "scopes", "join", "on", "order", "secret", "version", "created", "changed", "redirectURI", "scim"] },
@@ -22288,8 +23717,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OutsideAccounts: { required: ["accounts"], optional: [] },
   OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
   OwnedDocumentList: { required: ["documents"], optional: [] },
-  OwnedDocumentsAsk: { required: ["folder"], optional: [] },
-  PagesChangedNotification: { required: ["folder", "folders"], optional: [] },
+  OwnedDocumentsAsk: { required: ["folder"], optional: ["project"] },
+  PagesChangedNotification: { required: ["folder", "folders"], optional: ["project"] },
   ParentNotice: { required: ["id", "about", "change", "at"], optional: ["runtimeID", "was", "again"] },
   ParentNotices: { required: [], optional: ["pending", "more", "sentWith", "sent"] },
   PassThroughName: { required: ["name"], optional: ["runtime", "setBy"] },
@@ -22298,7 +23727,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PeopleChanged: { required: [], optional: ["user", "removed"] },
   PeopleForViews: { required: ["people"], optional: [] },
   PeopleList: { required: ["people", "admin"], optional: [] },
-  PermissionNotification: { required: ["agentID", "requestID"], optional: ["request"] },
+  PermissionNotification: { required: ["agentID", "requestID"], optional: ["project", "request"] },
   PermissionOption: { required: ["optionID", "name", "kind"], optional: [] },
   PermissionRequest: { required: ["id", "agentID", "toolCall", "options", "askedAt"], optional: ["subagent"] },
   PersonApproval: { required: ["kind", "digest", "host", "at", "key", "sig"], optional: ["name", "hostName"] },
@@ -22321,28 +23750,28 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   Persona: { required: ["id", "name", "origin", "settings"], optional: ["description", "keywords", "problem"] },
   PersonaAddAnswer: { required: ["persona"], optional: [] },
   PersonaFile: { required: ["id", "origin", "content"], optional: [] },
-  PersonaFileSaveRequest: { required: ["origin", "id", "content"], optional: ["folder", "delete"] },
+  PersonaFileSaveRequest: { required: ["origin", "id", "content"], optional: ["project", "folder", "delete"] },
   PersonaPreview: { required: ["previewID", "result", "path", "commit", "blobSHA", "markdown", "persona", "destinationState"], optional: ["committedAt"] },
   PersonaPreviewAnswer: { required: [], optional: ["preview", "error"] },
   PersonaSettingChange: { required: ["key"], optional: ["old", "new"] },
   PersonaUpdatePreviewAnswer: { required: ["preview", "installed", "edited", "changes"], optional: [] },
-  PersonasFilesRequest: { required: ["origin"], optional: ["folder"] },
-  PersonasListRequest: { required: ["folder"], optional: [] },
+  PersonasFilesRequest: { required: ["origin"], optional: ["project", "folder"] },
+  PersonasListRequest: { required: ["folder"], optional: ["project"] },
   PersonasManagedAnswer: { required: ["personas"], optional: [] },
-  PinArrangeRequest: { required: ["folder", "paths"], optional: [] },
-  PinArrangeSessionsRequest: { required: ["folder", "agentIDs"], optional: [] },
-  PinArrangeWorkflowsRequest: { required: ["folder", "workflowIDs"], optional: [] },
-  PinHideViewRequest: { required: ["folder", "uri", "hidden"], optional: [] },
-  PinPathRequest: { required: ["folder", "path"], optional: [] },
-  PinReadRequest: { required: ["folder", "path"], optional: ["knownStamp"] },
-  PinRequest: { required: ["folder", "path"], optional: ["title", "view"] },
-  PinSessionRequest: { required: ["folder", "agentID"], optional: [] },
+  PinArrangeRequest: { required: ["folder", "paths"], optional: ["project"] },
+  PinArrangeSessionsRequest: { required: ["folder", "agentIDs"], optional: ["project"] },
+  PinArrangeWorkflowsRequest: { required: ["folder", "workflowIDs"], optional: ["project"] },
+  PinHideViewRequest: { required: ["folder", "uri", "hidden"], optional: ["project"] },
+  PinPathRequest: { required: ["folder", "path"], optional: ["project"] },
+  PinReadRequest: { required: ["folder", "path"], optional: ["project", "knownStamp"] },
+  PinRequest: { required: ["folder", "path"], optional: ["project", "title", "view"] },
+  PinSessionRequest: { required: ["folder", "agentID"], optional: ["project"] },
   PinView: { required: ["path", "title", "kind", "missing", "pinnedBy"], optional: ["view", "missingReason", "hidden", "count", "attention", "countAt", "countStale"] },
-  PinWriteRequest: { required: ["folder", "path", "text"], optional: [] },
+  PinWriteRequest: { required: ["folder", "path", "text"], optional: ["project"] },
   PingResponse: { required: ["ok"], optional: [] },
   PinnedPersonKey: { required: ["key", "keyID", "from", "at"], optional: [] },
   PinnerView: { required: ["kind", "id", "name"], optional: [] },
-  PinsChangedNotification: { required: ["folder", "pins"], optional: ["sessions", "workflows", "views", "reviews"] },
+  PinsChangedNotification: { required: ["folder", "pins"], optional: ["project", "sessions", "workflows", "views", "reviews"] },
   Plan: { required: ["entries", "state", "at"], optional: ["planID"] },
   PlanEntry: { required: ["content", "priority", "status"], optional: [] },
   PlaneMoveAsk: { required: ["action"], optional: ["address"] },
@@ -22351,18 +23780,18 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PlaneMoveMember: { required: ["name", "kind", "state"], optional: ["note"] },
   PlaneMoveReport: { required: ["mac", "rows"], optional: ["flow", "problem"] },
   PlaneMoveRow: { required: ["kind", "title", "detail"], optional: ["attention", "button", "action", "disabled", "confirm"] },
-  PluginApproveRequest: { required: ["plugin", "digest"], optional: [] },
-  PluginsList: { required: ["folder", "plugins"], optional: [] },
-  PluginsListRequest: { required: ["folder"], optional: [] },
+  PluginApproveRequest: { required: ["plugin", "digest"], optional: ["project"] },
+  PluginsList: { required: ["folder", "plugins"], optional: ["project"] },
+  PluginsListRequest: { required: ["folder"], optional: ["project"] },
   PolicyApplied: { required: ["version"], optional: [] },
   PolicyApplyYoursResult: { required: ["revision"], optional: [] },
   PolicyAskForMore: { required: [], optional: ["why", "budget", "amount"] },
   PolicyBehindMachine: { required: ["host", "name"], optional: [] },
   PolicyBudgets: { required: ["allowUnmetered", "raises"], optional: ["daily", "dailyTokens", "perAgent", "perAgentTokens"] },
   PolicyConnectorRule: { required: [], optional: ["writes", "tools"] },
-  PolicyEffectiveRequest: { required: [], optional: ["folder"] },
+  PolicyEffectiveRequest: { required: [], optional: ["project", "folder"] },
   PolicyEnvironment: { required: ["passThrough"], optional: ["runtimes"] },
-  PolicyFolderRequest: { required: ["folder"], optional: [] },
+  PolicyFolderRequest: { required: ["folder"], optional: ["project"] },
   PolicyFolderState: { required: ["rules"], optional: ["pending", "invalid"] },
   PolicyFolderWithRules: { required: ["folder", "name", "count"], optional: [] },
   PolicyHelpers: { required: [], optional: ["mostNotArchived"] },
@@ -22387,15 +23816,15 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PolicyStopAllRequest: { required: ["on"], optional: ["note"] },
   PolicyView: { required: [], optional: ["policy"] },
   PolicyWorkflows: { required: [], optional: ["mostOn"] },
-  PresenceReport: { required: ["active"], optional: ["watching", "mayNotify", "showing", "alsoShowing"] },
+  PresenceReport: { required: ["active"], optional: ["watching", "mayNotify", "projects", "showing", "alsoShowing"] },
   PreviewFile: { required: ["path", "bytes", "runnable", "via"], optional: [] },
-  PrewarmRequest: { required: ["agentID", "why"], optional: [] },
+  PrewarmRequest: { required: ["agentID", "why"], optional: ["project"] },
   ProblemReport: { required: ["title", "body", "url"], optional: [] },
   ProblemReportRequest: { required: ["happened", "expected", "client", "clientOS", "withLog"], optional: ["runtime"] },
   ProcessUsage: { required: ["pid", "parent", "depth", "name", "cpuPercent", "memory"], optional: ["agentId", "title"] },
   ProcessesState: { required: ["machine", "processes", "omitted"], optional: [] },
   Project: { required: ["id", "name", "owner", "folders", "mayChange"], optional: ["slots", "boards", "repository"] },
-  ProjectAdmissionConfigure: { required: ["folder"], optional: ["limits"] },
+  ProjectAdmissionConfigure: { required: ["folder"], optional: ["project", "limits"] },
   ProjectAdmissionLimits: { required: ["working", "total", "pending"], optional: [] },
   ProjectAdmissionSummary: { required: ["preparing", "active", "available", "limits", "working", "total", "readAt"], optional: [] },
   ProjectBoard: { required: ["name", "url"], optional: ["forge", "key", "site"] },
@@ -22407,12 +23836,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectMachine: { required: ["machine", "machineName"], optional: [] },
   ProjectMachineFolders: { required: ["machine", "machineName", "folders"], optional: [] },
   ProjectPendingStart: { required: ["id", "machine", "at", "wait"], optional: ["title"] },
-  ProjectPendingStartCancel: { required: ["folder", "id"], optional: [] },
+  ProjectPendingStartCancel: { required: ["folder", "id"], optional: ["project"] },
   ProjectPendingStarts: { required: ["starts"], optional: ["after"] },
-  ProjectPendingStartsRequest: { required: ["folder"], optional: ["after", "limit"] },
+  ProjectPendingStartsRequest: { required: ["folder"], optional: ["project", "after", "limit"] },
   ProjectRepository: { required: ["url", "branch"], optional: [] },
   ProjectRepositorySet: { required: ["id"], optional: ["repository"] },
   ProjectRequest: { required: ["id"], optional: [] },
+  ProjectScope: { required: [], optional: ["project"] },
   ProjectSession: { required: ["machine", "machineName", "session"], optional: [] },
   ProjectSessions: { required: ["sessions", "unreached"], optional: [] },
   ProjectSessionsRequest: { required: ["project"], optional: ["includeArchived"] },
@@ -22422,7 +23852,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectTools: { required: ["id", "name", "slots"], optional: ["boards"] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
-  PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["sendID", "voice"] },
+  PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },
   ProviderAdd: { required: ["name", "kind"], optional: ["id", "commands", "machine", "secrets"] },
   ProviderCarried: { required: [], optional: ["result", "error", "code"] },
   ProviderCarry: { required: ["provider", "record", "call"], optional: ["workspace", "name", "options", "firstBoot", "marker", "removeMarker", "secrets"] },
@@ -22460,20 +23890,20 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReadTokenMade: { required: ["token", "value", "url"], optional: [] },
   ReadTokenMake: { required: ["name"], optional: [] },
   ReadTokenRevoke: { required: ["id"], optional: [] },
-  ReceiveRequest: { required: ["folder", "branches", "checkout"], optional: ["bundle", "patch", "origin", "seed"] },
+  ReceiveRequest: { required: ["folder", "branches", "checkout"], optional: ["project", "bundle", "patch", "origin", "seed"] },
   ReceiveSeed: { required: ["finished", "done", "heads"], optional: ["problem"] },
-  ReceiveSeedRequest: { required: ["seed", "folder", "origin"], optional: ["stop"] },
+  ReceiveSeedRequest: { required: ["seed", "folder", "origin"], optional: ["project", "stop"] },
   ReceiveState: { required: ["folder", "exists", "repository", "ownChanges", "heads"], optional: [] },
-  ReceiveStateRequest: { required: ["folder"], optional: [] },
+  ReceiveStateRequest: { required: ["folder"], optional: ["project"] },
   ReceiveUploadRequest: { required: ["upload", "offset", "data"], optional: [] },
   RelayDelivery: { required: ["needID", "device", "alert"], optional: ["publicKey", "headline", "waiting"] },
   RelayTokens: { required: ["input", "output", "cacheRead", "cacheWrite"], optional: [] },
-  RememberedOptionsRequest: { required: ["runtimeID", "cwd"], optional: [] },
+  RememberedOptionsRequest: { required: ["runtimeID", "cwd"], optional: ["project"] },
   RemovalCheck: { required: ["blockedBy", "uncommitted", "unmerged"], optional: [] },
   RemoveRequest: { required: ["user", "name", "provider", "at"], optional: [] },
   RemoveRequestList: { required: ["requests"], optional: [] },
   RemoveResourceRequest: { required: ["name"], optional: [] },
-  RenameRequest: { required: ["agentID", "title"], optional: [] },
+  RenameRequest: { required: ["agentID", "title"], optional: ["project"] },
   ReportChanges: { required: ["nodes", "reset"], optional: ["nextPageCursor", "cursor"] },
   ReportChangesQuery: { required: ["kind"], optional: ["repo", "scope", "since", "pageCursor", "limit"] },
   ReportCounts: { required: ["sessions", "failedSessions", "prsOpened", "prsMerged", "prsReverted", "mergeSeconds", "waits", "waitBuckets", "workflowRuns", "workflowFailures"], optional: [] },
@@ -22512,24 +23942,24 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   RequestFormAnswer: { required: ["action"], optional: ["content"] },
   RequestSecretUse: { required: ["name", "use", "place"], optional: ["call", "app", "digest", "sessionOnly", "needsSignature", "client", "key"] },
   RequestSecretUseAnswer: { required: ["action"], optional: ["approval", "pairingCode"] },
-  RequestUpdate: { required: ["request"], optional: [] },
+  RequestUpdate: { required: ["request"], optional: ["project"] },
   RequestWaiter: { required: ["agent", "since"], optional: [] },
-  RequestsAnswer: { required: ["id", "answer"], optional: [] },
-  RequestsDefer: { required: ["id"], optional: ["until", "atMac"] },
-  RequestsDrop: { required: ["id"], optional: ["why"] },
-  RequestsList: { required: [], optional: ["state", "folder"] },
+  RequestsAnswer: { required: ["id", "answer"], optional: ["project"] },
+  RequestsDefer: { required: ["id"], optional: ["project", "until", "atMac"] },
+  RequestsDrop: { required: ["id"], optional: ["project", "why"] },
+  RequestsList: { required: [], optional: ["project", "state", "folder"] },
   RequestsListResult: { required: ["requests"], optional: [] },
-  RequestsUndefer: { required: ["id"], optional: [] },
+  RequestsUndefer: { required: ["id"], optional: ["project"] },
   RequiredCapabilities: { required: ["host", "client"], optional: [] },
   ResourceState: { required: ["name", "kind", "displayName", "isGone", "line", "endingSoon"], optional: ["holds", "lease", "places", "declared", "capacityWait"] },
-  ResumingNotification: { required: ["agentID", "isResuming"], optional: [] },
+  ResumingNotification: { required: ["agentID", "isResuming"], optional: ["project"] },
   ResumingResponse: { required: ["agentIDs"], optional: [] },
   RetentionSetRequest: { required: ["settings", "confirmed"], optional: [] },
   RetentionSetResult: { required: ["applied"], optional: ["wouldDelete", "state"] },
   RetentionSettings: { required: ["keepFor"], optional: [] },
   RetentionState: { required: ["settings", "archivedCount", "archivedBytes"], optional: [] },
-  ReviewDismissRequest: { required: ["folder", "url"], optional: [] },
-  ReviewOpenRequest: { required: ["folder", "url"], optional: [] },
+  ReviewDismissRequest: { required: ["folder", "url"], optional: ["project"] },
+  ReviewOpenRequest: { required: ["folder", "url"], optional: ["project"] },
   ReviewPull: { required: ["url", "number", "title", "repo", "updatedAt"], optional: ["ref", "author", "opened"] },
   Runtime: { required: ["id", "name", "executable", "arguments", "installPage", "usesAppCopyOnly"], optional: ["install", "accountFolderVariable"] },
   RuntimeAccount: { required: ["runtimeID", "state", "authMethods", "canLogOut", "providers", "promptCapabilities", "canSteer", "checkedAt"], optional: ["currentProviderID", "signedInAs"] },
@@ -22557,7 +23987,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SSHHost: { required: ["alias", "resolved", "throughBastion", "isBastion", "known"], optional: [] },
   SSHHostsRequest: { required: [], optional: ["destination"] },
   SaidMatch: { required: ["agentID", "line"], optional: [] },
-  SaidSearchRequest: { required: ["text"], optional: ["folder", "limit"] },
+  SaidSearchRequest: { required: ["text"], optional: ["project", "folder", "limit"] },
   SaidSearchResult: { required: ["matches"], optional: [] },
   SandboxFailureRecord: { required: ["runtimeID", "detail", "hang", "recoveryOffered", "completedToolCalls"], optional: [] },
   SandboxSettings: { required: ["defaults"], optional: ["setBy"] },
@@ -22592,10 +24022,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SelfUpdate: { required: ["autoUpdate", "state", "running"], optional: ["release", "message"] },
   SelfUpdateSet: { required: ["autoUpdate"], optional: [] },
   SendFacts: { required: ["branches", "hasChanges"], optional: ["current", "origin", "untracked"] },
-  SendFactsRequest: { required: ["folder"], optional: ["measureUntracked"] },
+  SendFactsRequest: { required: ["folder"], optional: ["project", "measureUntracked"] },
   SendFile: { required: ["id", "size"], optional: [] },
   SendPack: { required: ["commits"], optional: ["bundle", "patch"] },
-  SendPackRequest: { required: ["folder", "branches", "leavingOut", "includeChanges"], optional: ["leaveOutUntracked"] },
+  SendPackRequest: { required: ["folder", "branches", "leavingOut", "includeChanges"], optional: ["project", "leaveOutUntracked"] },
   SendRead: { required: ["data", "end"], optional: [] },
   SendReadRequest: { required: ["id", "offset"], optional: [] },
   SendUntracked: { required: ["files", "size", "largest", "buildOutput", "partial"], optional: [] },
@@ -22606,10 +24036,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ServerReachabilityChange: { required: ["server", "online"], optional: [] },
   SessionCall: { required: ["from", "session", "op"], optional: ["message", "replace", "reason", "project", "watch"] },
   SessionCallReply: { required: ["said"], optional: ["title", "ended"] },
-  SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
+  SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["project", "predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
   SessionLabel: { required: ["value", "owner", "addedAt"], optional: [] },
-  SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["carryOn"] },
-  SessionMoveResolve: { required: ["agentID", "upload"], optional: [] },
+  SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["project", "carryOn"] },
+  SessionMoveResolve: { required: ["agentID", "upload"], optional: ["project"] },
   SessionMoveResolved: { required: [], optional: ["arrived"] },
   SessionMovedFrom: { required: ["machine", "at"], optional: [] },
   SessionNotice: { required: ["severity", "title"], optional: ["detail"] },
@@ -22618,32 +24048,32 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionRefKey: { required: ["provider", "instance", "scopeKind", "scopeID", "itemKind", "itemID"], optional: [] },
   SessionRefScope: { required: ["provider", "instance", "scopeKind", "scopeID"], optional: [] },
   SessionSecret: { required: ["agentID", "title", "name", "setAt"], optional: ["created", "hint", "lastOp", "backedUp", "needsApproval", "description"] },
-  SessionSecretRemoveRequest: { required: ["agentID", "name"], optional: [] },
-  SessionSecretSetRequest: { required: ["agentID", "name", "value"], optional: ["needsApproval", "description"] },
+  SessionSecretRemoveRequest: { required: ["agentID", "name"], optional: ["project"] },
+  SessionSecretSetRequest: { required: ["agentID", "name", "value"], optional: ["project", "needsApproval", "description"] },
   SessionSecrets: { required: ["secrets"], optional: [] },
   SessionSummary: { required: ["text", "state"], optional: ["at", "throughTurn", "model"] },
   SessionWorkRef: { required: ["ref", "owner", "addedAt"], optional: ["legacyLabel"] },
-  SessionsListRequest: { required: ["runtimeID", "cwd"], optional: [] },
-  SetCeilingRequest: { required: ["agentID"], optional: ["ceiling", "tokenCeiling"] },
-  SetClientPermissionRequest: { required: ["agentID"], optional: ["mode"] },
-  SetDiskSpaceRequest: { required: ["folder", "diskSpace"], optional: [] },
-  SetFolderPolicyRequest: { required: ["folder", "rules"], optional: [] },
+  SessionsListRequest: { required: ["runtimeID", "cwd"], optional: ["project"] },
+  SetCeilingRequest: { required: ["agentID"], optional: ["project", "ceiling", "tokenCeiling"] },
+  SetClientPermissionRequest: { required: ["agentID"], optional: ["project", "mode"] },
+  SetDiskSpaceRequest: { required: ["folder", "diskSpace"], optional: ["project"] },
+  SetFolderPolicyRequest: { required: ["folder", "rules"], optional: ["project"] },
   SetFolderProjectRequest: { required: ["folder", "project"], optional: [] },
-  SetHelperLimitsRequest: { required: ["folder", "limits"], optional: [] },
-  SetLabelsRequest: { required: ["agentID", "add", "remove"], optional: [] },
-  SetLevelsRequest: { required: ["agentID", "levels"], optional: [] },
+  SetHelperLimitsRequest: { required: ["folder", "limits"], optional: ["project"] },
+  SetLabelsRequest: { required: ["agentID", "add", "remove"], optional: ["project"] },
+  SetLevelsRequest: { required: ["agentID", "levels"], optional: ["project"] },
   SetLimitsRequest: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
-  SetMutedRequest: { required: ["agentID", "muted"], optional: [] },
-  SetOptionRequest: { required: ["agentID", "optionID", "value"], optional: [] },
-  SetPRCostCommentRequest: { required: ["folder", "prCostComment"], optional: [] },
-  SetParentRequest: { required: ["agentID", "placement"], optional: ["parentID", "expectedRevision"] },
-  SetPinnedRequest: { required: ["folder", "pinned"], optional: [] },
-  SetPriorityRequest: { required: ["agentID"], optional: ["priority"] },
+  SetMutedRequest: { required: ["agentID", "muted"], optional: ["project"] },
+  SetOptionRequest: { required: ["agentID", "optionID", "value"], optional: ["project"] },
+  SetPRCostCommentRequest: { required: ["folder", "prCostComment"], optional: ["project"] },
+  SetParentRequest: { required: ["agentID", "placement"], optional: ["project", "parentID", "expectedRevision"] },
+  SetPinnedRequest: { required: ["folder", "pinned"], optional: ["project"] },
+  SetPriorityRequest: { required: ["agentID"], optional: ["project", "priority"] },
   SetProviderRequest: { required: ["runtimeID", "providerID"], optional: [] },
-  SetRefsRequest: { required: ["agentID"], optional: ["add", "remove", "keepLabels", "expectedRevision"] },
-  SetSandboxRequest: { required: ["agentID"], optional: ["choice"] },
-  SetUnreadRequest: { required: ["agentID", "unread"], optional: [] },
-  SetWorkingHoursRequest: { required: ["folder"], optional: ["hours"] },
+  SetRefsRequest: { required: ["agentID"], optional: ["project", "add", "remove", "keepLabels", "expectedRevision"] },
+  SetSandboxRequest: { required: ["agentID"], optional: ["project", "choice"] },
+  SetUnreadRequest: { required: ["agentID", "unread"], optional: ["project"] },
+  SetWorkingHoursRequest: { required: ["folder"], optional: ["project", "hours"] },
   SetYourPolicyRequest: { required: ["rules", "revision"], optional: [] },
   SettleUntrustedYourPolicyRequest: { required: ["file", "revision", "sign"], optional: [] },
   SetupApprove: { required: ["script", "approval"], optional: [] },
@@ -22666,23 +24096,23 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SharedPlugin: { required: ["name", "path", "contents", "files", "serverNames", "reach"], optional: ["version", "description"] },
   SharedPluginContents: { required: ["skills", "commands", "agents", "hooks", "mcpServers"], optional: [] },
   SharedProblem: { required: ["message"], optional: ["line"] },
-  SharedRequest: { required: [], optional: ["folder"] },
+  SharedRequest: { required: [], optional: ["project", "folder"] },
   SharedRuntimeName: { required: ["id", "name"], optional: [] },
   SharedRuntimeOnlyServer: { required: ["name", "runtimeID", "file"], optional: [] },
   SharedServer: { required: ["name", "transport", "summary", "envNames", "headerNames", "clash", "reach"], optional: [] },
   SharedSkill: { required: ["name", "path", "source", "reach"], optional: ["description", "clash", "managed"] },
   SharedSnapshot: { required: ["home", "laidOut", "runtimes", "skills", "mcp", "plugins", "otherFiles", "needsALook"], optional: ["instructions"] },
-  ShellAttachRequest: { required: ["agentID"], optional: ["shell", "rows", "cols", "since", "startedAt", "folder"] },
+  ShellAttachRequest: { required: ["agentID"], optional: ["project", "shell", "rows", "cols", "since", "startedAt", "folder"] },
   ShellAttachResponse: { required: ["state", "scrollback", "dropped", "startedAt", "folder"], optional: ["offset", "ordered"] },
-  ShellInputRequest: { required: ["agentID", "bytes"], optional: ["shell", "rows", "cols", "stream", "seq"] },
+  ShellInputRequest: { required: ["agentID", "bytes"], optional: ["project", "shell", "rows", "cols", "stream", "seq"] },
   ShellListResponse: { required: ["shells"], optional: [] },
   ShellOpenResponse: { required: ["shell"], optional: [] },
-  ShellOutputNotification: { required: ["agentID", "shell", "bytes"], optional: ["offset"] },
-  ShellRequest: { required: ["agentID"], optional: ["shell"] },
-  ShellResizeRequest: { required: ["agentID", "rows", "cols"], optional: ["shell"] },
-  ShellSignalRequest: { required: ["agentID", "signal"], optional: ["shell"] },
-  ShellStateNotification: { required: ["agentID", "shell", "state"], optional: [] },
-  ShowFileNotification: { required: ["agentID", "file"], optional: [] },
+  ShellOutputNotification: { required: ["agentID", "shell", "bytes"], optional: ["project", "offset"] },
+  ShellRequest: { required: ["agentID"], optional: ["project", "shell"] },
+  ShellResizeRequest: { required: ["agentID", "rows", "cols"], optional: ["project", "shell"] },
+  ShellSignalRequest: { required: ["agentID", "signal"], optional: ["project", "shell"] },
+  ShellStateNotification: { required: ["agentID", "shell", "state"], optional: ["project"] },
+  ShowFileNotification: { required: ["agentID", "file"], optional: ["project"] },
   ShownFile: { required: ["path"], optional: ["line", "chart"] },
   SignIn: { required: ["provider"], optional: ["account", "email", "login", "added"] },
   SignInAdd: { required: ["provider", "token"], optional: [] },
@@ -22718,27 +24148,27 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SimulatorScreenRequest: { required: ["udid"], optional: ["maxHeight"] },
   SimulatorTapRequest: { required: ["udid", "x", "y"], optional: [] },
   SkillAddAnswer: { required: ["skill"], optional: [] },
-  SkillAddRequest: { required: ["previewID", "destination", "replace"], optional: [] },
+  SkillAddRequest: { required: ["previewID", "destination", "replace"], optional: ["project"] },
   SkillChanges: { required: ["added", "changed", "removed"], optional: [] },
   SkillDestination: { required: ["kind"], optional: ["folder"] },
-  SkillNameRequest: { required: ["destination", "name"], optional: [] },
+  SkillNameRequest: { required: ["destination", "name"], optional: ["project"] },
   SkillPreview: { required: ["previewID", "result", "name", "description", "skillPath", "commit", "treeSHA", "computedHash", "files", "skillMarkdown", "totalBytes", "problems", "destinationState"], optional: ["committedAt"] },
   SkillRemoveAnswer: { required: ["trashedTo"], optional: [] },
   SkillUpdatePreviewAnswer: { required: ["preview", "changes", "edited"], optional: [] },
   SkillUpdatesAnswer: { required: ["updates"], optional: [] },
   SkillsListAnswer: { required: ["skills"], optional: [] },
-  SkillsListRequest: { required: ["destination"], optional: [] },
+  SkillsListRequest: { required: ["destination"], optional: ["project"] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
   SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
   SpendRequest: { required: ["range"], optional: ["exportCSV"] },
   SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
-  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
+  StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["project", "draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
   StartedMachinePreview: { required: ["host", "name", "state", "unpushed"], optional: ["unknown"] },
   StartingPoint: { required: ["repository", "commit"], optional: [] },
-  StopBackgroundRequest: { required: ["agentID", "itemID"], optional: [] },
+  StopBackgroundRequest: { required: ["agentID", "itemID"], optional: ["project"] },
   StoreNotes: { required: ["notes"], optional: [] },
   StoreSize: { required: ["id", "owner", "scope", "kind", "state"], optional: ["why", "bytes", "records", "averageRecordBytes", "maxBytes", "maxRecords", "limitPer", "percentBytes", "percentRecords", "measuredAt", "atLimit"] },
   StoreSizes: { required: ["stores", "total"], optional: ["cursor"] },
@@ -22748,7 +24178,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   TeamBot: { required: ["user", "name", "spentTodayUSD", "capped", "machines", "online", "workflows", "live"], optional: ["group", "groupName", "caps"] },
   TeamBotRun: { required: ["host", "hostName", "agent"], optional: ["workflow", "since"] },
   TeamPerson: { required: ["id", "name", "kind"], optional: ["githubLogin", "gitlabLogin", "linearLogin", "jiraLogin", "forgejoLogin", "bitbucketLogin", "azureDevOpsLogin", "you"] },
-  TeamTrigger: { required: ["workflow", "trigger", "runsOn"], optional: ["event", "dueAt", "dispatch"] },
+  TeamTrigger: { required: ["workflow", "trigger", "runsOn"], optional: ["project", "event", "dueAt", "dispatch"] },
   TeamTriggerFired: { required: ["ran"], optional: [] },
   TeamTriggerSent: { required: ["taken"], optional: [] },
   TeamWorkflowRuns: { required: ["workflow", "runs"], optional: ["lastRunAt"] },
@@ -22763,18 +24193,18 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ToolCallLocation: { required: ["path"], optional: ["line"] },
   TranscriptEntry: { required: ["id", "at", "kind"], optional: ["subagentID", "sender"] },
   TranscriptPage: { required: ["firstIndex", "total", "entries"], optional: [] },
-  TranscriptRequest: { required: ["agentID", "limit"], optional: ["before", "from"] },
+  TranscriptRequest: { required: ["agentID", "limit"], optional: ["project", "before", "from"] },
   TurnChangedFile: { required: ["path", "state"], optional: ["relativePath"] },
   TurnChanges: { required: ["turn", "files"], optional: ["more", "cannotUndo", "onlyReported", "before", "after", "undone"] },
   TurnSummary: { required: ["id", "start", "end"], optional: ["ask", "outcome", "steps", "usage"] },
   TurnUndo: { required: ["turn", "putBack"], optional: [] },
   TurnUsage: { required: ["totalTokens", "inputTokens", "outputTokens"], optional: ["thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "cost", "route", "relayTokens"] },
   TurnsPage: { required: ["turns", "firstTurn", "openStart"], optional: ["firstPrompt", "startRemoved"] },
-  TurnsRequest: { required: ["agentID", "limit"], optional: ["before"] },
-  UndoTurnRequest: { required: ["agentID", "turn"], optional: ["confirmed"] },
+  TurnsRequest: { required: ["agentID", "limit"], optional: ["project", "before"] },
+  UndoTurnRequest: { required: ["agentID", "turn"], optional: ["project", "confirmed"] },
   UndoTurnResult: { required: ["putBack", "changedSince"], optional: [] },
   UnpushedWork: { required: ["worktree", "folder"], optional: ["branch", "ahead", "unmerged", "uncommitted"] },
-  UnqueueRequest: { required: ["agentID", "promptID"], optional: [] },
+  UnqueueRequest: { required: ["agentID", "promptID"], optional: ["project"] },
   UnresolvedSessionRef: { required: ["label", "reason"], optional: [] },
   UntrustedYourPolicy: { required: ["file", "rules", "revision", "changed", "keeper", "keyID", "lines"], optional: [] },
   Usage: { required: ["used", "size", "at"], optional: ["cost"] },
@@ -22806,13 +24236,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   VelocityBucket: { required: ["merged", "reverted"], optional: [] },
   VelocityHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
   ViewAsk: { required: ["server", "uri", "hash", "isNew"], optional: [] },
-  ViewCallRequest: { required: ["agentID", "viewID", "name"], optional: ["arguments", "feed", "server", "folder"] },
-  ViewContextRequest: { required: ["agentID", "viewID"], optional: ["uri", "content", "structuredContent"] },
-  ViewLogRequest: { required: ["agentID", "viewID"], optional: ["level", "data"] },
+  ViewCallRequest: { required: ["agentID", "viewID", "name"], optional: ["project", "arguments", "feed", "server", "folder"] },
+  ViewContextRequest: { required: ["agentID", "viewID"], optional: ["project", "uri", "content", "structuredContent"] },
+  ViewLogRequest: { required: ["agentID", "viewID"], optional: ["project", "level", "data"] },
   ViewPin: { required: ["server", "uri", "tool"], optional: ["arguments"] },
-  ViewReadRequest: { required: ["agentID", "uri"], optional: ["server", "folder"] },
+  ViewReadRequest: { required: ["agentID", "uri"], optional: ["project", "server", "folder"] },
   ViewResource: { required: ["uri", "mimeType", "html", "policy", "variables"], optional: ["prefersBorder"] },
-  ViewShowRequest: { required: ["agentID", "server", "uri", "hash", "show"], optional: ["folder"] },
+  ViewShowRequest: { required: ["agentID", "server", "uri", "hash", "show"], optional: ["project", "folder"] },
   ViewToolCallRequest: { required: ["token", "name"], optional: ["arguments"] },
   Wait: { required: ["agentID", "nameAtReport"], optional: ["ending"] },
   WaitEnding: { required: ["at", "how"], optional: [] },
@@ -22836,7 +24266,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WebPushSubscription: { required: [], optional: ["endpoint", "p256dh", "auth"] },
   WebRemoteStatus: { required: ["port", "served"], optional: ["reason", "detail"] },
   WebServe: { required: ["on"], optional: [] },
-  WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: [] },
+  WorkConfirmLeadRequest: { required: ["target", "folder", "session"], optional: ["project"] },
   WorkGoalStrip: { required: ["goals", "resolving"], optional: [] },
   WorkGoalStripRequest: { required: ["project"], optional: [] },
   WorkGoalSummary: { required: ["ref", "title", "done", "total", "open", "blocked", "unresolved", "status"], optional: ["issueRefs", "description", "document", "docRef", "readyCount", "issues"] },
@@ -22852,11 +24282,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkLeadAnswer: { required: [], optional: ["lead", "autopilot", "conflicts", "cutover", "waitingFor"] },
   WorkLeadClaim: { required: ["session", "machine", "state"], optional: [] },
   WorkLeadRefusal: { required: ["code", "message"], optional: [] },
-  WorkLeadRequest: { required: ["target", "folder"], optional: [] },
+  WorkLeadRequest: { required: ["target", "folder"], optional: ["project"] },
   WorkReport: { required: ["outcome", "message", "at"], optional: ["block"] },
-  WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: [] },
+  WorkSetIssueLeadAutopilotRequest: { required: ["target", "folder", "autopilot"], optional: ["project"] },
   WorkStartLead: { required: [], optional: ["lead", "started", "refusal"] },
-  WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["start", "runtimeId"] },
+  WorkStartLeadRequest: { required: ["target", "folder", "requestId"], optional: ["project", "start", "runtimeId"] },
   WorkTimeline: { required: ["epics", "releases"], optional: ["timeZone", "backtest", "errors", "partial", "schedule", "scopes"] },
   WorkTimelineBacktest: { required: ["error", "width", "cuts", "holds", "epics", "at"], optional: [] },
   WorkTimelineChild: { required: ["item", "createdAt"], optional: ["stateReason", "startedAt", "closedAt", "waitsForPerson"] },
@@ -22869,33 +24299,33 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WorkTimelineSegment: { required: [], optional: ["startedAt", "closedAt"] },
   Workflow: { required: ["workflowID", "folder", "name", "triggers", "mode", "prompt", "unknownFields", "settings"], optional: ["problem", "cooldown", "hours", "enabled", "archived", "whenDone", "continueWhenBack", "muted", "runsOn", "to", "deliver", "until", "for", "match", "endMessage", "holdStarts", "holdStartsExceptHigh", "priority"] },
   WorkflowApproval: { required: ["digest", "isNew"], optional: ["note"] },
-  WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: [] },
-  WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: [] },
+  WorkflowApproveRequest: { required: ["folder", "workflowID", "digest"], optional: ["project"] },
+  WorkflowArchiveRequest: { required: ["folder", "workflowID", "archived"], optional: ["project"] },
   WorkflowBroadcastStatus: { required: ["id", "startedAt", "endsAt", "reachable", "read"], optional: ["endedAt", "endedBy", "endTold", "matchKey", "level"] },
-  WorkflowClaim: { required: ["workflow", "trigger"], optional: ["schedule"] },
+  WorkflowClaim: { required: ["workflow", "trigger"], optional: ["project", "schedule"] },
   WorkflowClaimed: { required: ["won"], optional: ["reserved"] },
-  WorkflowEnableRequest: { required: ["folder", "workflowID", "enabled"], optional: [] },
-  WorkflowEndBroadcastRequest: { required: ["folder", "workflowID", "broadcastID"], optional: [] },
+  WorkflowEnableRequest: { required: ["folder", "workflowID", "enabled"], optional: ["project"] },
+  WorkflowEndBroadcastRequest: { required: ["folder", "workflowID", "broadcastID"], optional: ["project"] },
   WorkflowHours: { required: [], optional: ["between", "days", "timeZone", "named"] },
   WorkflowLimitSettings: { required: [], optional: ["total"] },
-  WorkflowMCPClearMissedRequest: { required: ["folder", "workflowID", "name"], optional: ["server"] },
-  WorkflowMuteRequest: { required: ["folder", "workflowID", "muted"], optional: [] },
-  WorkflowRemovedNotification: { required: ["folder", "workflowID"], optional: [] },
-  WorkflowRequest: { required: ["folder", "workflowID"], optional: [] },
+  WorkflowMCPClearMissedRequest: { required: ["folder", "workflowID", "name"], optional: ["project", "server"] },
+  WorkflowMuteRequest: { required: ["folder", "workflowID", "muted"], optional: ["project"] },
+  WorkflowRemovedNotification: { required: ["folder", "workflowID"], optional: ["project"] },
+  WorkflowRequest: { required: ["folder", "workflowID"], optional: ["project"] },
   WorkflowSchedule: { required: ["minutes", "hours", "startMinute", "endMinute", "days"], optional: [] },
   WorkflowSettings: { required: ["options", "labels"], optional: ["permissionMode", "runtimeID", "model", "effort", "permissionRequests", "sandbox"] },
-  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
-  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
+  WorkflowSettingsRequest: { required: ["folder", "workflowID", "settings"], optional: ["project", "cooldown", "hours", "labels", "whenDone", "continueWhenBack", "priority", "runsOn"] },
+  WorkflowSummary: { required: ["workflow", "isArchived", "isEnabled", "nextFireAtByTrigger", "isRunning", "holdsAFire", "queued"], optional: ["project", "scope", "content", "overLimit", "totalLimit", "nextFireAt", "lastOutcome", "causingEvent", "causingEventName", "hearsFor", "readyMadeUpdatedAt", "newerReadyMade", "awaitingApproval", "deniedHere", "lastFiredAt", "lastFiredBy", "cooldownEndsAt", "hoursOpenAt", "offReason", "standingAgentID", "mcpTriggers", "approvedFrom", "broadcastReachable", "broadcastsReadAt", "lastEndedBroadcast", "broadcasts"] },
   WorkflowTo: { required: ["labels"], optional: ["notLabels", "runtime", "account", "eventCredential"] },
-  WorkflowWriteRequest: { required: ["workflowID", "content"], optional: [] },
-  WorkflowsListRequest: { required: [], optional: ["folder", "scope", "workflowID"] },
-  WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: [] },
+  WorkflowWriteRequest: { required: ["workflowID", "content"], optional: ["project"] },
+  WorkflowsListRequest: { required: [], optional: ["project", "folder", "scope", "workflowID"] },
+  WorktreeRemovalRequest: { required: ["root", "confirmed", "folder"], optional: ["project"] },
   WorktreeRemoved: { required: ["removedBranch"], optional: [] },
   WorktreeSize: { required: ["bytes", "partial"], optional: [] },
   WorktreeSizeNote: { required: ["root", "size"], optional: [] },
   WorktreeStatus: { required: ["uncommitted"], optional: ["ahead", "behind", "unmerged"] },
   WorktreeSummary: { required: ["name", "root", "exists", "madeByApp", "agents", "isFolder"], optional: ["branch", "status", "size"] },
-  WorktreesListRequest: { required: ["folder"], optional: [] },
+  WorktreesListRequest: { required: ["folder"], optional: ["project"] },
   WorktreesListResponse: { required: ["isRepository", "canMakeNew", "worktrees", "branches"], optional: ["whyNot"] },
   WorktreesSized: { required: ["sizes"], optional: [] },
   WriteFailure: { required: ["cause", "what", "message"], optional: ["path"] },

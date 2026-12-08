@@ -385,6 +385,10 @@
     "CatalogPreviewRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "result": {
           "$ref": "#/definitions/CatalogResult"
         },
@@ -563,6 +567,10 @@
     "CatalogSearchRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "query": {
           "type": "string"
         },
@@ -646,6 +654,10 @@
       "type": "object",
       "description": "docs/list (#3319): the docs of every folder on this machine and of their docs connectors, or of one folder, or of one source (a DocsSource id). A connector lists its map's recent tool, else its search for nothing. limit is 1 to 500, 200 when not said; cursor is the last page's.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -682,6 +694,10 @@
       "type": "object",
       "description": "docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time the caller already has; when the doc has not changed since then, the answer is unchanged with no text.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "ref": {
           "type": "string"
         },
@@ -769,6 +785,10 @@
       "type": "object",
       "description": "docs/search (#3319): the words to find, in every source or in sources (DocsSource ids). A folder doc matches when a line has the words, in any case; a connector doc when its map's search tool finds it. limit is 1 to 100 docs, 20 when not said.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "query": {
           "type": "string"
         },
@@ -1127,6 +1147,10 @@
     "MCPAddByHandRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "verifyID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1143,6 +1167,10 @@
     "MCPAddRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "previewID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1221,6 +1249,10 @@
     "MCPApproveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         },
@@ -1788,6 +1820,10 @@
     "MCPHealthCheckRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         }
@@ -1888,6 +1924,10 @@
     "MCPListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         }
@@ -2066,6 +2106,10 @@
     "MCPPreviewRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "result": {
           "$ref": "#/definitions/MCPCatalogResult"
         },
@@ -2117,6 +2161,10 @@
     "MCPRemoveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         },
@@ -2357,6 +2405,10 @@
       "type": "object",
       "description": "Sets the level of one tool of a connector, or of all its tools that write, in the destination's layer: yours for personal, the folder's .agents/policy.json for a folder (#4099).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         },
@@ -2680,6 +2732,10 @@
     "MCPToolsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         },
@@ -2917,6 +2973,10 @@
     "MCPVerifyRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         },
@@ -3276,6 +3336,10 @@
     "PersonaFileSaveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3418,6 +3482,10 @@
     "PersonasFilesRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3433,6 +3501,10 @@
     "PersonasListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         }
@@ -3460,6 +3532,10 @@
     "PluginApproveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "plugin": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3476,6 +3552,10 @@
     "PluginsList": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3495,6 +3575,10 @@
     "PluginsListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         }
@@ -3717,6 +3801,10 @@
     "SkillAddRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "previewID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -3788,6 +3876,10 @@
     "SkillNameRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         },
@@ -3935,6 +4027,10 @@
     "SkillsListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "#/definitions/SkillDestination"
         }
@@ -3947,6 +4043,10 @@
     "WorkflowMCPClearMissedRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
