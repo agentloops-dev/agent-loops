@@ -73,7 +73,7 @@ struct ProjectGroupsTests {
         #expect(groups.cell(FolderKey(folder: docs)).summary != nil)
     }
 
-    @Test func theSnapshotKeepsTheProjectsNewestRows() {
+    @Test func theSnapshotKeepsTheProjectsNewestRows() throws {
         let main = FolderKey(folder: api)
         let other = FolderKey(host: devbox, folder: api)
         func agent(_ seconds: Double, _ title: String) -> Agent {
@@ -84,7 +84,7 @@ struct ProjectGroupsTests {
         let new = [agent(1_000, "newest"), agent(500, "newer")]
         let rows = ProjectWindowSnapshot.rows([(key: main, agents: old), (key: other, agents: new)])
 
-        #expect(rows.count == ProjectWindowSnapshot.rowLimit)
+        try #require(rows.count == ProjectWindowSnapshot.rowLimit)
         #expect(rows.prefix(2).map(\.title) == ["newest", "newer"])
         #expect(rows.prefix(2).allSatisfy { $0.folder == other })
         #expect(rows[2].title == "old \(ProjectWindowSnapshot.rowLimit + 4)")
