@@ -2579,9 +2579,13 @@ public final class AgentsModel {
         if let old, let was, was.folder == folder, was.host == agent.host, was.group == group {
             for shelf in [shelves[key], folderShelves[folder]].compactMap({ $0 }) {
                 if shelf.replace(old, with: agent, in: group) { continue }
-                shelf.remove(old, from: group)
-                shelf.insert(agent, in: group)
+                shelf.move(old, from: group, to: agent, in: group)
             }
+        } else if let old, let was, was.folder == folder, was.host == agent.host {
+            // Another group of the same folder: one move, so the folder's members never
+            // lose it on the way (#8922).
+            shelf(FolderKey(host: agent.host, folder: folder)).move(old, from: was.group, to: agent, in: group)
+            shelf(folder).move(old, from: was.group, to: agent, in: group)
         } else {
             if let old, let was {
                 shelves[ShelfKey(folder: was.folder, host: was.host)]?.remove(old, from: was.group)

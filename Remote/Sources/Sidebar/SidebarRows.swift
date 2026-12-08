@@ -1,6 +1,25 @@
 import AgentsKitCore
 import SwiftUI
 
+/// One row of a sidebar tree (#8922), as the Mac's `TreeSessionRow`: it reads its own
+/// session by id, so a change to that session draws this row and not the list above it.
+struct TreeSidebarSessionRow: View {
+    @Environment(RemoteModel.self) private var model
+    let tree: SidebarTree.Row
+    /// The project's folders are on more than one machine: the row says which its session
+    /// is on, when not the Mac (#3278).
+    var marksMachine = false
+    var folds: SidebarFolds? = nil
+    var isNested = false
+
+    var body: some View {
+        if let agent = model.work.agent(tree.id) {
+            SidebarSessionRow(agent: agent, place: marksMachine && agent.host != .mac ? model.hostLabel(agent.host) : nil,
+                              tree: tree, folds: folds, isNested: isNested)
+        }
+    }
+}
+
 /// One session under its folder: the Mac's compact `AgentRow`, tagged into the sidebar's
 /// one selection (#226). A swipe from the leading edge pins it, from the trailing edge
 /// archives it or brings it back, and a long press is the Mac's row menu.

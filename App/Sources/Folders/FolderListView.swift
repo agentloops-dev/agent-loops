@@ -664,8 +664,11 @@ struct FolderFold: View {
         // reads its own numbers off the folder's shelf (#165). What goes under which
         // heading is the shared model's, which the Remote draws too (#226).
         let on = smartGroups ?? SidebarSmartRow.on(off: smartOff)
+        // Members, not sessions (#8922): a session that writes a line draws its own row, not
+        // this whole fold in every window that shows it.
         let fold = SidebarFolderFold(key, label: label, in: model.work, query: query,
-                                      isOpen: folds.isOpen(key), on: on, alsoIn: group.otherKeys)
+                                      isOpen: folds.isOpen(key), on: on, alsoIn: group.otherKeys,
+                                      readsAgents: false)
         let isOpen = fold.isUnfolded
         if fold.isShown {
             Section(isExpanded: Binding(
@@ -689,21 +692,20 @@ struct FolderFold: View {
                 // started it, folded (#835). Under a Sessions row, as the workflows are
                 // under theirs (#2312), the only layout (#2381); not in a folder's own
                 // window, whose group is headed Sessions already.
-                let grouped = !inWindow && !fold.sessions.isEmpty
+                let grouped = !inWindow && !fold.members.isEmpty
                 let sessionsOpen = !grouped || fold.isSearching || folds.isOpen(key, .sessions)
                 if grouped {
-                    SidebarFoldRow(title: "Sessions", count: fold.sessions.count, isOpen: Binding(
+                    SidebarFoldRow(title: "Sessions", count: fold.members.count, isOpen: Binding(
                         get: { sessionsOpen },
                         set: { folds.set(key, .sessions, open: $0) }))
                         // A session dropped here goes to the top (#7539).
                         .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
                 }
                 // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: true) : [],
+                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.members, in: model.work, folds: folds, followsParent: true) : [],
                                        in: .sessions)) { row in
                     // A session on another machine of the project says which (#3278).
-                    SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
-                                      tree: row.item, folds: folds, isNested: grouped)
+                    TreeSessionRow(tree: row.item, marksMachine: group.spansMachines, folds: folds, isNested: grouped)
                 }
                 // A search for an epic (#3900): what it found here, live and archived, under a
                 // heading for each of its issues, the epic's own first. Held open, as a
@@ -711,8 +713,7 @@ struct FolderFold: View {
                 ForEach(fold.issueGroups) { group in
                     IssueGroupHeading(title: group.title, count: group.sessions.count)
                     ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
-                        SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
-                                          tree: row.item, folds: folds, isNested: true)
+                        TreeSessionRow(tree: row.item, marksMachine: self.group.spansMachines, folds: folds, isNested: true)
                     }
                 }
                 // Then its workflows, after the sessions (Alex, #495), in a Workflows fold
@@ -789,10 +790,6 @@ struct FolderFold: View {
         groupLabel ?? SidebarOrder.label(summary) { model.hosts.label($0) }
     }
 
-    private func machineMark(_ agent: Agent) -> String? {
-        SidebarProjects.machineMark(of: agent, in: group) { model.hosts.label($0) }
-    }
-
     /// While searching: the workflows and archived sessions that matched, after the live
     /// ones, the archived capped until Show all (#176).
     @ViewBuilder
@@ -865,6 +862,38 @@ private struct IssueGroupHeading: View {
 private struct ConnectorsRead: Equatable {
     var connected: Bool
     var folders: [FolderKey]
+}
+
+/// One row of a sidebar tree (#8922): it reads its own session by id, so a change to that
+/// session draws this row and no other, and the list above it is not drawn again.
+struct TreeSessionRow: View {
+    @Environment(AppModel.self) private var model
+    let tree: SidebarTree.Row
+    /// The project's folders are on more than one machine: the row says which its session
+    /// is on, when not this Mac (#3278).
+    var marksMachine = false
+    var folds: SidebarFolds? = nil
+    var isNested = false
+    /// Under a smart row (#495): each folder's name, said after the title. A folder not
+    /// in it goes by its own label.
+    var places: [FolderKey: String]? = nil
+
+    var body: some View {
+        if let agent = model.work.agent(tree.id) {
+            SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested)
+        }
+    }
+
+    private func mark(_ agent: Agent) -> String? {
+        if let places {
+            let key = FolderKey(host: agent.host, folder: agent.folderPath)
+            if let place = places[key] { return place }
+            guard let summary = model.work.folder(key) else { return nil }
+            return SidebarOrder.label(summary) { model.hosts.label($0) }
+        }
+        guard marksMachine, agent.host != .mac else { return nil }
+        return model.hosts.label(agent.host)
+    }
 }
 
 /// One session under its folder: the sessions column's row, tagged into the sidebar's

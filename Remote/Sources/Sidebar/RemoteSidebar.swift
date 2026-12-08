@@ -446,7 +446,9 @@ struct RemoteSmartFold: View {
                     }
                     // Each under the session that started it when this group lists that too (#835).
                     ForEach(SidebarTree.rows(shown(keys), in: model.work, folds: folds)) { row in
-                        SidebarSessionRow(agent: row.agent, place: place(of: row.agent), tree: row, folds: folds)
+                        if let agent = model.work.agent(row.id) {
+                            SidebarSessionRow(agent: agent, place: place(of: agent), tree: row, folds: folds)
+                        }
                     }
                     // Then everything else waiting for an OK (#773), as the window lists it.
                     ForEach(row.approvals(in: model.work, folders: keys, query: query), id: \.approval.id) { item in
@@ -845,8 +847,9 @@ struct RemoteFolderFold: View {
 
     var body: some View {
         let on = smartGroups ?? SidebarSmartRow.on(off: smartOff)
+        // Members, not sessions (#8922): a session that writes a line draws its own row only.
         let fold = SidebarFolderFold(key, label: label, in: model.work, query: query, isOpen: folds.isOpen(key),
-                                      on: on, alsoIn: group.otherKeys)
+                                      on: on, alsoIn: group.otherKeys, readsAgents: false)
         let isOpen = fold.isUnfolded
         if fold.isShown {
             // A search holds every match open.
@@ -919,26 +922,24 @@ struct RemoteFolderFold: View {
     /// only layout (#2381); not in a folder's own scene, whose group is Sessions already.
     @ViewBuilder
     private func sessionsFold(_ fold: SidebarFolderFold) -> some View {
-        let grouped = !inScene && !fold.sessions.isEmpty
+        let grouped = !inScene && !fold.members.isEmpty
         let isOpen = !grouped || fold.isSearching || folds.isOpen(key, .sessions)
         if grouped {
-            SidebarFoldRow(title: "Sessions", count: fold.sessions.count, isOpen: isOpen) {
+            SidebarFoldRow(title: "Sessions", count: fold.members.count, isOpen: isOpen) {
                 folds.set(key, .sessions, open: !isOpen)
             }
         }
         // A closed fold has no rows at all (#237).
-        ForEach(isOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds) : []) { row in
+        ForEach(isOpen ? SidebarTree.rows(fold.members, in: model.work, folds: folds) : []) { row in
             // A session on another machine of the project says which (#3278).
-            SidebarSessionRow(agent: row.agent, place: SidebarProjects.machineMark(of: row.agent, in: group) { model.hostLabel($0) },
-                              tree: row, folds: folds, isNested: grouped)
+            TreeSidebarSessionRow(tree: row, marksMachine: group.spansMachines, folds: folds, isNested: grouped)
         }
         // A search for an epic (#3900): what it found here, live and archived, under a heading
         // for each of its issues, the epic's own first, as the Mac's `FolderFold` draws them.
         ForEach(fold.issueGroups) { issue in
             IssueGroupHeading(title: issue.title, count: issue.sessions.count)
             ForEach(SidebarTree.rows(issue.sessions, in: model.work, folds: folds)) { row in
-                SidebarSessionRow(agent: row.agent, place: SidebarProjects.machineMark(of: row.agent, in: group) { model.hostLabel($0) },
-                                  tree: row, folds: folds, isNested: true)
+                TreeSidebarSessionRow(tree: row, marksMachine: group.spansMachines, folds: folds, isNested: true)
             }
         }
     }

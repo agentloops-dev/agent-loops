@@ -76,7 +76,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     /// approvals besides.
     @MainActor
     public func count(in work: AgentsModel, folders: [FolderKey], on: Set<SidebarSmartRow> = all) -> Int {
-        if on != Self.all, self != .pinned {
+        if on != Self.all, self != .pinned, !Self.needsYouStands(self, on: on) {
             // With a group off, its sessions go to the next one they fit (#846): a pass
             // over the live sessions, not the shelf's sums, which are for all four.
             return agents(in: work, folders: folders, on: on).count
@@ -101,7 +101,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
                         && !work.pinnedSessions(in: key.folder).contains(id) } ?? false
                 }
                 return total + (shelf.counts[.needsAttention] ?? 0) + (shelf.counts[.blocked] ?? 0)
-                    + Self.askingAtRest(in: shelf) + Self.ownApprovals(in: work, key).count - pinnedHere - failedHere
+                    + shelf.askingAtRest + Self.ownApprovals(in: work, key).count - pinnedHere - failedHere
                     + Self.requestShift(in: work, key)
             case .forReview:
                 return total + Self.forReview(in: shelf).count + work.reviewPulls(in: key.folder).count
@@ -172,6 +172,14 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     /// The groups whose sessions go to Needs You or Working whatever else they are.
     static let busyGroups: [AgentGroup] = [.needsAttention, .blocked, .running]
 
+    /// Whether Needs You takes the same sessions with some groups off as with all on: only
+    /// Pinned goes before it (`home`), so with Pinned on, the groups off after it change
+    /// nothing, and it reads the shelf's own lists, not every live session (#8922). A
+    /// project's window has Pinned and Needs You only.
+    static func needsYouStands(_ row: SidebarSmartRow, on: Set<SidebarSmartRow>) -> Bool {
+        row == .needsYou && on.contains(.needsYou) && on.contains(.pinned)
+    }
+
     /// The unread that are neither waiting on a person nor working nor asking to be
     /// archived: Unread's share. The busy groups are few, so this is the shelf's count
     /// less a short count of theirs.
@@ -181,13 +189,6 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
             - (shelf.groups[.archived] ?? []).count(where: \.showsUnread)
             - AgentGroup.live.filter { !busyGroups.contains($0) }
                 .reduce(0) { $0 + (shelf.groups[$1] ?? []).count { $0.showsUnread && $0.asksToArchive } }
-    }
-
-    /// Those asking to be archived that are neither waiting on a person nor working: Needs
-    /// You's share of them (#584, #773).
-    @MainActor
-    static func askingAtRest(in shelf: FolderShelf) -> Int {
-        shelf.asking - busyGroups.reduce(0) { $0 + (shelf.groups[$1] ?? []).count(where: \.asksToArchive) }
     }
 
     /// Whether the sidebar draws it at all (#507): only with something in it, and while
@@ -219,7 +220,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         guard on.contains(self) else { return [] }
         // A search for an epic lists its sessions under their issues in the folders (#3900).
         if matcher != nil, SidebarIssueGroup.isOn(query: words, in: work) { return [] }
-        if on != Self.all, self != .pinned {
+        if on != Self.all, self != .pinned, !Self.needsYouStands(self, on: on) {
             // A group off (#846): each live session goes where `home` puts it.
             let gathered = folders.flatMap { key -> [Agent] in
                 let shelf = work.shelf(key)
@@ -244,9 +245,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
             let shelf = work.shelf(key)
             let held: [Agent] = switch self {
             case .pinned: []
-            case .needsYou: (shelf.groups[.needsAttention] ?? []) + (shelf.groups[.blocked] ?? [])
-                + AgentGroup.live.filter { !Self.busyGroups.contains($0) }
-                .flatMap { shelf.groups[$0] ?? [] }.filter(\.asksToArchive)
+            case .needsYou: shelf.waiting
             case .forReview: Self.forReview(in: shelf)
             case .working: shelf.groups[.running] ?? []
             case .unread: AgentGroup.live.filter { !Self.busyGroups.contains($0) }
