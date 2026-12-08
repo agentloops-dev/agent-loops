@@ -188,3 +188,30 @@ Added 2026-12-05:
   `Go/cmd/loops/main.go:136`, `MachinePage.tsx:179`, `WorkDocsSection.swift:105`,
   `WorkNext.swift:345-346`, `WorkAutopilotView.swift:40`, `leadTargets.ts:109`,
   `epicPlan.ts:19` and `WorkLaneBoard.tsx:56`.
+
+Added 2026-12-08:
+
+- `Go/internal/agentsd/autopilotroom.go` `autopilotRoomOf` still supplies
+  `MostWorking` to current Swift and web Work Next readers.
+  `Go/internal/agentsd/folders.go` `helperLimitsProblem` and
+  `setHelperLimits` still apply the total from the folder RPC.
+- `DaemonAPI.FolderSummary.sessionLimit` and
+  `Web/src/model/projectSettings.ts` `sessionLimit` keep the total
+  unavailable when a connected host supplies a cap marker without
+  the effective number. Current settings pages call both.
+- `Go/internal/connections/store.go` `Keychain.Put` and
+  `Keychain.read` still use the single-item format for values that fit
+  and the split format for larger values.
+- `Go/internal/leadtargets/request.go` `MaxMigrationBatch` bounds
+  the live lead import and enrollment on both sides of the ledger
+  request. The December 5 lead-migration entry still applies.
+- `App/Sources/Folders/FolderWindow.swift`
+  `AgentsAppDelegate.applicationShouldHandleReopen` is an AppKit
+  delegate callback. `AgentsApp` installs the delegate.
+- `Packages/AgentsKit/Sources/AgentsKitCore/Model/Reports.swift`
+  `ReportPolicy.outputBaselines` and `ChargeWork.adjustment` are
+  Codable fields with entries in the reports wire schema.
+- `Shared/UI/Paper.swift` `Paper.Space.xxl`, `xxxl`,
+  `Paper.Size.railWidth`, `railItemWidth`, `railItemHeight`,
+  `sidebarWidthMin` and `sidebarWidthMax` are named in
+  `design/tokens.json` for the design-token contract.
