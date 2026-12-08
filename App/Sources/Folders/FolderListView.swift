@@ -704,7 +704,7 @@ struct FolderFold: View {
                         .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
                 }
                 // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn) : [],
+                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: true) : [],
                                        in: .sessions)) { row in
                     // A session on another machine of the project says which (#3278).
                     SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
@@ -715,7 +715,7 @@ struct FolderFold: View {
                 // search holds Sessions.
                 ForEach(fold.issueGroups) { group in
                     IssueGroupHeading(title: group.title, count: group.sessions.count)
-                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .sessions)) { row in
+                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
                         SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
                                           tree: row.item, folds: folds, isNested: true)
                     }
@@ -893,7 +893,7 @@ struct SessionSidebarRow: View {
 
     /// Its lead and its starter, when the lead is not the session that started it (#7539).
     private var parentHelp: String? {
-        guard model.sessionParentsOn, let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
+        guard let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
         return SessionParents.help(lead: SessionParents.title(lead),
                                    starter: agent.startedByAgent.flatMap { model.work.agent($0) }.map(SessionParents.title))
     }
@@ -906,7 +906,7 @@ struct SessionSidebarRow: View {
         }
             .padding(.leading, isNested ? 22 : 0)
             .padding(.vertical, 2)
-            // Onto a lead, and a lead taking a drop (#7539, flag session-parents).
+            // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
             .listRowInsets(.vertical, 2)
             .sidebarInk(.session(agent.id))
