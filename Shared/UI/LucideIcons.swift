@@ -84,6 +84,8 @@ enum LucideIcons {
         "lucide.eye",
         "lucide.eye-off",
         "lucide.wifi-off",
+        "lucide.cloud-off",
+        "lucide.folder-x",
         "lucide.radio",
         "lucide.cloud",
         "lucide.sun",
@@ -286,6 +288,8 @@ enum LucideIcons {
         "eye": "lucide.eye", // Show
         "eye.slash": "lucide.eye-off", // Hide
         "wifi.slash": "lucide.wifi-off", // Offline
+        "icloud.slash": "lucide.cloud-off", // A machine that is offline
+        "folder.badge.minus": "lucide.folder-x", // A folder that is missing on its machine
         "antenna.radiowaves.left.and.right": "lucide.radio", // Broadcast, live
         "cloud": "lucide.cloud", // Cloud
         "cloud.fill": "lucide.cloud", // Cloud

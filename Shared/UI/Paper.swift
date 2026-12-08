@@ -379,7 +379,7 @@ extension View {
     /// A row in a list you can go into: no fill until the pointer is on it, and a
     /// hairline under it. Replaces the interactive glass card.
     func paperRow(cornerRadius: CGFloat = Paper.Radius.card) -> some View {
-        modifier(PaperRow(cornerRadius: cornerRadius))
+        modifier(PaperHoverRow(cornerRadius: cornerRadius))
     }
 }
 
@@ -395,7 +395,7 @@ extension EnvironmentValues {
     @Entry var paperInteraction: PaperInteraction?
 }
 
-private struct PaperRow: ViewModifier {
+private struct PaperHoverRow: ViewModifier {
     let cornerRadius: CGFloat
     @State private var hovering = false
     @Environment(\.paperInteraction) private var interaction

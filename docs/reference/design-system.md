@@ -298,6 +298,8 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 | Inline link | Navigation, help, or showing more in a line of text. | `paperLink` (`PaperControls.swift`). A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
 | Row | One item in a list. | `paperRow` (`Paper.swift`). `.paperRow()`. Use `.paperRowButton()` on a `Button` with a row label that draws its own surface or selection. `.paperRowButton(pressed: true)` for a list row that shows the wash while a tap opens it on the Remote. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests. | normal, hover | Core |
 | Selection row | A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events. | `PaperSelectionRow` (`PaperControls.swift`). `PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. | `SessionRow` (`SessionRow.tsx`). `chosen` marks the chosen row. | normal, hover, chosen, focused | Core |
+| Paper row | One item in a list, after the Mac redesign (#8722): the sidebar's session, folder and request rows, and the folder page's and Work's item rows at the reading size. It takes the place of Row and Selection row as each surface changes to it. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()` and `.paperRowDropTarget()` from the list; `size: .reading` for a page's list. | Not yet: the port epic of #8718. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, reading size | Mac only |
+| Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |
 | Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. With `paper-sharpened` (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
 | Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
 | Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
@@ -315,6 +317,8 @@ lets one use through; it is a design-system change, so Alex reviews it (#8626).
 | Last update | How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is). | `LastUpdateText` (`LastUpdateText.swift`). | `LastUpdate` (`LastUpdate.tsx`). `HeadWithUpdate` for a page's heading. | just now, minutes, hours, days | Core |
 | Machine project choices | The projects a machine gets. | `MachineProjectsSection` (`MachineProjectsSection.swift`). In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | `ProjectChoices` (`NewMachineSheet.tsx`). In the New Machine sheet (#7625): a name filter, pages of eight, and Return selects or clears the one available match. | normal, filtered | Mac + web |
 | Stored file preview | A file that the project keeps. | `StoredArtifactPreview` (`Page/StoredArtifactPreview.swift`). On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. The web preview is #8790. | document, image, PDF, text, other | Mac + web |
+| Settings section | A group of settings with a heading, on a settings page. | `PaperSettingsSection` (`PaperSettings.swift`). In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. Mac first: the tier goes to Core in the port epic of #8718. | Not yet: the port epic of #8718. | normal | Mac only |
+| Settings row | One setting: the label on the left, a help line under it, the control on the right. | `PaperSettingsRow` (`PaperSettings.swift`). A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). Mac first: the tier goes to Core in the port epic of #8718. | Not yet: the port epic of #8718. | off, on, focused, locked, saving, failed, checkbox, radio group, segmented | Mac only |
 | Notice or transcript row | One entry in a chat. | `TranscriptRow` (`Chat/TranscriptRows.swift`). `TranscriptRow` and `TurnView`. | `EntryRow` (`chat/Rows.tsx`). `EntryRow` and `TurnView`. | normal, working, failure | Core |
 <!-- /design.sh gen -->
 
@@ -338,7 +342,7 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
 | Switch, Checkbox, Radio group | `Toggle`, `Picker(.radioGroup)` | Checkbox and Radio group rows are new |
 | Picker, Segmented | `Picker`, `ProjectPicker` | Segmented row is new; `ProjectPicker` only in Folder Settings ▸ Move… |
 | Field, Search field | `TextField`, `SecureField`, `TextEditor`, `.searchable` | States |
-| Popover, Help tag | `.popover`, `.help` | New rows |
+| Popover, Help tag | `.paperPopover`, `.helpTag` | New rows (built in #8724) |
 | Sheet, Settings sheet | `PaperSheet` | The `settings` width 820; a foot link; busy and failed states |
 | Alert | `heldAlert` | — |
 | Banner, Field note, Sheet note, Toast | `Messages.swift` | A Needs you kind; Undo time |
@@ -382,10 +386,19 @@ Mac names come first; the web and the Remote follow in the port epic #8560.
   after it), failed (it goes back, and a field note says why).
 - **Checkbox** (`.checkbox`): to pick items in a list. **Radio group**: one of 2–5 choices
   that need words. **Segmented**: at most one in a toolbar.
+- **Built on the Mac (#8725):** `PaperSettingsSection` and `PaperSettingsRow`
+  (`Shared/UI/PaperSettings.swift`) draw a settings page's groups and rows: a switch, a
+  checkbox, a radio group or a segmented control, each with a `PaperSettingState` (locked,
+  saving, failed). The settings epic moves Settings to them, behind `paper-sharpened`.
 - **Field:** 26 high, the label always shown, checked on blur or on the primary; a failed
   field has the failure edge and a field note.
 - **Menus** are the system's own. An item that cannot run is off, not hidden.
-- **Popover:** level 1, at most one primary, never more than 2 fields.
+- **Popover:** level 1, at most one primary, never more than 2 fields. On the Mac,
+  `.paperPopover` (`Shared/UI/PopoverAndHelpTag.swift`, #8724) puts the content on `raised`
+  with `space.l` padding; the system draws the arrow, the shadow and the motion.
+- **Help tag:** the system's tool tip. Every icon-only control and every off control has
+  one: its name, its key, and why it is off. On the Mac, `.helpTag(name, key:, off:)`
+  writes "Archive (⌘⌫)", with the reason on a second line.
 
 ### Rows and group headers (Approved, #8583)
 
@@ -858,18 +871,25 @@ warning, needs you as the only yellow, info, success, busy). An empty state has 
 action. A failed read with nothing to show uses the empty shape; with data, it is a banner
 and the data stays. Loading is the shape of the rows; a refresh keeps the rows.
 
+**Built on the Mac (#8724), behind `paper-sharpened`:** `PaneBanner` has the `rule` round
+it, the 3 pt edge in the tone's tint (the `rule` for info), the icon at 16 and a bold head.
+`MessageTone.warning` is the orange warning tone; `.attention` is Needs you. Only an info
+banner has a ×, with `closes(_:)`. The toast already has its times: 4 seconds, 8 seconds
+with Undo, and a failure stays until it is closed (`ToastTime`).
+
 ### Tone, colour and icon
 
 | Tone | Means | Tint | Mac and Remote icon (SF Symbol) | Web icon |
 |---|---|---|---|---|
 | **Neutral** | A status: offline, stale, in progress, set by your organisation. | None: `ink` on the `well`. | `info.circle`, or `wifi.slash` when offline | ⓘ |
-| **Attention** | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
-| **Warning** | The session's place is not right: a Strip (specs/session-cards, #5029). Not a request. | `tint.warning` | (#5034) | ⛔ |
+| **Attention** (Needs you) | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
+| **Warning** | Not right, and not a request: the session's place (a Strip, specs/session-cards, #5029), a machine that is offline while changes wait (#8585). | `tint.warning` | `exclamationmark.triangle.fill` (#8724) | ⛔ |
 | **Failure** | Something failed: a read, an action, a limit that stopped the work. | `tint.failure` | `xmark.octagon.fill` | ✕ |
 | **Success** | An ending that the app can vouch for: done, sent, archived. | `tint.vouched` | `checkmark.circle.fill` | ✓ |
 
-- **The warning tone is for a Strip only** (specs/session-cards, Decided). The web's account
-  move strip has it first (#5029); #5034 moves the other strips, on all three clients. Outside
+- **The warning tone is for a Strip and the approved banner's warning kind** (specs/session-cards,
+  Decided; #8585). The web's account move strip has it first (#5029); #5034 moves the other
+  strips, on all three clients. Outside
   messages, a warning line (a field that would fail, an allowance nearly spent, a disk
   that runs low) draws `tint.warning`, the orange.
 - **Yellow means only that a person is needed** (specs/018 FR-006a; #5016). Orange is a
