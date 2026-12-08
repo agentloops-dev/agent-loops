@@ -98,8 +98,6 @@ struct AgentsCommands: Commands {
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
     /// Meeting mode's New Meeting (#7585), behind its flag.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
-    /// One main window per project (#8729), behind its flag: Add Folder… is ⇧⌘A there (#8736).
-    @AppStorage(FeatureFlag.projectWindows.key, store: WindowDefaults.store) private var projectWindowsOn = false
 
     /// What the Session menu acts on: the key window's session, which is the main
     /// window's selection unless a session's (#826) or a folder's (#1089) own window is
@@ -121,9 +119,9 @@ struct AgentsCommands: Commands {
     private var panes: [SidebarPane] {
         meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
     }
-    /// With project windows on, the items that need a project are off while no project's
-    /// window is in front (closing the last window, #8733): the help tag says why.
-    private var needsProject: Bool { projectWindowsOn && folderWindow?.project == nil }
+    /// The items that need a project are off while no project's window is in front
+    /// (closing the last window, #8733): the help tag says why.
+    private var needsProject: Bool { folderWindow?.project == nil }
     /// The key window's folder: a folder's own window's, or the main window's selected one.
     private var keyFolder: DaemonAPI.FolderSummary? {
         guard let folderWindow else { return model.selectedFolderSummary }
@@ -138,10 +136,8 @@ struct AgentsCommands: Commands {
         // Command line section installs it, as VS Code and Docker put theirs in the app menu.
         CommandGroup(after: .appSettings) {
             Button(DragonCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
-            // Add Machine… (#8734), with one window per project: Settings ▸ Machines, the same in every window.
-            if projectWindowsOn {
-                Button(ProjectMenus.addMachine) { model.settingsPaneAsked = .machines; openSettings() }
-            }
+            // Add Machine… (#8734): Settings ▸ Machines, the same in every window.
+            Button(ProjectMenus.addMachine) { model.settingsPaneAsked = .machines; openSettings() }
         }
 
         CommandGroup(replacing: .newItem) {
@@ -167,22 +163,19 @@ struct AgentsCommands: Commands {
             Divider()
             // One main window per project (#8732, #8734): a folder makes a new project; ⌘O opens
             // one, as Open is on the Mac.
-            if projectWindowsOn {
-                Button(ProjectMenus.newProject) { newProject() }
-                Button(OpenProjectList.Words.menuItem) { openWindow(id: OpenProjectScene.id) }
-                    .keyboardShortcut(MenuKeys.openProject)
-                OpenRecentMenu(model: model, openWindow: openWindow)
-                Divider()
-            }
+            Button(ProjectMenus.newProject) { newProject() }
+            Button(OpenProjectList.Words.menuItem) { openWindow(id: OpenProjectScene.id) }
+                .keyboardShortcut(MenuKeys.openProject)
+            OpenRecentMenu(model: model, openWindow: openWindow)
+            Divider()
             Button("Add folder…") { addFolder() }
-                .keyboardShortcut(MenuKeys.addFolder(projectWindows: projectWindowsOn))
+                .keyboardShortcut(MenuKeys.addFolder)
                 .needsProject(needsProject)
             Button("Clone folder from Git URL…") { requests.folderSheet = .clone() }
                 .keyboardShortcut(MenuKeys.cloneFolder)
                 .needsProject(needsProject)
             // Let's build your idea, again (#5132): the question page, for a person who is set up.
             Button(FirstBuild.newAppItem) { newApp() }
-                .keyboardShortcut(MenuKeys.newApp(projectWindows: projectWindowsOn))
                 .disabled(model.needsFirstRun || model.asksFirstBuild)
             // On a server (037).
             FolderOnMenus(model: model, requests: requests)
@@ -390,32 +383,11 @@ struct AgentsCommands: Commands {
         // The main window, and a folder's own (#1089). The windows open are listed
         // below these by the system, by title.
         CommandGroup(before: .windowList) {
-            // With project windows on, the main window is Welcome to Dragon Rider (#8733).
-            if projectWindowsOn {
-                Button(WelcomeWindow.menuItem) { model.bringMainWindowForward(opening: openWindow) }
-                    .keyboardShortcut(MenuKeys.welcome)
-            } else {
-                Button("Dragon Rider (All folders)") { model.bringMainWindowForward(opening: openWindow) }
-                    .keyboardShortcut(pageZoom == nil ? KeyboardShortcut("0") : nil)
-            }
-            // With project windows on, each project window is listed below by the system, as
-            // "project — section · page" (#8734); a project opens from File ▸ Open Project….
-            if !projectWindowsOn {
-                Button("Open folder in a new window") {
-                    guard let key = model.selectedFolderKey else { return }
-                    model.openWindow(forFolder: key, opening: openWindow)
-                }
-                .keyboardShortcut("o", modifiers: [.command, .option])
-                .disabled(folderWindow != nil || model.selectedFolderKey == nil)
-                Menu("Open folder window") {
-                    ForEach(foldersInListOrder, id: \.key) { summary in
-                        Button(SidebarOrder.label(summary) { model.hosts.label($0) }) {
-                            model.openWindow(forFolder: summary.key, opening: openWindow)
-                        }
-                    }
-                }
-                .disabled(foldersInListOrder.isEmpty)
-            }
+            // The main window is Welcome to Dragon Rider (#8733). Each project window is listed
+            // below by the system, as "project — section · page" (#8734); a project opens from
+            // File ▸ Open Project….
+            Button(WelcomeWindow.menuItem) { model.bringMainWindowForward(opening: openWindow) }
+                .keyboardShortcut(MenuKeys.welcome)
             #if DEBUG
             // Each standard component in each state, light and dark (#8629). Debug builds only.
             Button(ComponentGallery.title) { openWindow(id: ComponentGallery.id) }
@@ -709,14 +681,12 @@ struct AgentsCommands: Commands {
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
-        if projectWindowsOn {
-            add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
-            add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
-            add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = .machines; openSettings() }
-        }
-        add("Add folder…", MenuKeys.addFolder(projectWindows: projectWindowsOn)) { addFolder() }
+        add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
+        add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
+        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = .machines; openSettings() }
+        add("Add folder…", MenuKeys.addFolder) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
-        add(FirstBuild.newAppItem, MenuKeys.newApp(projectWindows: projectWindowsOn), keywords: ["Let's build your idea", "first build"],
+        add(FirstBuild.newAppItem, keywords: ["Let's build your idea", "first build"],
             when: !model.needsFirstRun && !model.asksFirstBuild) { newApp() }
         add("Show in Finder", when: folderForFinder != nil) { showInFinder() }
         add("Events", MenuKeys.events) { model.showEvents() }

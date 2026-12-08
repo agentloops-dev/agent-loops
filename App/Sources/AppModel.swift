@@ -1053,7 +1053,7 @@ final class AppModel {
     @ObservationIgnored var popoutInFront: UUID?
     /// The folders open in windows of their own (#1089), each with what it shows.
     var folderWindows: [FolderKey: FolderWindowState] = [:]
-    /// The projects open in windows of their own (#8729, `project-windows`), each with what it shows.
+    /// The projects open in windows of their own (#8729), each with what it shows.
     var projectWindows: [ProjectWindowKey: FolderWindowState] = [:]
     /// The folder whose window's prompt the draft is for, while one is (#1089): there is
     /// one draft, and it follows the window last composing in.
@@ -1081,7 +1081,7 @@ final class AppModel {
     }
     static let lastProjectWindowKey = "lastProjectWindow"
     /// Whether the connection is kept by the model rather than by the main window (#8733):
-    /// with `project-windows` on, every window can close and the app stays connected.
+    /// every window can close and the app stays connected.
     @ObservationIgnored private var connectionKept = false
     /// Whether the model keeps the Dock's badge and face (#8734), and the face it showed last.
     @ObservationIgnored var dockTileKept = false
