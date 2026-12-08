@@ -47,8 +47,8 @@ struct AgentsApp: App {
                 .onChange(of: appearance, initial: true) { Appearance.apply(appearance) }
         }
         .defaultSize(width: 1_100, height: 720)
-        // The window is its content's size: any size from the main window's least, and with
-        // project windows on, Welcome to Dragon Rider's fixed 860 × 560 (#8733).
+        // The window is its content's size: any size from the main window's least, and
+        // Welcome to Dragon Rider's fixed 860 × 560 (#8733).
         .windowResizability(.contentSize)
         .commands {
             AgentsCommands(model: model, requests: requests, frame: frame, terminal: terminal)
@@ -71,16 +71,15 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_240, height: 760)
 
-        // A project's main window (#8729, behind `project-windows`): one per project, from
-        // everything that opens a folder's window while the flag is on. Opening one already
-        // open brings it forward.
+        // A project's main window (#8729): one per project, from everything that opens a
+        // folder's window. Opening one already open brings it forward.
         WindowGroup(id: ProjectWindowScene.id, for: ProjectWindowKey.self) { $key in
             ProjectWindow(key: key)
                 .environment(model)
         }
         .defaultSize(width: 1_240, height: 760)
 
-        // File ▸ Open Project… (⌘O, #8732, behind `project-windows`): a small window of its own,
+        // File ▸ Open Project… (⌘O, #8732): a small window of its own,
         // never a sheet, so it works with no project window. One only; never restored at launch.
         Window(OpenProjectScene.title, id: OpenProjectScene.id) {
             OpenProjectWindow()

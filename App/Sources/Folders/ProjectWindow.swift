@@ -2,8 +2,7 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// The scene of a project's main window (#8729, epic #8728): one per project, behind the
-/// `project-windows` flag.
+/// The scene of a project's main window (#8729, epic #8728): one per project.
 enum ProjectWindowScene {
     /// The scene id (`AgentsApp`). Renaming it renames the saved windows.
     static let id = "project"
