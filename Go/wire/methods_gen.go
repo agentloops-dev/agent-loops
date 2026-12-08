@@ -571,6 +571,7 @@ const FailureNotAllowed = -32060
 const FailureNotChanged = -32034
 const FailureNotConfirmed = -32010
 const FailureNotInLock = -32104
+const FailureNotInProject = -32118
 const FailureNotInWorkflowFolder = -32016
 const FailureNotKeeper = -32101
 const FailureNotLinked = -32065

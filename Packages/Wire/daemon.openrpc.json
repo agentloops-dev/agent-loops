@@ -320,6 +320,10 @@
         "code": -32104,
         "message": "notInLock"
       },
+      "notInProject": {
+        "code": -32118,
+        "message": "notInProject"
+      },
       "notInWorkflowFolder": {
         "code": -32016,
         "message": "notInWorkflowFolder"
