@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import AgentsKitCore
 
-/// The Commit trailers group of Agents ▸ Policy (#6373) and its feature flag.
+/// The Commit trailers group of Agents ▸ Policy (#6373), always shown since #8896.
 @Suite("Commit trailers words")
 struct CommitTrailerWordsTests {
     private let you = DaemonAPI.PolicyLayerRef(kind: "you", name: "You")

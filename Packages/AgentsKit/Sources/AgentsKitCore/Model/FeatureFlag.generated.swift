@@ -4,8 +4,6 @@
 /// The feature flags in work, from Packages/Wire/feature-flags.json (#6254). FeatureFlag.swift
 /// says where each one is kept and how a client reads it.
 public enum FeatureFlag: String, CaseIterable, Sendable {
-    /// Commit trailers (#6373).
-    case commitTrailers = "commit-trailers"
     /// Dashboard (#6572).
     case dashboard = "dashboard"
     /// Docs (#6572).
@@ -36,7 +34,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// What Settings calls it.
     public var title: String {
         switch self {
-        case .commitTrailers: "Commit trailers"
         case .dashboard: "Dashboard"
         case .docs: "Docs"
         case .labelledWorkflows: "Labelled workflows"
@@ -56,7 +53,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// What it turns on, in one line.
     public var about: String {
         switch self {
-        case .commitTrailers: "The Commit trailers group in Agents ▸ Policy: the trailers on each agent's commits."
         case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
         case .docs: "Docs in the sidebar, and the Docs section on a work item's page. On the Mac and the web page."
         case .labelledWorkflows: "On the Mac: a workflow with agent: labelled sends a message to each session with its labels, until: ends it, and the workflow's page shows it active with End now."
@@ -76,7 +72,6 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// The issue of the feature in work.
     public var issue: Int {
         switch self {
-        case .commitTrailers: 6373
         case .dashboard: 6572
         case .docs: 6572
         case .labelledWorkflows: 6951
