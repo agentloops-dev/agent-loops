@@ -65,6 +65,7 @@ public final class RecentProjects {
     private func set(_ next: [RecentProject]) {
         entries = next
         if let data = try? JSONEncoder().encode(next) {
+            // store-bounds: kind=key-value; count=10; age=until-deleted; action=refuse; record=1KiB; applied=on write, the oldest dropped past `limit`
             defaults?.set(data, forKey: Self.defaultsKey)
         }
     }

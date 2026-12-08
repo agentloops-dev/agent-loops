@@ -31,7 +31,7 @@ struct OpenProjectTests {
             offline: { offline.contains($0) })
     }
 
-    @Test func theProjectsWithAWindowComeFirstThenTheLastOpened() {
+    @Test func theProjectsWithAWindowComeFirstThenTheLastOpened() throws {
         let folders = [summary("/w/shop", project: "p-shop"), summary("/w/shop", host: devbox, project: "p-shop"),
                        summary("/w/docs", project: "p-docs"), summary("/w/infra", project: "p-infra"),
                        summary("/w/alone")]
@@ -39,10 +39,11 @@ struct OpenProjectTests {
                        RecentProject(key: .project("p-docs"), name: "docs", openedAt: now - 60)]
         let lists = lists(folders, open: [.project("p-shop")], recents: recents)
         #expect(lists.open.map(\.name) == ["shop"])
-        #expect(lists.open[0].isOpen)
-        #expect(lists.open[0].detail == "2 folders · This Mac, devbox01")
+        let shop = try #require(lists.open.first)
+        #expect(shop.isOpen)
+        #expect(shop.detail == "2 folders · This Mac, devbox01")
         // The last opened first, then the never opened by name.
-        #expect(lists.recent.map(\.name) == ["infra", "docs", "alone"])
+        try #require(lists.recent.map(\.name) == ["infra", "docs", "alone"])
         #expect(lists.recent[2].detail == "1 folder · This Mac")
         #expect(lists.recent.allSatisfy { !$0.isOpen && $0.canOpen })
     }
@@ -63,10 +64,11 @@ struct OpenProjectTests {
         #expect(unread.recent.allSatisfy { $0.availability == .offline })
     }
 
-    @Test func aProjectWhoseMachinesAreAllOfflineStillOpens() {
+    @Test func aProjectWhoseMachinesAreAllOfflineStillOpens() throws {
         let lists = lists([summary("/w/infra", host: devbox, project: "p-infra")], offline: [devbox])
-        #expect(lists.recent[0].availability == .offline)
-        #expect(lists.recent[0].canOpen)
+        let infra = try #require(lists.recent.first)
+        #expect(infra.availability == .offline)
+        #expect(infra.canOpen)
     }
 
     @Test func searchFiltersByTheProjectsNameOnly() {
@@ -90,7 +92,7 @@ struct OpenProjectTests {
     }
 
     @Test func theRecentListKeepsTheLastTenNewestFirst() throws {
-        let defaults = try #require(UserDefaults(suiteName: "OpenProjectTests-\(UUID())"))
+        let defaults = MemoryDefaults()
         let recent = RecentProjects(defaults: defaults)
         for n in 0..<12 { recent.note(.project("p\(n)"), name: "p\(n)", at: now + Double(n)) }
         #expect(recent.entries.count == RecentProjects.limit)
@@ -101,6 +103,7 @@ struct OpenProjectTests {
         #expect(recent.entries.filter { $0.key == .project("p5") }.count == 1)
         // Renamed: it keeps its place.
         recent.rename(.project("p11"), to: "renamed")
+        try #require(recent.entries.count > 1)
         #expect(recent.entries[1].name == "renamed")
         // Kept with the window's defaults.
         #expect(RecentProjects(defaults: defaults).entries == recent.entries)
