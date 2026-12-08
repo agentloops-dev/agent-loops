@@ -254,7 +254,7 @@ struct AgentsCommands: Commands {
             // Status ▸ Accounts, a page of its own (#5258).
             Button("Accounts") { inMain { model.showAccounts() } }
                 .disabled(ControlConfig.endpoint == nil)
-            // The Dashboard, Work and Docs each with its flag on (#6572).
+            // The Dashboard and Work each with its flag on (#6572); Docs always (#8897).
             if model.flags.isOn(.dashboard) {
                 // The page the window opens to (#5696).
                 Button("Dashboard") { inMain { model.showDashboard() } }
@@ -268,9 +268,7 @@ struct AgentsCommands: Commands {
                     }
                 }
             }
-            if model.flags.isOn(.docs) {
-                Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
-            }
+            Button("Docs") { inMain { model.showDocs(model.docsHistory.current ?? DocsPlace()) } }
             Button(MessagesList.title) { inMain { model.sidebarItem = .messages } }
             // ⌘1…n are the inspector panes, so ⌘0 is next to them (#3986); Actual Size keeps it
             // while a Markdown page is in front.
@@ -740,7 +738,7 @@ struct AgentsCommands: Commands {
         }
         add("Achievements") { model.showAchievements() }
         add("Cost", MenuKeys.cost, keywords: ["spend", "tokens", "time"]) { model.showsSpending = true }
-        add("Docs", when: model.flags.isOn(.docs)) { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
+        add("Docs") { model.showDocs(model.docsHistory.current ?? DocsPlace()) }
         add("Settings…", KeyboardShortcut(","), keywords: ["preferences"]) { openSettings() }
         return actions
     }
