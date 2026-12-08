@@ -237,14 +237,6 @@ struct WelcomeView: View {
     /// New Project…: a folder makes a project. The system's folder panel, with the Add Folder
     /// sheet's Project under it (#2671); the new folder's project window then opens.
     private func newProject() {
-        Task {
-            guard let chosen = await AddFolderPanel.choose(control: model.controlRequests) else { return }
-            await model.addFolder(chosen.folder, project: chosen.project)
-            let folder = Folder.standardize(chosen.folder)
-            guard let summary = model.liveFolders.first(where: {
-                model.isOnThisMac($0.key.host) && Folder.standardize($0.key.folder) == folder
-            }) else { return }
-            open(ProjectWindowKey(summary))
-        }
+        Task { open(await model.newProject()) }
     }
 }

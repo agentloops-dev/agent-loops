@@ -534,14 +534,15 @@ struct ContentView: View {
                     .paperSheet()
             }
         }
-        // How many sessions need a person, on the Dock — Needs attention and Blocked.
+        // How many sessions need a person, on the Dock — Needs attention and Blocked. With
+        // project windows on, the model keeps it, as this window can close (#8734).
         .onChange(of: model.needsPersonCount, initial: true) { _, count in
-            NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+            if !projectWindowsOn { NSApp.dockTile.badgeLabel = ProjectMenus.badge(count) }
         }
         // Show agent status on the Dock tile (#1317), always (#2156). Set only when
         // the mood changes; the image changes with no animation.
         .onChange(of: model.iconMood, initial: true) { _, mood in
-            DockMood.show(mood)
+            if !projectWindowsOn { DockMood.show(mood) }
         }
     }
 }
