@@ -36,10 +36,19 @@ struct GalleryEntry: Identifiable {
     /// False for a state the system draws: the gallery shows only why there is no picture.
     var hasView = true
     let view: AnyView
-    /// The entry on the sharpened Paper look (`paper-sharpened`, epic #8718), drawn as a second
-    /// picture while the flag is on the Mac; nil for an entry the flag does not change. A state
-    /// the system draws today can have one: the sharpened look draws hover itself.
+    /// The entry on the sharpened Paper look (epic #8718), the only look the Mac draws (#8727);
+    /// nil for an entry that look does not change. The Remote draws `view` until the port epic.
+    /// A state the system draws on the Remote can have one: the sharpened look draws hover itself.
     var sharpened: GallerySharpened?
+
+    /// The sharpened picture on the Mac; nil on the Remote.
+    var macSharpened: GallerySharpened? { PaperSharpened.isOn ? sharpened : nil }
+
+    /// Whether this client draws a picture of the state.
+    var isDrawn: Bool { macSharpened != nil || notDrawn == nil }
+
+    /// The name of the picture this client draws, without the look and the extension.
+    var pictureName: String { macSharpened != nil ? sharpenedFileName : fileName }
 
     var id: String { "\(component)/\(state)" }
 
@@ -377,7 +386,7 @@ extension ComponentGallery {
                 }
             },
         ]
-        // The banners on the sharpened look (#8724): the same views, drawn with the flag on.
+        // The banners on the sharpened look (#8724): the same views, which the Mac draws sharpened.
         entries = entries.map { entry in entry.sharpened { entry.view } }
         entries += tones.map { name, tone in
             GalleryEntry("Field note", name, height: 44) { FieldNote(tone: tone, text: "A name has letters, digits and - only.") }
@@ -528,8 +537,7 @@ extension ComponentGallery {
         ]
     }
 
-    /// The window toolbar's icon buttons (#8866). With the flag off the system draws them in
-    /// the toolbar, so only the sharpened look has a picture.
+    /// The window toolbar's icon buttons (#8866), on the Mac only.
     @MainActor private static var toolbar: [GalleryEntry] {
         func buttons(on: Bool) -> some View {
             HStack(spacing: Paper.Space.xs) {
@@ -541,10 +549,8 @@ extension ComponentGallery {
             .padding(.horizontal, Paper.Space.s)
         }
         return [
-            GalleryEntry.system("Toolbar", "normal", "The system draws the toolbar's buttons with the flag off.")
-                .sharpened(width: 200, height: 52) { buttons(on: false) },
-            GalleryEntry.system("Toolbar", "on", "The system draws the toolbar's buttons with the flag off.")
-                .sharpened(width: 200, height: 52) { buttons(on: true) },
+            GalleryEntry("Toolbar", "normal", width: 200, height: 52) { buttons(on: false) },
+            GalleryEntry("Toolbar", "on", width: 200, height: 52) { buttons(on: true) },
         ]
     }
 
@@ -652,6 +658,10 @@ extension ComponentGallery {
             entry("folder missing") {
                 PaperRow("Clean up the docs site", availability: .folderMissing,
                          icon: "checkmark", tint: Paper.accent, time: "3 Dec")
+            },
+            entry("search match") {
+                PaperRow("Price cache for 5 minutes", icon: "checkmark", tint: Paper.accent, time: "Tue")
+                    .paperRowMatch("cache")
             },
             entry("reading size", height: 96, width: 480) {
                 PaperRow("Add Apple Pay to checkout", detail: "The card form now offers Apple Pay when the browser supports it, and the tests cover both paths.",

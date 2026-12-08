@@ -44,19 +44,12 @@ private struct GalleryEntryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
             Text(entry.state).appText(.supporting).foregroundStyle(Paper.secondary)
-            if let why = entry.notDrawn {
+            if let why = entry.notDrawn, entry.macSharpened == nil {
                 Text(why).appText(.fine).foregroundStyle(Paper.tertiary)
             }
-            if entry.hasView {
-                lay { looks(sharpened: false) }
+            if entry.hasView || entry.macSharpened != nil {
+                lay { looks }
             }
-            #if os(macOS)
-            // The sharpened look is the Mac's, behind `paper-sharpened` (#8720).
-            if entry.sharpened != nil {
-                Text("Sharpened (paper-sharpened)").appText(.fine).foregroundStyle(Paper.tertiary)
-                lay { looks(sharpened: true) }
-            }
-            #endif
         }
     }
 
@@ -76,29 +69,26 @@ private struct GalleryEntryRow: View {
         #endif
     }
 
-    @ViewBuilder private func looks(sharpened: Bool) -> some View {
+    private var looks: some View {
         ForEach(GalleryLook.allCases) { look in
-            GalleryFrame(entry: entry, look: look, sharpened: sharpened)
+            GalleryFrame(entry: entry, look: look)
                 .overlay { RoundedRectangle(cornerRadius: Paper.Radius.code).strokeBorder(Paper.rule) }
         }
     }
 }
 
-/// An entry as the snapshot tests draw it: its fixed size, on the ground, in one look.
-/// `sharpened` draws its sharpened picture (#8720); either way the flag itself is not read,
-/// so a picture is the same whatever this Mac's `paper-sharpened` is.
+/// An entry as the snapshot tests draw it: its fixed size, on the ground, in one look. The Mac
+/// draws its sharpened picture when it has one (#8727).
 struct GalleryFrame: View {
     let entry: GalleryEntry
     let look: GalleryLook
-    var sharpened = false
 
     var body: some View {
-        let sharp = sharpened ? entry.sharpened : nil
+        let sharp = entry.macSharpened
         (sharp?.view ?? entry.view)
             .padding(Paper.Space.m)
             .frame(width: sharp?.width ?? entry.width, height: sharp?.height ?? entry.height, alignment: .topLeading)
             .background(Paper.ground)
-            .environment(\.paperSharpenedOverride, sharpened)
             .environment(\.colorScheme, look.scheme)
             .clipped()
     }

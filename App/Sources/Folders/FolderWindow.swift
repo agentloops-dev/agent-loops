@@ -29,6 +29,11 @@ final class FolderWindowState {
     var section: SectionRail.Section = SectionRail.first
     /// In a narrow window, the list shown over the page from the rail (#8564).
     var listOverPage = false
+    /// Needs you's "N more requests" opened (#8566): every card shows, in this window only.
+    var showsAllCards = false
+    /// The words in the rail's search field (#8739): kept when the section changes, so a
+    /// click on another section that matches shows it with the same search.
+    var search = ""
     /// Its own inspector, kept for this folder's window (Alex, #1089).
     let frame: SidebarFrame
     let terminal = FolderTerminalFrame()
@@ -583,6 +588,10 @@ private struct FolderWindowSidebar: View {
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
 
+    /// Needs you leads Sessions with the cards in it (#8566): with the rail, unless Settings ▸
+    /// Sidebar turned the group off, when the cards keep their own group as before.
+    private var needsYouOnTop: Bool { hasRail && smartGroups.contains(.needsYou) }
+
     var body: some View {
         Group {
             if hasRail {
@@ -590,15 +599,20 @@ private struct FolderWindowSidebar: View {
                 // slide) and the foot line (#8564). New Session is the top line's +.
                 VStack(spacing: 0) {
                     SectionListTop(window: window)
-                    // Search in Sessions, under the top line (#8564); the other sections get theirs with #8739.
-                    if window.section == .sessions {
-                        SectionSearchField(query: $query)
-                    }
+                    // Search under the top line (#8564), of the section on show only (#8739).
+                    SectionSearchField(query: Bindable(window).search, section: window.section)
                     Group {
                         if window.section == .sessions {
-                            sessions
+                            let finds = SectionSearchFinds(model: model, folders: folders, words: searched)
+                            if finds.sessionsShown {
+                                sessions
+                            } else {
+                                SectionNoMatch(section: .sessions, finds: finds) { section in
+                                    withAnimation(Paper.Motion.standard) { window.section = section }
+                                }
+                            }
                         } else {
-                            SectionPagesList(window: window, folders: folders)
+                            SectionPagesList(window: window, folders: folders, words: searched)
                         }
                     }
                     .id(window.section)
@@ -606,6 +620,8 @@ private struct FolderWindowSidebar: View {
                     .frame(maxHeight: .infinity)
                     SectionListFoot(folders: folders)
                 }
+                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
+                                        query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
                 // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
@@ -633,18 +649,32 @@ private struct FolderWindowSidebar: View {
     /// Its sessions: the cards, the smart groups and the project's folders.
     private var sessions: some View {
         List(selection: $picked) {
-            if isProject {
+            if needsYouOnTop {
+                // Needs you at the top of Sessions (#8566): the cards, then the rows that wait, then Later.
+                SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
+                          cards: NeedsYouCardsView(window: window, showsOffer: showsOffer))
+            } else if isProject {
                 // The machine and account cards, the same in every window (#8731).
                 AccountCards(showsOffer: showsOffer, inProjectWindow: true)
             }
-            ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
+            ForEach(SidebarSmartRow.allCases.filter { smartGroups.contains($0) && !(needsYouOnTop && $0 == .needsYou) },
+                    id: \.self) { row in
                 SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
             }
             // A project's folders are one group, as the main window's sidebar has them (#3278).
             FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
                        others: others, draft: draft)
         }
-        .modifier(ProjectSearch(isOn: isProject, field: !hasRail, query: $query, searched: $searched))
+        // With the rail, the list's column searches (#8739): see `body`.
+        .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
+        .paperRowMatch(hasRail ? searched : "")
+        // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
+        .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
+            guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
+                  let request = model.work.laterRequest(askedBy: id) else { return .ignored }
+            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
+            return .handled
+        }
         .listStyle(.sidebar)
         .focused($listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
@@ -680,8 +710,12 @@ private struct ProjectSearch: ViewModifier {
     /// The system's field at the top of the column; with the rail (#8564) the list draws its
     /// own under its top line (`SectionSearchField`), so this only filters.
     var field = true
+    /// Asks every machine for the archived sessions and what was said that match (#8739), as
+    /// the main window's search does.
+    var asksHosts = false
     @Binding var query: String
     @Binding var searched: String
+    @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
         if isOn, field {
@@ -700,6 +734,8 @@ private struct ProjectSearch: ViewModifier {
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
             searched = words
+            // The words cleared leave the main window's matches as they are.
+            if asksHosts, !words.isEmpty { await model.searchSessions(words) }
         }
     }
 }
