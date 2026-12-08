@@ -20,6 +20,9 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 	if person == "" {
 		return nil, fail(notPermitted, "Only a person's app reads and writes artifacts.")
 	}
+	if err := m.artifactInProject(method, params); err != nil {
+		return nil, err
+	}
 	switch method {
 	case "artifacts/put":
 		return m.putArtifact(ctx, params, person)
@@ -37,6 +40,35 @@ func (m *Methods) artifactsMethod(ctx context.Context, method string, params jso
 		return m.artifactPolicyMethod(ctx, method, params, person)
 	}
 	return nil, notFound(method)
+}
+
+// artifactRecordMethods are the artifact methods that name one artifact by its ref (#8959).
+var artifactRecordMethods = map[string]bool{"artifacts/get": true, "artifacts/restore": true, "artifacts/versions": true, "artifacts/verify": true}
+
+// artifactInProject checks that the artifact a call names is in the project the call names
+// (#8959): an artifact's topic is its project's ID, so a ref whose topic is another project is
+// refused notInProject. A topic that is no project names no project's artifact, and a call
+// that names no project (an old client) is not checked, as before. Params that do not read
+// are left to the method, which says what is wrong with them.
+func (m *Methods) artifactInProject(method string, params json.RawMessage) error {
+	if !artifactRecordMethods[method] {
+		return nil
+	}
+	var ask struct {
+		Project *string `json:"project"`
+		Ref     string  `json:"ref"`
+	}
+	if json.Unmarshal(params, &ask) != nil || ask.Project == nil || *ask.Project == "" {
+		return nil
+	}
+	if !wire.ValidProjectID(*ask.Project) {
+		return fail(invalidParams, "%q is not a project id.", *ask.Project)
+	}
+	ref, err := artifacts.ParseRef(ask.Ref)
+	if err != nil || ref.Topic == *ask.Project || m.records.Project(ref.Topic) == nil {
+		return nil
+	}
+	return fail(notInProject, "That artifact is not in this project.")
 }
 
 func (m *Methods) pinDeployArtifacts(ctx context.Context, host string, params json.RawMessage) (any, error) {

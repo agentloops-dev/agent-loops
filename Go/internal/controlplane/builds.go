@@ -330,7 +330,7 @@ func (m *Methods) buildsHistoryAll(ctx context.Context, params json.RawMessage, 
 	if err != nil {
 		return nil, fail(invalidParams, "builds/historyAll: %v.", err)
 	}
-	kept, err := m.s.scopeBuilds(ctx, request.Scope, user, a.Repo)
+	kept, err := m.s.scopeBuilds(ctx, request.Scope, user, a.Repo, request.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +363,7 @@ func (m *Methods) buildsRunAll(ctx context.Context, params json.RawMessage, user
 	if err != nil {
 		return nil, fail(invalidParams, "builds/runAll: %v.", err)
 	}
-	kept, err := m.s.scopeBuilds(ctx, request.Scope, user, repo)
+	kept, err := m.s.scopeBuilds(ctx, request.Scope, user, repo, request.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -399,8 +399,12 @@ func runsMadeBetween(runs []citimings.Run, from, to time.Time) []citimings.Run {
 }
 
 // scopeBuilds is the copies of repo from the machines whose people the scope takes.
-func (s *Service) scopeBuilds(ctx context.Context, scope *wire.ReportScope, user string, repo citimings.Repo) (keptBuilds, error) {
+func (s *Service) scopeBuilds(ctx context.Context, scope *wire.ReportScope, user string, repo citimings.Repo, project *string) (keptBuilds, error) {
 	_, keep, err := s.reportScope(ctx, scope, user, s.isAdmin(user))
+	if err != nil {
+		return keptBuilds{}, err
+	}
+	in, err := s.projectHosts(project)
 	if err != nil {
 		return keptBuilds{}, err
 	}
@@ -412,7 +416,7 @@ func (s *Service) scopeBuilds(ctx context.Context, scope *wire.ReportScope, user
 	for _, h := range s.records.Hosts() {
 		known[strings.ToLower(h.ID)] = h.ID
 	}
-	read, tags := s.scopeBuildsKeys(listed, repo, known, keep)
+	read, tags := s.scopeBuildsKeys(listed, repo, known, keep, in)
 	objects, err := s.storeReads.read(ctx, s.cfg.Store, buildsPrefix, listed, read)
 	if err != nil {
 		return keptBuilds{}, fail(storeUnavailable, "The build timings could not be read: %v", err)
@@ -440,7 +444,7 @@ func (s *Service) scopeBuilds(ctx context.Context, scope *wire.ReportScope, user
 
 // scopeBuildsKeys is the objects of repo, among listed, whose machine's person keep takes,
 // and the tags that name them. known maps a machine's lowercase name to its name.
-func (s *Service) scopeBuildsKeys(listed []store.Key, repo citimings.Repo, known map[string]string, keep func(person string) bool) ([]store.Key, string) {
+func (s *Service) scopeBuildsKeys(listed []store.Key, repo citimings.Repo, known map[string]string, keep func(person string) bool, in map[string]bool) ([]store.Key, string) {
 	tail := "/" + repo.Forge + "/" + repo.Path + "/"
 	var read []store.Key
 	var tags strings.Builder
@@ -450,11 +454,11 @@ func (s *Service) scopeBuildsKeys(listed []store.Key, repo citimings.Repo, known
 			continue
 		}
 		// A machine removed since: its person is not known, so only an admin sees it.
-		person := ""
-		if id := known[host]; id != "" {
+		person, id := "", known[host]
+		if id != "" {
 			person = s.ownerOf(id)
 		}
-		if keep(person) {
+		if keep(person) && (in == nil || in[id]) {
 			read = append(read, k)
 			tags.WriteString(k.Key + "\t" + k.ETag + "\n")
 		}

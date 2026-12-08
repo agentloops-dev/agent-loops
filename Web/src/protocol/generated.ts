@@ -73,6 +73,7 @@ export const enum Failure {
   notChanged = -32034,
   notConfirmed = -32010,
   notInLock = -32104,
+  notInProject = -32118,
   notInWorkflowFolder = -32016,
   notKeeper = -32101,
   notLinked = -32065,
