@@ -48,6 +48,11 @@
 //	                            which the page's MCP Apps views are drawn (#1484), when
 //	                            --views-url is not given; none draws no views there
 //	AGENTS_CONTROL_URL          the one address clients and hosts are given
+//	                            (with --home and none: a Mac's <name>.local, a Linux
+//	                            machine's own IP address, #7494)
+//	AGENTS_CONTROL_RELEASES     where release files are kept (#5786). With none, and no
+//	                            --home, this control plane serves no release file (#8835)
+//	AGENTS_CONTROL_RELEASE_VERSION  stable host release to offer, or the build's stable version
 //	AGENTS_CONTROL_KEY_FILE     the control plane's private key, raw, 0600 (made if missing)
 //	AGENTS_CONTROL_KEY          or the key itself, base64url
 //	AGENTS_CONTROL_KMS          or sealed in the store by a keeper, never on the disk in clear
@@ -193,6 +198,16 @@ func expand(path string) string {
 		return abs
 	}
 	return path
+}
+
+// releaseFolder is where this control plane keeps release files (#5786):
+// AGENTS_CONTROL_RELEASES, or releases in --home. With neither, it keeps none and serves
+// no release file (#8835).
+func releaseFolder() string {
+	if dir := cmp.Or(os.Getenv("AGENTS_CONTROL_RELEASES"), filepath.Join(home(), "releases")); home() != "" || os.Getenv("AGENTS_CONTROL_RELEASES") != "" {
+		return expand(dir)
+	}
+	return ""
 }
 
 // home is Agents Host's folder for its single copy, when given.
@@ -510,10 +525,8 @@ func serve() {
 	text, u, port := serveAddress()
 	cfg := controlplane.Config{URL: text, Bind: value("--bind"), Port: port, Log: logs.Write, Logger: logs.Logger(),
 		ServerFolder: controlplane.ServerFolder(), ToolsetFolder: controlplane.ToolsetFolder(),
-		ReleaseSource: os.Getenv("AGENTS_RELEASE_DOWNLOADS")}
-	if dir := cmp.Or(os.Getenv("AGENTS_CONTROL_RELEASES"), filepath.Join(home(), "releases")); home() != "" || os.Getenv("AGENTS_CONTROL_RELEASES") != "" {
-		cfg.ReleaseFolder = expand(dir)
-	}
+		ReleaseSource: os.Getenv("AGENTS_RELEASE_DOWNLOADS"), ReleaseFolder: releaseFolder(),
+		ReleaseVersion: os.Getenv("AGENTS_CONTROL_RELEASE_VERSION")}
 	serveTLS(&cfg, u)
 	serveIdentity(&cfg, u)
 	if root := value("--host-root"); root != "" {
@@ -604,7 +617,7 @@ func serveAddress() (string, *url.URL, int) {
 	}
 	text := os.Getenv("AGENTS_CONTROL_URL")
 	if text == "" && home() != "" {
-		text = fmt.Sprintf("https://%s:%d", controlplane.LocalHostName(), homePort)
+		text = homeURL(homePort)
 	}
 	u, err := url.Parse(text)
 	if text == "" || err != nil || u.Hostname() == "" {

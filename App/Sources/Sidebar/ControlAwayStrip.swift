@@ -49,7 +49,7 @@ struct ControlAwayStrip: View {
     }
 
     private var away: some View {
-        let line = model.controlPlaneAwayLine ?? "Can’t reach the control plane. Your agents are still working."
+        let line = model.controlPlaneAwayLine ?? "Cannot reach the control plane. Your agents are still working."
         // A hosted account's refusal names its account page (#3153): one click to it.
         let account = model.controlPlaneAwayLine.flatMap(ControlRefusal.link(in:))
         // How old what the window shows is (#5141): after the words, ticking.
@@ -58,7 +58,7 @@ struct ControlAwayStrip: View {
             PaneBanner(tone: account == nil ? .neutral : .attention,
                   symbol: account == nil ? MessageTone.offlineSymbol : nil,
                   line: LastUpdate.banner(line, read: read, now: now),
-                  primary: StripButton(title: "Try Again") { model.tryControlPlaneAgain() },
+                  primary: StripButton(title: "Retry") { model.tryControlPlaneAgain() },
                   second: account.map { url in StripButton(title: "Open Account") { openURL(url) } })
         }
         .paneBannerInset()

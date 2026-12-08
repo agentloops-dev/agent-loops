@@ -79,6 +79,8 @@ type mcpPollResult struct {
 	Truncated  bool        `json:"truncated"`
 	HasMore    bool        `json:"hasMore"`
 	NextPollMs *int        `json:"nextPollMs"`
+	// Budgets are what a forge server says is left of its forge's rate limits (#6179).
+	Budgets []mcpPolledBudget `json:"budgets"`
 }
 
 // mcpEventsError is MCPEventsError: what went wrong asking a server for events, as the

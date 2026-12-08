@@ -290,6 +290,72 @@
         }
       ]
     },
+    "Budget": {
+      "type": "object",
+      "description": "A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop also makes machines refuse new turns of what it covers until the period ends. A turn already running finishes. Set by an admin in Console ▸ Report Policy.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The control plane's id: scope, of and period, such as project:p1:month. One budget for each."
+        },
+        "scope": {
+          "$ref": "#/definitions/BudgetScope"
+        },
+        "of": {
+          "type": "string",
+          "description": "The project's or cost centre's id; empty for the organisation."
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217; USD. Spend in other currencies is not counted."
+        },
+        "period": {
+          "$ref": "#/definitions/BudgetPeriod"
+        },
+        "mode": {
+          "$ref": "#/definitions/BudgetMode"
+        },
+        "warnAt": {
+          "type": "array",
+          "description": "The percentages at which Spend warns: 80 and 100 when absent.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "holder": {
+          "type": "string",
+          "description": "The person who answers Ask for More for it (#5528); a cost centre's holders when absent, else the admins."
+        }
+      },
+      "required": [
+        "id",
+        "scope",
+        "amount",
+        "currency",
+        "period",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "BudgetMode": {
+      "type": "string",
+      "enum": [
+        "warn",
+        "stop"
+      ],
+      "description": "Warn only (the default) or Stop (#5522)."
+    },
+    "BudgetPeriod": {
+      "type": "string",
+      "enum": [
+        "day",
+        "month"
+      ],
+      "description": "A UTC day or a UTC calendar month."
+    },
     "BudgetRaise": {
       "type": "object",
       "description": "A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.",
@@ -324,19 +390,25 @@
     },
     "BudgetRequest": {
       "type": "object",
-      "description": "A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after.",
+      "description": "A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after. With budget (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of spec #5519).",
       "properties": {
         "id": { "type": "string" },
         "user": { "type": "string" },
         "userName": { "type": "string" },
-        "day": { "type": "string", "description": "The UTC day it asks for, YYYY-MM-DD." },
+        "day": { "type": "string", "description": "The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked." },
         "at": { "$ref": "core.schema.json#/definitions/WireDate" },
         "why": { "type": "string" },
         "state": { "$ref": "#/definitions/BudgetRequestState" },
         "daily": { "type": "number", "description": "The budget a day in dollars the admin raised it to." },
         "dailyTokens": { "type": "integer", "description": "The tokens a day the admin raised it to." },
         "decidedBy": { "type": "string" },
-        "decidedAt": { "$ref": "core.schema.json#/definitions/WireDate" }
+        "decidedAt": { "$ref": "core.schema.json#/definitions/WireDate" },
+        "budget": { "type": "string", "description": "The Budget's id it asks more of (#5528); absent for the person's budget a day." },
+        "budgetName": { "type": "string", "description": "What the budget is of: a project's, a cost centre's or the organisation's name." },
+        "currency": { "type": "string", "description": "The budget's currency, ISO 4217." },
+        "amount": { "type": "number", "description": "How much more the person asked for." },
+        "granted": { "type": "number", "description": "How much more the holder approved for the period, once raised." },
+        "until": { "$ref": "core.schema.json#/definitions/WireDate", "description": "When the budget's period ends: an approved amount counts until then." }
       },
       "required": ["id", "user", "userName", "day", "at", "state"],
       "additionalProperties": false
@@ -353,6 +425,64 @@
     "BudgetRequestState": {
       "type": "string",
       "enum": ["waiting", "raised", "refused"]
+    },
+    "BudgetScope": {
+      "type": "string",
+      "enum": [
+        "org",
+        "project",
+        "centre"
+      ],
+      "description": "What a budget counts: the organisation, a project, or the shares that resolve to a cost centre."
+    },
+    "BudgetState": {
+      "type": "string",
+      "enum": [
+        "under",
+        "warning",
+        "reached"
+      ],
+      "description": "under: below the first warnAt; warning: at a warnAt below 100; reached: at 100% or more."
+    },
+    "BudgetStatus": {
+      "type": "object",
+      "description": "A budget and what its scope spent in the period so far, in its currency (#5522).",
+      "properties": {
+        "budget": {
+          "$ref": "#/definitions/Budget"
+        },
+        "name": {
+          "type": "string",
+          "description": "What it is a budget of: the organisation's, a project's or a cost centre's name."
+        },
+        "spent": {
+          "type": "number"
+        },
+        "state": {
+          "$ref": "#/definitions/BudgetState"
+        },
+        "until": {
+          "$ref": "core.schema.json#/definitions/WireDate",
+          "description": "When the period ends and the count starts again."
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "A Stop budget that is reached: machines refuse new turns of what it covers until then."
+        },
+        "raised": {
+          "type": "number",
+          "description": "How much more its holders approved for this period by Ask for More (#5528), counted on top of the budget's amount."
+        }
+      },
+      "required": [
+        "budget",
+        "name",
+        "spent",
+        "state",
+        "until",
+        "stopped"
+      ],
+      "additionalProperties": false
     },
     "BuildsBetween": {
       "type": "object",
@@ -992,6 +1122,64 @@
       ],
       "additionalProperties": false
     },
+    "ChargeKind": {
+      "type": "string",
+      "description": "What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.",
+      "enum": [
+        "ai",
+        "compute"
+      ]
+    },
+    "ChargeMethod": {
+      "type": "string",
+      "enum": [
+        "direct",
+        "overhead",
+        "idle",
+        "unassigned",
+        "other"
+      ]
+    },
+    "ChargeWork": {
+      "type": "object",
+      "description": "Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/definitions/ChargeMethod"
+        },
+        "kind": {
+          "$ref": "#/definitions/ChargeKind"
+        },
+        "account": {
+          "type": "string",
+          "description": "The runtime account ID. Absent for the runtime's own sign-in."
+        },
+        "model": {
+          "type": "string"
+        },
+        "node": {
+          "$ref": "lineage.schema.json#/definitions/LineageNode"
+        },
+        "epic": {
+          "type": "string"
+        },
+        "feature": {
+          "type": "string"
+        },
+        "adjustment": {
+          "type": "boolean",
+          "description": "A correction that transfers spend without editing the original charge."
+        }
+      },
+      "required": [
+        "project",
+        "method"
+      ],
+      "additionalProperties": false
+    },
     "ClientStoreSize": {
       "type": "object",
       "description": "One client store as the client measured it (#7204): sizes and counts only, never what is stored. id is a client store of the catalogue. A measure that is not known is absent; why says why it could not be measured.",
@@ -1074,6 +1262,99 @@
       ],
       "additionalProperties": false
     },
+    "CostCentre": {
+      "type": "object",
+      "description": "A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople lets them see the people's names too.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The control plane's id: letters, digits, '-' and '_', at most 64."
+        },
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Finance's own id for the centre, such as P-1042."
+        },
+        "holders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "showPeople": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "holders",
+        "showPeople"
+      ],
+      "additionalProperties": false
+    },
+    "CostCentreMatch": {
+      "type": "string",
+      "enum": [
+        "feature",
+        "project",
+        "person"
+      ],
+      "description": "What a cost centre rule matches on a share. A share takes the first that a rule matches: feature, then project, then person."
+    },
+    "CostCentreRule": {
+      "type": "object",
+      "description": "From the UTC day from on, the shares whose feature, project or person is value go to centre (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule does not move past spend. An empty centre ends an earlier rule.",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "A UTC day, 2006-01-02."
+        },
+        "match": {
+          "$ref": "#/definitions/CostCentreMatch"
+        },
+        "value": {
+          "type": "string",
+          "description": "The feature label, the project id or the person id."
+        },
+        "centre": {
+          "type": "string",
+          "description": "A cost centre's id, or empty for no cost centre."
+        }
+      },
+      "required": [
+        "from",
+        "match",
+        "value",
+        "centre"
+      ],
+      "additionalProperties": false
+    },
+    "CostCentres": {
+      "type": "object",
+      "description": "reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.",
+      "properties": {
+        "centres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CostCentre"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CostCentreRule"
+          }
+        }
+      },
+      "required": [
+        "centres",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
     "CostLimits": {
       "type": "object",
       "properties": {
@@ -1120,6 +1401,13 @@
         "setBy": {
           "$ref": "org.schema.json#/definitions/PolicySetBy",
           "description": "Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998)."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).",
+          "items": {
+            "$ref": "org.schema.json#/definitions/BudgetNotice"
+          }
         }
       },
       "required": [
@@ -1869,6 +2157,179 @@
       },
       "additionalProperties": false
     },
+    "OutputBaseline": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "through": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "through"
+      ],
+      "additionalProperties": false
+    },
+    "OutputCentre": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "OutputCounts": {
+      "type": "object",
+      "properties": {
+        "merged": {
+          "type": "integer"
+        },
+        "closed": {
+          "type": "integer"
+        },
+        "prCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "issueCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "prUnpriced": {
+          "type": "boolean"
+        },
+        "issueUnpriced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "merged",
+        "closed",
+        "prCost",
+        "issueCost",
+        "prUnpriced",
+        "issueUnpriced"
+      ],
+      "additionalProperties": false
+    },
+    "OutputQuery": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "month": {
+          "type": "string"
+        },
+        "months": {
+          "type": "integer"
+        },
+        "by": {
+          "type": "string",
+          "enum": [
+            "centre",
+            "project",
+            "feature",
+            "epic"
+          ]
+        },
+        "centre": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "month",
+        "months",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "OutputReport": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputRow"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputRow"
+          }
+        },
+        "centres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OutputCentre"
+          }
+        },
+        "summary": {
+          "$ref": "#/definitions/OutputRow"
+        },
+        "excluded": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "excludedUnpriced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "months",
+        "groups",
+        "centres",
+        "summary",
+        "excluded",
+        "excludedUnpriced"
+      ],
+      "additionalProperties": false
+    },
+    "OutputRow": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "current": {
+          "$ref": "#/definitions/OutputCounts"
+        },
+        "baseline": {
+          "$ref": "#/definitions/OutputCounts"
+        },
+        "period": {
+          "$ref": "#/definitions/OutputBaseline"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "current"
+      ],
+      "additionalProperties": false
+    },
     "PRCostComment": {
       "type": "string",
       "enum": [
@@ -2581,14 +3042,35 @@
     },
     "ReportPolicy": {
       "type": "object",
-      "description": "The organisation's budget in Reports (#1804), set by an admin in Console ▸ Report Policy.",
+      "description": "The budgets and seat prices in Reports (#1804, #5522, #5524), set by an admin in Console ▸ Report Policy.",
       "properties": {
+        "outputBaselines": {
+          "type": "object",
+          "description": "The period to compare with, per cost centre (#5527). Dates include both UTC days.",
+          "additionalProperties": {
+            "$ref": "#/definitions/OutputBaseline"
+          }
+        },
         "budgetsUSD": {
           "type": "object",
           "additionalProperties": {
             "type": "number"
           },
-          "description": "A budget for a calendar month in US dollars, by \"org\" for the organisation."
+          "description": "The organisation's budget for a calendar month in US dollars, by \"org\": the org monthly budget in budgets, for a client before #5522. When budgets is sent, this is not read."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets (#5522): at most one for each scope, project or cost centre, and period; at most 200.",
+          "items": {
+            "$ref": "#/definitions/Budget"
+          }
+        },
+        "seatsUSD": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for each person who used the runtime that month. Absent or empty: no seat is priced."
         }
       },
       "required": [
@@ -2631,6 +3113,9 @@
       "type": "object",
       "description": "One hour or day of one machine's folder and runtime, with its person (#1811).",
       "properties": {
+        "charge": {
+          "$ref": "#/definitions/ChargeWork"
+        },
         "at": {
           "type": "string",
           "description": "The UTC hour (\"2026-10-21T15\") or day (\"2026-10-21\")."
@@ -2681,6 +3166,28 @@
         },
         "unpricedTurns": {
           "type": "integer"
+        },
+        "estimatedCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is."
+        },
+        "estimatedTurns": {
+          "type": "integer",
+          "description": "How many of turns were priced by the estimate (#5524); absent when none was."
+        },
+        "seatCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends."
+        },
+        "limitTokens": {
+          "type": "integer",
+          "description": "The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent from an older machine."
         },
         "workingSeconds": {
           "type": "number",
@@ -2782,11 +3289,186 @@
         },
         "admin": {
           "type": "boolean"
+        },
+        "holderOf": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The cost centres the caller holds (#5520). A holder who is not an admin also has the organisation's scope, whose rows are the shares of those centres."
         }
       },
       "required": [
         "scopes",
         "admin"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatement": {
+      "type": "object",
+      "description": "reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "The calendar month, YYYY-MM (UTC)."
+        },
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "centre": {
+          "type": "string",
+          "description": "The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the scope's spend."
+        },
+        "centreName": {
+          "type": "string",
+          "description": "The centre's name and code as finance knows them, absent for no cost centre or all spend."
+        },
+        "centreCode": {
+          "type": "string"
+        },
+        "closed": {
+          "type": "boolean",
+          "description": "The month is final: past closesOn. Until then figures can still change (a seat spread, a late send, a correction)."
+        },
+        "closesOn": {
+          "type": "string",
+          "description": "The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519)."
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ReportStatementTable"
+          }
+        },
+        "csv": {
+          "type": "string",
+          "description": "The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when there is no spend."
+        },
+        "count": {
+          "type": "integer",
+          "description": "How many lines csv has, without its header."
+        },
+        "focusVersion": {
+          "type": "string",
+          "description": "The FOCUS version of csv: 1.3."
+        }
+      },
+      "required": [
+        "month",
+        "scope",
+        "closed",
+        "closesOn",
+        "tables",
+        "csv",
+        "count",
+        "focusVersion"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatementKind": {
+      "type": "string",
+      "enum": [
+        "ai",
+        "compute",
+        "seat",
+        "correction",
+        "overhead",
+        "unassigned",
+        "work"
+      ],
+      "description": "What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a lead), Unassigned (a person's own work with no issue), or a project and its epic (work)."
+    },
+    "ReportStatementLine": {
+      "type": "object",
+      "description": "One line of a statement's table (#5526): direct is the spend charged to it; shared its part of the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's statement); total the two.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ReportStatementKind"
+        },
+        "name": {
+          "type": "string",
+          "description": "As the page shows it, such as \"AI: Anthropic (claude)\"."
+        },
+        "direct": {
+          "type": "number"
+        },
+        "shared": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "estimated": {
+          "type": "boolean",
+          "description": "Part of it is priced from the model price table (#5524)."
+        },
+        "seatSpread": {
+          "type": "boolean",
+          "description": "It is a seat fee spread over use; final when the month closes."
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "name",
+        "direct",
+        "shared",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatementQuery": {
+      "type": "object",
+      "description": "reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and with no centre gets all of theirs.",
+      "properties": {
+        "month": {
+          "type": "string",
+          "description": "A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept."
+        },
+        "scope": {
+          "$ref": "#/definitions/ReportScope"
+        },
+        "centre": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "month"
+      ],
+      "additionalProperties": false
+    },
+    "ReportStatementTable": {
+      "type": "object",
+      "description": "A statement's figures in one currency (#5526): lines by what was bought, then work by project and epic; each adds up to total.",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "ISO 4217."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ReportStatementLine"
+          }
+        },
+        "work": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ReportStatementLine"
+          }
+        },
+        "total": {
+          "$ref": "#/definitions/ReportStatementLine"
+        }
+      },
+      "required": [
+        "currency",
+        "lines",
+        "work",
+        "total"
       ],
       "additionalProperties": false
     },
@@ -3150,6 +3832,51 @@
       ],
       "additionalProperties": false
     },
+    "SpendBreakdown": {
+      "type": "object",
+      "properties": {
+        "byProject": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byEpic": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byFeature": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byRuntime": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "csv": {
+          "type": "string"
+        },
+        "byCostCentre": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          },
+          "description": "Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of the rule of its own day. An empty key means no cost centre. shared spreads the overhead and idle spend of no centre over the centres by their direct spend in the same period."
+        }
+      },
+      "required": [
+        "byProject",
+        "byEpic",
+        "byFeature"
+      ],
+      "additionalProperties": false
+    },
     "SpendCaps": {
       "type": "object",
       "description": "Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.",
@@ -3159,6 +3886,48 @@
         }
       },
       "required": [],
+      "additionalProperties": false
+    },
+    "SpendRequest": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "$ref": "#/definitions/ReportRange"
+        },
+        "exportCSV": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "range"
+      ],
+      "additionalProperties": false
+    },
+    "SpendTotal": {
+      "type": "object",
+      "description": "Spend by currency. An empty key means Unassigned.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "shared": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the empty key's is minus what it gives, so cost plus shared adds up to the same total."
+        }
+      },
+      "required": [
+        "key",
+        "cost"
+      ],
       "additionalProperties": false
     },
     "StoreAtLimit": {
@@ -3533,6 +4302,17 @@
         },
         "unpricedTurns": {
           "type": "integer"
+        },
+        "estimatedCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is."
+        },
+        "estimatedTurns": {
+          "type": "integer",
+          "description": "How many of turns were priced by the estimate (#5524); absent when none was."
         }
       },
       "required": [
@@ -3587,6 +4367,9 @@
       "type": "object",
       "description": "reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.",
       "properties": {
+        "spend": {
+          "$ref": "#/definitions/SpendBreakdown"
+        },
         "range": {
           "$ref": "#/definitions/ReportRange"
         },
@@ -3611,6 +4394,13 @@
         "monthSpentUSD": {
           "type": "number",
           "description": "What the scope spent this calendar month (UTC), in US dollars, beside budgetUSD (#2057); absent when there is no budget."
+        },
+        "budgets": {
+          "type": "array",
+          "description": "The budgets of the lens (#5522): the organisation's and every cost centre's for an admin, a holder's centres', a project's own; with what each spent in its period.",
+          "items": {
+            "$ref": "#/definitions/BudgetStatus"
+          }
         }
       },
       "required": [
@@ -3622,7 +4412,7 @@
     },
     "UsageRollup": {
       "type": "object",
-      "description": "usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 90.",
+      "description": "usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.",
       "properties": {
         "hours": {
           "type": "array",
@@ -3674,6 +4464,9 @@
       "type": "object",
       "description": "One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.",
       "properties": {
+        "charge": {
+          "$ref": "#/definitions/ChargeWork"
+        },
         "runtime": {
           "type": "string"
         },
@@ -3708,6 +4501,17 @@
         },
         "unpricedTurns": {
           "type": "integer"
+        },
+        "estimatedCost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is."
+        },
+        "estimatedTurns": {
+          "type": "integer",
+          "description": "How many of turns were priced by the estimate (#5524); absent when none was."
         },
         "workingSeconds": {
           "type": "number",

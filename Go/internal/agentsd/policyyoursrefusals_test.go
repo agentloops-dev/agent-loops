@@ -64,11 +64,11 @@ func TestYourLayerStopsAnAgentStart(t *testing.T) {
 	refusedByYou(t, e, "runtimes")
 }
 
-// TestYourLayerStopsAHelperStart: your layer's helpers.mostRunning (FR-002, new for your
+// TestYourLayerStopsAHelperStart: your layer's helpers.mostNotArchived (FR-002, new for your
 // layer) refuses the folder's own helper limits set higher than it allows
 // (folders/setHelperLimits), the same place the organisation's cap refuses it
 // (TestEveryRuleAtEveryPath's "folders/setHelperLimits: above the cap" row), and caps
-// helperLimitsIn's count itself, which a helper's own start is held to (helpers.go).
+// helperTotalIn's count itself, which a helper's own start is held to (helpers.go).
 func TestYourLayerStopsAHelperStart(t *testing.T) {
 	t.Parallel()
 
@@ -76,14 +76,14 @@ func TestYourLayerStopsAHelperStart(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	dir := t.TempDir()
 	one := int64(1)
-	setYourRules(t, d, wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostRunning: &one}})
+	setYourRules(t, d, wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &one}})
 
-	running, _, _ := d.helperLimitsIn(dir)
-	if running != 1 {
-		t.Fatalf("your layer's helpers.mostRunning did not cap helperLimitsIn: %d", running)
+	total := d.helperTotalIn(dir)
+	if total != 1 {
+		t.Fatalf("your layer's helpers.mostNotArchived did not cap helperTotalIn: %d", total)
 	}
 	two := int64(2)
-	refusedByYou(t, d.helperLimitsRefusal(wire.HelperLimits{Running: &two}), "helpers.mostRunning")
+	refusedByYou(t, d.helperLimitsRefusal(wire.HelperLimits{NotArchived: &two}), "helpers.mostNotArchived")
 }
 
 // TestYourLayerStopsAWorkflowRun: your layer's runtimes allowlist refuses a workflow's run

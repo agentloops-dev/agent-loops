@@ -2,19 +2,19 @@
 // person, project, folder, machine and runtime, added up on the control plane from what each machine
 // sends each hour. Cost ▸ Reports shows the caller's own machines (Me, #2071); Reports ▸ Spend
 // has a scope, Me or the organisation, and names it.
+import { BudgetAsks } from "./BudgetAsks";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { useReadWhenUp } from "../model/linkReads";
 import { signal, useSignal } from "@preact/signals";
 import { go, replace, route, routeHash, usageAsked } from "../route";
-import { flagOn } from "../model/featureFlags";
 import { hasPage } from "../model/work";
 import type { Store } from "../model/store";
-import type { FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
+import type { BudgetStatus, CostCentre, FeatureUsage, LineageForecast, ReportDelivery, LineageForecastAssumes, LineageForecastWhatIfEffect, LineageNode, MachineRef, ReportFormat, ReportPage, ReportRange, ReportRow, ReportScope, ReportScopeOption, ReportValue, ReportValueRow, ReportView,
   UsageReport } from "../protocol/generated";
 import { CallFailed } from "../wire/link";
-import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
-  memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
-  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
+import { adoption, adoptionLine, rangeAsked, barCaption, adoptionNote, budgetStatusWords, budgetWords, dimensionTitle, empty, exportName, groupViewNote, isGroupView, line, meNote,
+  basisNote, memberNote, noOutcomes, noWorkflows, outcomeLine, outcomeTotals, outcomesNote, rangeSpan, ranges, reportTotals, runtimeLine,
+  runtimesNote, sameScope, spendBarCaption, tokensBarCaption, scopeKey, lensAsked, lensQuery, dimensionsFor, spendDimensions, scopeNote, share, timeLine, timeNote, utcNote, waitingShare, weekTitle, workflowLine,
   workflowRows, workflowsNote, deleteViewWords, digestText, noCopy, noViews, noViewsHere, viewBy, viewWords, viewsNote } from "../model/reports";
 import type { OutcomeGroup, OutcomeOrder, ReportDimension, ReportGroup, ReportMetric } from "../model/reports";
 import { featureLine, featureUnused, featuresNote, mergeFeatures, noFeatures } from "../model/features";
@@ -36,6 +36,11 @@ import { MultiplierPage } from "./Multiplier";
 import { Choice } from "./Choice";
 import { StoreSizesPage } from "./StoreSizes";
 import { ask } from "./MessageKinds";
+import { OutputCosts } from "./OutputCosts";
+import { DataTable } from "./DataTable";
+import { StatementPane } from "./Statement";
+import { addCentreLink, amountWords, centreIDsNote, centreTotals, sharedKey } from "../model/costCentres";
+import type { CentreTotal } from "../model/costCentres";
 
 function sentence(error: unknown): string {
   if (error instanceof CallFailed) {
@@ -77,7 +82,7 @@ function useReport(store: Store, range: ReportRange, scope: ReportScope | undefi
 export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metric = "cost" }: { store: Store; runtimeName: (id: string) => string;
   scope?: ReportScope | undefined; seesMore?: boolean; initial?: Initial | undefined; metric?: ReportMetric }) {
   const range = useSignal<ReportRange>(initial?.range ?? "week");
-  const by = useSignal<ReportDimension>(initial?.by ?? "person");
+  const by = useSignal<ReportDimension>(initial?.by ?? (metric === "cost" ? "runtime" : "person"));
   const { problem, shown } = useReport(store, range.value, scope);
   const offered = useSignal<boolean>(false);
   const asked = { scope: scope ?? { kind: "me" as const } };
@@ -100,15 +105,23 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       problem.value = sentence(error);
     }
   };
-  const ways = dimensionsFor(scope);
+  // Spend's organisation lens adds up by cost centre too (#5521), from the answer's spend.byCostCentre.
+  const ways = dimensionsFor(scope, metric === "cost" ? spendDimensions : undefined, metric === "cost");
   const way = ways.includes(by.value) ? by.value : ways[0]!;
+  const centres = useCentreNames(store, way === "costCentre");
   // Added up once per report and way, not at each draw (#2057).
   const names = store.runtimes.value;
   const totals = useMemo(() => shown ? reportTotals(shown.rows, way, runtimeName, metric) : null, [shown, way, names, metric]);
   const row = (g: ReportGroup, bar: number | null) => (
     <li key={g.id} class={bar === null ? "report-total" : ""}>
       <span class={bar === null ? "strong" : ""}>{g.name}</span>
-      <span class="quiet small">{line(g, metric)}</span>
+      <span class="quiet small">{line(g, metric)}{g.id === ":unassigned" && totals &&
+        Object.keys(g.cost).sort().map((currency) => {
+          const total = totals.total.cost[currency] ?? 0;
+          if (total <= 0) return "";
+          const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 }).format((g.cost[currency] ?? 0) / total);
+          return ` · ${percent}${Object.keys(g.cost).length > 1 ? ` ${currency}` : ""}`;
+        }).join("")}</span>
       {bar !== null && <span class="report-bar" aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the reported share. */ width: `${Math.max(1, bar * 100)}%` }} /></span>}
     </li>
   );
@@ -124,22 +137,60 @@ export function ReportsPane({ store, runtimeName, scope, seesMore, initial, metr
       </div>
       <Choice label="By" value={way} options={ways.map((d) => [d, dimensionTitle[d]] as const)} onPick={(d) => { by.value = d; }} />
       <p class="quiet small">{rangeSpan[range.value]}</p>
-      {metric === "cost" && scope && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
+      {metric === "cost" && scope && shown?.budgets?.map((st) => <BudgetLine key={st.budget.id} status={st} />)}
+      {/* A budget's holder answers Ask for More where they read the budget (#5528). */}
+      {metric === "cost" && scope && <BudgetAsks store={store} />}
+      {metric === "cost" && scope && shown?.budgets === undefined && shown?.budgetUSD !== undefined && shown.monthSpentUSD !== undefined && <Budget spent={shown.monthSpentUSD} budget={shown.budgetUSD} />}
       {problem.value && <p class="hint">{problem.value}</p>}
       {!totals && !problem.value && <p class="hint">Loading…</p>}
       {totals && shown && (
         <>
-          {totals.groups.length === 0 ? <p class="hint">{empty}</p> : (
+          {way === "costCentre" ? <CentreTable store={store} rows={centreTotals(shown.spend?.byCostCentre, centres.value ?? [])}
+            named={centres.value !== null} /> : totals.groups.length === 0 ? <p class="hint">{empty}</p> : (
             <ul class="report-list">
               {row(totals.total, null)}
               {totals.groups.map((g) => row(g, share(totals, g)))}
             </ul>
           )}
-          {totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
+          {way !== "costCentre" && totals.groups.length > 0 && <p class="quiet small">{metric === "tokens" ? tokensBarCaption : spendBarCaption}</p>}
+          {metric === "cost" && basisNote(totals.total) && <p class="quiet small">{basisNote(totals.total)}</p>}
           <p class="quiet small">{`${note(shown, scope, more)} ${utcNote}`}</p>
         </>
       )}
     </div>
+  );
+}
+
+/** The organisation's cost centres, to name By ▸ Cost centre's rows: null when the caller may not read them
+ * (a holder who is not an admin sees ids) or the control plane has none. */
+function useCentreNames(store: Store, wanted: boolean) {
+  const centres = useSignal<CostCentre[] | null>(null);
+  useEffect(() => {
+    if (!wanted || !store.planeHas(Capability.reportsCostCentres1)) return;
+    void store.link.call("reports/costCentres", {}).then((c) => { centres.value = c.centres; }, () => { centres.value = null; });
+  }, [wanted]);
+  return centres;
+}
+
+/** Spend ▸ By ▸ Cost centre (#5521): each centre's direct spend, the shared cost it takes, and the two;
+ * No cost centre last, so the totals add up. */
+function CentreTable({ store, rows, named }: { store: Store; rows: CentreTotal[]; named: boolean }) {
+  const onlyNone = rows.every((r) => r.id === "");
+  return (
+    <>
+      {rows.length === 0 ? <p class="hint">{empty}</p> : (
+        <DataTable id="spend-centres" label="Spend by cost centre" rows={rows} rowKey={(r) => r.id} order={{ column: "total", dir: "desc" }}
+          empty={empty} columns={[
+            { id: "name", title: "Cost centre", sort: (r) => r.name, cell: (r) => <span class={r.id === "" ? "quiet" : "strong"}>{r.name}</span> },
+            { id: "direct", title: "Direct", num: true, first: "desc", sort: (r) => Object.values(r.direct)[0] ?? 0, cell: (r) => amountWords(r.direct) },
+            { id: "shared", title: "Shared", num: true, first: "desc", sort: (r) => Object.values(r.shared)[0] ?? 0, cell: (r) => amountWords(r.shared) },
+            { id: "total", title: "Total", num: true, first: "desc", sort: (r) => Object.values(r.total)[0] ?? 0, cell: (r) => <span class="strong">{amountWords(r.total)}</span> },
+          ]} />
+      )}
+      <p class="quiet small">{sharedKey}</p>
+      {onlyNone && store.people.value?.admin && <p class="quiet small"><a href="#/settings/costCentres">{addCentreLink}</a></p>}
+      {!named && !onlyNone && <p class="quiet small">{centreIDsNote}</p>}
+    </>
   );
 }
 
@@ -403,7 +454,8 @@ type ValuePart = "delivery" | "forecast" | "estimates";
  * waste and lead time), the DORA figures of each repo (#4555), then each issue and release (#3023), the most costly first.
  * Forecast: what comes next, from lineage/forecast (#4526): the burn against each allowance, the spend at this pace, the
  * service levels and when each open epic lands, and What if (#4531). Estimates: how the estimates and the forecasts scored. */
-function ValuePane({ store, scope, part, initial }: { store: Store; scope: ReportScope | undefined; part: ValuePart; initial?: Initial | undefined }) {
+function ValuePane({ store, scope, part, initial, admin, down }: { store: Store; scope: ReportScope | undefined; part: ValuePart;
+  initial?: Initial | undefined; admin: boolean; down: boolean }) {
   const range = useSignal<ReportRange>(initial?.range ?? "month");
   const value = useSignal<ReportValue | null>(null);
   const problem = useSignal<string | null>(null);
@@ -427,7 +479,7 @@ function ValuePane({ store, scope, part, initial }: { store: Store; scope: Repor
     const n = r.node;
     return (
       <li key={n.ref}>
-        {flagOn("work") && hasPage(n) ? <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a> : <span>{nodeName(n)}</span>}
+        {hasPage(n) ? <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a> : <span>{nodeName(n)}</span>}
         <span class="quiet small">{rowLine(r)}</span>
       </li>
     );
@@ -442,6 +494,7 @@ function ValuePane({ store, scope, part, initial }: { store: Store; scope: Repor
   const empty = shown && shown.issues.length === 0 && shown.prsMerged + shown.prsClosed === 0;
   return (
     <div class="reports-pane">
+      {part === "delivery" && <OutputCosts store={store} scope={asked.scope} admin={admin} down={down} />}
       {/* What comes next is the machines' last 14 days, whatever the range: Forecast has none to pick. */}
       {part !== "forecast" && (
         <div class="reports-head">
@@ -598,7 +651,7 @@ function NextPart({ store, epics }: { store: Store; epics: readonly LineageNode[
         <ul class="report-list">
           {epics.map((n) => (
             <li key={n.ref}>
-              {flagOn("work") ? <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a> : <span>{nodeName(n)}</span>}
+              <a href={routeHash({ nav: "work", section: n.kind, item: n.ref })}>{nodeName(n)}</a>
               <span class="quiet small">{landsWords(lands.value[n.ref])}</span>
             </li>
           ))}
@@ -698,6 +751,19 @@ function Budget({ spent, budget }: { spent: number; budget: number }) {
   );
 }
 
+/** A budget of the lens (#5522): what its scope spent in its period against it, Warn only or Stop, and the
+ * warning it is at. A control plane before #5522 sends only the organisation's (Budget). */
+function BudgetLine({ status }: { status: BudgetStatus }) {
+  const used = Math.min(1, status.budget.amount > 0 ? status.spent / status.budget.amount : 0);
+  const tone = status.state === "reached" ? " over" : status.state === "warning" ? " warning" : "";
+  return (
+    <div class="report-budget">
+      <span class="strong">{budgetStatusWords(status)}</span>
+      <span class={`report-bar${tone}`} aria-hidden="true"><span style={{ /* design-token-ignore inline-style: The bar width follows the budget used. */ width: `${Math.max(1, used * 100)}%` }} /></span>
+    </div>
+  );
+}
+
 /** The lens bar's lens, named for the page's title: "Spend · Project Agents" (#5279). Set by the page, read by the frame. */
 export const lensName = signal<string | undefined>(undefined);
 /** The lens the person last chose, which stays when they go to another page (#5279). */
@@ -743,13 +809,14 @@ const valueParts: Record<ValuePart, true> = { delivery: true, forecast: true, es
  * or the organisation, as reports/scopes offers them (#5279). */
 export function ReportsPage({ store, section, down }: { store: Store; section: Section; down: boolean }) {
   const scopes = useSignal<ReportScopeOption[] | null>(null);
+  const admin = useSignal(false);
   // The runtimes' names, from each machine that answers.
   useEffect(() => { if (!down) for (const host of store.hosts.value) void store.loadRuntimes(host.id); }, [down]);
   const changes = store.peopleChanges.value;
   useEffect(() => {
     if (down) return;
     // A control plane before scopes: Me, as Cost ▸ Reports has it.
-    void store.link.call("reports/scopes", {}).then((r) => { scopes.value = r.scopes; }, () => { scopes.value = []; });
+    void store.link.call("reports/scopes", {}).then((r) => { scopes.value = r.scopes; admin.value = r.admin; }, () => { scopes.value = []; admin.value = false; });
   }, [down, changes]);
   const setLens = (lens: ReportScope) => {
     lastLens.value = lens;
@@ -794,8 +861,9 @@ export function ReportsPage({ store, section, down }: { store: Store; section: S
         ? <CountsPane key={`${section.id}:${view?.id ?? ""}:${wanted}`} store={store} runtimeName={runtimeNameIn(store)} scope={lens}
           kind={section.id as CountsKind} initial={initial} />
         : section.id in valueParts ? <ValuePane key={`${section.id}:${view?.id ?? ""}:${wanted}`} store={store} scope={lens}
-          part={section.id as ValuePart} initial={initial} />
+          part={section.id as ValuePart} initial={initial} admin={admin.value} down={down} />
         : section.id === "adoption" ? <AdoptionPane key={`${view?.id ?? ""}:${wanted}`} store={store} scope={lens} initial={initial} />
+        : section.id === "statement" ? <StatementPane key={wanted} store={store} scope={lens} lensName={option?.name ?? "Me"} />
         : <ReportsPane key={`${section.id}:${view?.id ?? asked ?? ""}:${wanted}`} metric={section.id === "tokens" ? "tokens" : "cost"} store={store} runtimeName={runtimeNameIn(store)} scope={lens} seesMore={list.length > 1} initial={initial} />)}
       {scopes.value !== null && (!lens || lens.kind === "me") && usagePanesOf(section.id).length > 0 && <YoursPart key={section.id} store={store} section={section.id} />}
     </>

@@ -42,7 +42,7 @@ func (d *Daemon) startNow(id wire.UUID) error {
 // not. Nil with no error when the queue is starting it already.
 func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) {
 	d.countProject(folder)
-	_, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
 	if _, starting := d.startingFromQueue[a.ID]; starting {
@@ -57,7 +57,7 @@ func (d *Daemon) holdStartNow(a wire.Agent, folder string) (*wire.Agent, error) 
 		// Said after the client's "Could not start it now — ".
 		return nil, &Error{Code: wire.FailureNotAllowed, Message: fmt.Sprintf(
 			"%s has %d of %d sessions not archived, and Send now never starts a session past that. "+
-				"Archive one of the sessions agents started, or raise the limit in Project Settings.", scopeTitle(folder), have, notArchived)}
+				"Archive a session, or raise the limit in Project Settings.", scopeTitle(folder), have, notArchived)}
 	}
 	if d.startingFromQueue == nil {
 		d.startingFromQueue = map[wire.UUID]string{}

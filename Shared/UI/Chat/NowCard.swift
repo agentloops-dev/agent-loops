@@ -54,7 +54,7 @@ struct NowHead<Mark: View>: View {
                 row(chevron: open.wrappedValue)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityHint(open.wrappedValue ? NowWords.showLess : NowWords.showMore)
         } else {
             row(chevron: nil)
@@ -329,7 +329,7 @@ private struct GoalRow: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityLabel(goal.summary)
         .accessibilityHint(isExpanded ? "Shows the goal on one line" : "Shows the whole goal")
     }
@@ -372,7 +372,7 @@ private struct PlanRow: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityLabel(plan.stripSummary)
             .accessibilityHint(isExpanded ? "Hides the plan's steps" : "Shows the plan's steps")
 

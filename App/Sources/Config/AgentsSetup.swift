@@ -39,7 +39,7 @@ enum AgentsPlace: Equatable {
         case .you:
             "In ~/.agents/mcp.json. A secret is named here and sealed in your own store."
         case .folder:
-            "In .agents/mcp.json, committed with the folder. Secrets aren't: it names them, and each person sets their own."
+            "In .agents/mcp.json, committed with the folder. Secrets are not: it names them, and each person sets their own."
         }
     }
 
@@ -257,7 +257,7 @@ private struct SetupSkillRow: View {
         .paperRow()
         .help(skill.folder)
         .accessibilityElement(children: .contain)
-        .confirmationDialog("Move \(skill.name) to the Trash?", isPresented: $confirmingRemove) {
+        .heldAlert("Move \(skill.name) to the Trash?", isPresented: $confirmingRemove) {
             Button("Move to Trash", role: .destructive) {
                 Task {
                     if let error = await model.removeSkill(skill.name, at: place.destination) {
@@ -267,10 +267,11 @@ private struct SetupSkillRow: View {
                     }
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(place == .you
                  ? "No agent you start will have it after that. You can take it back out of the Trash."
-                 : "Agents in this folder won't have it after that. The removal shows in the folder's changes, uncommitted.")
+                 : "Agents in this folder will not have it after that. The removal shows in the folder's changes, uncommitted.")
         }
     }
 

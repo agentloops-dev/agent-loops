@@ -26,7 +26,7 @@ struct FoldRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .help("Show the unchanged lines")
         .accessibilityLabel(count == 1 ? "1 unchanged line, hidden" : "\(count) unchanged lines, hidden")
         .accessibilityHint("Shows them")

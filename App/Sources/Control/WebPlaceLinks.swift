@@ -16,7 +16,7 @@ struct WebPlaceLinks: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.openWebPlace, shown ? OpenWebPlace { [control] place in
-                guard let control else { return "The control plane can’t be reached." }
+                guard let control else { return "The control plane cannot be reached." }
                 return await control.openInBrowser(place: place)
             } : nil)
             .task {

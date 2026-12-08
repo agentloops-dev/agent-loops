@@ -126,3 +126,38 @@ func TestAForgottenProviderLetsItsCodespacesSleep(t *testing.T) {
 		t.Fatal("the session still runs")
 	}
 }
+
+// A keepAwake that comes after the lease's timer fired, and before its callback took the
+// lock, renews the session: the callback finds the new deadline and sets the timer for what
+// is left (#8912, tla/KeepAwakeBugLostRenewal.cfg). Before, it ended the renewed session.
+func TestARenewalBetweenTheFireAndItsCallbackKeepsTheSession(t *testing.T) {
+	s := fakeSessions(t, time.Hour)
+	a := &awake{}
+	t.Cleanup(func() { a.letSleep("fuzzy") })
+	a.keepAwake("p1", "fuzzy", "ghp_kept")
+	a.mu.Lock()
+	first := a.held["fuzzy"]
+	// The lease has passed: the timer fires now and its callback waits for the lock.
+	first.until = time.Now().Add(-time.Second)
+	a.mu.Unlock()
+	a.keepAwake("p1", "fuzzy", "ghp_kept") // the control plane asks again first
+	a.leaseEnded("fuzzy", first)           // then the callback takes the lock
+	if got := a.holding(); !reflect.DeepEqual(got, []string{"fuzzy"}) {
+		t.Fatalf("the renewed session ended: holding %v", got)
+	}
+	if !waitUntil(t, func() bool { _, running := s.state(); return running == 1 }) {
+		t.Fatal("the renewed session does not run")
+	}
+
+	// With no ask since, the lease's end ends it.
+	a.mu.Lock()
+	first.until = time.Now().Add(-time.Second)
+	a.mu.Unlock()
+	a.leaseEnded("fuzzy", first)
+	if got := a.holding(); len(got) != 0 {
+		t.Fatalf("still holding %v after its lease", got)
+	}
+	if !waitUntil(t, func() bool { _, running := s.state(); return running == 0 }) {
+		t.Fatal("the session still runs after its lease")
+	}
+}

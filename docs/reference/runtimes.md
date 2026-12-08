@@ -306,6 +306,7 @@ on Linux).
 | | On a server: its own session, in the server's home | no `GROK_HOME` set | A device-code sign-in writes `~/.grok/auth.json` on the server. A `GROK_HOME` the person already set is left as it is. The Mac's session is not copied (#7716). |
 | | Its scheduler, workflow, monitor and feedback tools off; its subagents and question tool stay; the app's rules | `_meta.agentProfile.disallowedTools`, `_meta.rules` | Its `--disallowed-tools` does nothing here, so the list is in a profile of the app's. It was an allowlist until Grok 1.0.52 stopped giving the subagent tools it named (#1447). |
 | | Image and video generation off | `GROK_CONFIG_PATH`, a file of the app's | Its config file is the only place for them, and yours is yours. |
+| | Its own memory off; its rules say to load a skill with its skill tool | `GROK_MEMORY=0`, `_meta.rules` | Over ACP its `read_file` goes to the app's file reader, which reads only the agent's folder and `~/.agents/memory`. Its memory topics and skills in `~/.grok` were refused, again in each session (#7828). Agents keep memory in `.agents/memory` and `~/.agents/memory`. |
 | **Copilot** | Its session-store and workflow tools, your `software-factory` server and its built-in MCP servers off | `--excluded-tools`, `--disable-mcp-server`, `--disable-builtin-mcps` | The work stays where the app can see it. |
 | **Cursor** | Nothing | | It has no lever: its config folder also holds its sign-in. |
 

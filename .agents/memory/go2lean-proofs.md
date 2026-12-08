@@ -1,0 +1,12 @@
+---
+name: go2lean-proofs
+description: Go functions with //lean: contracts live in Go/internal/verified/<pkg> (and sizewords); go2lean v0.4.0 panics on package controlplane
+metadata:
+  type: project
+---
+
+go2lean (#8913) proves the `//lean:` contracts of Go/internal/verified/<pkg> and Go/internal/sizewords; the Lean project is Go/lean, checked by .github/workflows/go2lean.yml.
+
+**Why:** in place, go2lean v0.4.0 panics on package controlplane (an interface method call in code no contract uses), and in packages that import bleve or the MCP SDK the model pulls in Lean models of those packages. A small package with no imports translates alone.
+
+**How to apply:** put a new pure function with a contract in Go/internal/verified/<pkg> and call it from the real code. Contracts have no `&`: write a byte test as a range. Run `go tool go2lean gen ./...` in Go/ (seconds, no lease), then `check ./...` under the "build" lease with `export PATH="$HOME/.elan/bin:$PATH"` (see [[lean-elan-on-this-mac]]). A go2lean bump also sets `rev` in Go/lean/lakefile.toml. When `go_verify` times out, probe each `vcN` alone (`case vcN => go_auto; done`, rest `sorry`); go_auto does not see into `min`/`max` (write an `if`), `<<<` (write `*1024`) or `default` strings, and `omega` fails on `… ∨ True` (`simp only [or_true]` first). Split a division by a variable into the cases of its constant values. Go/lean/Verify/Proofs has worked examples.

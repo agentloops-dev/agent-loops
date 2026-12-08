@@ -15,9 +15,9 @@
 #
 # Run it on a quiet Mac, under the "build" lease and the "Agents Walk simulator" lease: a time
 # measured beside a build measures the build. The send to echo goes to a session of the stand-in
-# runtime (scripts/fake-acp-runtime.py, as `grok`), first on the PATH of a scratch login shell
-# the host is given: a seeded session's runtime is the real Claude, which the run never prompts,
-# and the run stops when the host would start any other `grok`. It builds Agents (Debug) with run-app's launch.sh, unless --no-build, and takes the
+# runtime (scripts/fake-acp-runtime.py, as `grok`), in the one folder the host starts runtimes
+# from (AGENTS_TEST_RUNTIMES, #8289): a seeded session's runtime is Claude, which the run never
+# prompts, and the run stops when the host would start any other `grok`. It builds Agents (Debug) with run-app's launch.sh, unless --no-build, and takes the
 # scratch set-up down at the end, also when a step fails. The report goes to
 # ~/.agents/reviews/performance-nightly/<date>.md. The window's chat opens go through its walk
 # socket (#1172), so they need no Accessibility permission and a locked screen does not stop
@@ -82,20 +82,10 @@ record["title"] = "Long transcript 100k"
 json.dump(record, open(sys.argv[1], "w"))
 PY
 
-# The stand-in runtime, as `grok`, first on the PATH of the host's login shell: the host finds a
-# runtime on `$SHELL -lc` (.agents/memory/fake-runtime-needs-a-scratch-shell.md).
-"$REPO/scripts/install-fake-runtimes.sh" "$OUT/fake" >/dev/null
-cat >"$OUT/shell" <<SH
-#!/bin/zsh
-if [ "\$1" = "-lc" ]; then
-  export PATH="$OUT/fake:\$(/bin/zsh -lc 'printf %s "\$PATH"')"
-  exec /bin/zsh -c "\$2"
-fi
-exec /bin/zsh "\$@"
-SH
-chmod +x "$OUT/shell"
+# The stand-in runtime, as `grok`, in the one folder the host starts runtimes from (#8289).
+"$REPO/scripts/install-fake-runtimes.sh" "$OUT/fake" 2>/dev/null
 
-flags=(--slug "$SLUG" --seeded --env "SHELL=$OUT/shell")
+flags=(--slug "$SLUG" --seeded --env "AGENTS_TEST_RUNTIMES=$OUT/fake")
 [ "$BUILD" = 1 ] || flags+=(--no-build)
 "$RUNAPP/launch.sh" "${flags[@]}" >"$OUT/launch.txt" 2>&1 || { cat "$OUT/launch.txt" >&2; echo "perf-nightly: launch failed" >&2; exit 1; }
 WEB_URL=$(sed -n 's/^WEB_URL=//p' "$OUT/launch.txt")
@@ -107,8 +97,6 @@ if [ ! -f "$REPO/Web/dist/MANIFEST" ]; then
 fi
 python3 "$RUNAPP/rpc.py" "$ROOT" call folders/add "{\"folder\": \"file://$ROOT/work\"}" >/dev/null
 python3 "$RUNAPP/rpc.py" "$ROOT" call folders/add "{\"folder\": \"file://$ROOT/big\"}" >/dev/null
-# Work is behind a feature flag (#6572): on, so the walk times its list.
-python3 "$RUNAPP/rpc.py" "$ROOT" call preferences/set '{"flag:work": true}' >/dev/null
 sleep 5
 
 # The session the page sends to: the stand-in's, and never a real runtime's.

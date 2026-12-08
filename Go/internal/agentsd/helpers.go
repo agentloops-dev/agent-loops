@@ -15,54 +15,60 @@ import (
 // host: counted against the folder's helper limits, and stopped or archived only by the
 // agents above them.
 
-const (
-	defaultHelpersRunning     = 3
-	defaultHelpersNotArchived = 5
-	defaultHelpersQueued      = 5
-)
+const defaultHelpersNotArchived = 5
 
-// helperLimitsIn is the folder's limits as enforced: running, notArchived (total) and
-// queued are rules (#2957, FR-015, #4377), read from the effective policy (the
-// organisation's, the person's and the folder's own layer, tightest wins), not from
-// .agents/folder.json's old helperLimits, which is no longer read for them.
-func (d *Daemon) helperLimitsIn(folder string) (running, notArchived, queued int64) {
-	eff := d.effective(folder)
-	limit := func(rule wire.PolicyRuleName, def int64) int64 {
-		if r := effectiveRule(eff, rule); r != nil && r.Decides != nil {
-			var v int64
-			if json.Unmarshal(r.Value, &v) == nil {
-				return v
-			}
-		}
-		return def
-	}
-	return limit(wire.PolicyRuleNameHelpersMostRunning, defaultHelpersRunning),
-		limit(wire.PolicyRuleNameHelpersMostNotArchived, defaultHelpersNotArchived),
-		limit(wire.PolicyRuleNameHelpersMostQueued, defaultHelpersQueued)
+// helperTotalIn reads the total from the effective policy. The tightest layer wins.
+func (d *Daemon) helperTotalIn(folder string) int64 {
+	total, _ := d.helperTotalAndSource(folder)
+	return total
 }
 
-// helpersIn is HelperLimit.helpers: started by an agent or by Autopilot as a lane (#8110), not archived, not queued, oldest first.
+func (d *Daemon) helperTotalAndSource(folder string) (int64, *wire.PolicySetBy) {
+	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
+		var total int64
+		if json.Unmarshal(r.Value, &total) == nil {
+			return total, setBy(*r.Decides, string(r.Rule), r.Words)
+		}
+	}
+	return defaultHelpersNotArchived, nil
+}
+
+// helpersIn is the sessions that count in the total (helpers.mostNotArchived): every session
+// not archived and not queued, oldest first, who ever started it (#8541): a person, an agent,
+// Autopilot, a workflow, a lead too (#8784). Only starts by agents and automation obey the total.
 // The ones its agents started on other machines count here too (#2927), and, for a folder in
 // a project, those in every folder of the project here and on the other machines (#3281),
-// as last counted (countProject). A lead does not count.
+// as last counted (countProject).
 func (d *Daemon) helpersIn(folder string) []wire.Agent {
 	// The project's count goes first: it has each session's state as its machine says it,
 	// and uniqueAgents keeps the first of each id, not thereAgents' guess (#5976).
 	var out []wire.Agent
 	if c, ok := d.projectCountOf(folder); ok {
-		out = append(out, c.helpers...)
+		// The count can be up to projectCountFresh old: a session this machine keeps as archived
+		// is left out of it (#8555), and heardThere forgets one heard archived there.
+		for _, a := range c.helpers {
+			if !archivedHere(d.Store.Agent(a.ID)) {
+				out = append(out, a)
+			}
+		}
 	}
 	out = append(out, d.thereAgents(folder)...)
 	project := projectOfFolder(folder)
 	projects := projectsOfFolders{folder: project}
 	for _, a := range d.Store.LiveAgents() {
-		if (a.StartedByAgent != nil || isAutopilotLane(&a)) && a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued && !isLead(&a) &&
+		if a.State != wire.AgentStateArchived && a.State != wire.AgentStateQueued &&
 			(a.PredecessorID == nil || d.allowanceFirstTurnAccepted(&a) || !d.allowanceDispatchBlocked(&a)) &&
 			inLimitScope(folder, project, projects, &a) {
 			out = append(out, a)
 		}
 	}
 	return sortedByAge(uniqueAgents(out))
+}
+
+// archivedHere says this machine's store keeps a as archived: a session moved here, or one the
+// count heard of before its archive.
+func archivedHere(a *wire.Agent) bool {
+	return a != nil && a.State == wire.AgentStateArchived
 }
 
 // uniqueAgents is as, each id once: a session this machine's agent started on another
@@ -146,18 +152,18 @@ func (d *Daemon) runningHelpers(folder string) []wire.Agent {
 	return out
 }
 
-// helperPlaces is "1 of 3 running, 2 of 5 not archived", and the queue once there is one;
-// for a project, and what its count could not reach. Running can read over its limit: a
-// session that wakes from a wait always runs (#4377). Where project admission governs,
+// helperPlaces is "1 running, 2 of 5 not archived", and the queue once there is one;
+// for a project, and what its count could not reach. Only the total is a limit (#8542).
+// Where project admission governs,
 // it is the project's working, total and pending starts instead (#8082).
 func (d *Daemon) helperPlaces(folder string) string {
 	if s, ok := d.projectPlaces(folder); ok {
 		return s
 	}
-	running, notArchived, queued := d.helperLimitsIn(folder)
-	s := fmt.Sprintf("%d of %d running, %d of %d not archived", len(d.runningHelpers(folder)), running, len(d.helpersIn(folder)), notArchived)
+	notArchived := d.helperTotalIn(folder)
+	s := fmt.Sprintf("%d running, %d of %d not archived", len(d.runningHelpers(folder)), len(d.helpersIn(folder)), notArchived)
 	if q := d.queuedCount(folder); q > 0 {
-		s += fmt.Sprintf(", %d of %d queued", q, queued)
+		s += fmt.Sprintf(", %d queued", q)
 	}
 	return s + d.countedHereWords(folder)
 }

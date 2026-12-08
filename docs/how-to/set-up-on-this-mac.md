@@ -20,14 +20,25 @@ plane on this Mac is an option for a person who wants nothing remote.
 ## Before you start
 
 - A Mac on which you can install apps in your home folder.
-- A Dragon Rider disk image (`.dmg`) or ZIP archive (`.zip`) that you already have. The public
-  installer is pending. If you do not have an installer, [start in a browser](../tutorials/sign-up-for-the-hosted-service.md).
 
 ## Steps
 
+### Download Dragon Rider
+
+1. Open the [latest release](https://github.com/agentloops-dev/agents-releases/releases/latest).
+   You do not need to sign in.
+2. Download the disk image (`.dmg`) and `SHA256SUMS`.
+3. Optional: check the download. In Terminal, in the folder with both files, run:
+
+   ```sh
+   shasum -a 256 --check --ignore-missing SHA256SUMS
+   ```
+
+   The disk image's line must say `OK`.
+
 ### Install Dragon Rider
 
-1. Double-click the disk image to open it or the ZIP archive to extract the app.
+1. Double-click the disk image to open it.
 2. Drag Dragon Rider into `~/Applications`, the Applications folder in your home folder. You can
    always write to it. `/Applications` asks for an admin's password.
 

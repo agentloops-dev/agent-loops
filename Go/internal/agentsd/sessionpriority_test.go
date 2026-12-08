@@ -22,7 +22,7 @@ func priorityDaemon(t *testing.T, root string, labels map[int][]string) (*Daemon
 	c.call(t, 900, "folders/add", map[string]any{"folder": "file://" + folder})
 	// A session's folder as the store says it, which on a Mac is not /private/var's.
 	stored := folderPath(&wire.Agent{Cwd: store.FolderURL(folder)})
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}, stored: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}, stored: {"github", "alexec/agents"}})
 	var mu sync.Mutex
 	d.resolveMu.Lock()
 	d.resolveLookup = func(_ context.Context, _ string, _ forgeRepo, _ string, n int) (wire.LineageResolved, error) {
@@ -178,7 +178,7 @@ func TestSessionPriorityLastsARestart(t *testing.T) {
 
 	again, _, _, _ := priorityDaemon(t, root, map[int][]string{3: {"priority:high"}})
 	stored := folderPath(&wire.Agent{Cwd: store.FolderURL(folder)})
-	again.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}, stored: {"github", "alexec/agents"}}
+	setRepos(again, map[string]forgeRepo{folder: {"github", "alexec/agents"}, stored: {"github", "alexec/agents"}})
 	wantPriority(t, again, set.ID, "medium", wire.SessionPrioritySourceSet)
 	if a := again.Store.Agent(set.ID); a.PrioritySet == nil || *a.PrioritySet != wire.SessionPriorityMedium {
 		t.Fatalf("prioritySet after the restart: %+v", a.PrioritySet)

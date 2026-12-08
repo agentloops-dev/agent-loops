@@ -40,47 +40,37 @@ struct ConnectGitLabSheet: View {
     @State private var token = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ConnectorMark(letters: ConnectorSetupWords.letters(.gitlab), filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Connect GitLab").appText(.reading).fontWeight(.semibold)
-                        Text(ConnectorSetupWords.sheetSubtitle(.gitlab)).appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
-                Picker("Connect with", selection: $way) {
-                    Text(ConnectorSetupWords.GitLab.signInWay).tag(Way.signIn)
-                    Text(ConnectorSetupWords.GitLab.tokenWay).tag(Way.token)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .disabled(isBusy)
-                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                VStack(spacing: 0) {
-                    ForEach(Array(ConnectorSetupWords.abilities(.gitlab).enumerated()), id: \.offset) { index, ability in
-                        if index > 0 { Divider() }
-                        Text(ability).appText(.supporting)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                if way == .token { tokenFields }
-                Text(ConnectorSetupWords.sheetChoose(.gitlab)).appText(.fine).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                status
+        PaperSheet(title: "Connect GitLab") {
+            HStack(spacing: 12) {
+                ConnectorMark(letters: ConnectorSetupWords.letters(.gitlab), filled: true)
+                Text(ConnectorSetupWords.sheetSubtitle(.gitlab)).appText(.fine).foregroundStyle(.secondary)
             }
-            .padding(20)
-            Divider()
-            HStack(spacing: 8) {
-                Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                buttons
+            Picker("Connect with", selection: $way) {
+                Text(ConnectorSetupWords.GitLab.signInWay).tag(Way.signIn)
+                Text(ConnectorSetupWords.GitLab.tokenWay).tag(Way.token)
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .disabled(isBusy)
+            Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            VStack(spacing: 0) {
+                ForEach(Array(ConnectorSetupWords.abilities(.gitlab).enumerated()), id: \.offset) { index, ability in
+                    if index > 0 { Divider() }
+                    Text(ability).appText(.supporting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                }
+            }
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            if way == .token { tokenFields }
+            Text(ConnectorSetupWords.sheetChoose(.gitlab)).appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            status
+            Text(ConnectorSetupWords.sheetFoot).appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            buttons
         }
-        .frame(width: 500)
+        .frame(width: Paper.SheetWidth.regular)
         .paperSheet()
         .onChange(of: way) { if case .failed = step { step = .asking } }
         .onDisappear {
@@ -112,7 +102,7 @@ struct ConnectGitLabSheet: View {
                     .onSubmit { Task { await connectWithToken() } }
             }
             Button("Make a Token on GitLab") { open(ConnectorSetupWords.GitLab.newTokenURL(address)) }
-                .buttonStyle(.link).appText(.fine)
+                .paperLink().appText(.fine)
         }
         .disabled(isBusy)
     }
@@ -146,11 +136,11 @@ struct ConnectGitLabSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Open gitlab.com Again") { open(flow.verificationURL) }
-                    .buttonStyle(.link).appText(.fine)
+                    .paperLink().appText(.fine)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Paper.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         case .failed(let why):
             SheetNote(text: why, reservesSpace: false)
         }
@@ -163,7 +153,7 @@ struct ConnectGitLabSheet: View {
             Button(ConnectorSetupWords.continueButton(.gitlab)) { Task { await start() } }
                 .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
         case (.signIn, .failed):
-            Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
+            Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
         case (.token, .asking), (.token, .failed):
             Button(ConnectorSetupWords.GitLab.tokenButton) { Task { await connectWithToken() } }
                 .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)

@@ -32,9 +32,12 @@ struct ControlMoveSection: View {
                         }
                     }
                     if move.phase == .failed {
-                        Button(ControlMoveWords.tryAgain) { asking = true }
-                            .disabled(model.controlMove.running != nil)
-                            .help("Check \(record.name) again, then move the control plane to it")
+                        // The checks are read again first: with a reason, it would fail the same way (#7398).
+                        let reasons = checks?.answer.map { !$0.ok } ?? false
+                        Button(ControlMoveWords.tryAgain) { Task { await tryAgain() } }
+                            .disabled(model.controlMove.running != nil || checks?.checking == true || reasons)
+                            .help(reasons ? "\(record.name) cannot take the control plane now"
+                                          : "Check \(record.name) again, then move the control plane to it")
                     }
                 }
                 .padding(.vertical, 4)
@@ -43,7 +46,7 @@ struct ControlMoveSection: View {
             }
         } header: {
             HStack {
-                Text(ControlMoveWords.section)
+                Text("Move the control plane")
                 Spacer()
                 if checks?.checking == true {
                     ProgressView().controlSize(.small).accessibilityLabel("Checking")
@@ -53,7 +56,8 @@ struct ControlMoveSection: View {
                 if let read = move != nil ? model.controlMove.heardAt : checks?.readAt { LastUpdateText(read: read) }
             }
         }
-        .task(id: host) { await check() }
+        // Read again when a move to it fails, so Try Again… is off while a reason holds.
+        .task(id: CheckKey(host: host, failed: model.controlMove.move(to: record.id)?.phase == .failed)) { await check() }
         .sheet(isPresented: $asking) {
             ControlMoveSheet(host: host, record: record)
         }
@@ -67,7 +71,7 @@ struct ControlMoveSection: View {
             Button(ControlMoveWords.make) { asking = true }
                 .disabled(!ok)
                 .help(ok ? "Move the control plane, its store and its key, to \(record.name)"
-                         : "\(record.name) can’t take the control plane now")
+                         : "\(record.name) cannot take the control plane now")
             if let failure = checks?.failure {
                 Text(failure).appText(.supporting).foregroundStyle(StateTint.warning.style(or: .secondary))
             }
@@ -95,6 +99,17 @@ struct ControlMoveSection: View {
         // The moves come when the window connects and by control/moveChanged (#7396).
         await model.controlMove.check(control, page: host, machine: record.id)
     }
+
+    /// Try Again…: the checks first; the confirmation only when they pass.
+    private func tryAgain() async {
+        await check()
+        if checks?.answer?.ok == true, model.controlMove.running == nil { asking = true }
+    }
+
+    private struct CheckKey: Hashable {
+        let host: MachineRef
+        let failed: Bool
+    }
 }
 
 /// The steps of a move, in the order it runs them, each done, under way, failed or still to do.
@@ -114,19 +129,21 @@ struct ControlMoveSteps: View {
                 .foregroundStyle(state == .todo ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(Self.fill(state), in: RoundedRectangle(cornerRadius: Paper.Radius.code))
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.code))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.code).strokeBorder(Self.line(state)))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(step.title): \(Self.spoken(state))")
             }
         }
     }
 
-    static func fill(_ state: ControlMoveWords.StepState) -> AnyShapeStyle {
+    /// The step's state is its line's colour, on the well (#8696): colour in lines, not fills.
+    static func line(_ state: ControlMoveWords.StepState) -> Color {
         switch state {
-        case .done: AnyShapeStyle(StateTint.vouched.style(or: .secondary).opacity(0.25))
-        case .current: AnyShapeStyle(Color.accentColor.opacity(0.25))
-        case .failed: AnyShapeStyle(StateTint.failure.style(or: .secondary).opacity(0.25))
-        case .todo: AnyShapeStyle(.quaternary)
+        case .done: Paper.lineVouched
+        case .current: Paper.lineAccent
+        case .failed: Paper.lineFailure
+        case .todo: Paper.rule
         }
     }
 
@@ -161,8 +178,7 @@ struct ControlMoveSheet: View {
     var body: some View {
         let answer = model.controlMove.checks[host]?.answer
         let address = answer?.address
-        VStack(alignment: .leading, spacing: 12) {
-            Text(ControlMoveWords.question(record.name)).appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: ControlMoveWords.question(record.name)) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(ControlMoveWords.happens(name: record.name, address: address, now: now,
                                                   frozenSeconds: answer?.frozenSeconds), id: \.self) { line in
@@ -173,22 +189,21 @@ struct ControlMoveSheet: View {
             if let refused {
                 Text(refused).foregroundStyle(StateTint.failure.style(or: .secondary))
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(ControlMoveWords.confirm) { Task { await start() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(starting)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
+            Button(ControlMoveWords.confirm) { Task { await start() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(starting)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     private func start() async {
         guard let control = model.controlRequests else {
-            refused = "The control plane can’t be reached."
+            refused = "The control plane cannot be reached."
             return
         }
         starting = true
@@ -220,11 +235,11 @@ struct ControlMoveStrip: View {
     var body: some View {
         if model.showsControlPlaneMove, let move = model.controlMove.strip {
             let running = ControlMoveWords.running(move)
-            PaneBanner(tone: move.phase == .failed ? .attention : .neutral,
+            PaneBanner(tone: move.phase == .failed ? .failure : .neutral,
                   busy: running,
                   line: ControlMoveWords.line(move),
                   detail: ControlMoveWords.forwarding(move),
-                  primary: StripButton(title: "Show Machine", help: "Its page, with the move's steps") {
+                  primary: StripButton(title: "Show Machine", help: "Its page, with the move’s steps") {
                       // This Mac's page is `.mac`, not its record's id.
                       model.machinePage = move.to == ThisMacHost.resolve(model.controlPlaneHosts) ? .mac : move.to
                   },

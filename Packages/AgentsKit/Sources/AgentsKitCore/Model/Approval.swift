@@ -122,7 +122,7 @@ public struct Approval: Codable, Hashable, Sendable, Identifiable {
         case .archive:
             "The session asked to be archived. Keep Session takes the request away and leaves it where it is."
         case .workflowFailed:
-            "The workflow has stopped working. It leaves Needs You when the cause is gone; Dismiss takes it out "
+            "The workflow has stopped working. It leaves Needs you when the cause is gone; Dismiss takes it out "
                 + "until it fails again."
         case .deploy:
             "The run waits on GitHub for a reviewer of its environment. Approve lets it go on; Reject stops it. "

@@ -2,7 +2,8 @@
 // App/Sources/Folders/ProjectSettingsSheet.swift and FolderSettingsSheet.swift: what every folder
 // of a project shares (it is in the repository's .agents and travels with Git), and what is one
 // folder's alone. The defaults are HelperLimit's and DiskThresholds' in Packages/AgentsKit.
-import type { DiskThresholds, HelperLimits } from "../protocol/generated";
+import { markTitle } from "./orgPolicy";
+import type { DiskThresholds, FolderSummary, HelperLimits } from "../protocol/generated";
 
 export const projectSettingsWords = {
   title: "Project Settings",
@@ -59,21 +60,29 @@ export function writtenIn(path: string, machine: string): string {
   return `Written in ${path} on ${machine}. Commit .agents so that the project's other folders get it.`;
 }
 
-export const helperDefaults = { running: 3, notArchived: 5, queued: 5, agentsMayArchive: true, archiveWhenMerged: true } as const;
+export const helperDefaults = { notArchived: 5, agentsMayArchive: true, archiveWhenMerged: true } as const;
 /** DiskThresholds' defaults: each line a percent of the disk, so one setting fits a laptop and a server. */
 export const diskDefaults = { lowPercent: 10, criticalPercent: 1, lowChoices: [5, 10, 20, 30, 50], criticalChoices: [1, 2, 5, 10] } as const;
 
-/** Under the Helpers line: HelperLimitWords.helpersNote, the window's words. */
-export const helpersNote = "Set in Agents ▸ Policy, or for this project in Policy. Running counts sessions in a turn: "
-  + "one that waits for an event holds no place, and runs again when it wakes. A start past running waits in the queue; "
-  + "a start past queued or total is refused. They count across all the project's folders, on every machine. "
-  + "A lead doesn't count; the sessions it starts do.";
+export const sessionLimitNote = "The total counts sessions until they are archived. At the limit, agents and automation cannot start a session. You can still start one.";
 
-/** Project Settings ▸ Work at once's Helpers line (#4377): the project's own policy layer, or the defaults, as
- * HelperLimitWords.helpersNow says it in the window. */
-export function helpersNow(limits: HelperLimits | undefined): string {
-  return `${limits?.running ?? helperDefaults.running} running, ${limits?.queued ?? helperDefaults.queued} queued, `
-    + `${limits?.notArchived ?? helperDefaults.notArchived} in total`;
+export function sessionLimit(summary: FolderSummary): number | undefined {
+  if (summary.projectLimits) return summary.projectLimits.total;
+  if (summary.effectiveHelperTotal !== undefined) return summary.effectiveHelperTotal;
+  // Older hosts sent the saved folder rule and a cap marker, but no numeric cap.
+  if (summary.helperLimitsSetBy) return undefined;
+  return summary.folder.helperLimits?.notArchived ?? helperDefaults.notArchived;
+}
+
+export function helpersNow(summary: FolderSummary): string {
+  const total = sessionLimit(summary);
+  return total === undefined ? "Total unavailable" : `${total} in total`;
+}
+
+export function sessionLimitSource(summary: FolderSummary): string {
+  if (summary.projectLimits) return "Set by the project.";
+  if (summary.helperLimitsSetBy) return `${markTitle(summary.helperLimitsSetBy)}.`;
+  return summary.folder.helperLimits?.notArchived === undefined ? "Default limit." : "Set by this folder.";
 }
 
 /** A disk line's percents, with one set by hand. */

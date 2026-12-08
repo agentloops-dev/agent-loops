@@ -521,6 +521,16 @@ func (d *Daemon) folderRepo(folder string) forgeRepo {
 		other = r.forge == ""
 	}
 	d.repoMu.Lock()
+	if kept, ok := d.repos[folder]; ok {
+		// Another caller kept this folder's repo while git answered: keep it, not this read,
+		// which a background loop may have started before it (#7104).
+		other = d.otherHost[folder]
+		d.repoMu.Unlock()
+		if other {
+			return d.connectedRepo(folder)
+		}
+		return kept
+	}
 	if d.repos == nil {
 		d.repos = map[string]forgeRepo{}
 	}
@@ -789,6 +799,9 @@ func (d *Daemon) noteLineageLabels(s wire.LineageNode, folder string, added []wi
 		}
 		d.link(s, to, lineage.RelWorksOn, source)
 		d.lineageReportsHealth(s, to)
+		if to.Kind == lineage.KindIssue {
+			d.resolveSoon(to)
+		}
 		if repo, n, ok := issueOfNode(to); ok {
 			d.noteIssueParent(folder, repo, n)
 		}
@@ -831,6 +844,9 @@ func eventPRURL(e wire.Event) string {
 // pr.commented (lineageapproval.go).
 func (d *Daemon) lineageEvent(e wire.Event) {
 	switch e.Name {
+	case "issue.closed":
+		d.noteIssueClosed(e)
+		return
 	case "checks.failed", "checks.passed", "run.completed":
 		d.lineageCIEvent(e)
 		// A run finished: the build timings read it soon (#5177).
@@ -944,6 +960,7 @@ func (d *Daemon) linkPRFixes(repo forgeRepo, pr wire.LineageNode, fixes []string
 	for _, f := range fixes {
 		if issue, ok := fixedIssue(repo, f); ok {
 			d.link(pr, issue, lineage.RelFixes, lineage.SourcePRBody)
+			d.resolveSoon(issue)
 			if r, n, ok := issueOfNode(issue); ok {
 				d.noteIssueParent(folder, r, n)
 			}

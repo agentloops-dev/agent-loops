@@ -105,14 +105,6 @@ func budgetRules(layers []Layer) []wire.EffectiveRule {
 // order Resolve returns them.
 func limitRules(layers []Layer) []wire.EffectiveRule {
 	return []wire.EffectiveRule{
-		scalar(wire.PolicyRuleNameHelpersMostRunning, layers,
-			func(r wire.PolicyRules) (float64, bool) {
-				if r.Helpers == nil || r.Helpers.MostRunning == nil {
-					return 0, false
-				}
-				return float64(*r.Helpers.MostRunning), true
-			},
-			NumberTighterIsLess, countWords("running at once")),
 		scalar(wire.PolicyRuleNameHelpersMostNotArchived, layers,
 			func(r wire.PolicyRules) (float64, bool) {
 				if r.Helpers == nil || r.Helpers.MostNotArchived == nil {
@@ -121,14 +113,6 @@ func limitRules(layers []Layer) []wire.EffectiveRule {
 				return float64(*r.Helpers.MostNotArchived), true
 			},
 			NumberTighterIsLess, countWords("not archived")),
-		scalar(wire.PolicyRuleNameHelpersMostQueued, layers,
-			func(r wire.PolicyRules) (float64, bool) {
-				if r.Helpers == nil || r.Helpers.MostQueued == nil {
-					return 0, false
-				}
-				return float64(*r.Helpers.MostQueued), true
-			},
-			NumberTighterIsLess, countWords("queued")),
 		scalar(wire.PolicyRuleNameWorkflowsMostOn, layers,
 			func(r wire.PolicyRules) (float64, bool) {
 				if r.Workflows == nil || r.Workflows.MostOn == nil {

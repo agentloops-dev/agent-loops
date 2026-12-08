@@ -24,8 +24,7 @@ struct MCPSignInSheet: View {
     @State private var clientSecret = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Sign in to \(target.name)").appText(.title)
+        PaperSheet(title: "Sign in to \(target.name)") {
             switch step {
             case .starting:
                 HStack(spacing: 8) {
@@ -33,7 +32,7 @@ struct MCPSignInSheet: View {
                     Text("Finding where \(target.name) signs in…").appText(.fine).foregroundStyle(.secondary)
                 }
             case .needsClient(let issuer, let callback):
-                Text("\(issuer) doesn't let apps register themselves. Register an OAuth app there with the callback URL \(callback), then give its client ID here. The ID and secret are kept with your sign-ins in ~/.agents, not shown again.")
+                Text("\(issuer) does not let apps register themselves. Register an OAuth app there with the callback URL \(callback), then give its client ID here. The ID and secret are kept with your sign-ins in ~/.agents, not shown again.")
                     .appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -50,23 +49,20 @@ struct MCPSignInSheet: View {
             case .failed(let why):
                 SheetNote(text: why, reservesSpace: false)
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { Task { await cancel() } }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                switch step {
-                case .needsClient:
-                    Button("Sign in") { Task { await start() } }
-                        .buttonStyle(.paperProminent)
-                        .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
-                case .failed:
-                    Button("Try again") { Task { await start() } }.buttonStyle(.paperProminent)
-                default:
-                    EmptyView()
-                }
+        } actions: {
+            Button("Cancel") { Task { await cancel() } }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            switch step {
+            case .needsClient:
+                Button("Sign in") { Task { await start() } }
+                    .buttonStyle(.paperProminent)
+                    .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
+            case .failed:
+                Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
+            default:
+                EmptyView()
             }
         }
-        .padding(20)
-        .frame(width: 440)
+        .frame(width: Paper.SheetWidth.narrow)
         .paperSheet()
         .task { await start() }
         .onDisappear {
@@ -88,7 +84,7 @@ struct MCPSignInSheet: View {
             return
         }
         guard let flowID = answer.flowID, let address = answer.authorizationURL, let page = URL(string: address) else {
-            step = .failed(answer.error ?? "The sign-in couldn't start.")
+            step = .failed(answer.error ?? "The sign-in could not start.")
             return
         }
         step = .waiting(flowID: flowID, page: page)

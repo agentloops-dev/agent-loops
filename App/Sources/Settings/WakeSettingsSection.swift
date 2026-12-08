@@ -16,6 +16,8 @@ struct WakeSettingsSection: View {
                 Toggle("Keep this Mac awake while agents are working", isOn: Binding(
                     get: { model.wakeSettings?.keepsAwake ?? false },
                     set: { on in save { $0.keepsAwake = on } }))
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Keep this Mac awake while agents are working")
                 Picker("After they stop", selection: Binding(
                     get: { model.wakeSettings?.graceHours ?? settings.graceHours },
                     set: { hours in save { $0.graceHours = hours } })) {
@@ -28,6 +30,8 @@ struct WakeSettingsSection: View {
                 Toggle("Stay awake on power, even with no agents", isOn: Binding(
                     get: { model.wakeSettings?.awakeOnPower ?? false },
                     set: { on in save { $0.awakeOnPower = on } }))
+                .toggleStyle(.switch)
+                .accessibilityLabel("Stay awake on power, even with no agents")
                 .disabled(!(model.wakeSettings?.keepsAwake ?? false))
                 // Runtimes kept running for the reply, so it is not a cold start (#183).
                 Picker("Keep ready for a reply", selection: Binding(

@@ -94,8 +94,11 @@ struct MeetingLinesTests {
         #expect(line == "Mic · Zoom")
         #expect(MeetingLines.linesCount(1) == "1 line")
         #expect(MeetingLines.linesCount(712) == "712 lines")
-        #expect(MeetingLines.earlierLine(0) == nil)
-        #expect(MeetingLines.earlierLine(259) == "259 earlier lines")
+        #expect(MeetingLines.showEarlier(1) == "Show 1 earlier line")
+        #expect(MeetingLines.showEarlier(159) == "Show 159 earlier lines")
+        #expect(MeetingLines.showEarlier(5_600) == "Show 200 of 5600 earlier lines")
+        #expect(MeetingLines.showLater(4_000) == "Show 200 of 4000 later lines")
+        #expect(MeetingLines.readEarlier(5_600) == "200 earlier lines shown")
     }
 
     @Test func meetingPaneWords() throws {

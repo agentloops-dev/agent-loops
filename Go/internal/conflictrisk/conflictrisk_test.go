@@ -13,7 +13,9 @@ import (
 
 func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+	// maintenance.auto=false: a commit or fetch of the set-up starts no detached pack-refs,
+	// which could write back refs that a run deleted (#8704).
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false"}, args...)...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -413,5 +415,33 @@ func TestARunDeletesItsRefsAfterALockIsHeld(t *testing.T) {
 	<-done
 	if left := convRefs(t, s.repo); len(left) != 0 {
 		t.Errorf("refs left after the lock was let go: %v", left)
+	}
+}
+
+// A run starts no git maintenance in the repository: its detached pack-refs --auto read the
+// loose refs before it took the packed-refs lock, and wrote back the refs that cleanRefs had
+// deleted meanwhile, so a run's refs stayed (#8704).
+func TestARunStartsNoMaintenance(t *testing.T) {
+	s := newScratch(t)
+	s.branch("lane", "main", map[string]string{"a.txt": lots("lane")})
+	s.manyRequests(3)
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	s.analyse(Options{Head: "lane", PRs: open(1, 3)})
+	b, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "built-in: git fetch") {
+		t.Fatalf("no fetch in the trace:\n%s", b)
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		_, cmd, _ := strings.Cut(l, "trace: built-in: git ")
+		if strings.HasPrefix(cmd, "maintenance") || strings.HasPrefix(cmd, "pack-refs") || strings.HasPrefix(cmd, "gc") {
+			t.Errorf("a run started maintenance: %s", l)
+		}
+	}
+	if refs := convRefs(t, s.repo); len(refs) != 0 {
+		t.Errorf("refs after a run: %v", refs)
 	}
 }

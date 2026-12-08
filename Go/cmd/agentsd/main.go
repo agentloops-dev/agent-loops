@@ -83,7 +83,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	dumpStacksOnSignal(ctx)
-	d, err := agentsd.New(ctx, cl.root)
+	d, err := agentsd.NewSetUp(ctx, cl.root, setup(cl))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -151,24 +151,31 @@ func subcommand(args []string) bool {
 	return false
 }
 
-// configure gives the daemon this machine's keys, the person's home and the policy it
-// follows, before any connection can read them.
+// setup is this machine's keys and the person's home, which New applies before its own
+// start-up reads them (#8841): that start-up reads your layer, signed with the person key.
+func setup(cl commandLine) agentsd.Setup {
+	s := agentsd.Setup{
+		// This machine's key: in a Keychain item only agentsd reads on a Mac (the root's own
+		// service, so a scratch root has its own), control-host-key on Linux.
+		HostKey: controllink.HostKeyFor(cl.root),
+		// The person key (#2957): the same per-root Keychain pattern, a distinct item.
+		PersonKey: controllink.PersonKeyFor(cl.root),
+	}
+	if home := personalHome(cl); home != "" {
+		// The person's settings are in their home: a server's
+		// (Daemon.swift's --serve), and the ordinary root's (StoreLocations.personalHome).
+		s.SettingsDir = filepath.Join(home, ".agents", "settings")
+		s.PersonalHome = home
+	}
+	return s
+}
+
+// configure gives the daemon the policy it follows, before any connection can read it.
 func configure(d *agentsd.Daemon, cl commandLine, loc store.Locations) {
-	// This machine's key: in a Keychain item only agentsd reads on a Mac (the root's own
-	// service, so a scratch root has its own), control-host-key on Linux.
-	d.HostKey = controllink.HostKeyFor(cl.root)
-	// The person key (#2957): the same per-root Keychain pattern, a distinct item.
-	d.PersonKey = controllink.PersonKeyFor(cl.root)
 	// events/raise, as a debug build on a scratch root has it: never on a root a person
 	// uses, nor in a release.
 	d.RaiseByHand = buildinfo.Version == "dev" && !ordinaryRoot(cl.root)
 	d.DiskOverride = d.RaiseByHand
-	if home := personalHome(cl); home != "" {
-		// The person's settings are in their home: a server's
-		// (Daemon.swift's --serve), and the ordinary root's (StoreLocations.personalHome).
-		d.SettingsDir = filepath.Join(home, ".agents", "settings")
-		d.PersonalHome = home
-	}
 	// Your layer (#2957), read or made once, before any connection below can read it from
 	// inside another lock (cost.go's costMu) at the same time as a concurrent write takes
 	// yoursMu.

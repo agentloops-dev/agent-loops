@@ -36,7 +36,7 @@ struct LeaseLine: View {
                         .frame(minHeight: Self.rowHeight)
                         .contentShape(Rectangle())
                     }
-                        .buttonStyle(.plain)
+                        .paperIconButton()
                         .help(status.fullLine)
                 } else {
                     words(line.text)

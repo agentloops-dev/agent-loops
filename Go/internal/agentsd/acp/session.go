@@ -1157,24 +1157,49 @@ func (c *client) closeTerminals() {
 	}
 }
 
-// tail keeps the last 8 KiB of the runtime's stderr, and logs it.
+// maxLoggedLine is the most of one stderr line that goes to the log. A runtime that writes
+// a megabyte with no newline puts one short line in the log, not the megabyte (#8461).
+const maxLoggedLine = 1024
+
+// tail keeps the last 8 KiB of the runtime's stderr, and logs each line of it, cut at
+// maxLoggedLine.
 type tail struct {
 	mu  sync.Mutex
 	buf []byte
+	// line is the start of the line not yet logged, at most maxLoggedLine bytes.
+	line []byte
+	// over is the count of bytes of this line past maxLoggedLine: not logged.
+	over int
 }
 
 func (t *tail) Write(b []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.buf = append(t.buf, b...)
+	t.buf = append(t.buf, b[max(0, len(b)-8192):]...)
 	if len(t.buf) > 8192 {
 		t.buf = t.buf[len(t.buf)-8192:]
 	}
-	sc := bufio.NewScanner(strings.NewReader(string(b)))
-	for sc.Scan() {
-		log.Printf("runtime stderr: %s", sc.Text())
+	for rest := b; len(rest) > 0; {
+		part, after, ended := bytes.Cut(rest, []byte{'\n'})
+		rest = after
+		keep := min(len(part), maxLoggedLine-len(t.line))
+		t.line = append(t.line, part[:keep]...)
+		t.over += len(part) - keep
+		if ended {
+			t.flush()
+		}
 	}
 	return len(b), nil
+}
+
+// flush logs the line held, with the count of bytes cut from it. With mu held.
+func (t *tail) flush() {
+	if t.over > 0 {
+		log.Printf("runtime stderr: %s… (%d bytes more)", t.line, t.over)
+	} else {
+		log.Printf("runtime stderr: %s", t.line)
+	}
+	t.line, t.over = t.line[:0], 0
 }
 
 func (t *tail) say() string {

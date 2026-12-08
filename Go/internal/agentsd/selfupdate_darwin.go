@@ -6,10 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/buildinfo"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"golang.org/x/sys/unix"
@@ -34,9 +36,10 @@ func (d *Daemon) registerSelfUpdate() {
 		return
 	}
 	file := filepath.Join(d.Store.Loc.Root, selfUpdateFile)
+	restart := func() error { return restartLaunchAgents(d.Store.Loc.Root) }
 	keep, back := settleSelfUpdates(app, buildinfo.Version, file, exchangePaths)
 	if back {
-		if err := restartLaunchAgents(); err != nil {
+		if err := restart(); err != nil {
 			log.Printf("self-update: the old copy is back; quit and open the app to run it: %v", err)
 		}
 		return
@@ -45,7 +48,7 @@ func (d *Daemon) registerSelfUpdate() {
 	// and an older release may expect its own bundle name when it starts again.
 	if _, release := releaseVersion(buildinfo.Version); release && len(keep) == 0 {
 		if now, moved := takeNewName(app, renameAppExclusively); moved {
-			if err := restartLaunchAgents(); err != nil {
+			if err := restart(); err != nil {
 				log.Printf("self-update: open Dragon Rider at %s to register its login items: %v", now, err)
 			}
 			return
@@ -64,7 +67,7 @@ func (d *Daemon) registerSelfUpdate() {
 	}
 	u := newSelfUpdater(file, app, buildinfo.Version)
 	u.control = func() []releaseSource { return controlSources(d.Store.Loc.Root) }
-	u.unpack, u.verify, u.version, u.restart = dittoUnpack, verifyRelease, bundleVersion, restartLaunchAgents
+	u.unpack, u.verify, u.version, u.restart = dittoUnpack, verifyRelease, bundleVersion, restart
 	if u.status.State != wire.SelfUpdateStateCannot {
 		if team, _ := signingOf(app); team == "" {
 			why := "This copy of Dragon Rider is not signed by a team, so it does not update itself."
@@ -135,17 +138,38 @@ func verifyRelease(next, running string) error {
 // restartLaunchAgents starts each of Agents' launch agents again, this host last:
 // launchd runs what is in the bundle now. It is started by launchd as
 // <prefix>.daemon, and the others are <prefix>.control and <prefix>.relay.
-func restartLaunchAgents() error {
+func restartLaunchAgents(root string) error {
 	label := os.Getenv("XPC_SERVICE_NAME")
-	prefix, ok := strings.CutSuffix(label, ".daemon")
-	if !ok {
-		return fmt.Errorf("this host was not started by its launch agent")
-	}
 	domain := fmt.Sprintf("gui/%d/", os.Getuid())
+	prefix, err := ownLaunchAgentPrefix(root, label, os.Getpid(), func() ([]byte, error) {
+		return exec.Command("/bin/launchctl", "print", domain+label).Output()
+	})
+	if err != nil {
+		return err
+	}
 	for _, job := range []string{"control", "relay"} {
 		// One not loaded (no control plane here, no relay) answers an error, and is left.
 		_ = exec.Command("/bin/launchctl", "kickstart", "-k", domain+prefix+"."+job).Run() //nolint:gosec // G204: launchctl with this app's own job labels
 	}
 	// launchd stops this process (a SIGTERM, which ends it as a stop does) and starts it again.
 	return exec.Command("/bin/launchctl", "kickstart", "-k", domain+label).Start()
+}
+
+const standardLaunchAgent = "com.alexecollins.agentshost.daemon"
+
+func ownLaunchAgentPrefix(root, label string, pid int, printJob func() ([]byte, error)) (string, error) {
+	prefix, ok := strings.CutSuffix(label, ".daemon")
+	if !ok || prefix == "" || strings.Contains(label, "/") || (label == standardLaunchAgent && !store.IsStandard(root)) {
+		return "", fmt.Errorf("this host has no launch agent for its root")
+	}
+	// XPC_SERVICE_NAME can come from a parent process. Check the PID that launchd
+	// reports for the job itself. Nested fields have more than one leading tab.
+	out, err := printJob()
+	if err != nil {
+		return "", fmt.Errorf("read this host's launch agent: %w", err)
+	}
+	if !slices.Contains(strings.Split(string(out), "\n"), fmt.Sprintf("\tpid = %d", pid)) {
+		return "", fmt.Errorf("this host was not started by its launch agent")
+	}
+	return prefix, nil
 }

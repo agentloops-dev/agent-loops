@@ -41,6 +41,9 @@ import UIKit
 enum Paper {
     static let ground = Color(light: 0xFCFBF9, dark: 0x1A1A19)
     static let sidebar = Color(light: 0xF8F7F4, dark: 0x171716)
+    /// The section rail (#8719): a step darker than the sidebar, with a rule between them.
+    /// Every text colour is 4.5:1 or more on it.
+    static let rail = Color(light: 0xF3F2EE, dark: 0x141413)
     static let raised = Color(light: 0xFFFFFF, dark: 0x212120)
     static let well = Color(light: 0xF6F5F2, dark: 0x262625)
     static let wash = Color(light: 0xF1F0EC, dark: 0x2E2E2C)
@@ -59,6 +62,9 @@ enum Paper {
     /// The cobalt, from the asset catalogue rather than a hex here, so a control and
     /// the system's own focus rings and selections agree. The one place a view reaches it.
     static let accent = Color.accentColor
+    /// The words on the accent's fill (#8719): the primary button. White on the light
+    /// cobalt, the ink on the dark one, so it is 4.5:1 or more in both.
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x1A1918)
     /// A label chip's hue by what the label names (`SessionLabel.Kind`, #2958): not the
     /// state tints, so a label never reads as a session needing someone or failing.
     static let issue = Color(light: 0x0C6278, dark: 0x73CBE0)
@@ -102,14 +108,111 @@ enum Paper {
     static let diffRemovedBar = Color(light: 0xFF8182, dark: 0xF85149)
     static let diffRemovedWord = Color(light: 0xFFCECB, dark: 0x73302C)
 
-    /// Corner radii: code, control (chips, rail), card (rows, wells), and a pill for a
-    /// state badge.
+    /// A feature's colour on Work ▸ Timeline (`design/tokens.json`'s `color.timeline.feature`,
+    /// #8618): the system hues as the light appearance draws them; grey for an epic with none.
+    /// A feature is not a state. The pane darkens each until white text on it has 4.5:1.
+    static let timelineBlue = Color(light: 0x007AFF, dark: 0x007AFF)
+    static let timelinePurple = Color(light: 0xAF52DE, dark: 0xAF52DE)
+    static let timelinePink = Color(light: 0xFF2D55, dark: 0xFF2D55)
+    static let timelineOrange = Color(light: 0xFF9500, dark: 0xFF9500)
+    static let timelineGreen = Color(light: 0x34C759, dark: 0x34C759)
+    static let timelineTeal = Color(light: 0x30B0C7, dark: 0x30B0C7)
+    static let timelineIndigo = Color(light: 0x5856D6, dark: 0x5856D6)
+    static let timelineMint = Color(light: 0x00C7BE, dark: 0x00C7BE)
+    static let timelineBrown = Color(light: 0xA2845E, dark: 0xA2845E)
+    static let timelineCyan = Color(light: 0x32ADE6, dark: 0x32ADE6)
+    static let timelineRed = Color(light: 0xFF3B30, dark: 0xFF3B30)
+    static let timelineGrey = Color(light: 0x8E8E93, dark: 0x8E8E93)
+
+    /// A chart's series (`design/tokens.json`'s `color.chart`, #8719): `chart1` for every
+    /// one-series chart and Input, `chart2` Output, `chart3` cache writes. `chart3` is under
+    /// 3:1 on the ground in light, so its chart has a legend and a table view.
+    static let chart1 = Color(light: 0x2A78D6, dark: 0x3987E5)
+    static let chart2 = Color(light: 0xEB6834, dark: 0xD95926)
+    static let chart3 = Color(light: 0x1BAF7A, dark: 0x199E70)
+
+    /// Corner radii: a chart's bar, code, row (a row, the rail's chosen item; #8719),
+    /// control (chips, rail), card (rows, wells), and a pill for a state badge.
     enum Radius {
+        static let bar: CGFloat = 2
         static let code: CGFloat = 5
+        static let row: CGFloat = 6
         static let control: CGFloat = 7
         static let card: CGFloat = 10
         static let floating: CGFloat = 16
         static let pill: CGFloat = 99
+    }
+
+    /// Padding and gaps (#8608): steps of 4. Use the step the design system's Space table
+    /// names, or the nearest one, not a number of the screen's own.
+    enum Space {
+        /// Between an icon and its words; inside a chip.
+        static let xs: CGFloat = 4
+        /// Between the parts of a row or a control group.
+        static let s: CGFloat = 8
+        /// Inside a row or a small card (a sidebar card).
+        static let m: CGFloat = 12
+        /// Inside a card or a toast; between the groups of a pane.
+        static let l: CGFloat = 16
+        /// Inside a sheet or a dialog: its edge to its content.
+        static let xl: CGFloat = 20
+        /// Between the sections of a sheet or a pane.
+        static let xxl: CGFloat = 24
+        /// Around an empty state; the edge of a wide page.
+        static let xxxl: CGFloat = 32
+    }
+
+    /// A sidebar row's one metric set (#8613), from the Space steps: a session's, a request's
+    /// and an approval's rows put their mark in the same column and their words after the
+    /// same gap, and a row one level in starts where its parent's words do.
+    enum SidebarRow {
+        /// The column the row's leading mark sits in.
+        static let mark: CGFloat = 16
+        /// Between the mark and the words.
+        static let gap: CGFloat = Space.s
+        /// One level in: under the parent's words, past its mark and the gap.
+        static let indent: CGFloat = mark + gap
+    }
+
+    /// A sheet's or a dialog's width (#8608); its height comes from its content.
+    enum SheetWidth {
+        /// Asks one thing: a confirmation, a name, one field.
+        static let narrow: CGFloat = 420
+        /// A form: set-up, a connector, a new session.
+        static let regular: CGFloat = 520
+        /// A list or a long form: settings pages, a picker of many items.
+        static let wide: CGFloat = 640
+        /// A sheet with a rail: Project Settings (#8719).
+        static let settings: CGFloat = 820
+    }
+
+    /// The sizes of the window's parts (#8719). The break points are rules, not tokens.
+    enum Size {
+        /// A one-line row in the sidebar or a list.
+        static let rowHeight: CGFloat = 28
+        /// A row with a second line: a request, a machine.
+        static let rowHeightTwoLine: CGFloat = 46
+        /// The section rail.
+        static let railWidth: CGFloat = 56
+        /// A rail button: icon 20, the label under it in `fine`.
+        static let railItemWidth: CGFloat = 40
+        static let railItemHeight: CGFloat = 44
+        /// The sidebar column, and the narrowest and widest it gets.
+        static let sidebarWidth: CGFloat = 290
+        static let sidebarWidthMin: CGFloat = 240
+        static let sidebarWidthMax: CGFloat = 360
+        /// The widest a transcript, a doc or a page's column gets.
+        static let readingWidth: CGFloat = 760
+    }
+
+    /// Motion (#8719): few and short, no bounce. Sheets, popovers and the inspector use the
+    /// system's own. With Reduce Motion, a change that moved becomes a cross-fade of `quick`
+    /// or less, or none.
+    enum Motion {
+        /// Hover, press, a badge that changes.
+        static let quick = Animation.easeOut(duration: 0.12)
+        /// A group that folds, a rail section that changes, a banner that comes or goes.
+        static let standard = Animation.easeInOut(duration: 0.2)
     }
 
     /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have
@@ -241,6 +344,17 @@ extension View {
             .paperShadow(.floating)
     }
 
+    /// A pill on the page: the prompt bar's model, level and permission pills, a filter
+    /// chip, an "ending soon" tag. Raised paper with a rule round it and no shadow, because
+    /// nothing on the page casts one (#8918). A capsule that floats over the page (Jump to
+    /// end, a "3 new" button) uses `paperRaised(in: .capsule)` with a reason; the design
+    /// lint's `pill-shadow` rule asks for one.
+    func paperPill() -> some View {
+        self
+            .background(Paper.raised, in: .capsule)
+            .overlay(Capsule().strokeBorder(Paper.rule, lineWidth: 1))
+    }
+
     /// Something set into the page: a code block, your own message, a diff.
     /// Replaces `.background(.quaternary.opacity(…), in:)`.
     func paperWell(in shape: some Shape) -> some View {
@@ -276,13 +390,28 @@ extension View {
     /// A row in a list you can go into: no fill until the pointer is on it, and a
     /// hairline under it. Replaces the interactive glass card.
     func paperRow(cornerRadius: CGFloat = Paper.Radius.card) -> some View {
-        modifier(PaperRow(cornerRadius: cornerRadius))
+        modifier(PaperHoverRow(cornerRadius: cornerRadius))
     }
 }
 
-private struct PaperRow: ViewModifier {
+/// How the component gallery (#8629) draws a paper control that a picture cannot point at
+/// or press: its hover or pressed state. Nil, as everywhere outside the gallery, draws the
+/// control as the pointer has it.
+enum PaperInteraction: Sendable {
+    case hover, pressed
+}
+
+extension EnvironmentValues {
+    /// Set only by the component gallery (#8629).
+    @Entry var paperInteraction: PaperInteraction?
+}
+
+private struct PaperHoverRow: ViewModifier {
     let cornerRadius: CGFloat
-    @State private var isHovered = false
+    @State private var hovering = false
+    @Environment(\.paperInteraction) private var interaction
+
+    private var isHovered: Bool { hovering || interaction == .hover }
 
     func body(content: Content) -> some View {
         content
@@ -296,211 +425,7 @@ private struct PaperRow: ViewModifier {
                     .opacity(isHovered ? 0 : 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .onHover { isHovered = $0 }
+            .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.12), value: isHovered)
-    }
-}
-
-/// A small control on paper: raised capsule, hairline edge, a wash while pressed.
-/// Replaces `.buttonStyle(.glass)`.
-struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
-    let outline: Outline
-    /// Dimmed when it can't be used, as the prominent style is: a style of our own does
-    /// not get the system's greying.
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(configuration.isPressed ? Paper.wash : Paper.raised, in: outline)
-            .overlay(outline.paperButtonEdge(Paper.rule, lineWidth: 1))
-            .contentShape(outline)
-            .paperTapTarget()
-            .opacity(isEnabled ? 1 : 0.4)
-    }
-}
-
-extension InsettableShape {
-    /// A paper button's edge (#5236): the stroke inside the shape, half a point in from it.
-    /// A button often sits on a half point (a centred label, a card's padding), and the
-    /// layer it draws in is cut at whole pixels, so a stroke drawn to the very edge lost
-    /// its outer half pixel on the top and leading sides: a 1.5 pt accent edge showed 1 px
-    /// there and 1.5 px on the others, as if cut off.
-    func paperButtonEdge(_ colour: Color, lineWidth: CGFloat) -> some View {
-        inset(by: Paper.buttonEdgeInset).strokeBorder(colour, lineWidth: lineWidth)
-    }
-}
-
-extension Paper {
-    /// How far a button's edge is drawn in from its shape: half a point, which covers the
-    /// pixel cut on both a 1x and a 2x screen (#5236).
-    static let buttonEdgeInset: CGFloat = 0.5
-}
-
-extension EnvironmentValues {
-    /// Set on a row of small round paper buttons (a prompt bar's) so that each takes a tap
-    /// of at least 44 pt on iOS, the HIG's minimum (#2897). The capsule is drawn at its
-    /// own 32 pt; the space around it takes the tap too. The Mac is clicked, so it is unchanged.
-    @Entry var paperTapTargets = false
-}
-
-extension View {
-    /// A tap area of at least 44 pt around the paper button, while `paperTapTargets` is set on iOS.
-    fileprivate func paperTapTarget() -> some View {
-        modifier(PaperTapTarget())
-    }
-}
-
-private struct PaperTapTarget: ViewModifier {
-    @Environment(\.paperTapTargets) private var isOn
-
-    func body(content: Content) -> some View {
-        #if os(iOS)
-        if isOn {
-            content
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        } else {
-            content
-        }
-        #else
-        content
-        #endif
-    }
-}
-
-extension ButtonStyle where Self == PaperButtonStyle<Capsule> {
-    static var paper: Self { PaperButtonStyle(outline: Capsule()) }
-}
-
-/// `.paper` with a card's corners rather than round ends, for a button whose label
-/// wraps onto several lines: a capsule that tall cuts into the text at its corners.
-extension ButtonStyle where Self == PaperButtonStyle<RoundedRectangle> {
-    static var paperCard: Self { PaperButtonStyle(outline: RoundedRectangle(cornerRadius: Paper.Radius.card)) }
-}
-
-/// The one control on a card that is the answer, and the picked choice in a question
-/// card: raised paper, the accent in its text and a 1.5 pt edge, bold (Paper v2, #4977).
-/// Colour never fills it: the old accent fill under the ground's colour read as white on
-/// a light blue in the dark. Replaces `.buttonStyle(.glassProminent)`.
-struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
-    let outline: Outline
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(Paper.accent)
-            .fontWeight(.semibold)
-            // `.paper`'s padding, so a prominent button beside plain ones — send next
-            // to attach and dictate — is the same size as they are.
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(configuration.isPressed ? Paper.wash : Paper.raised, in: outline)
-            .overlay(outline.paperButtonEdge(Paper.accent, lineWidth: 1.5))
-            .opacity(isEnabled ? 1 : 0.4)
-            .contentShape(outline)
-            .paperTapTarget()
-    }
-}
-
-extension ButtonStyle where Self == PaperProminentButtonStyle<Capsule> {
-    static var paperProminent: Self { PaperProminentButtonStyle(outline: Capsule()) }
-}
-
-/// `.paperProminent` with a card's corners, as `.paperCard` is to `.paper`.
-extension ButtonStyle where Self == PaperProminentButtonStyle<RoundedRectangle> {
-    static var paperProminentCard: Self {
-        PaperProminentButtonStyle(outline: RoundedRectangle(cornerRadius: Paper.Radius.card))
-    }
-}
-
-extension View {
-    /// For buttons that share one Form or List row (#2065). On iOS a tap anywhere in a row with
-    /// automatic-style buttons fires every one of them, so here each is borderless and takes only
-    /// its own taps. A Mac row takes no taps, so its buttons stay as they are.
-    @ViewBuilder func rowButtons() -> some View {
-        #if os(macOS)
-        self
-        #else
-        buttonStyle(.borderless)
-        #endif
-    }
-
-    /// The answer buttons on a sidebar card (join, link, sign-in, cap): small on the Mac, and
-    /// at least 44 pt on iOS, so a mis-tap does not deny a machine, a link or a sign-in (#2078).
-    @ViewBuilder func cardButtons() -> some View {
-        #if os(macOS)
-        controlSize(.small)
-        #else
-        controlSize(.large)
-        #endif
-    }
-}
-
-/// A picked sidebar row (Paper v2, #4977, #4993): the selection grey with a 3px bar in the
-/// accent at its leading edge, inset as the system's sidebar selection is. The row's text
-/// stays ink. The Mac's sidebar and the Remote's both draw it, in place of the system's
-/// accent fill.
-struct PaperSelectionRow: View {
-    var body: some View {
-        // The bar is clipped to the row's rounded shape, so its top and bottom follow the
-        // row's corners (#5237). A 3px shape cannot have a 7px corner of its own: SwiftUI
-        // makes its radius 1.5, and the bar was a straight line past the row's curve.
-        Paper.selection
-            .overlay(alignment: .leading) {
-                Paper.accent.frame(width: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
-            .padding(.horizontal, 10)
-    }
-}
-
-/// The tinted edge of a card (#5669; `docs/reference/design-system.md`, "Edges"): a 3 pt
-/// band of the card's own rounded shape at its leading side, so it follows the corners and
-/// thins to nothing round them. It is the card's shape less the same shape moved 3 pt in,
-/// which is what the web's `box-shadow: inset 3px 0 0` draws. A 3 pt bar cannot have the
-/// card's radius, so a bar was a straight line that stopped short of the curved border.
-struct PaperEdge: Shape {
-    var cornerRadius: CGFloat
-    var width: CGFloat = 3
-
-    func path(in rect: CGRect) -> Path {
-        let card = RoundedRectangle(cornerRadius: cornerRadius).path(in: rect)
-        return card.subtracting(card.offsetBy(dx: width, dy: 0))
-    }
-}
-
-extension View {
-    /// Draws `PaperEdge` in `color` over the card, on its leading side in either direction.
-    /// Put it after the card's border, so the edge is on top of it.
-    func paperEdge(_ color: Color?, cornerRadius: CGFloat) -> some View {
-        overlay {
-            if let color {
-                PaperEdge(cornerRadius: cornerRadius)
-                    .fill(color)
-                    .flipsForRightToLeftLayoutDirection(true)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-}
-
-/// A sheet laid out the same way every time: title, body, then Cancel / primary actions.
-struct PaperSheet<Content: View, Actions: View>: View {
-    let title: String
-    @ViewBuilder var content: Content
-    @ViewBuilder var actions: Actions
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).appText(.reading).fontWeight(.semibold)
-            content
-            HStack {
-                Spacer(minLength: 0)
-                actions
-            }
-        }
-        .padding(20)
     }
 }

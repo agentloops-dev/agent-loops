@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/apicalls"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -299,7 +300,9 @@ var polls = mcpevents.Poller{NextPollMs: nextPollMs, Normalize: mcpevents.Normal
 // Events answers events/list and events/poll over a GitHub.
 type Events struct {
 	GitHub GitHub
-	Now    func() time.Time
+	// InstallationGitHub supplies an installation client for repository-scoped polls.
+	InstallationGitHub func(context.Context, string) GitHub
+	Now                func() time.Time
 }
 
 func (s *Events) now() time.Time {
@@ -330,6 +333,26 @@ func (s *Events) Poll(ctx context.Context, raw json.RawMessage) (map[string]any,
 		}
 		a.repo = repo
 	}
+	if s.InstallationGitHub != nil && !a.mine {
+		switch e.Name {
+		case "pr.blocked", "pr.conflicted", "pr.reviewed", "checks.passed", "checks.failed":
+			if gh := s.InstallationGitHub(ctx, a.repo); gh != nil {
+				bot := *s
+				bot.GitHub = gh
+				botCtx := apicalls.WithCaller(ctx, apicalls.Caller(ctx)+" (installation)")
+				answer, err := bot.pollRepo(botCtx, e, a, p)
+				// Installations can be restricted to selected repos or lack a permission.
+				// Keep the installation cooldown instead of shifting that load to the person.
+				if err == nil || err.Code == -32013 {
+					return answer, err
+				}
+			}
+		}
+	}
+	return s.pollRepo(ctx, e, a, p)
+}
+
+func (s *Events) pollRepo(ctx context.Context, e event, a args, p pollParams) (map[string]any, *rpcError) {
 	yours, bad := s.yoursFor(ctx, e.Name, a)
 	if bad != nil {
 		return nil, bad

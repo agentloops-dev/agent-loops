@@ -159,6 +159,7 @@ public extension DaemonAPI {
         public var title: String
         public var state: String?
         public var labels: [String]?
+        public var closedAt: Date?
 
         public init(title: String, state: String? = nil, labels: [String]? = nil) {
             self.title = title

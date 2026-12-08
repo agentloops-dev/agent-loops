@@ -235,6 +235,80 @@ func TestAYesAfterTheHoldStillMakesTheMachine(t *testing.T) {
 	}
 }
 
+// A yes on make_machine's card after a restart took its held call (#7511): the agent is told
+// nothing was made yet, and the same call made again makes it without a second card. A no
+// says nothing was done.
+func TestAYesOnALostMakeCardMakesItOnTheNextCall(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	title := "fix-login"
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.RuntimeID, a.Title = wire.AgentStateRunning, nil, "claude", &title
+	})
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", CanMake: true}}}
+	var mu sync.Mutex
+	creates := 0
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method == wire.CallUserSetPolicy.Name {
+			return json.RawMessage(`{}`), nil
+		}
+		switch params.(wire.MachineWorkspaceCall).Method {
+		case "machines/forAgent":
+			b, _ := json.Marshal(listed)
+			return b, nil
+		case "providers/create":
+			mu.Lock()
+			creates++
+			mu.Unlock()
+			return json.RawMessage(`{"workspace":{"id":"w2","name":"second"},"joining":true}`), nil
+		}
+		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
+	})
+	card := func(question string) wire.ElicitationRequest {
+		msg := "Claude (fix-login)" + makeCardTitle
+		req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: a.ID, Message: &msg, AskedAt: now(),
+			Mode: wire.ElicitationRequestMode{Form: &wire.ElicitationRequestModeForm{Value: wire.ElicitationSchema{
+				Properties: []wire.ElicitationSchemaProperty{{Name: yesCardField, Title: &question, IsRequired: true,
+					Kind: wire.ElicitationSchemaPropertyKind{String: &wire.ElicitationSchemaPropertyKindString{Choices: []wire.ElicitationSchemaPropertyChoice{
+						{Value: "yes", Title: "Make it"}, {Value: "no", Title: "Don’t"}}}}}}}}}}
+		d.openFormRequest(req) // a request with no live form: what a restart leaves
+		return req
+	}
+	no := card("Make a new machine, third, at DigitalOcean?")
+	c.call(t, 1, "elicitations/answer", map[string]any{"requestID": no.ID, "action": "accept", "content": map[string]any{"go": "no"}})
+	yes := card("Make a new machine, second, at DigitalOcean?")
+	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": yes.ID, "action": "accept", "content": map[string]any{"go": "yes"}})
+	waitFor(t, "both answers in its chat", func() bool {
+		said := userMessages(d, a.ID)
+		return slices.Contains(said, "The person answered your card \"Claude (fix-login) wants to make a machine\": no. Nothing was done.") &&
+			slices.Contains(said, "The person answered your card \"Claude (fix-login) wants to make a machine\": Make it. "+
+				"Dragon Rider restarted while the card was open, so nothing was done yet. Call the same tool again, with the same arguments, "+
+				"within 1h0m0s: it goes ahead without asking the person again.")
+	})
+	mu.Lock()
+	if creates != 0 {
+		t.Fatalf("%d makes before the call came again", creates)
+	}
+	mu.Unlock()
+	// The prompts started a new turn: the call comes again from it, as make_machine's handler.
+	if text, err := d.makeMachine(a.ID, map[string]json.RawMessage{"provider": json.RawMessage(`"do"`), "name": json.RawMessage(`"second"`)}); err != nil ||
+		text != "Made second. list_machines gives its public addresses once its provider has them. It joins as the host second on its first boot: wait for server.online." {
+		t.Fatal(text, err)
+	}
+	// The yes is used once: a third call asks again.
+	if d.lostYes.take(a.ID, "Claude (fix-login)"+makeCardTitle, "Make a new machine, second, at DigitalOcean?") {
+		t.Fatal("the yes was kept after its make")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if creates != 1 {
+		t.Fatalf("%d makes", creates)
+	}
+}
+
 // A make that failed says why in list_machines (#4706), not that it is no host.
 func TestAFailedMakeSaysWhyInListMachines(t *testing.T) {
 	t.Parallel()
@@ -602,5 +676,106 @@ func TestListMachinesGivesAMachinesPublicAddresses(t *testing.T) {
 	if !strings.Contains(note, "  - pool-1: running — not a host, addresses 203.0.113.7, 2001:db8::7\n") ||
 		!strings.Contains(note, "  - pool-2: starting — not a host\n") {
 		t.Fatal(note)
+	}
+}
+
+// retry_machine_setup asks the control plane to run the machine's failed set-up step again,
+// by its host, with the step when one is named (#8711); a control plane older than the tool
+// refuses, and the agent is told to ask the person.
+func TestRetryMachineSetupAsksForTheMachinesHost(t *testing.T) {
+	t.Parallel()
+
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	title := "fix-machine-setup"
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.RuntimeID, a.Title = wire.AgentStateRunning, nil, "claude", &title
+	})
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", Workspaces: []wire.AgentMachinesMachine{
+		{ID: "d1", Name: "machine-3", State: "running", Host: new("h-3"), HostState: new("online")}}}}}
+	var mu sync.Mutex
+	var asked []string
+	old := false
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method == wire.CallUserSetPolicy.Name {
+			return json.RawMessage(`{}`), nil
+		}
+		call := params.(wire.MachineWorkspaceCall)
+		if call.Method == "machines/forAgent" {
+			b, _ := json.Marshal(listed)
+			return b, nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, call.Method+" "+string(call.Params))
+		if old {
+			return nil, &controllink.AskError{Code: wire.FailureNotPermitted, Message: "Dragon Rider can’t ask that of the control plane."}
+		}
+		return json.RawMessage(`{}`), nil
+	})
+
+	text, isErr := m.tool(2, "retry_machine_setup", map[string]any{"host": "machine-3"})
+	if isErr || text != `Trying its failed set-up step again on machine-3. Wait for machine.ready or machine.setup_failed, with where {"machine": "machine-3"}, before you do anything more with it.` {
+		t.Fatal(text)
+	}
+	if text, isErr := m.tool(3, "retry_machine_setup", map[string]any{"host": "h-3", "step": "runtimes"}); isErr || !strings.HasPrefix(text, "Trying its set-up step runtimes again on machine-3.") {
+		t.Fatal(text)
+	}
+	old = true
+	if text, isErr := m.tool(4, "retry_machine_setup", map[string]any{"host": "machine-3"}); !isErr ||
+		text != "Nothing was tried again: this control plane is older than retry_machine_setup. Ask the person to choose Try Again on the machine's set-up." {
+		t.Fatal(text)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{`machines/retrySetup {"host":"h-3"}`, `machines/retrySetup {"host":"h-3","step":"runtimes"}`, `machines/retrySetup {"host":"h-3"}`}; !slices.Equal(asked, want) {
+		t.Fatalf("asked %v, want %v", asked, want)
+	}
+}
+
+// list_machines says which set-up step failed, with the end of its error on one line, and
+// that a retry waits; nothing for a set-up that is ready or has not failed (#8711).
+func TestListMachinesSaysWhichSetUpStepFailed(t *testing.T) {
+	failed := wire.MachineSetupStateFailed
+	long := strings.Repeat("x", 300) + "\nno space left on device"
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", Workspaces: []wire.AgentMachinesMachine{
+		{ID: "w1", Name: "m1", State: "running", Setup: &wire.MachineSetup{Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDInstall, State: wire.MachineSetupStateDone},
+			{ID: wire.MachineSetupStepIDRuntimes, State: failed, Error: new("npm ERR! network\n  timed out")}}}},
+		{ID: "w2", Name: "m2", State: "running", Setup: &wire.MachineSetup{Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDRoot, State: failed, Error: &long}}}},
+		{ID: "w3", Name: "m3", State: "running", Setup: &wire.MachineSetup{Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDSmoke, State: failed, RetryQueued: new(true)}}}},
+		{ID: "w4", Name: "m4", State: "running", Setup: &wire.MachineSetup{ReadyAt: new(wire.DateOf(time.Now())), Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDSmoke, State: failed}}}}}}}}
+	note := workspacesNote(listed)
+	for _, want := range []string{
+		"  - m1: running — not a host, set-up failed at runtimes: npm ERR! network timed out\n",
+		"  - m2: running — not a host, set-up failed at root: …" + strings.Repeat("x", 176) + " no space left on device\n",
+		"  - m3: running — not a host, set-up trying smoke again\n",
+		"  - m4: running — not a host\n",
+	} {
+		if !strings.Contains(note, want) {
+			t.Errorf("missing %q in\n%s", want, note)
+		}
+	}
+}
+
+// list_machines says who stopped a machine through Dragon Rider, and nothing when its
+// provider stopped it alone (#8712): the Recover a stopped machine workflow starts only those.
+func TestListMachinesSaysWhoStoppedAMachine(t *testing.T) {
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{ID: "do", Name: "DigitalOcean", Workspaces: []wire.AgentMachinesMachine{
+		{ID: "w1", Name: "m1", State: "stopped", StoppedThrough: new("a person, from the window or the web page")},
+		{ID: "w2", Name: "m2", State: "stopped"}}}}}
+	note := workspacesNote(listed)
+	for _, want := range []string{
+		"  - m1: stopped — not a host, stopped by a person, from the window or the web page through Dragon Rider\n",
+		"  - m2: stopped — not a host\n",
+	} {
+		if !strings.Contains(note, want) {
+			t.Errorf("missing %q in\n%s", want, note)
+		}
 	}
 }

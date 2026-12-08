@@ -96,7 +96,18 @@ func toolsetShim(folder, executable string) string {
 // the app's own toolset in the root's cache (macToolsHome) is the only copy of a runtime
 // that uses the app's copy, is looked for first for one that prefers it (#4512), and after
 // the person's PATH for the others.
-func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
+func (r *runtimeDef) locate() (string, []string, []string) {
+	return r.locateContext(context.Background())
+}
+
+func (r *runtimeDef) locateContext(ctx context.Context) (path string, args []string, lookedIn []string) {
+	if dir := testRuntimes(); dir != "" {
+		p := filepath.Join(dir, filepath.Base(r.Executable))
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			return p, r.Arguments, nil
+		}
+		return "", nil, []string{dir}
+	}
 	mac := macToolsHome != ""
 	if !mac {
 		if shim := toolsetShim(toolsetFolder(r.ID), r.Executable); shim != "" {
@@ -127,7 +138,7 @@ func (r *runtimeDef) locate() (path string, args []string, lookedIn []string) {
 		}
 		return "", nil, []string{r.Executable}
 	}
-	dirs := searchPaths()
+	dirs := searchPathsContext(ctx)
 	for _, d := range dirs {
 		p := filepath.Join(d, r.Executable)
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
@@ -335,15 +346,26 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 	return out
 }
 
+// testRuntimes is AGENTS_TEST_RUNTIMES: the only folder a scratch host (run-app's launch.sh)
+// starts runtimes from, by their executables' names (scripts/install-fake-runtimes.sh). With
+// it, no runtime comes from the app's own copy in <cache>/tools or from the login shell's
+// PATH, and none installs at its first use, so Autopilot or any other start on a scratch
+// root never runs a real, paid runtime (#8289).
+func testRuntimes() string { return os.Getenv("AGENTS_TEST_RUNTIMES") }
+
 // locateFor finds a runtime; a test sets it to start a fake one.
-var locateFor = func(r *runtimeDef) (string, []string, []string) { return r.locate() }
+var locateFor = func(ctx context.Context, r *runtimeDef) (string, []string, []string) { return r.locateContext(ctx) }
 
 // locate is locateFor, or the daemon's own locator when a test gave it one (#5926).
 func (d *Daemon) locate(r *runtimeDef) (string, []string, []string) {
+	return d.locateContext(d.hostCtx(), r)
+}
+
+func (d *Daemon) locateContext(ctx context.Context, r *runtimeDef) (string, []string, []string) {
 	if locate := d.startOpts().locate; locate != nil {
 		return locate(r)
 	}
-	return locateFor(r)
+	return locateFor(ctx, r)
 }
 
 func (d *Daemon) launchFor(r *runtimeDef, dir string) (acp.Launch, error) {
@@ -352,19 +374,25 @@ func (d *Daemon) launchFor(r *runtimeDef, dir string) (acp.Launch, error) {
 
 // launchAs is launchFor on an added account (#840), nil for the runtime's own sign-in.
 func (d *Daemon) launchAs(r *runtimeDef, dir string, account *wire.AccountProfile) (acp.Launch, error) {
-	return d.launchOn(r, dir, account, "")
+	return d.launchOn(d.hostCtx(), r, dir, account, "")
 }
 
 // launchOn is launchAs for a session: an org account's relay counts the session's tokens
 // (#999). An org account uses the model relay.
-func (d *Daemon) launchOn(r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
-	path, args, looked := d.locate(r)
+func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, account *wire.AccountProfile, agent wire.UUID) (acp.Launch, error) {
+	path, args, looked := d.locateContext(ctx, r)
+	if err := ctx.Err(); err != nil {
+		return acp.Launch{}, err
+	}
 	// Until the app's copy is whole, the person's own (npx) still runs this session.
 	installing := d.installOnFirstUse(r, path)
 	if path == "" {
 		return acp.Launch{}, &Error{Code: CodeRuntimeNotFound, Message: d.notInstalled(r, installing, looked)}
 	}
-	env := loginEnvironment()
+	env := loginEnvironmentContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return acp.Launch{}, err
+	}
 	// Under "the org path only", nothing of the person's own way to the model reaches the
 	// runtime (#999, D9), also for a handshake on the own sign-in.
 	if account == nil && d.signInRefusedHere(r.ID) {
@@ -401,6 +429,8 @@ func (d *Daemon) launchOn(r *runtimeDef, dir string, account *wire.AccountProfil
 		env = withAccount(env, account)
 	}
 	env = append(env, d.startOpts().runtimeEnv...)
+	// A runtime and its children do not own the host's launchd service (#8840).
+	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "XPC_") })
 	l := withToolPolicy(acp.Launch{Command: path, Args: args, Env: env, Dir: dir, Name: r.Name, Attach: d.startOpts().attach}, r.ID)
 	for _, f := range toolPolicyFiles[r.ID] {
 		file := filepath.Join(root, "runtimes", f.name)
@@ -570,6 +600,16 @@ var toolPolicyArgs = map[string][]string{
 	"copilot": {"--disable-mcp-server", "software-factory", "--disable-builtin-mcps", "--excluded-tools", "session_store_sql", "dynamic_workflows_manage", "run_dynamic_workflow"},
 }
 
+// toolPolicyVars is each runtime's plain variables, the person's own replaced.
+//   - Grok's own memory is off (#7828). Its memory index tells the model to read topic files
+//     in ~/.grok/memory-v2, and over ACP those reads go to the app's file reader, which
+//     serves only the agent's folder and ~/.agents/memory (#6034): every read was refused,
+//     again in each session. An agent keeps its memory in .agents/memory and
+//     ~/.agents/memory, never in the runtime's own (#3949, #3960).
+var toolPolicyVars = map[string]map[string]string{
+	"grok": {"GROK_MEMORY": "0"},
+}
+
 // withToolPolicy is the launch with the runtime's tool policy in its arguments and
 // environment.
 func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
@@ -577,6 +617,9 @@ func withToolPolicy(l acp.Launch, runtimeID string) acp.Launch {
 	for k, v := range toolPolicyEnv[runtimeID] {
 		b, _ := json.Marshal(v)
 		l.Env = append(without(l.Env, k), k+"="+string(b))
+	}
+	for k, v := range toolPolicyVars[runtimeID] {
+		l.Env = append(without(l.Env, k), k+"="+v)
 	}
 	return l
 }

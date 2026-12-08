@@ -61,35 +61,33 @@ func TestAFoldersSettingsAreItsFile(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	folder := store.FolderURL(dir)
-	// running, notArchived and queued are rules now (#2957, FR-015, #4377): this method
-	// keeps them in the folder's own policy layer, reads them back from it, and enforces
-	// them (#3149).
+	// An older client can still save the total with the retired limits in its request.
 	var s wire.FolderSummary
 	mustUnmarshal(t, c.call(t, 3, "folders/setHelperLimits", map[string]any{"folder": folder, "limits": map[string]any{"running": 4, "notArchived": 6, "queued": 2, "agentsMayArchive": true}}), &s)
-	if l := s.Folder.HelperLimits; l == nil || l.Running == nil || *l.Running != 4 || l.NotArchived == nil || *l.NotArchived != 6 ||
-		l.Queued == nil || *l.Queued != 2 || l.AgentsMayArchive != nil {
+	if l := s.Folder.HelperLimits; l == nil || l.Running != nil || l.NotArchived == nil || *l.NotArchived != 6 ||
+		l.Queued != nil || l.AgentsMayArchive != nil {
 		t.Fatalf("%+v", s.Folder.HelperLimits)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "policy.json")); string(b) != "{\n  \"helpers\": {\n    \"mostNotArchived\": 6,\n    \"mostQueued\": 2,\n    \"mostRunning\": 4\n  }\n}\n" {
+	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "policy.json")); string(b) != "{\n  \"helpers\": {\n    \"mostNotArchived\": 6\n  }\n}\n" {
 		t.Fatalf("%s", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, ".agents", "folder.json")); strings.Contains(string(b), "helperLimits") {
 		t.Fatalf("the limits are not written to folder.json any more: %s", b)
 	}
-	if running, notArchived, queued := d.helperLimitsIn(dir); running != 4 || notArchived != 6 || queued != 2 {
-		t.Fatal(running, notArchived, queued)
+	if notArchived := d.helperTotalIn(dir); notArchived != 6 {
+		t.Fatal(notArchived)
 	}
-	if e := c.callError(t, 30, "folders/setHelperLimits", map[string]any{"folder": folder, "limits": map[string]any{"running": 7, "notArchived": 6}}); e.Message != "Running helpers (7) cannot be more than helpers not yet archived (6)." {
+	if e := c.callError(t, 30, "folders/setHelperLimits", map[string]any{"folder": folder, "limits": map[string]any{"notArchived": 1001}}); e.Message != "Helpers not yet archived must be between 1 and 1000." {
 		t.Fatal(e.Message)
 	}
-	// Back to the default: no choice, read back as none.
+	// An empty request clears the folder total.
 	s = wire.FolderSummary{}
-	mustUnmarshal(t, c.call(t, 31, "folders/setHelperLimits", map[string]any{"folder": folder, "limits": map[string]any{"notArchived": 6}}), &s)
-	if l := s.Folder.HelperLimits; l == nil || l.Running != nil || l.NotArchived == nil || *l.NotArchived != 6 {
+	mustUnmarshal(t, c.call(t, 31, "folders/setHelperLimits", map[string]any{"folder": folder, "limits": map[string]any{}}), &s)
+	if l := s.Folder.HelperLimits; l != nil {
 		t.Fatalf("%+v", s.Folder.HelperLimits)
 	}
-	if running, _, queued := d.helperLimitsIn(dir); running != defaultHelpersRunning || queued != defaultHelpersQueued {
-		t.Fatal(running, queued)
+	if total := d.helperTotalIn(dir); total != defaultHelpersNotArchived {
+		t.Fatal(total)
 	}
 	if e := c.callError(t, 4, "folders/setDiskSpace", map[string]any{"folder": folder, "diskSpace": map[string]any{"lowPercent": 1, "criticalPercent": 5}}); e.Message != "Critical disk space can't be more than low disk space." {
 		t.Fatal(e.Message)

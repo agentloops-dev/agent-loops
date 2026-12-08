@@ -228,22 +228,6 @@ func (r *Record) makeRoom(now time.Time) bool {
 	return true
 }
 
-// Lookup is the target's lead; ok is false for none, or an ended one past KeptEnded.
-func (l Ledger) Lookup(ctx context.Context, t Target) (Lead, bool, error) {
-	if !t.Valid() {
-		return Lead{}, false, ErrInvalid
-	}
-	r, _, err := l.read(ctx)
-	if err != nil {
-		return Lead{}, false, err
-	}
-	lead, ok := r.Leads[t.key()]
-	if ok && !lead.kept() && (lead.Session == "" || l.now().Sub(lead.At) >= KeptEnded) {
-		return Lead{}, false, nil
-	}
-	return lead, ok, nil
-}
-
 // LookupMany is the live leads of targets, with one read (#8106: a lane board's page joins its
 // leads so). An invalid target, or more than MaxLookup, is ErrInvalid.
 func (l Ledger) LookupMany(ctx context.Context, targets []Target) ([]Lead, error) {

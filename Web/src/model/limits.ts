@@ -1,6 +1,6 @@
 // Money and token limits (#838), ported from Agent.swift and CostLimits.swift so the
 // page reads the same limit as the window and the Remote: whichever is reached first.
-import type { Agent, CostLimits, CostState, Cost } from "../protocol/generated";
+import type { Agent, BudgetNotice, CostLimits, CostState, Cost } from "../protocol/generated";
 import { hasTurnInFlight } from "./promptWords";
 
 /** An amount in its currency, as the window's Spending says it. */
@@ -88,4 +88,26 @@ export function goOnRequest(agent: Agent, limits: CostLimits | undefined): { age
   const current = tokenCeiling(agent, limits);
   if (isAtTokenLimit(agent, limits) && current !== undefined) tokens = (agent.tokensToDate ?? 0) + Math.max(current, 1);
   return { agentID: agent.id, ...(ceiling ? { ceiling } : {}), ...(tokens !== undefined ? { tokenCeiling: tokens } : {}) };
+}
+
+/** BudgetNotice.covers (#5523): whether a budget covers a session of `project`; undefined is a folder in no project. */
+export function budgetCovers(budget: BudgetNotice, project: string | undefined): boolean {
+  if (budget.all) return true;
+  if (!project) return !!budget.noProject;
+  return budget.projects?.includes(project) ?? false;
+}
+
+/** CostState.budgetStopping (#5523): the Stop budget that refuses a new turn in a session of `project`. */
+export function budgetStopping(costs: CostState | undefined, project: string | undefined): BudgetNotice | undefined {
+  return costs?.budgets?.find((b) => b.stopped && budgetCovers(b, project));
+}
+
+/** CostState.budgetNotice (#5523): the budget New Session names for `project`, one that stops it first, then the most used. */
+export function budgetNotice(costs: CostState | undefined, project: string | undefined): BudgetNotice | undefined {
+  const rank = (b: BudgetNotice) => (b.stopped ? 1000 : 0) + b.percent;
+  let best: BudgetNotice | undefined;
+  for (const b of costs?.budgets ?? []) {
+    if (budgetCovers(b, project) && (!best || rank(b) > rank(best))) best = b;
+  }
+  return best;
 }

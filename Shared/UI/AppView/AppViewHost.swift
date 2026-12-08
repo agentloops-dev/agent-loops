@@ -490,7 +490,7 @@ final class AppViewHost {
         case .messageAgent(let id, let message):
             // From a pin too: the session is named by its branch, not by where the view is.
             guard let find = actions.recipient, actions.sendTo != nil else {
-                send(AppViewBridge.error(id, code: -32000, "This app can't send to another agent from here."))
+                send(AppViewBridge.error(id, code: -32000, "This app cannot send to another agent from here."))
                 return
             }
             guard let recipient = find(message) else {
@@ -503,7 +503,7 @@ final class AppViewHost {
             askedRecipient = recipient
         case .startAgent(let id, let start):
             guard let startAgent = actions.startAgent else {
-                send(AppViewBridge.error(id, code: -32000, "This app can't open a new agent from here."))
+                send(AppViewBridge.error(id, code: -32000, "This app cannot open a new agent from here."))
                 return
             }
             if let refused = startAgent(start) {

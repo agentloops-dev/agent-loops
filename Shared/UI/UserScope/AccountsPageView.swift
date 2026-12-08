@@ -88,9 +88,9 @@ struct AccountsPageView: View {
             }
             .paperSheet()
         }
-        .confirmationDialog(removing.map { "Remove \(AccountsPage.name($0))?" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { account in
+        .heldAlert(removing.map { "Remove \(AccountsPage.name($0))?" } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { account in
             Button("Remove", role: .destructive) {
                 Task {
                     problem = await save(adding: nil, replacing: account)
@@ -265,7 +265,7 @@ struct AccountsPageView: View {
         if let id = selection, let item = items.first(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 0) {
                 Button { selection = nil } label: { Label(AccountsPage.title, icon: "chevron.left") }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.borderless)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .keyboardShortcut(.cancelAction)
@@ -405,6 +405,9 @@ private struct AccountDetail: View {
                     }))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    #if os(macOS)
+                    .accessibilityLabel(AskBeforeUseWords.toggle)
+                    #endif
                     .disabled(control == nil)
                     Text(AccountsWords.askHint(AccountsWords.asks(account))).appText(.fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -441,7 +444,7 @@ private struct AccountDetail: View {
                         } label: {
                             Image(icon: copied == name ? "checkmark" : "doc.on.doc")
                         }
-                        .buttonStyle(.borderless)
+                        .paperIconButton(.borderless)
                         .help("Copy \(name)")
                         .accessibilityLabel("Copy \(name)")
                     }
@@ -472,7 +475,7 @@ private struct AccountDetail: View {
                             SecretShowButtons(row: row, show: show, control: control, account: AccountsWords.auditAccount(account))
                         }
                         Button { openSecret(row.name) } label: { Image(icon: "arrow.right") }
-                            .buttonStyle(.borderless)
+                            .paperIconButton(.borderless)
                             .help(AccountsPage.openSecret)
                             .accessibilityLabel("\(AccountsPage.openSecret): \(row.name)")
                     }
@@ -525,6 +528,7 @@ private struct AccountDetail: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+                .buttonStyle(.paperProminent)
             }
         }
     }
@@ -579,7 +583,8 @@ private struct AccountAskToggle: View {
         VStack(alignment: .leading, spacing: 2) {
             Toggle(AskBeforeUseWords.toggle, isOn: isOn)
                 #if os(macOS)
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .accessibilityLabel(AskBeforeUseWords.toggle)
                 #endif
                 .appText(.supporting)
             Text(AccountsWords.askHint(isOn.wrappedValue))
@@ -599,32 +604,31 @@ private struct AccountSheet: View {
     @State private var saving = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Add an Account").appText(.title)
-                AccountFields(fields: $fields)
-                Text(problem ?? AccountsWords.noSecrets).appText(.fine)
-                    .tinted(problem == nil ? .none : .failure)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                    Spacer()
-                    Button("Add") {
-                        Task {
-                            saving = true
-                            problem = await save(AccountsWords.account(fields))
-                            saving = false
-                            if problem == nil { dismiss() }
-                        }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+        PaperSheet(title: "Add an account") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    AccountFields(fields: $fields)
+                    Text(problem ?? AccountsWords.noSecrets).appText(.fine)
+                        .tinted(problem == nil ? .none : .failure)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(20)
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
+            Button("Add") {
+                Task {
+                    saving = true
+                    problem = await save(AccountsWords.account(fields))
+                    saving = false
+                    if problem == nil { dismiss() }
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(saving || (fields["service"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+            .buttonStyle(.paperProminent)
         }
         #if os(macOS)
-        .frame(minWidth: 460, minHeight: 520)
+        .frame(width: Paper.SheetWidth.regular, height: 520)
         #endif
     }
 }

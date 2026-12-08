@@ -1,20 +1,66 @@
 ---
 diataxis: reference
-description: The look of the app, the docs site and the website — its principles, tokens, type steps and standard components.
+description: The look of the app, the docs site and the website — A · Paper, sharpened — its principles, tokens, type steps, components, windows and words.
 ---
 
 # The design system
 
-The app has one look, **Paper**, and this page writes it down: the principles, every token
-with its light and dark value, the type steps, and the files where each surface reads them.
-The Mac window, the iPhone and iPad app, the web page and the forge connector pages draw it
-today: the connector pages read `Go/internal/forgepages`, which maps their MCP Apps variables
-onto the tokens (#4607). The docs site and the website (agentloops.dev) move onto it next
-(#4600).
+The app has one look, **A · Paper, sharpened**. It is Paper (warm paper, rules not shadows,
+Atkinson Hyperlegible, one cobalt accent), with the structure, density and one shape for
+each kind of thing that the Mac redesign added. Alex approved it in the design epic #8556,
+gate by gate, on 2026-12-05 and 2026-12-06. This page writes it down: the principles, every
+token with its light and dark value, the type steps, the components, the windows and the
+words.
 
-The values come from one file, `design/tokens.json`. The tables on this page are made from
-that file by `scripts/design.sh gen`, and `scripts/design.sh check` checks that the generated
-tables agree with it.
+The Mac window, the iPhone and iPad app, the web page and the forge connector pages draw
+Paper today: the connector pages read `Go/internal/forgepages`, which maps their MCP Apps
+variables onto the tokens (#4607). The docs site and the website (agentloops.dev) move onto
+it next (#4600).
+
+## What is built and what is approved
+
+This page has two kinds of content:
+
+- **Built:** the token tables (Colour, Shape, Space, Sizes, Motion, Reading spacing, Fonts, Type) and the
+  Components table. `scripts/design.sh gen` makes them from `design/tokens.json` and
+  `design/components.json`, and `scripts/design.sh check` checks that they agree with those
+  files. They are what the clients draw now.
+- **Approved, not built yet:** the sections marked **Approved (#8556)**. They give the
+  design that Alex approved for the redesign: the new tokens, the new components and the
+  rules for each surface. The build epics (Mac first, each behind a feature flag, #6254)
+  write each new token into `design/tokens.json` and each new component into
+  `design/components.json`. Then the generated tables show them, and the Approved section
+  only says how to use them.
+
+When a built table and an approved section do not agree, the approved section is the
+target, and the built table is the truth for today's code.
+
+### The approved designs
+
+Each gate has a closing comment that lists what Alex approved, and a spec or wireframes on
+#8556 with the pictures. The table names each comment by its issue and comment number: the
+address is the issue's address with `#issuecomment-<number>` after it. The wireframes and
+their HTML are not in this repository.
+
+| Gate | What | Approved | Spec and pictures |
+|---|---|---|---|
+| #8579 | Audit of every Mac surface and card | 2026-12-05, comment 7445996916 | Audit, #8556 comment 7444700778 |
+| #8580 | The look: A · Paper, sharpened, and its foundations | 2026-12-05, comment 7450971161 | Three directions, #8556 comment 7449569939 |
+| #8581 | Cards: requests and Needs you | 2026-12-05, comment 7451420924 | Card spec, #8556 comment 7451105739 |
+| #8583 | Rows: session, folder and list rows | 2026-12-05, comment 7451744760 | Row spec, #8556 comment 7451596029 |
+| #8558 | The section rail and each section's list | 2026-12-05, comment 7452274823 | Wireframes, #8556 comment 7451911899 |
+| #8582 | Chat, transcript and inspector | 2026-12-05, comment 7452776414 | Card spec, #8556 comment 7452480892 |
+| — | One Mac window per project (Alex's decision) | 2026-12-05 | "One Mac window per project", #8556 comment 7452494229 |
+| #8584 | Pages: Work, Machines, Reports and Status | 2026-12-05, comment 7453006067 | Card spec, #8556 comment 7452930595 |
+| #8585 | Forms, sheets, settings, messages, chrome, the copy rule | 2026-12-06, comment 7460134805 | Spec, #8556 comment 7453149958 |
+| #8586 | The chat window | 2026-12-06, comment 7460617896 | Wireframes, #8556 comment 7460269132 |
+| #8587 | Work | 2026-12-06, comment 7461588318 | Wireframes, #8556 comment 7461030983 |
+| #8588 | Machines, Reports and Status | 2026-12-06, comment 7461835637 | Wireframes, #8556 comment 7461757578 |
+| #8589 | Settings, Open Project and the other windows | 2026-12-06, comment 7462406633 | Wireframes, #8556 comment 7462046138 |
+
+The "Decided" lines in each spec and wireframe comment stand, as Alex approved them. The
+pictures draw the Mac only. The web and the Remote follow in the port epic #8560, in the
+same look.
 
 ## Principles
 
@@ -24,24 +70,201 @@ tables agree with it.
 - **Lines, not shading.** A rule (1.5:1) sets things apart. Nothing on the page casts a
   shadow, and there are few grey fills. Only what floats over the page (a menu, the prompt
   bar, a toast, a sheet) has a short shadow. A control's edge is 3:1 or more (WCAG 1.4.11).
-- **Flat, with light greys.** There are no gradients. The large greys (the sidebar, a well,
-  hover, the selection) are one small step from the page. Colour never fills: it is only in
-  text, icons, lines (a state's line, the selection's bar) and a switch that is on.
-- **One sans-serif and one monospace.** Both are the system's own fonts. Nothing is loaded
-  from the network: no web font, on any surface.
-- **One accent.** The cobalt of the app icon is for links, focus, controls and the
-  prominent button. Nothing is drawn in the accent on a selection, where it is too faint.
+- **Flat, with light greys.** There are no gradients. The large greys (the rail, the
+  sidebar, a well, hover, the selection) are one small step from the page.
+- **Colour never fills.** Colour is only in text, icons and lines (a state's edge, the
+  selection's bar). There are two exceptions: a switch that is on, and the primary button
+  (the accent fill).
+- **One sans-serif and one monospace.** Atkinson Hyperlegible Next and Mono, from
+  `design/fonts`, with the system's fonts behind them. Nothing is loaded from the network.
+- **One accent.** The cobalt of the app icon is for links, focus, controls, the primary
+  button and the selection's bar. A label hue never sits on a filled selection.
 - **Four state tints, and only Needs you in colour in a list.** Yellow means that a
   person is needed, orange is a warning, red means that something failed, and green means
   an ending that the app can vouch for (approved, done) (#5016). In a list, only **Needs
   you** is drawn in colour.
 - **Label hues never read as a state.** A session label that names an issue (`#12`) is
   teal, and one that names a pull request (`P#12`) is violet. Neither is a tint.
+- **Chart colours are data.** `chart.1`–`chart.3` (Approved, below) show series, never a
+  state; a state tint never shows a series.
 - **Every text colour can be read.** Each one (ink, secondary, tertiary, the accent, the
-  tints and the label hues) clears 4.5:1 on every surface (ground, sidebar, raised, well,
-  wash and selection), in light and in dark. `DesignTokensTests` checks each pair.
+  tints and the label hues) clears 4.5:1 on every surface (ground, rail, sidebar, raised,
+  well, wash and selection), in light and in dark. `DesignTokensTests` checks each pair.
+- **Never colour alone.** Each state has an icon and words: an offline machine is a
+  `cloud-off` icon and "build-01 offline", a missing folder is `folder-x` and "Folder is
+  missing".
+- **One shape for each kind of thing (#8579).** One card (`AskCard`), one row (`PaperRow`),
+  one group header (`PaperGroupHeader`), one empty state, one banner, one sheet. A surface
+  never draws its own copy.
+- **Structure before density.** A section rail separates the places to go (pages) from the
+  things to act on (Needs you) and the sessions. One density for the Mac: compact lists,
+  roomy reading.
+- **One window, one project.** A main Mac window shows one project. Only machine and
+  account items are the same in every window, and they say so ("Same in every window").
 - **Marketing is a size of the system, not a second look.** The website keeps its hero
   title with the two `display` type steps.
+
+## Copy
+
+The words on every surface follow the project's writing rules (ASD-STE100, Simplified
+Technical English) and the one word list (#8643).
+
+**Approved (#8585): the case rule changes.**
+
+- **Buttons and menu items are in title case**, as Apple's HIG says: "Add Folder", "Try
+  Again", "Mark as Unread", "Show Window", "Open Project…".
+- **Titles, headings, labels, group headers and switch labels are in sentence case:**
+  "Add a folder", "Needs you", "Waiting for you", "Same in every window". Never upper case.
+- Keep the capitalization of proper names and of the system's own menu items.
+- Use full words, such as *cannot*, *could not* and *has not*.
+- A button is a verb that says what happens: "Remove Machine", never "Yes" or "Delete"
+  alone. "…" when more input follows. "Cancel" leaves a form; "Done" closes what applies at
+  once. "OK" only to acknowledge an alert.
+- A failure says "Failed:", then what failed, then one fix: "Failed: could not archive the
+  session." with **Try Again**.
+
+| Words | When to use them |
+|---|---|
+| Try Again | Run the same action again after a failure. Never "Retry". |
+| Needs you | A question, approval or other state that needs the person to act. Use *Waiting* for a wait that can end without their action. A row that waits on you starts its VoiceOver label with "Needs you". |
+| Required | A field or answer that must have a value. Not "needed". |
+| Session | The record of work with an agent. Use *agent* for the worker and *transcript* for the messages and tool calls in a session. |
+| Sidebar | The list on the left, beside the rail. Use *rail* for the column of section icons, and *inspector* for the files, shell and other panes on the right. |
+| Section | One of the rail's five places: Sessions, Work, Machines, Reports, Status. |
+| Project window | The main window of one project. Its title is the project; its subtitle is "section · page". |
+| Same in every window | A machine or account item, or an app-wide page part, that every project window shows the same. |
+| Dragon Rider | The name of the app. |
+| Cost | The report and its related settings. The *Spend* tab shows money spent. |
+| Add Machine… | Open the form to add a machine, in app Settings ▸ Machines. Replaces the File menu's *New machine…* and *Machine setup…*. |
+| New | Open a form for a new item. Use *Create* to submit it, and *Add* to include an existing item. |
+| Show more | Load or show more items in the same list. "Show all N lines" opens a folded result. |
+| Refresh | Read the latest data again (⌘R). |
+| Dismiss | Clear a notice or card. A question's Dismiss sends the wire's decline; "No thanks" is not used. Use *OK* to acknowledge an alert. |
+| No longer exists | Say that a record is no longer available after a successful lookup. Use a failure with *Try Again* when the lookup fails. |
+| Last update | How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is). |
+
+**Numbers (Approved, #8584).** Money in whole units from $10, with 2 decimals under $10,
+"under $1" for less, never "$0". Tokens as "1.2M". Durations as "6.2 h". One Last update a
+page.
+
+## Windows (Approved, #8556, #8585, #8589)
+
+**One main Mac window per project** (Alex, 2026-12-05). A project can have several folders
+on several machines. There are no cross-project features: sessions, search, Needs you, For
+review, Work, workflows and reports show only the window's project. There is no shared
+inbox, no cross-project Work view and no All Folders window.
+
+| Window | What it is |
+|---|---|
+| **Project window** | The rail, the section's list, the page or chat, the inspector. Title: the project. Subtitle: "section · page". |
+| **Open Project… (⌘O)** | A small window of its own (560 × 480, level 2), never a sheet. Two groups: **Open** (chip "Open") and **Recent**. The primary is **Show Window** for an open project (it brings that window to the front), else **Open**. Foot link: New Project…. States: search, no match, first load, failed (a banner; the projects this Mac knows stay), empty. A project that is gone shows but cannot be chosen. |
+| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No rail, no sessions. |
+| **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
+| **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
+| **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only project picker in the app. |
+
+- **Add Folder… (⇧⌘A)** has no project picker: the folder joins the window's project. A
+  folder from another project gets a warning and "Move to shop".
+- **New Session (⌘N)** always starts in the window's project. When the project has more
+  than one folder or machine, the folder pill opens **Start in** (⌃⌘P): folders as
+  headers, their machines as rows, one choice sets both; an offline machine is off, with
+  `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
+  selected session, else the last folder used. The draft is a "New session" row at the top
+  of its folder until you send. **New Session in Background (⇧⌘N)** has the same pill.
+- **Closing the last window** does not quit. The items that need a project are off, with
+  the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
+- **Restore at start-up:** each project window that was open opens again, at its place,
+  section and page, with the shape of its rows until its data loads. A project whose
+  machines are offline opens with the warning banner. A removed project does not open, and
+  a failure toast says so. With nothing to restore, the no-project window shows.
+- **Menu bar:** File has New Project…, Open Project… ⌘O, Open Recent (the last 10, then
+  Clear Menu), Add Folder… ⇧⌘A, Folder Settings…; New app… has no key. Window has one item
+  per window, "project — section · page", and Welcome to Dragon Rider (⇧⌘1); "Dragon Rider
+  (All folders)" and "Open folder…" go. The Dragon Rider menu has Add Machine….
+- **Dock:** the badge counts each card once, over all projects. The menu lists the project
+  windows, then New Session (in the last-used project), Open Project… and Open Recent. A
+  click with no window open opens the last-used project window.
+- **Notifications:** the title is the session; the subtitle is "project · folder", or
+  "Your machines" / "Your account" for a machine or account card. A click opens the
+  project's window at the card, also when that window is closed. Notification Centre
+  groups by project. Quick answers are for questions only; a notification answers nothing
+  else.
+- **A link to another project's item** is accent words with ↗ and a help tag that names
+  the project. It opens that project's window at the item.
+
+**Machine and account cards** (join, machine lock and recovery key, sign-in, secret offer,
+cap reached, channel link) show in Needs you of every open project window, marked "Same in
+every window", and in their home section (Machines ▸ Needs you, or Status ▸ App-wide).
+Answered once, they leave every window, with a settled line for 4 s in the others. They
+count in each window's Sessions badge and once in the Dock badge. A secret offer shows in
+the windows of projects with folders on that machine, else in every window. Every other
+count (rail badges, Needs you) counts only the window's project.
+
+## Layout (Approved, #8558, #8586)
+
+From left to right: the **rail** (56), the **sidebar** with the section's list (290, from
+240 to 360), the **page or chat** (a reading column of at most 760), and the **inspector**.
+
+- **The rail** never hides in the main window. Five items, each 40 × 44 with an icon of 20
+  and a one-word label (`fine`): **Sessions, Work, Machines, Reports, Status**. The chosen
+  item has `selection` and the 3 pt accent bar. Number badges (Sessions, Machines) are a
+  ring in `tint.attention`, "99+" over 99. A dot badge (Status) is in the failure or
+  warning tint, with the words in the help tag and VoiceOver. Reports has no dot: the daily
+  limit is app-wide, so its warning is the Status dot. A badge or a dot always has its
+  reason in words on a row. VoiceOver says the name and count ("Sessions, 2 need you"). The
+  rail is behind the `section-rail` flag until the build ends (#8557).
+- **The list:** a top line with the section's name, New Session (+) and the menu (…), the
+  search field, the rows, and a foot line ("shop · 2 folders · 40 sessions").
+  - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
+    needs you now" when empty, not yellow), the smart groups (Pinned, For review, Working,
+    Unread), then the folders. A folder header names its machine ("web · This Mac").
+  - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
+    pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs,
+    Dashboard).
+  - **Machines:** Needs you, **This project** (machines with this project's folders, or that
+    Auto machine picks for it), **Other machines** (folded). The badge counts only this
+    project's machines' needs. + opens app Settings ▸ Machines.
+  - **Reports:** Cost, Velocity, Cycle time, Achievements.
+  - **Status:** a project group (Autopilot, Connectors, Events) and an **App-wide** group
+    (Runtimes and allowances, Secrets, Accounts, Environment, Your connectors), "Same in
+    every window".
+- **Search** searches only the section on show. When nothing matches, it lists the other
+  sections that match. ⌘K searches everything in the project.
+- **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail
+  shows the list over the page (level 1). Toolbar actions go to ». **Hidden list (⌃⌘S):**
+  the rail and its badges stay, and the column stays at most 760.
+- **The inspector** sits beside the chat from 1060 pt, and opens over it under 1060 pt.
+  ⌥⌘0 shows or hides it.
+- **Toolbar:** 44 high: the title, actions as icon buttons, at most one segmented control,
+  ⋯, the inspector toggle last.
+
+## Keyboard (Approved, #8558, #8581, #8582, #8584, #8589)
+
+| Key | Does |
+|---|---|
+| ⌘1–⌘5 | Sessions, Work, Machines, Reports, Status |
+| ⌃Tab, ⌃⇧Tab | Next or previous section, when the list has focus |
+| ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
+| ⌥1–⌥9 | A chat question's options (as on the web; replaces ⌘1–⌘9) |
+| ⌥⌘F | Show Sessions and its search field |
+| ⌘J | Show Sessions first |
+| ⌘K | Search everything in the project |
+| ⌃⌘S | Hide or show the list |
+| ⌘N, ⇧⌘N, ⌃⌘P | New Session; New Session in Background; the Start in picker |
+| ⌘O, ⇧⌘A, ⇧⌘1 | Open Project…; Add Folder…; Welcome to Dragon Rider |
+| ⌘,, ⌥⌘,, ⌃⌥⌘, | App Settings; Project Settings; Folder Settings |
+| ⌘↩ | The primary of the selected card (never on join, sign-in, lock or channel link) |
+| ⌘L, Delete | Later on a card; dismiss a Notice |
+| ⌥↑, ⌥↓ | Previous or next turn in the transcript |
+| ⌘., ⌥⌘↓ | Stop the agent; open the Now card |
+| ⌘R | Read the page again (Work, Machines, Reports, Status) |
+| ⌥⌘T | Show a chart as a table, or the table as a chart |
+| ← → on a chart | Move between bars |
+| ⌥⌘S, ⌥⌘R, ⌥⌘E, ⌘0 | Cost, Runtimes, Events, Achievements (stay) |
+| Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
+
+The web uses **g then s / w / m / r / t** for the sections, because the browser takes
+⌘1–⌘8. The Remote uses ⌘1–⌘5 with a keyboard on an iPad.
 
 ## Components
 
@@ -49,27 +272,282 @@ Use the standard component for each need. Use Paper tokens when you style it.
 If you need a new component, add it to the shared design system, list it here,
 and explain the need in the pull request.
 
-Swift file paths below start at `Shared/UI` unless given in full. Web file paths
-start at `Web/src/views`. Some entries use a platform control or a shared CSS pattern.
+The table is made from `design/components.json` by `scripts/design.sh gen`: change the file,
+not the table. Swift file paths start at `Shared/UI` and web file paths at `Web/src/views`
+unless given in full. An entry with no file uses a platform control. The tier is the
+parity tier (#2796).
 
-| Need | Mac and Remote | Web |
+`scripts/lint.sh design-tokens` (`scripts/check-design-tokens.py`) allows only the standard
+components (#8628). The `lint` block of `design/components.json` gives each rule's allow-list:
+a button style that is not a Paper one, a toggle style that is not `.switch`, a
+`.confirmationDialog` (use `.heldAlert`), a literal `.opacity(` on a colour, and a raw web
+`<dialog>` (use `Modal` or `Alerts`). The files that draw a standard component are not checked.
+`design/lint-baseline.json` holds the uses that `main` had, as a count per file and rule, and the
+count only goes down: CI fails when a count goes up or a new file has one, and when a count goes
+down, until you lower it in the same pull request with `scripts/lint.sh --baseline design-tokens`.
+Each child of #8607 lowers it for what it moves. A `design-token-ignore <rule>: <reason>` comment
+lets one use through; it is a design-system change, so Alex reviews it (#8626).
+
+<!-- design.sh gen: components -->
+| Component | For | Mac and Remote | Web | States | Tier |
+|---|---|---|---|---|---|
+| Button | An action. | `paper` (`PaperControls.swift`). SwiftUI `Button` with `.buttonStyle(.paper)`. | `button` (`Web/src/styles/base.css`). Native `<button>` with the shared button styles. See `Ask.tsx` and `Cards.tsx`. | normal, hover, pressed, disabled, focused | Core |
+| Prominent button | The primary action; one in each place. | `paperProminent` (`PaperControls.swift`). `.buttonStyle(.paperProminent)`. | `button.prominent` (`Web/src/styles/base.css`). `<button class="prominent">`. | normal, hover, pressed, disabled, focused | Core |
+| Card button | A button whose label wraps. | `paperCard` (`PaperControls.swift`). `.buttonStyle(.paperCard)`, or `.paperProminentCard` for the primary action. | `button` (`Web/src/styles/base.css`). The same `<button>`: its label wraps. | normal, hover, pressed, disabled, focused | Core |
+| Icon button | A compact action with an icon and an accessible name. | `PaperIconButton` (`PaperControls.swift`). `PaperIconButton(title, icon:, shortcut:, isOn:)`: a label and a help tag with its key. `.paperIconButton()` on an icon-only button with its own label; `.paperIconButton(.borderless)` for the native borderless treatment; `.paperIconButton(.inField)` for a glyph in a field, chip or tab. With `paper-sharpened` on: icon 16 in 28 × 28 (24 small), `wash` on hover, `selection` pressed or on (#8721). | `button.icon` (`Web/src/styles/status-marks.css`). `<button class="icon">` with an `Icon` and an `aria-label`. | normal, hover, pressed, disabled, focused | Core |
+| Inline link | Navigation, help, or showing more in a line of text. | `paperLink` (`PaperControls.swift`). A SwiftUI `Link` for a URL, or `.paperLink()` on a `Button` that needs a local action. On iOS it is a borderless button in the tint. | `button.link` (`Web/src/styles/status-marks.css`). An anchor for a URL, or `<button class="link">` for a local action. | normal, disabled, focused | Core |
+| Row | One item in a list. | `paperRow` (`Paper.swift`). `.paperRow()`. Use `.paperRowButton()` on a `Button` with a row label that draws its own surface or selection. `.paperRowButton(pressed: true)` for a list row that shows the wash while a tap opens it on the Remote. Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | `SessionRow` (`SessionRow.tsx`). Reuse `SessionRow` for sessions and `RequestRow` (`RequestRow.tsx`) for requests. | normal, hover | Core |
+| Selection row | A row that the person chooses: the sidebars, the settings rails, the Command Menu and Events. | `PaperSelectionRow` (`PaperControls.swift`). `PaperSelectionRow(inset: 0)` in a settings rail. A sidebar row's mark column, gap and one level's indent are `Paper.SidebarRow`. | `SessionRow` (`SessionRow.tsx`). `chosen` marks the chosen row. | normal, hover, chosen, focused | Core |
+| Paper row | One item in a list, after the Mac redesign (#8722): the sidebar's session, folder and request rows, and the folder page's and Work's item rows at the reading size. It takes the place of Row and Selection row as each surface changes to it. | `PaperRow` (`PaperRow.swift`). `PaperRow(title, icon:, tint:, time:)`, or `lead:` and `trailing:` views of its own. `.paperRowSelected()` and `.paperRowDropTarget()` from the list; `size: .reading` for a page's list. | Not yet: the port epic of #8718. | normal, hover, selected, selected, window behind, unread, place and marks, needs you, indented, drop target, machine offline, folder missing, reading size | Mac only |
+| Group header | The header of a group of rows in a list (#8722): a project, a folder, a smart group, Needs you. | `PaperGroupHeader` (`PaperRow.swift`). `PaperGroupHeader(title, kind:, isExpanded:, count:)`; `PaperGroupHeader.gap` between groups. | Not yet: the port epic of #8718. | project, folder, smart group, needs you, folded, folded, needs you, hover, pinned, machine offline, folder missing, drop target, focused | Mac only |
+| Request card | A question or an approval. | `AskCard` (`Chat/AskCard.swift`). `size: .sidebar` at the top of the sidebar (#8611). Ways to say no are `AskDecline` links on the left; the primary button is last. With `paper-sharpened` (#8723): `askKind(.notice(_:))` for a Notice, `askAnswer(_:)` for answering, a failed answer and answered elsewhere, `askVoiceOverActions(_:)`, and `AskCode` for a code to compare. | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. | waiting, answered, inert | Core |
+| Section | A group of fields or rows with a heading. | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | `.section-head` (`Web/src/styles/status-marks.css`). A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. | normal | Core |
+| Sheet | A form or a choice over the window. | `PaperSheet` (`PaperControls.swift`). On the Mac, a sentence-case title, content and one footer; Cancel before the primary action; `Paper.SheetWidth` for the width. The Remote uses its platform sheet sizes. | `dialog` (`Web/src/styles/sheets.css`). The shared web dialog styles. | open, busy | Core |
+| Banner | A message about a whole pane. | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). | info, success, warning, failure, busy | Core |
+| Field note | A message about one field. | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. | info, warning, failure | Core |
+| Sheet note | A message about a sheet's or a card's action. | `SheetNote` (`Messages.swift`). | `.sheet-note` (`Web/src/styles/sheets.css`). `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. | info, warning, failure | Core |
+| Toast | A short message that goes away by itself. | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). | info, success, failure | Core |
+| Alert | A message that stops the person until they answer. | `heldAlert` (`HeldAlert.swift`). `.heldAlert`, which uses SwiftUI's native alert. | `Alerts` (`MessageKinds.tsx`). `Alerts` and `ask`, which use a native `<dialog>`. | open | Core |
+| Empty state | A pane or a list with nothing in it. | `ContentUnavailableView` (`PaperIcon.swift`). `ContentUnavailableView` with the shared `icon:` initializer. | `.chat.empty` (`Web/src/styles/chat.css`). The `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). | empty | Core |
+| Loading | Data that is not here yet. See [Loading and failed reads](#loading-and-failed-reads). | `WorkPlaceholderRows` (`Work/WorkListStates.swift`). `WorkPlaceholderRows` for a list's first load; a centered `ProgressView` with "Loading…" for a whole page; `SyncedSpinner` (`SyncedSpinner.swift`) for a working mark. | `.spinner` (`Web/src/theme/paper.css`). `<span class="spinner">` beside the words. | first load, refresh | Core |
+| Switch | One setting that is on or off. | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `.switch-row` (`Web/src/styles/sheets.css`). `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words, drawn as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. | on, off, disabled | Core |
+| Picker | One choice from a set. | `ProjectPicker` (`ProjectPicker.swift`). SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects. | `MachinePicker` (`MachinePicker.tsx`). A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines and `ProjectModal` for projects (`ProjectPicker.tsx`). | normal, disabled | Core |
+| Field | Words or a value that the person types. | `LabelTagField` (`LabelTagField.swift`). A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels. | `class="field"` (`Cards.tsx`). A labelled native `<input>` or `<textarea>` in a `<label class="field">`; `base.css` draws it. | normal, focused, disabled, failure | Core |
+| Chip | A short tag on a row: a label, a state or a count. | `LabelChip` (`LabelTagField.swift`). `PageChip` (`UserScope/PageParts.swift`) for a filter chip with its count. | `.chip` (`Web/src/styles/columns.css`). `<span class="chip">`. | normal, attention | Core |
+| Last update | How fresh a page's data is. See [How fresh the data is](#how-fresh-the-data-is). | `LastUpdateText` (`LastUpdateText.swift`). | `LastUpdate` (`LastUpdate.tsx`). `HeadWithUpdate` for a page's heading. | just now, minutes, hours, days | Core |
+| Machine project choices | The projects a machine gets. | `MachineProjectsSection` (`MachineProjectsSection.swift`). In the New machine and Warm pool forms, with native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | `ProjectChoices` (`NewMachineSheet.tsx`). In the New Machine sheet (#7625): a name filter, pages of eight, and Return selects or clears the one available match. | normal, filtered | Mac + web |
+| Stored file preview | A file that the project keeps. | `StoredArtifactPreview` (`Page/StoredArtifactPreview.swift`). On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. The web preview is #8790. | document, image, PDF, text, other | Mac + web |
+| Settings section | A group of settings with a heading, on a settings page. | `PaperSettingsSection` (`PaperSettings.swift`). In place of `Form` + `Section` on a settings page (#8725): a sentence-case header, the rows on one raised card with a rule between them, and a note under it. Mac first: the tier goes to Core in the port epic of #8718. | Not yet: the port epic of #8718. | normal | Mac only |
+| Settings row | One setting: the label on the left, a help line under it, the control on the right. | `PaperSettingsRow` (`PaperSettings.swift`). A switch (`isOn:`), a checkbox before the words (`checked:`), a radio group or a segmented control (`selection:` and `style:`), or a control of your own. `PaperSettingState`: locked (a lock and who set it), saving (a spinner after the control), failed (the caller puts the value back, and a field note says why). Mac first: the tier goes to Core in the port epic of #8718. | Not yet: the port epic of #8718. | off, on, focused, locked, saving, failed, checkbox, radio group, segmented | Mac only |
+| Notice or transcript row | One entry in a chat. | `TranscriptRow` (`Chat/TranscriptRows.swift`). `TranscriptRow` and `TurnView`. | `EntryRow` (`chat/Rows.tsx`). `EntryRow` and `TurnView`. | normal, working, failure | Core |
+<!-- /design.sh gen -->
+
+### Approved components (#8585)
+
+This table replaces the one above when the build epics write `design/components.json`. The
+Mac names come first; the web and the Remote follow in the port epic #8560.
+
+| Component | Mac | Change from today |
 |---|---|---|
-| Button | SwiftUI `Button` with `.buttonStyle(.paper)` or `.buttonStyle(.paperProminent)` for the primary action. For labels that wrap, use `.paperCard` or `.paperProminentCard` (`Paper.swift`). | Native `<button>` with the shared button styles. Use `.prominent` for the primary action. See `Ask.tsx` and `Cards.tsx`. |
-| Row | Use `.paperRow()` for a Paper row and `PaperSelectionRow` for the selected sidebar background (`Paper.swift`). Reuse `RequestRowLabel` for a request (`ApprovalViews.swift`). | Reuse `SessionRow` (`SessionRow.tsx`) for sessions and `RequestRow` (`RequestRow.tsx`) for requests. |
-| Card | `AskCard` for a question or an approval (`Chat/AskCard.swift`). | `Ask` (`Ask.tsx`). See the question and approval cards in `Cards.tsx`. |
-| Section | SwiftUI `Section` in a `Form` or `List`. See `SignIn/SignInsSection.swift`. | A labelled `<section>` with a `.section-head` heading. See `MachineSetup.tsx`. |
-| Picker | SwiftUI `Picker` for a set of choices. Reuse `ProjectPicker` for projects (`ProjectPicker.swift`). | A labelled `<select>` for a set of choices. Reuse `MachinePicker` for machines (`MachinePicker.tsx`) and `ProjectModal` for projects (`ProjectPicker.tsx`). |
-| Switch | SwiftUI `Toggle` with `.toggleStyle(.switch)` and its label shown (on the Remote, the default style). See the On hold switch in `Work/WorkTimelineView.swift`. | `<label class="switch-row"><input type="checkbox" role="switch">` and the label's words. `base.css` draws it as a track and a knob, the accent when it is on (#8020). See `WorkTimeline.tsx`. |
-| Machine project choices | `MachineProjectsSection` in the New Machine and Warm Pool forms. It uses native checkboxes and `LastUpdateText`. New Machine also has a name filter and shows up to eight project rows at a time. Press Return in the filter to select or clear a single available match. | See #7625. |
-| Empty state | `ContentUnavailableView` with the shared `icon:` initializer (`PaperIcon.swift`). | Use the `.chat.empty` pattern for an empty pane (see `Review.tsx`). Reuse `EmptyFolders` for the folder list (`NewFolder.tsx`). |
-| Stored file preview | On Mac, `StoredArtifactPreview` uses the document and image views, system PDF view, and selectable text. It shows a download message for other formats. | See #5958 for the Mac preview. |
-| Field | A labelled SwiftUI `TextField` or `SecureField`. Reuse `LabelTagField` for labels (`LabelTagField.swift`). | A labelled native `<input>` or `<textarea>` with the `.field` pattern. See `Cards.tsx`. |
-| Field note | `FieldNote` (`Messages.swift`). | `FieldNote` (`MessageKinds.tsx`). Give the note an ID and use the [screen reader rules](#screen-readers) below. |
-| Sheet note | `SheetNote` (`Messages.swift`). | `.sheet-note` in the sheet. See `AddMachineDialog.tsx`. |
-| Banner | `PaneBanner` (`Messages.swift`). | `MessageBanner` (`MessageKinds.tsx`). |
-| Toast | `Toast` (`Messages.swift`). | `Toasts` (`MessageKinds.tsx`). |
-| Alert | `.heldAlert` (`Shared/UI/HeldAlert.swift`), which uses SwiftUI’s native alert. | `Alerts` and `ask` (`MessageKinds.tsx`), which use a native `<dialog>`. |
-| Notice or transcript row | `TranscriptRow` and `TurnView` (`Chat/TranscriptRows.swift`). | `EntryRow` and `TurnView` (`chat/Rows.tsx`). |
+| Button | `.paper` | `radius.control` 7 (was a capsule), the `edge` colour (was `rule`) |
+| Primary button | `.paperProminent` | The `accent` fill with `on-accent` words, semibold; at most one, last |
+| Destructive button | `.paper` + `role: .destructive` | New row: `tint.failure` words, never a red fill |
+| Link | `AskDecline` | New row (was in Request card): accent words, no edge; never starts work |
+| Icon button | `PaperIconButton` | **New:** today's plain icon buttons |
+| Menu and split button | `Menu` + `.paper` | New row |
+| Card button | `.paperCard` | — |
+| Row, Selection row | `PaperRow` | **Merged** from `.paperRow()` and `PaperSelectionRow` (#8583) |
+| Group header | `PaperGroupHeader` | **New** (#8583) |
+| Request card | `AskCard` | Two sizes, two kinds (#8581) |
+| Switch, Checkbox, Radio group | `Toggle`, `Picker(.radioGroup)` | Checkbox and Radio group rows are new |
+| Picker, Segmented | `Picker`, `ProjectPicker` | Segmented row is new; `ProjectPicker` only in Folder Settings ▸ Move… |
+| Field, Search field | `TextField`, `SecureField`, `TextEditor`, `.searchable` | States |
+| Popover, Help tag | `.paperPopover`, `.helpTag` | New rows (built in #8724) |
+| Sheet, Settings sheet | `PaperSheet` | The `settings` width 820; a foot link; busy and failed states |
+| Alert | `heldAlert` | — |
+| Banner, Field note, Sheet note, Toast | `Messages.swift` | A Needs you kind; Undo time |
+| Empty state, Loading, Last update | as now | — |
+| Settings section and row | `PaperSettingsSection`, `PaperSettingsRow` | **New** (from `Form` + `Section`) |
+| Toolbar | the unified toolbar + `PaperIconButton` | New row |
+| Stat tile, Bar chart, Meter | (Reports, Status) | **New** (#8584) |
+
+### Buttons (Approved, #8585)
+
+| Kind | Anatomy | Use |
+|---|---|---|
+| Standard `.paper` | 24 high, `radius.control` 7, padding 0 × 10, `supporting`, `raised`, 1 pt `edge` | Every action that is not the primary. |
+| Primary `.paperProminent` | The same size, `accent` fill, `on-accent` words, semibold | At most one in a place; it is last. |
+| Destructive | `tint.failure` words; an icon only when it helps (`trash-2`); never a red fill | Remove, Delete, Start a New Lock. |
+| Menu | Words + `chevron-down` 12 | Later ▾, a choice of answers. |
+| Split | Primary + menu, a rule between | Approve ▸ Approve for This Session. |
+| Link | `accent` words, no edge, underline on hover | The ways to say no or not now, help, "Show all". |
+| Icon only `PaperIconButton` | Icon 16 in 28 × 28 (24 in a row), `secondary`; hover `wash`, pressed `selection`; a toggle that is on: `selection` + `accent` icon | The toolbar, a row's hover controls. A label, and a help tag with its key. |
+| Card `.paperCard` | `radius.card` 10, the words wrap | An option row in a question. |
+
+- **States:** normal, hover (`wash`), pressed (`selection`), focused (the focus ring), off
+  (the reason in the help tag), busy (a spinner of 12 and the verb, "Adding…"; the width
+  stays; the other buttons are off).
+- **Sizes:** regular 24; small 20 in a row, a table or a strip; large 28 only for an empty
+  state's one way forward. A hit area of 24 × 24 or more. With a large text size a button
+  grows; its words are never cut.
+- **Order:** links on the left; at most two buttons on the right; the primary last. In a
+  sheet: Cancel, then the primary.
+- **Built on the Mac (#8720), behind `paper-sharpened`:** `.paper`, `.paperProminent` and the
+  card styles draw this look while the flag is on (`PaperSharpenedButton`,
+  `Shared/UI/PaperControls.swift`); `Menu { … } label: { PaperMenuLabel("Later") }.paperMenu()`;
+  `PaperSplitButton`; `.paperBusy(isOn, verb: "Adding…")`; `AskDecline` underlines on hover.
+  The gallery draws each button state twice, today's and sharpened.
+- **Icon buttons built on the Mac (#8721), behind `paper-sharpened`:** `.paperIconButton()` draws
+  `PaperIconButtonStyle` while the flag is on, so every icon-only button in a pane, a strip or a
+  row's hover controls takes this look; `.paperIconButton(isOn:)` is a toggle. A new one is
+  `PaperIconButton("Reload", icon: "arrow.clockwise", shortcut: KeyboardShortcut("r"))`, with its
+  label and the help tag "Reload (⌘R)". A glyph in a field, a chip, a tab or a picture keeps
+  today's look with `.paperIconButton(.inField)`.
+- **The window toolbar's icon buttons (#8866), behind `paper-sharpened`:** `.paperToolbarButton(isOn:)`
+  on each toolbar button draws `PaperIconButtonStyle`, icon only, and `.paperToolbarBackground()` on
+  its `ToolbarItem` or `ToolbarItemGroup` takes away the system's shared glass under it. Keep
+  `Image(toolbarIcon:)` for the icon. With the flag off, the system draws them as before. A split
+  menu (New), a picker, the system's sidebar button and a button with words keep the system's look.
+
+### Controls (Approved, #8585)
+
+- **Switch** (`Toggle` + `.switch`, label shown, #8617): one setting that applies at once.
+  Label on the left, a help line under it, the switch on the right. States: off, on,
+  focused, locked (a lock and who set it: "Set by the policy of Acme"), saving (a spinner
+  after it), failed (it goes back, and a field note says why).
+- **Checkbox** (`.checkbox`): to pick items in a list. **Radio group**: one of 2–5 choices
+  that need words. **Segmented**: at most one in a toolbar.
+- **Built on the Mac (#8725):** `PaperSettingsSection` and `PaperSettingsRow`
+  (`Shared/UI/PaperSettings.swift`) draw a settings page's groups and rows: a switch, a
+  checkbox, a radio group or a segmented control, each with a `PaperSettingState` (locked,
+  saving, failed). The settings epic moves Settings to them, behind `paper-sharpened`.
+- **Field:** 26 high, the label always shown, checked on blur or on the primary; a failed
+  field has the failure edge and a field note.
+- **Menus** are the system's own. An item that cannot run is off, not hidden.
+- **Popover:** level 1, at most one primary, never more than 2 fields. On the Mac,
+  `.paperPopover` (`Shared/UI/PopoverAndHelpTag.swift`, #8724) puts the content on `raised`
+  with `space.l` padding; the system draws the arrow, the shadow and the motion.
+- **Help tag:** the system's tool tip. Every icon-only control and every off control has
+  one: its name, its key, and why it is off. On the Mac, `.helpTag(name, key:, off:)`
+  writes "Archive (⌘⌫)", with the reason on a second line.
+
+### Rows and group headers (Approved, #8583)
+
+**`PaperRow`** is every row in a list: session, folder, request, For review, page, machine,
+work item, inspector rows.
+
+- `row.height` 28 (one line) or `row.height-two-line` 46; `radius.row` 6; padding `space.s`.
+- Lead mark 16. Title `supporting` (semibold when unread). Place `fine` tertiary, at most
+  40 % of the line. Marks 12 tertiary, at most 3. Time `fine` tertiary, never cut. An indent
+  is 16 a level, at most 3 levels.
+- **Sidebar session rows are one line.** Only a row that waits on you, a move, a failed
+  action or a search match in the text has a second line. "What it said" goes to the help
+  tag and the folder page.
+- **States:** hover `wash`; selected `selection` + the 3 pt accent bar (tertiary when the
+  window is behind); drop target a 2 pt accent line, no fill; an offline machine `cloud-off`
+  + words in tertiary (no opacity, no red); a missing folder `folder-x` + "Folder is
+  missing".
+- **Reading size** (the folder page's agent list, Work item rows): 46 or more, title
+  `reading`, up to 2 lines of what it said, chips on line 3, at most 760 wide.
+- **Work item row (#8584):** the forge glyph in its `forge.*` colour, the title and at most
+  3 label chips; line 2 the facts and the cost; on the right at most 3 marks (who waits,
+  the only yellow; checks; the review word).
+- **Machine row (#8584):** a second line only when it needs you, is being made, or failed.
+
+**`PaperGroupHeader`:** 28 pt, `label` step, a chevron of 12 in the lead column, the count
+on the right, 8 pt between groups, sentence case. Projects in `ink`; folders and smart
+groups in `secondary`; Needs you in `tint.attention`, the only yellow header. On hover:
+New Session (+) and the folder menu (…). Folded: its contents on one line ("1 working · 1
+unread").
+
+**Search** filters in place: a match is semibold on `well` with a 2 pt accent line under
+it; a text match gets a second line; counts say "2 of 15"; archived matches fold at the
+end; "More matches on …"; no match is `ContentUnavailableView` and names an offline machine
+that was not searched.
+
+**Drag and drop:** reorder pins; a drop on Pinned pins; files go to the drop box; a folder
+from Finder is added to the project. The dragged row lifts (level 1); a 2 pt insertion
+line and a note line say what the drop does.
+
+**Menus:** groups in the order open · state · how it shows · organise · archive · files.
+Mark as Unread for every session. "Export Sessions…", "Import Sessions…", "Archive
+Folder…". A smart group header has a menu (Fold All Groups, Hide, Sidebar Settings…).
+
+### Cards (Approved, #8581)
+
+**One card, `AskCard`,** for every request and notice: the 7 sidebar cards (join,
+sign-in, machine lock and recovery key, secret offer, channel link, cap reached,
+achievement) and the chat's asks (question, permission, approval, archive ask, form,
+hand-off, sandbox and policy stops).
+
+- **Two sizes:** compact in the sidebar (274 at `sidebar.width` 290, `space.m` inside,
+  title `supporting` semibold) and full in the chat (up to 760, `space.l` inside, title
+  `reading` semibold). `radius.card` 10, `raised` + `rule`, no shadow, the 3 pt state edge
+  (see [Edges](#edges)).
+- **Two kinds:** **Ask** (edge `tint.attention`, counts in the Sessions and Dock badges)
+  and **Notice** (edge `rule`, the icon in its own tint, never counts). Cap reached and
+  the achievement are Notices.
+- **One foot:** Deny / Skip / Dismiss / Cancel, then Later ▾, as links on the left; at
+  most two buttons on the right, the primary last. On a secret offer, Keep Yours is the
+  primary.
+- **Five states:** loaded; answering (spinner + verb); failed answer (a sheet note above
+  the foot); answered elsewhere (a settled line for 4 s, then it leaves); dismissed or
+  answered here (a toast, Undo for a dismiss). In the chat an answer becomes a Line.
+- **VoiceOver:** the state first, then title, source and body; actions as custom actions;
+  codes spelt out.
+- **Needs you:** at most 3 cards (1 on a phone); the rest fold under "N more requests".
+- **Built on the Mac (#8723), behind `paper-sharpened`:** `AskCard` draws this look while
+  the flag is on: `size: .sidebar` is the compact size; `.askKind(.notice(.failure))` makes
+  a Notice; `.askAnswer(.answering(verb:))`, `.failed(_:)` and `.answeredElsewhere(_:)`
+  (with `onSettled`, which takes the card away after 4 s) are the states; answered here
+  and dismissed are a `Toast`. `.askVoiceOverActions(_:)` gives the rotor the foot's
+  actions; `AskCode` is a code to compare. The gallery's sharpened Request card pictures
+  show each size, kind and state. The sidebar cards and the chat's asks move to it in #8559
+  and the chat epic.
+
+### Chat (Approved, #8582, #8586)
+
+The five families stay: **Strip, Line, Object, Ask, Now**.
+
+| Part | Rule |
+|---|---|
+| Column | Centred, at most `reading.width` 760, `space.xl` at each side. A table or a code well can reach into the margins (#3895). |
+| Prose | `reading`, line 1.5, the reading spacing. 14 between the parts of a turn; `space.xxl` and a `rule` between turns. |
+| Motion | Nothing in the transcript moves except the spinner and `motion.quick` on hover. A fold opens with no animation (#5189). |
+| Your message | Not a card: a `well` at the right, `radius.card` 10, `space.m`, at most 600 wide, a meta line under it. States: sent; sending (dashed); **not sent** (`line.failure` edge, the reason, Try Again, Edit); queued (Send Now, Edit, Remove). |
+| Agent reply | Prose on the ground. "From the app" and other agents' messages are named. Streaming has no caret, no blink, no fade-in; the Now card says "Writing a reply". |
+| Tool calls | Lines. A run shows counts by kind and a spinner while it runs. A failure says "Failed:" in red with the exit code. Results open in a `well` of one height, **260**, with "Show all N lines" and Open in Terminal. Labels "Input" and "Output". |
+| Diff | A raised box with a rule; its head has the path, +N −N and Open in Changes. Each line has a + or − sign as well as the `diff.*` colours. It folds after **40 lines**. |
+| Plan | A Line that opens to its steps; each step has an icon and a word for its state. |
+| Artifacts, Turn changes | Objects: preview 44, name, kind, ⋯. A gone file shows `file-x` and words. |
+| Events and errors | A Line with a bold head, a quiet detail and one action. A runtime note has the head "Note". Sandbox and policy stops are full-size Ask cards. |
+| Strips | One at a time, under the toolbar, an orange icon, words, at most 2 buttons and "+N more". A Strip never pushes the transcript. Cost and allowance stops are Strips. |
+| Turn | The head is your message and "#n · time" (a VoiceOver heading). A foot line shows the ending, the time it took, the steps and the changes, with no cost. The live turn has no foot. |
+| Now card | On `ground` with a rule, one line. It opens to leases, background jobs and the plan's current step. Only "Waiting for you" is yellow. |
+| Prompt bar | Level 1, `radius.floating` 16, 760 wide, the field `reading`. Tools: Attach, model, level, folder pill, context meter, Dictate, Send. While the agent works: Stop (⌘.) and a Queue pill. Suggestions (`/`, `@`) are a level-1 list of 28 pt rows. Attachment chips: `well`, 28 high, a labelled Remove, uploading and failed states. Refusal notes have an icon and no fill. |
+| Long | Load Steps, the find bar (⌘F, level 1), Go to the End (level 1). |
+| Inspector | "Inspector". 8 icon-only panes with labels and ⌥⌘1–⌥⌘8. Every pane uses `PaperRow` and the standard loading, empty and failed states. Changes has Previous Change / Next Change in words. |
+
+### Pages (Approved, #8584, #8587, #8588)
+
+- **Page head:** a scope line, the range, Last update. Reports carry a locked project chip
+  first in the filter bar.
+- **Stat tile:** a key, the value (22, semibold, tabular figures), a detail. VoiceOver
+  reads "This month, $612, 30 days, Nov 6 to Dec 5". Tiles go 2 across under 860 pt.
+- **Bar chart (one shape):** `chart.1`, a 2 pt gap, `radius.bar`, a dashed average or P85
+  rule with its value written on it, a hover tip, and **Show as Table** on every chart. One
+  element with a summary for VoiceOver; each bar is a child.
+- **Tokens chart:** stacked `chart.1`–`chart.3` with a legend and Show as Table (`chart.3`
+  is under 3:1 in light); cache reads as words.
+- **Timeline:** one hue (`chart.1`), one band per goal: solid for closed children, outline
+  for open ones, a dashed forecast; the Now line in the accent. Under 860 pt, a list of
+  cards.
+- **Allowance meter:** it fills with what is used, and the words say what is left. `accent`,
+  `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words.
+- **Connector row:** a health icon, the name and its kind, the health line, one action.
+- **Need card:** the Ask card on top of the machine page, one fix, and the working, failed
+  and settled states.
+- **Autopilot card:** On · High only · Off, and Paused. **Next** rows: place, title,
+  detail, the state with its reason, at most one fix.
+- **States on every page:** refreshing (the rows or bars stay, "Updating…", "Reading 7 of
+  12 machines…"); first load (the shape of 6 rows, tiles or bars); a failed update (a
+  banner with Try Again, the last values stay with their age, no rail badge); an offline
+  machine (a warning strip that says what is missing); empty (an icon of 28, a title, one
+  line in the project's words, at most one action).
+
+### Sheets and settings (Approved, #8585)
+
+- **Sheet** (`PaperSheet`, level 2): `raised`, `radius.floating`, `shadow.sheet`, over
+  the dimmed window (`scrim`), with the system's motion. Widths `narrow` 420, `regular`
+  520, `wide` 640, and `settings` 820 for a sheet with a rail. Padding `space.xl`, gap
+  `space.m`.
+- **Title:** action + object in sentence case. **Foot:** one link on the left, Cancel, then
+  the primary. States: busy, failed (a sheet note, the choices stay, Try Again), warning.
+- **Alerts** only for what cannot be undone.
+- **Settings** apply at once and close with Done. The settings rail is 220: a search field,
+  then `PaperGroupHeader` + `PaperRow` with the grey selection and the 3 pt bar (this
+  replaces the accent fill). A count is yellow only when it needs you. States: empty,
+  failed, a search with no match (it names other places to look), narrow at 860 × 600.
 
 ## Colour
 
@@ -82,6 +560,7 @@ Mac window and the iPhone and iPad app hold the same value.
 |---|---|---|---|---|---|
 | ground | `--paper-ground` | `Paper.ground` | `#fcfbf9` | `#1a1a19` | The page every column sits on: near-white paper. |
 | sidebar | `--paper-sidebar` | `Paper.sidebar` | `#f8f7f4` | `#171716` | The folders column, one small step from the page; a rule sets it apart. |
+| rail | `--paper-rail` | `Paper.rail` | `#f3f2ee` | `#141413` | The section rail: one step darker than the sidebar, with a rule between them. Every text colour clears 4.5:1 on it. |
 | raised | `--paper-raised` | `Paper.raised` | `#ffffff` | `#212120` | Cards, the prompt bar, menus, sheets. Set apart by a rule, not a shadow. |
 | well | `--paper-well` | `Paper.well` | `#f6f5f2` | `#262625` | What is set into the page: code, your own message, a filled field. |
 | wash | `--paper-wash` | `Paper.wash` | `#f1f0ec` | `#2e2e2c` | Hover; a pressed quiet button. |
@@ -104,6 +583,7 @@ Mac window and the iPhone and iPad app hold the same value.
 | label.issue | `--label-issue` | `Paper.issue` | `#0c6278` | `#73cbe0` | A label naming an issue, #12. |
 | label.pull | `--label-pull` | `Paper.pull` | `#6c3cae` | `#bea3f2` | A label naming a pull request, P#12. |
 | on-fill | `--paper-on-fill` | `none: SwiftUI's Color.white` | `#ffffff` | `#ffffff` | What is drawn on a filled mark: a state's badge, a swipe's action. |
+| on-accent | `--paper-on-accent` | `Paper.onAccent` | `#ffffff` | `#1a1918` | The words on the accent's fill: the primary button. 4.5:1 or more on the accent, light and dark. |
 | scrim | `--paper-scrim` | `none: SwiftUI's Color.black` | `#000000` | `#000000` | Behind a sheet or a viewer, mixed with transparent to the strength it needs. |
 | forge.open | `--forge-open` | `Paper.forgeOpen` | `#1a7f37` | `#3fb950` | Open; a check that passed; running. |
 | forge.done | `--forge-done` | `Paper.forgeDone` | `#8250df` | `#a371f7` | A closed issue, a merged pull request. |
@@ -131,12 +611,38 @@ Mac window and the iPhone and iPad app hold the same value.
 | code.function | `--code-function` | `InkValues.function` | `#5b4bb5` | `#b3a6f0` | A function. |
 | code.property | `--code-property` | `InkValues.property` | `#52627a` | `#bac5d7` | A property. |
 | code.punctuation | `--code-punctuation` | `InkValues.punctuation` | `#5e6470` | `#a9b2bd` | Punctuation and operators. |
+| chart.1 | `--chart-1` | `Paper.chart1` | `#2a78d6` | `#3987e5` | Every one-series chart, Input, the Timeline's bands. |
+| chart.2 | `--chart-2` | `Paper.chart2` | `#eb6834` | `#d95926` | Output. |
+| chart.3 | `--chart-3` | `Paper.chart3` | `#1baf7a` | `#199e70` | Cache writes. Under 3:1 on ground in light, so its chart has a legend and a table view. |
 | timeline.plot | `--timeline-plot` | `none: WorkTimelinePane.plot` | `#ffffff` | `#0d1429` | The plot behind the lines. |
 | timeline.faint | `--timeline-faint` | `none: WorkTimelinePane.faint` | `#8c8c8c` | `#999999` | The axis's marks. |
 | timeline.trunk | `--timeline-trunk` | `none: WorkTimelinePane's trunk` | `#999999` | `#e7e8ea` | The trunk every feature leaves from. |
 | timeline.release | `--timeline-release` | `none: WorkTimelinePane's release` | `#000000` | `#ffffff` | A release's ring on the trunk. |
 | timeline.now | `--timeline-now` | `none: WorkTimelinePane.nowGrey` | `#8c8c8c` | `#8c8c8c` | The Now line. |
+| timeline.feature.blue | `--timeline-feature-blue` | `Paper.timelineBlue` | `#007aff` | `#007aff` | A feature's blue. |
+| timeline.feature.purple | `--timeline-feature-purple` | `Paper.timelinePurple` | `#af52de` | `#af52de` | A feature's purple. |
+| timeline.feature.pink | `--timeline-feature-pink` | `Paper.timelinePink` | `#ff2d55` | `#ff2d55` | A feature's pink. |
+| timeline.feature.orange | `--timeline-feature-orange` | `Paper.timelineOrange` | `#ff9500` | `#ff9500` | A feature's orange. |
+| timeline.feature.green | `--timeline-feature-green` | `Paper.timelineGreen` | `#34c759` | `#34c759` | A feature's green. |
+| timeline.feature.teal | `--timeline-feature-teal` | `Paper.timelineTeal` | `#30b0c7` | `#30b0c7` | A feature's teal. |
+| timeline.feature.indigo | `--timeline-feature-indigo` | `Paper.timelineIndigo` | `#5856d6` | `#5856d6` | A feature's indigo. |
+| timeline.feature.mint | `--timeline-feature-mint` | `Paper.timelineMint` | `#00c7be` | `#00c7be` | A feature's mint. |
+| timeline.feature.brown | `--timeline-feature-brown` | `Paper.timelineBrown` | `#a2845e` | `#a2845e` | A feature's brown. |
+| timeline.feature.cyan | `--timeline-feature-cyan` | `Paper.timelineCyan` | `#32ade6` | `#32ade6` | A feature's cyan. |
+| timeline.feature.red | `--timeline-feature-red` | `Paper.timelineRed` | `#ff3b30` | `#ff3b30` | A feature's red. |
+| timeline.feature.grey | `--timeline-feature-grey` | `Paper.timelineGrey` | `#8e8e93` | `#8e8e93` | An epic with no feature, or on hold. |
 <!-- /design.sh gen -->
+
+### New colours (Approved, #8580, #8584, #8585)
+
+`rail`, `chart.1`–`chart.3` and `on-accent` are in the Colour table above (#8719).
+`DesignTokensTests` checks that every text colour clears 4.5:1 on `rail`, and that
+`on-accent` clears 4.5:1 on `accent` in light and dark: it is white in light and the ink's
+`#1a1918` in dark, because white on the dark accent `#86b4ff` is only 2.1:1.
+
+The chart colours pass the `dataviz` validator on `ground` and `raised`, light and dark
+(worst colour-blind pair ΔE 9.1 light, 8.4 dark). After these land, the `timeline.*`
+colours go: the Timeline draws in `chart.1`.
 
 ## Shape
 
@@ -144,15 +650,21 @@ Mac window and the iPhone and iPad app hold the same value.
 | Token | CSS | Swift | Value | For |
 |---|---|---|---|---|
 | code | `--radius-code` | `Paper.Radius.code` | `5px` | Code, inline and in a block. |
+| row | `--radius-row` | `Paper.Radius.row` | `6px` | A row, and the rail's chosen item. |
 | control | `--radius-control` | `Paper.Radius.control` | `7px` | Chips, the rail, inputs. |
 | card | `--radius-card` | `Paper.Radius.card` | `10px` | Rows, wells, cards. |
 | floating | `--radius-floating` | `Paper.Radius.floating` | `16px` | Sheets, menus, and the prompt bar. |
+| bar | `--radius-bar` | `Paper.Radius.bar` | `2px` | A bar in a chart: a little round at the corners, square in shape. |
 | pill | `--radius-pill` | `Paper.Radius.pill` | `99px` | A state badge: round ends. |
 | shadow.floating | `--shadow-floating` | `Paper.Shadow.floating` | `0 4px 12px rgb(26 25 24 / 10%)`; dark `0 4px 12px rgb(0 0 0 / 40%)` | Menus, the prompt bar, toasts, with a rule line. |
 | shadow.sheet | `--shadow-sheet` | `Paper.Shadow.sheet` | `0 12px 32px rgb(26 25 24 / 18%)`; dark `0 12px 32px rgb(0 0 0 / 55%)` | Sheets and dialogs, over a dimmed page. |
 | focus.width | `--focus-width` | `Paper.Focus.width` | `2px` | The ring's width. |
 | focus.gap | `--focus-gap` | `Paper.Focus.gap` | `2px` | The gap between the control and the ring. |
 <!-- /design.sh gen -->
+
+**Approved (#8580):** **`radius.row` 6** (in the table above, #8719) is for rows and the
+rail's chosen item. `card` 10 is then for cards and wells only, not rows; `control` 7 is
+also for every button.
 
 ### Edges
 
@@ -164,21 +676,131 @@ a 3px bar cannot have the card's radius, so it stops before the corners.
 
 - **Web:** `box-shadow: inset 3px 0 0 var(--tint-…)` on the card, with its border radius.
   Not `border-left`, which makes a diagonal join with the other borders at the corners.
-- **Swift:** `.paperEdge(color, cornerRadius:)` (`Shared/UI/Paper.swift`) after the card's
+- **Swift:** `.paperEdge(color, cornerRadius:)` (`Shared/UI/PaperControls.swift`) after the card's
   border.
 
 A picked row (`selection`) keeps its accent bar clipped to the row's shape (#5237): a row
 is not a card, and its radius is small.
 
+## Space
+
+Padding, gaps and a sheet's width come from these tokens (#8608), in place of a number of
+the screen's own: Swift `Paper.Space` and `Paper.SheetWidth`, CSS `var(--space-…)` and
+`var(--sheet-width-…)`. The space scale is in steps of 4px. Use the step the row says; when
+no row says it, use the nearest step. A sheet takes one of the three widths; its height comes
+from its content.
+
+<!-- design.sh gen: space -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| space.xs | `--space-xs` | `Paper.Space.xs` | `4px` | Between an icon and its words; inside a chip. |
+| space.s | `--space-s` | `Paper.Space.s` | `8px` | Between the parts of a row or a control group. |
+| space.m | `--space-m` | `Paper.Space.m` | `12px` | Inside a row or a small card (a sidebar card). |
+| space.l | `--space-l` | `Paper.Space.l` | `16px` | Inside a card or a toast; between the groups of a pane. |
+| space.xl | `--space-xl` | `Paper.Space.xl` | `20px` | Inside a sheet or a dialog: its edge to its content. |
+| space.xxl | `--space-xxl` | `Paper.Space.xxl` | `24px` | Between the sections of a sheet or a pane. |
+| space.xxxl | `--space-xxxl` | `Paper.Space.xxxl` | `32px` | Around an empty state; the edge of a wide page. |
+| sheet-width.narrow | `--sheet-width-narrow` | `Paper.SheetWidth.narrow` | `420px` | A sheet that asks one thing: a confirmation, a name, one field. |
+| sheet-width.regular | `--sheet-width-regular` | `Paper.SheetWidth.regular` | `520px` | A sheet with a form: set-up, a connector, a new session. |
+| sheet-width.wide | `--sheet-width-wide` | `Paper.SheetWidth.wide` | `640px` | A sheet with a list or a long form: settings pages, a picker of many items. |
+| sheet-width.settings | `--sheet-width-settings` | `Paper.SheetWidth.settings` | `820px` | A sheet with a rail: Project Settings. |
+<!-- /design.sh gen -->
+
+### Sizes (Approved, #8580, #8585)
+
+The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…)`.
+`sheet-width.settings` (820, a sheet with a rail: Project Settings) is in the Space table above.
+
+<!-- design.sh gen: size -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| row.height | `--size-row-height` | `Paper.Size.rowHeight` | `28px` | A one-line row in the sidebar or a list. |
+| row.height-two-line | `--size-row-height-two-line` | `Paper.Size.rowHeightTwoLine` | `46px` | A row with a second line: a request, a machine. |
+| rail.width | `--size-rail-width` | `Paper.Size.railWidth` | `56px` | The section rail. |
+| rail.item-width | `--size-rail-item-width` | `Paper.Size.railItemWidth` | `40px` | A rail button: icon 20, the label under it in fine. |
+| rail.item-height | `--size-rail-item-height` | `Paper.Size.railItemHeight` | `44px` | A rail button's height. |
+| sidebar.width | `--size-sidebar-width` | `Paper.Size.sidebarWidth` | `290px` | The sidebar column. |
+| sidebar.width-min | `--size-sidebar-width-min` | `Paper.Size.sidebarWidthMin` | `240px` | The narrowest the sidebar column gets. |
+| sidebar.width-max | `--size-sidebar-width-max` | `Paper.Size.sidebarWidthMax` | `360px` | The widest the sidebar column gets. |
+| reading.width | `--size-reading-width` | `Paper.Size.readingWidth` | `760px` | The widest a transcript, a doc or a page's column gets. |
+<!-- /design.sh gen -->
+
+The window's break points are rules, not tokens: under **860 pt** the list hides; under
+**1060 pt** the inspector opens over the chat; under **700 pt** a split page (Goals, Lanes)
+shows the list or the detail.
+
 ## Depth and focus
 
-The `shadow` and `focus` rows are in the table above: `shadow.floating` for a menu, the
+The `shadow` and `focus` rows are in the Shape table above: `shadow.floating` for a menu, the
 prompt bar and a toast, `shadow.sheet` for a sheet or a dialog, and a focus ring of
 `focus.width` in the accent, `focus.gap` from the control.
+
+**Approved (#8580): three levels of elevation, no more.**
+
+| Level | What | How |
+|---|---|---|
+| 0 · page | Ground, rail, sidebar, rows, cards, wells, the transcript, pills (also the pills in the prompt bar) | No shadow. A `rule` sets parts apart. A card is `raised` with a rule. A pill is `.paperPill()`: `raised`, a rule, no shadow (#8918). |
+| 1 · floating | The prompt bar, menus, popovers, toasts, suggestions, the find bar, a list or inspector over the page, a dragged row | `raised`, a rule, `shadow.floating`. |
+| 2 · modal | Sheets, alerts, Open Project… | `raised`, `shadow.sheet`, over a dimmed page (`scrim`). |
+
+A capsule that floats over the page (Jump to end, a "3 new" button, the meeting capsule) is level 1. The design lint's `pill-shadow` rule fails on `.paperRaised(in: .capsule)` unless a `design-token-ignore pill-shadow:` comment says what it floats over.
 
 The web uses sharp inset shadows for rules that follow corners or leave the layout in
 place. Their tokens are in the `web` group in `design/tokens.json`. The web uses gradient
 tokens to draw the spinner, show context use and hatch the queue wait in build reports.
+
+## Icons (Approved, #8580)
+
+Lucide at a 1.5 stroke (`Image(icon:)`, `design/icons.json`; `Image(toolbarIcon:)` in a
+toolbar). Sizes: **12** in a group header (chevron, pin) and a row's marks, **16** in a row,
+a button and the toolbar, **20** in the rail, **28** in an empty state. An icon takes the
+colour of its text; a state's icon takes its tint. An icon-only control has a label and a
+help tag.
+
+## Motion (Approved, #8580)
+
+Few and short; nothing moves without a reason. No bounce, no spring overshoot.
+
+<!-- design.sh gen: motion -->
+| Token | CSS | Swift | Value | For |
+|---|---|---|---|---|
+| motion.quick | `--motion-quick` | `Paper.Motion.quick` | `120ms ease-out` | Hover, press, a badge that changes. |
+| motion.standard | `--motion-standard` | `Paper.Motion.standard` | `200ms ease-in-out` | A group that folds, a rail section that changes (a cross-fade, no slide), a banner that comes or goes, a settled card that leaves. |
+<!-- /design.sh gen -->
+
+**motion.sheet** is the system's own motion for sheets, popovers and the inspector, so it
+has no token: draw them with the platform's presentation and add no animation of your own.
+
+**Reduce motion** (the system setting, CSS `prefers-reduced-motion`): no movement and no
+change of size; a change that moved becomes a cross-fade of `motion.quick` or less, or no
+animation. Never animate the height of the chat's top inset or the transcript's layout
+(#5189). A spinner stays, but it does not pulse.
+
+## Density (Approved, #8580)
+
+One density for the Mac, with no setting. The rail, sidebar and lists are compact (28 pt
+rows, the `label` step for headers, 8 pt between groups). The chat, docs and pages are for
+reading (15 pt, line 1.5, a 760 pt column). Cards have `space.l` inside (`space.m` in the
+sidebar), sheets `space.xl`.
+
+## Accessibility floor (Approved, #8580)
+
+- **Contrast:** every text colour 4.5:1 on every surface, `rail` too (WCAG 1.4.3); a
+  control's edge and a state's icon 3:1 (1.4.11). `DesignTokensTests` checks each pair.
+  The one exception is `chart.3` in light; its legend and table view stand in for it.
+- **Never colour alone:** each state has an icon and words (1.4.1).
+- **Hit size:** 24 × 24 pt or more for every control (2.5.8); rail items 40 × 44; rows the
+  full width.
+- **Text size:** every text uses a step, never a fixed size. At the largest size, rows grow
+  and wrap; nothing is cut off.
+- **Focus and keyboard:** the focus ring is 2 pt of accent, 2 pt from the control. Every
+  rail section, row and card action can be reached and used with the keyboard.
+- **VoiceOver:** one element a row; a row or card that waits on you starts with "Needs
+  you", every other row with its title; a rail item says its name and count; a chart has a
+  summary and its bars as children; a scope label ("Same in every window") is read once,
+  on the page's heading.
+- **Reading:** line 1.5 and a little letter and word spacing for prose (WCAG 1.4.12);
+  sentence case for headings; full words.
 
 ## Reading spacing
 
@@ -216,10 +838,16 @@ the website only.
 | reading | `--type-reading` | `.title3` | `.body` | `1rem` | Prose: what everything is read at unless there is a reason otherwise. |
 | supporting | `--type-supporting` | `.body` | `.subheadline` | `0.875rem` | A row's second line. |
 | fine | `--type-fine` | `.subheadline` | `.footnote` | `0.75rem` | A timestamp, a count. |
+| label | `--type-label` | `.callout` | `.footnote` | `0.75rem` | A group header in a list, a card's state line: semibold, in sentence case, never upper case. |
 | code | `--type-code` | `.body` | `.subheadline` | `0.875rem` | Code, paths, commands, in the monospace. |
 | display.1 | `--type-display-1` | — | — | `clamp(2rem, 5vw, 3.2rem)` | www's hero title. |
 | display.2 | `--type-display-2` | — | — | `1.8rem` | www's section titles. |
 <!-- /design.sh gen -->
+
+**Approved (#8580):** the `label` step (in the table above, #8719) is semibold on every
+client: `TextStep.label` sets the weight on the Mac and the Remote, and the web sets
+`font-weight: 600` with `var(--type-label)`. `supporting` is also a row's title and a
+card's body.
 
 ## Messages
 
@@ -233,9 +861,9 @@ the content that the person reads or types into (#4737).
 |---|---|---|---|---|
 | **Field note** | One field: a value that is not correct, a hint for that field. | Under the field, on a line that is kept for it. Show a failure after Submit, not while the person types. | None: the line is always there. | When the value is correct. |
 | **Sheet note** | The action of a sheet or a form: it failed, or it is in progress. | Beside or above the sheet's buttons, in a space that is kept for it (two lines, as the web's `.sheet-note`). | None. | When the action starts again, or the sheet closes. |
-| **Banner** | A condition of a pane or a page: offline, stale, a read that failed, a limit that is reached, a folder that has gone. | Across the top of the pane that it is about, inset, under the toolbar. Never over the content. | Only when the condition starts or ends, with a short animation. | When the condition ends. The person cannot close it. |
+| **Banner** | A condition of a pane or a page: offline, stale, a read that failed, a limit that is reached, a folder that has gone. | Across the top of the pane that it is about, inset, under the toolbar. Never over the content. At most 2. | Only when the condition starts or ends, with a short animation. | When the condition ends. The person cannot close it. |
 | **Toast** | The result of an action that the person did outside a sheet: copied, archived, sent, or that it failed. | Floats at the bottom centre of the window (the web page: of the viewport), above the prompt bar. One at a time: a new toast replaces the last one. | None: it floats. | A success after 4 seconds; a toast with Undo after 8 seconds. A failure stays until the person closes it. The time stops while the pointer, the focus or VoiceOver is on the toast. |
-| **Alert** | A choice that blocks the work: the person must decide before the app can continue (Delete? Let it use this sign-in?). | Modal, from the platform (`HeldAlert` on Mac and Remote, `<dialog>` on the web). | None. | When the person chooses. |
+| **Alert** | A choice that blocks the work and cannot be undone: the person must decide before the app can continue (Delete? Let it use this sign-in?). | Modal, from the platform (`HeldAlert` on Mac and Remote, `<dialog>` on the web). | None. | When the person chooses. |
 | **Notice or transcript row** | Work that the person did not start now: an agent's `notify`, a turn that failed, background work that failed. | Not on the page: the Notices list, the system notification, or a row in the transcript. | None. | As the notice or the transcript does. |
 
 To choose a kind, ask these questions in this order:
@@ -251,18 +879,30 @@ A button that copies something changes its own label for 2 seconds ("Copied"), a
 its width. It shows no toast. A copy from a menu item or a keyboard shortcut shows a toast,
 because no control is in view to change.
 
+**Approved (#8585):** a banner has the 3 pt state edge and one of six tones (failure,
+warning, needs you as the only yellow, info, success, busy). An empty state has at most one
+action. A failed read with nothing to show uses the empty shape; with data, it is a banner
+and the data stays. Loading is the shape of the rows; a refresh keeps the rows.
+
+**Built on the Mac (#8724), behind `paper-sharpened`:** `PaneBanner` has the `rule` round
+it, the 3 pt edge in the tone's tint (the `rule` for info), the icon at 16 and a bold head.
+`MessageTone.warning` is the orange warning tone; `.attention` is Needs you. Only an info
+banner has a ×, with `closes(_:)`. The toast already has its times: 4 seconds, 8 seconds
+with Undo, and a failure stays until it is closed (`ToastTime`).
+
 ### Tone, colour and icon
 
 | Tone | Means | Tint | Mac and Remote icon (SF Symbol) | Web icon |
 |---|---|---|---|---|
 | **Neutral** | A status: offline, stale, in progress, set by your organisation. | None: `ink` on the `well`. | `info.circle`, or `wifi.slash` when offline | ⓘ |
-| **Attention** | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
-| **Warning** | The session's place is not right: a Strip (specs/session-cards, #5029). Not a request. | `tint.warning` | (#5034) | ⛔ |
+| **Attention** (Needs you) | A person is needed: pair, sign in, approve, choose the folder again. | `tint.attention` | `exclamationmark.circle.fill` | ⚠︎ |
+| **Warning** | Not right, and not a request: the session's place (a Strip, specs/session-cards, #5029), a machine that is offline while changes wait (#8585). | `tint.warning` | `exclamationmark.triangle.fill` (#8724) | ⛔ |
 | **Failure** | Something failed: a read, an action, a limit that stopped the work. | `tint.failure` | `xmark.octagon.fill` | ✕ |
 | **Success** | An ending that the app can vouch for: done, sent, archived. | `tint.vouched` | `checkmark.circle.fill` | ✓ |
 
-- **The warning tone is for a Strip only** (specs/session-cards, Decided). The web's account
-  move strip has it first (#5029); #5034 moves the other strips, on all three clients. Outside
+- **The warning tone is for a Strip and the approved banner's warning kind** (specs/session-cards,
+  Decided; #8585). The web's account move strip has it first (#5029); #5034 moves the other
+  strips, on all three clients. Outside
   messages, a warning line (a field that would fail, an allowance nearly spent, a disk
   that runs low) draws `tint.warning`, the orange.
 - **Yellow means only that a person is needed** (specs/018 FR-006a; #5016). Orange is a
@@ -274,8 +914,8 @@ because no control is in view to change.
 
 ### Words
 
-- The words say what happened, then what to do: "Could not archive the session. Try
-  again." Follow **Copy** below.
+- The words say what happened, then what to do: "Failed: could not archive the session."
+  with Try Again. Follow [Copy](#copy).
 - A banner or a toast has at most two actions, as buttons (Try Again, Undo, Open
   Account). A field note has none.
 
@@ -333,6 +973,16 @@ On the Mac and the Remote, the kinds are `PaneBanner`, `FieldNote`, `SheetNote` 
 (`App/Sources/WindowToast.swift`) and the Remote scene's `RemoteToasts`
 (`Remote/Sources/RemoteToast.swift`, #4739), whose prompt bar says how high to float it.
 
+## Loading and failed reads
+
+On the Mac, show `WorkPlaceholderRows` during the first load of a list. Keep existing rows
+visible during a refresh. For a page that loads as a whole, use a centered `ProgressView`
+with the label “Loading…”.
+
+Show a failed read once in a `PaneBanner` with failure tone and a **Try Again** button.
+The button repeats the failed read. Keep any results from the last successful read visible.
+Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
+
 ## Where each surface reads it
 
 | Surface | Reads | How it stays the same as `design/tokens.json` |
@@ -355,6 +1005,7 @@ On the Mac and the Remote, the kinds are `PaneBanner`, `FieldNote`, `SheetNote` 
 2. Run `scripts/design.sh gen`, and commit the files that it writes.
 3. Run `DesignTokensTests`, and change the Swift files or the AccentColor assets that it
    names.
+4. A change under `design/review-paths.txt` waits for Alex's Approve review (#8626).
 
 ## How fresh the data is
 
@@ -384,6 +1035,11 @@ Alex, 2026-11-12 (#5139): every page that shows cached data says how old it is, 
   words; it sticks to the bottom of the pane. A doc's page and a conversation's page of Messages have it too
   (#7076); a folder doc, read every 5 s, has it only after a read fails. The Docs and Messages lists have the bar
   too (#7095); Docs leaves it out while it shows a search's matches.
+- **One line per page (#8616):** draw it with `LastUpdateText`. A page whose parts are read
+  apart says it once, the oldest read: each part sends its read up with `.lastUpdateRead(_:)`
+  and the header draws it (Cost's tabs: the charts and the totals under them). A section of a
+  form that is read on its own (a machine's Worktrees) has it at the trailing end of the
+  section's header.
 
 The pages and the plan are in `specs/5139-last-update/spec.md`.
 
@@ -393,14 +1049,10 @@ The Blob, the app's mark, has one source: `scripts/design.sh marks` draws it, an
 every app icon, favicon and touch icon from it. `scripts/design.sh marks --check` fails
 when a committed mark differs.
 
-## Copy
-
-The words on every surface follow the project's writing rules (ASD-STE100, Simplified
-Technical English), not this page.
-
 ## Not on this page
 
-- The words that the app shows (see **Copy**).
+- The full word list (#8643) and the approval words (`docs/reference/approval-words.md`).
 - The controls that each platform draws for itself, such as a Mac menu or an iPhone
   switch.
 - The looks of the app on Windows, Linux and Android, which follow each platform.
+- The wireframes and their HTML: they are on #8556 (links above), not in this repository.

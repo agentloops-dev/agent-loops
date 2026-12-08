@@ -267,12 +267,20 @@ func (d *Daemon) toldLockJoin(params json.RawMessage) {
 		log.Printf("lock: %v", err)
 		return
 	}
+	// A new request is machine.join_requested (#8710), raised once the lock is let go.
+	asked := false
+	defer func() {
+		if asked {
+			d.raiseJoinRequested(r)
+		}
+	}()
 	d.lockMu.Lock()
 	defer d.lockMu.Unlock()
 	ask := d.lockAsk
 	if ask == nil || !bytes.Equal(r.Commitment, machinelock.Commitment(r.Key, ask.nonce)) {
 		return
 	}
+	asked = r.Request != "" && ask.request != r.Request
 	ask.request = r.Request
 	if len(r.Nonce) != machinelock.NonceSize || ask.revealed {
 		return

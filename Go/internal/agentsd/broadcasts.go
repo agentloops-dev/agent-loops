@@ -96,7 +96,7 @@ func (d *Daemon) broadcastStartHold(folder string, highPriority bool) string {
 		}
 	}
 	d.broadcastMu.Unlock()
-	if hold == nil || !d.labelledWorkflowsOn() {
+	if hold == nil {
 		return ""
 	}
 	return "the workflow “" + hold.Name + "” is holding agent starts"
@@ -259,10 +259,6 @@ func (d *Daemon) fireBroadcast(fr fireRequest, w wire.Workflow) {
 	refuse := func(why string) {
 		d.recordOutcome(fr, w.Name, wire.WorkflowOutcome{Refused: &wire.WorkflowOutcomeRefused{
 			Value: wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: why}}, At: now()}}, nil)
-	}
-	if !d.labelledWorkflowsOn() {
-		refuse(errLabelledWorkflowsOff.Message)
-		return
 	}
 	if fr.event == nil && fr.causingEvent != nil {
 		fr.event = d.event(*fr.causingEvent)

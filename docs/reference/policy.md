@@ -32,7 +32,7 @@ Mac window passes to a server with `policy/applyYours`.
 | `runtimes` | `{<runtime id>: {models?: [id], reach?: [way]}}` | Only these runtimes. `models` names the models allowed; `*` at the end matches more than one (`claude-sonnet-*`, which also takes the family `claude-sonnet`). A pattern is matched with the runtime's own value, that value without its context suffix (`opus[1m]` is `opus`) and, for Claude, whose values are aliases, the model the option's name says (`Sonnet 5` is `claude-sonnet-5`) and its family (#2274). Claude's `default` is matched as the model its description names. `reach` (#999) names the ways the runtime may reach the model: `signIn` (the person's own sign-in), `orgKey`, `gateway`. Absent: every way. `[orgKey, gateway]` is the org path only. Console ▸ Policy shows it as **Any way**, **Org key or gateway only** and **Own sign-in only**; to set it with no runtime list, the Console names every runtime. |
 | `marketplaces` | `{allowed: [id], customServers: allow \| refuse}` | Only these marketplaces, and whether an MCP server added by hand is allowed. |
 | `budgets` | `{daily?, dailyTokens?, perAgent?, perAgentTokens?, allowUnmetered: [runtime id], raises: [...]}` | Each person's budget, in US dollars and tokens, per UTC day and per agent. A ceiling over the person's own cost limits. |
-| `helpers` | `{mostRunning?, mostNotArchived?}` | The ceiling over each folder's helper limits. |
+| `helpers` | `{mostNotArchived?}` | The total above which agents and automation cannot start a session. An organisation can set **0** to refuse all such starts. Personal and folder policy accept **1** to **1,000**. Older policy files can still contain the retired working and pending-start fields. The app ignores those fields. |
 | `permissionRequests` | `alwaysApprove`, `default` | The loosest answer to a permission request (#2957). `default` makes each request a card. Console ▸ Policy names it **Ask me**. |
 | `workflows` | `{mostOn?}` | The most workflows turned on at once in each folder (#2957). |
 | `noticeLimits` | `{burst?, waitMinutes?}` | How many notices an agent may send in a burst, and the minutes it waits after one (#2957). With no layer that sets them: 3 and 10. |
@@ -99,7 +99,7 @@ no value is left out. The lines come in this order:
 | `Runtime` | The runtime's name: `claude-code`, `codex`, `opencode`, … |
 | `Model` | The model's id, without Claude's `claude-` prefix: `opus-5-5`. Another runtime's model keeps its id as it is (`gpt-6-luna`). Left out when the model is not known. |
 | `Session` | The session's id. Not its web address, which would put the Mac's hardware id and the person's home folder in public history. |
-| `Fixes` | One line for each issue the session is labelled with (`#n`) and each issue the PR fixes. With no `pr`, `Refs`: a commit on a branch closes nothing. |
+| `Fixes` | One line for each issue the PR closes: the forge's read of the PR (GitHub's `closingIssuesReferences`, from its body or branch), else the issues its body names. An epic (label `epic`, also a standing epic) is never `Fixes` (#8838). Each other issue the session is labelled with (`#n`), or the PR names, is a `Refs` line. With no `pr`, every one is `Refs`: a commit on a branch closes nothing. |
 | `Epic` | The first issue's parent: lineage's part-of link, else one read of the issue from the forge cache. |
 | `Requested-by` | The login of the person's forge connection. |
 | `Approved-by` | Each login whose newest review of the PR approves it: one read of the PR from the forge cache. Only with `pr`. |

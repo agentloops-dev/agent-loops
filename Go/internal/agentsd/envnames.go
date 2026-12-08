@@ -6,7 +6,7 @@ import "strings"
 // what points a runtime at its model, account or sandbox. A person's PATH or API key would
 // break the runtime or change which account it bills (#5256). A name ending in _ is a prefix.
 var envReservedEverywhere = []string{"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "PWD",
-	"AGENTS_", "CLAUDE_", "CODEX_", "GEMINI_", "ANTHROPIC_", "OPENAI_", "AGY_", "GROK_CONFIG_PATH",
+	"AGENTS_", "CLAUDE_", "CODEX_", "GEMINI_", "ANTHROPIC_", "OPENAI_", "AGY_", "GROK_CONFIG_PATH", "GROK_MEMORY",
 	"GH_TOKEN", "NO_BROWSER", "TERM", "TERM_PROGRAM"}
 
 // envReservedInRepo are the names a repo's file may not set as well: a cloned repo is not

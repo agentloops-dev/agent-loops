@@ -44,7 +44,7 @@ struct HostMacSection: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(join.summary).tinted(.attention).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Button("Try Again") { Task { await host.retryJoin() } }
+                        Button("Retry") { Task { await host.retryJoin() } }
                             .disabled(host.busy != nil)
                     }
                 }
@@ -265,7 +265,7 @@ struct HostServeCard: View {
                 ControlRow(dot: host.webRemoteFailed ? .attention : .none,
                            title: "Serve Dragon Rider to browsers on this Mac", detail: host.webRemoteLine) {
                     if host.webRemoteFailed {
-                        Button("Try Again") { Task { await host.retryWebRemote() } }.buttonStyle(.paper)
+                        Button("Retry") { Task { await host.retryWebRemote() } }.buttonStyle(.paper)
                     }
                     Toggle("Serve Dragon Rider to browsers on this Mac",
                            isOn: Binding(get: { host.servesWebRemote },

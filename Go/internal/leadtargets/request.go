@@ -14,20 +14,39 @@ const (
 	// OpLookupMany reads the live leads of Targets (#8106), with no change.
 	OpLookupMany = "lookup-many"
 	// The move of the old leads and Autopilot (#8108).
-	OpImport    = "import"
-	OpImported  = "imported"
-	OpConfirm   = "confirm"
-	OpEnroll    = "enroll"
-	OpScheduled = "scheduled"
+	OpImport     = "import"
+	OpImportMany = "import-many"
+	OpImported   = "imported"
+	OpConfirm    = "confirm"
+	OpEnroll     = "enroll"
+	OpEnrollMany = "enroll-many"
+	OpScheduled  = "scheduled"
 )
+
+// MaxMigrationBatch bounds the entries in one import or enrollment call.
+const MaxMigrationBatch = 256
+
+// ImportEntry is one legacy session's claim on a target.
+type ImportEntry struct {
+	Target  Target `json:"target"`
+	Session string `json:"session"`
+	State   string `json:"state"`
+}
+
+// ImportResult says whether the session holds the target or its entry was refused.
+type ImportResult struct {
+	Holder  bool   `json:"holder,omitempty"`
+	Refusal string `json:"refusal,omitempty"`
+}
 
 // Request is one operation on a scope's ledger. The host comes from the authenticated link,
 // never from the request.
 type Request struct {
-	Project   string `json:"project,omitempty"`
-	Operation string `json:"operation"`
-	Target    Target `json:"target,omitzero"`
-	// Targets are OpLookupMany's, at most MaxLookup.
+	Project   string        `json:"project,omitempty"`
+	Operation string        `json:"operation"`
+	Target    Target        `json:"target,omitzero"`
+	Imports   []ImportEntry `json:"imports,omitempty"`
+	// Targets are for OpLookupMany or OpEnrollMany.
 	Targets []Target `json:"targets,omitempty"`
 	Session string   `json:"session,omitempty"`
 	Request string   `json:"request,omitempty"`
@@ -48,14 +67,15 @@ type Request struct {
 // scope has cut over, whether the asking host brought its old leads and the old scheduler's
 // work in, and which machines the cutover waits for (#8108).
 type Answer struct {
-	Lead      *Lead    `json:"lead,omitempty"`
-	Made      bool     `json:"made,omitempty"`
-	Refusal   string   `json:"refusal,omitempty"`
-	Leads     []Lead   `json:"leads,omitempty"`
-	Cutover   bool     `json:"cutover,omitempty"`
-	Imported  bool     `json:"imported,omitempty"`
-	Scheduled bool     `json:"scheduled,omitempty"`
-	Waiting   []string `json:"waiting,omitempty"`
+	Imports   []ImportResult `json:"imports,omitempty"`
+	Lead      *Lead          `json:"lead,omitempty"`
+	Made      bool           `json:"made,omitempty"`
+	Refusal   string         `json:"refusal,omitempty"`
+	Leads     []Lead         `json:"leads,omitempty"`
+	Cutover   bool           `json:"cutover,omitempty"`
+	Imported  bool           `json:"imported,omitempty"`
+	Scheduled bool           `json:"scheduled,omitempty"`
+	Waiting   []string       `json:"waiting,omitempty"`
 }
 
 // The refusals an Answer carries.
@@ -75,14 +95,7 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 	answer := Answer{}
 	switch request.Operation {
 	case OpLookup:
-		var ok bool
-		lead, ok, err = l.Lookup(ctx, request.Target)
-		if err == nil && ok {
-			answer.Lead = &lead
-		}
-		if err == nil {
-			err = l.state(ctx, host, &answer)
-		}
+		err = l.lookup(ctx, host, request.Target, &answer)
 	case OpReserve:
 		lead, answer.Made, err = l.Reserve(ctx, host, request.Target, request.Session, request.Request)
 		if err == nil {
@@ -109,6 +122,10 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 			}
 			l.stateOf(r, host, &answer)
 		}
+	case OpImportMany:
+		answer.Imports, err = l.ImportMany(ctx, host, request.Imports)
+	case OpEnrollMany:
+		err = l.EnrollMany(ctx, request.Targets)
 	case OpImport, OpImported, OpConfirm, OpEnroll, OpScheduled:
 		lead, err = l.applyMigration(ctx, host, request, &answer)
 	default:
@@ -134,13 +151,22 @@ func (l Ledger) Apply(ctx context.Context, host string, request Request) (Answer
 	return answer, err
 }
 
-// state fills in the scope's cutover and the host's imports.
-func (l Ledger) state(ctx context.Context, host string, answer *Answer) error {
-	r, err := l.Snapshot(ctx)
-	if err == nil {
-		l.stateOf(r, host, answer)
+// lookup reads the target's lead and the scope's cutover state from the same record.
+func (l Ledger) lookup(ctx context.Context, host string, target Target, answer *Answer) error {
+	if !target.Valid() {
+		return ErrInvalid
 	}
-	return err
+	r, err := l.Snapshot(ctx)
+	if err != nil {
+		return err
+	}
+	if lead, ok := r.Leads[target.key()]; ok {
+		if lead.kept() || (lead.Session != "" && l.now().Sub(lead.At) < KeptEnded) {
+			answer.Lead = &lead
+		}
+	}
+	l.stateOf(r, host, answer)
+	return nil
 }
 
 func (l Ledger) stateOf(r Record, host string, answer *Answer) {

@@ -243,6 +243,12 @@ Dragon Rider's source is visible, with all rights reserved (see `LICENSE`), and 
 depend on how it is paid for. The control plane stays free. If paid parts come later, they
 come from running the hosted service, not from features taken out of the free app.
 
+### Who pays
+
+The customer pays for their AI plans and API use, and for the compute that runs their
+agents. The control plane stays free. Reports allocate these costs to the work and
+cost centres that incurred them. See [The money model](money-model.md).
+
 ## Milestones
 
 The milestones to 1.0 are in issue #1340. The order follows this page: the cloud way in

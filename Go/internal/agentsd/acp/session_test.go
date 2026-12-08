@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log"
 	"strings"
 	"testing"
 
@@ -205,5 +207,36 @@ func BenchmarkReadTranscript(b *testing.B) {
 				break
 			}
 		}
+	}
+}
+
+// A runtime's stderr goes to the log a line at a time, each cut at maxLoggedLine: a line of
+// a megabyte, in many writes with no newline, is one short line in the log (#8461).
+func TestStderrLogIsALineAtATimeAndCut(t *testing.T) {
+	var logged bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logged)
+	tl := &tail{}
+	_, _ = tl.Write([]byte("one\ntw"))
+	_, _ = tl.Write([]byte("o\n"))
+	chunk := bytes.Repeat([]byte("e"), 32<<10)
+	for range 32 {
+		_, _ = tl.Write(chunk)
+	}
+	_, _ = tl.Write([]byte("\nlast\n"))
+	lines := strings.Split(strings.TrimSpace(logged.String()), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("%d lines logged, want 4", len(lines))
+	}
+	for i, want := range []string{"runtime stderr: one", "runtime stderr: two", "", "runtime stderr: last"} {
+		if want != "" && !strings.HasSuffix(lines[i], want) {
+			t.Errorf("line %d is %.80q, want %q", i, lines[i], want)
+		}
+	}
+	if !strings.HasSuffix(lines[2], fmt.Sprintf("… (%d bytes more)", 1<<20-maxLoggedLine)) || len(lines[2]) > maxLoggedLine+100 {
+		t.Errorf("the long line is %d bytes and ends %q", len(lines[2]), lines[2][max(0, len(lines[2])-40):])
+	}
+	if got := tl.say(); !strings.HasSuffix(got, "last\n") || len(got) > 601 {
+		t.Errorf("the tail says %d bytes, ending %q", len(got), got[max(0, len(got)-10):])
 	}
 }

@@ -73,9 +73,33 @@ type Meter struct {
 	since   time.Time
 }
 
-// New is a meter for forge that logs with log.
+// New is a meter for forge that logs with log. The process keeps it, for Budgets.
 func New(forge string, log func(string)) *Meter {
-	return &Meter{Forge: forge, Log: log, since: time.Now()}
+	m := &Meter{Forge: forge, Log: log, since: time.Now()}
+	madeMu.Lock()
+	made = append(made, m)
+	madeMu.Unlock()
+	return m
+}
+
+// made are the meters New made in this process: a forge server makes one.
+var (
+	madeMu sync.Mutex
+	made   []*Meter
+)
+
+// Budgets is every budget the forge said to the meters this process made, by resource. A
+// forge server's events/poll answer carries them (mcpevents), so the daemon can show them
+// (#6179).
+func Budgets() []Budget {
+	madeMu.Lock()
+	meters := slices.Clone(made)
+	madeMu.Unlock()
+	var all []Budget
+	for _, m := range meters {
+		all = append(all, m.Budgets()...)
+	}
+	return all
 }
 
 // Transport is next with every call counted.
@@ -213,6 +237,16 @@ func (m *Meter) Snapshot() (since time.Time, counts []Count, budgets []Budget) {
 	})
 	slices.SortFunc(budgets, func(a, b Budget) int { return strings.Compare(a.Resource, b.Resource) })
 	return m.since, counts, budgets
+}
+
+// Budgets is every budget the forge last said, by resource; none for a nil meter. The forge
+// server gives them with each events/poll answer, so the daemon can show them (#6179).
+func (m *Meter) Budgets() []Budget {
+	if m == nil {
+		return nil
+	}
+	_, _, budgets := m.Snapshot()
+	return budgets
 }
 
 // Summary is the summary line for the calls since the last one, and starts the count again.

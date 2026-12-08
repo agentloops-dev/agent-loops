@@ -100,7 +100,7 @@ func TestAnHTTPServerGetsAFlaggedSecretThroughAgentsd(t *testing.T) {
 	}
 
 	// The first request asks, and is refused at once with the request to wait on.
-	before := d.warmKey(d.Store.Agent(a.ID))
+	before := d.warmKey(d.ctx, d.Store.Agent(a.ID))
 	_, body := post(token)
 	r := openSecretUse(t, d)
 	if u := r.Detail.SecretUse; u.Use != wire.SecretUseMCP || u.Place != "notes" || u.Name != "API_TOKEN" || r.Title != "Send API_TOKEN to the MCP server notes" {
@@ -118,7 +118,7 @@ func TestAnHTTPServerGetsAFlaggedSecretThroughAgentsd(t *testing.T) {
 	// Allowed for the session: the runtime starts again at its next turn, and each request
 	// has the value, never agentsd's token.
 	answerUse(t, d, r, secretUseSession)
-	if d.warmKey(d.Store.Agent(a.ID)) == before {
+	if d.warmKey(d.ctx, d.Store.Agent(a.ID)) == before {
 		t.Fatal("the runtime would not start again to connect")
 	}
 	res, body := post(token)

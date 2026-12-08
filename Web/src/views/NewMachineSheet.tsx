@@ -185,7 +185,7 @@ export function NewMachineSheet({ store, ask }: { store: Store; ask: NewMachineA
   );
 }
 
-function ProjectChoices({ projects, picked, setPicked, term, setTerm, page, setPage }: {
+export function ProjectChoices({ projects, picked, setPicked, term, setTerm, page, setPage }: {
   projects: Project[]; picked: Set<string>; setPicked: (p: Set<string>) => void;
   term: string; setTerm: (t: string) => void; page: number; setPage: (n: number) => void;
 }) {

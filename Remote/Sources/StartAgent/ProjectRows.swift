@@ -16,6 +16,13 @@ struct ProjectRows: View {
                 if !current.hidesMachine {
                     machineRow(current, summary: summary)
                 }
+                // The chosen project's budget, past its warning (#5523), as the Mac's New Session.
+                if let budget = model.costState?.budgetNotice(project: summary.project) {
+                    Label(budget.line, icon: "dollarsign.circle")
+                        .appText(.supporting)
+                        .tinted(budget.state == "reached" ? .failure : .warning)
+                        .accessibilityHint(budget.words)
+                }
             }
             .paperListRow()
         }

@@ -238,7 +238,9 @@ var own = methodSet(
 	"reports/changes",
 	"reports/export",
 	"reports/nodes",
+	"reports/output",
 	"reports/sendStoreSizes",
+	"reports/statement",
 	"reports/storeSizes",
 	"reports/usage",
 	"reports/value",
@@ -380,6 +382,7 @@ var writes = methodSet(
 	"providers/setGroup",
 	"readApi/make",
 	"readApi/revoke",
+	"reports/setCostCentres",
 	"reports/setPolicy",
 	"scim/set",
 	"scim/tokens/make",
@@ -503,7 +506,7 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		"signIn/domains/check", "signIn/domains/claim", "signIn/domains/list", "signIn/domains/preview",
 		"signIn/domains/remove", "signIn/domains/set":
 		return m.signInMethod(ctx, method, params, from)
-	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsStoreSizes.Name,
+	case "reports/usage", "reports/export", "reports/value", "reports/nodes", "reports/changes", wire.CallReportsOutput.Name, "reports/statement", wire.CallReportsStoreSizes.Name,
 		wire.CallReportsSendStoreSizes.Name:
 		return m.reportMethod(ctx, method, params, from)
 	case "user/settings", "user/setAgentConfigFile", "user/setSettings", "user/setSecret", "user/removeSecret", "user/secretNames",
@@ -1932,6 +1935,8 @@ func (m *Methods) keepUsageRollup(ctx context.Context, host string, params json.
 	if owner := m.s.ownerOf(host); m.s.isBot(owner) {
 		go m.s.checkCaps(owner)
 	}
+	// Everyone's spend against the Stop budgets (#5522), at most once a minute.
+	m.s.checkBudgetsNow(ctx, time.Now())
 	return map[string]any{}, nil
 }
 

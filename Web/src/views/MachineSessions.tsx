@@ -6,8 +6,7 @@ import type { Store } from "../model/store";
 import type { Agent } from "../protocol/generated";
 import { machineSessionGroups, machineSessions, machineSessionTitles, sessionsHeader, type MachineSessionGroup } from "../model/machineSessions";
 import { shownSessions, sessionLimit, showMoreWords, noSessionsWords } from "../model/machineSessionRows";
-import { fromWireDate } from "../protocol/dates";
-import { shortAgo } from "../model/activity";
+import { lastActivity, shortAgo } from "../model/activity";
 import { go } from "../route";
 import { LastUpdate } from "./LastUpdate";
 import { SidebarMark } from "./SessionRow";
@@ -39,7 +38,7 @@ export function MachineSessionsSection({ store, host, name, online }: { store: S
                     <span class="machine-session-title">{agent.title?.trim() || "New session"}</span>
                     <span class="quiet small">{runtimeName(agent.runtimeID)}</span>
                     {agent.worktree?.branch && <span class="quiet small machine-session-branch">{agent.worktree.branch}</span>}
-                    <span class="quiet small">{shortAgo(fromWireDate(agent.lastActivityAt))}</span>
+                    <span class="quiet small">{shortAgo(lastActivity(agent))}</span>
                   </button>
                 </li>
               ))}

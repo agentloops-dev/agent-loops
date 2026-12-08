@@ -1,4 +1,6 @@
 #!/bin/sh
+# The scratch host must not inherit the caller's launchd identity.
+for name in $(env | sed -n 's/^\(XPC_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
 # Mixed versions, as a person meets them while an update rolls out (#1767, after #1748):
 #
 #   1. the last release's agentsd joined to this tree's control plane: it is not
@@ -100,7 +102,8 @@ host_row() {
 	dir=$1
 	i=0
 	while :; do
-		row=$(ctl "$dir" hosts 2>/dev/null | tr -d '\n' | grep -o '{[^{}]*"name": *"skew host"[^}]*' || true)
+		# jq, not a regex: a row has nested objects ("maturity": {} since #6579, #8814).
+		row=$(ctl "$dir" hosts 2>/dev/null | jq -c '.[]? | select(.name == "skew host")' 2>/dev/null | head -1 || true)
 		# Joining, or offline until its first hello lands (a slow runner reads it between,
 		# with no capabilities yet): not its row yet.
 		[ -n "$row" ] && case "$row" in *'"state": "joining"'* | *'"state":"joining"'* | *'"state": "offline"'* | *'"state":"offline"'*) ;; *) echo "$row" && return 0 ;; esac

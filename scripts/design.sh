@@ -6,11 +6,12 @@
 #                                     Web/src/theme/tokens.css, www/tokens.css,
 #                                     docs/stylesheets/tokens.css, Go/internal/forgepages/tokens.css,
 #                                     Go/internal/paperpage/tokens.css, deploy/site/www/oauth/tokens.css,
-#                                     and the token tables in docs/reference/design-system.md (#4604);
+#                                     the token tables in docs/reference/design-system.md (#4604),
+#                                     and its Components table from design/components.json (#8627);
 #                                     DesignTokensTests checks Paper.swift, StateTint.swift,
 #                                     TypeScale.swift and the AccentColor assets against the JSON
-#   scripts/design.sh check           write nothing; fail when a token file is not what the JSON
-#                                     makes (scripts/lint.sh runs it, so CI fails on a stale file)
+#   scripts/design.sh check           write nothing; fail when a token file or the Components table is
+#                                     not what the JSON makes, or a component's file lacks its symbol (scripts/lint.sh runs it, so CI fails on a stale file)
 #   scripts/design.sh selftest        scripts/design.py's own test
 #   scripts/design.sh marks           copy the Dragon Rider marks and render the Blob artwork
 #   scripts/design.sh marks --check   write nothing; fail when a mark is not what `marks` makes

@@ -11,9 +11,24 @@ test("project settings: a limit at its default leaves .agents/folder.json", () =
   assert.deepEqual(p.withLimit({ continueWhenBack: true }, "continueWhenBack", undefined, undefined), {});
 });
 
-test("project settings: the Helpers line says running, queued and total from policy (#4377)", () => {
-  assert.equal(p.helpersNow(undefined), "3 running, 5 queued, 5 in total");
-  assert.equal(p.helpersNow({ running: 4, queued: 2, notArchived: 9 }), "4 running, 2 queued, 9 in total");
+test("project settings shows the effective total and its policy source", () => {
+  const folder = { helperLimits: { running: 10, queued: 5 } };
+  const defaults = { folder };
+  assert.equal(p.helpersNow(defaults), "5 in total");
+  assert.equal(p.sessionLimitSource(defaults), "Default limit.");
+
+  const capped = {
+    folder: { helperLimits: { notArchived: 40 } },
+    effectiveHelperTotal: 12,
+    helperLimitsSetBy: { by: "you" },
+  };
+  assert.equal(p.helpersNow(capped), "12 in total");
+  assert.equal(p.sessionLimitSource(capped), "Set by you.");
+  assert.equal(p.helpersNow({ ...capped, effectiveHelperTotal: undefined }), "Total unavailable");
+
+  const shared = { ...capped, projectLimits: { working: 3, total: 25, pending: 20 } };
+  assert.equal(p.helpersNow(shared), "25 in total");
+  assert.equal(p.sessionLimitSource(shared), "Set by the project.");
 });
 
 test("project settings: the disk menus offer a number set by hand", () => {

@@ -18,6 +18,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -282,28 +283,10 @@ func configWriteError(err error) error {
 	return &Error{Code: CodeInternal, Message: ".agents/folder.json could not be written: " + err.Error()}
 }
 
-// helperLimitsProblem is why the limits may not be set. running and notArchived are rules
-// now (#2957, FR-015): setHelperLimits keeps them in the folder's own policy layer, not in
-// .agents/folder.json.
+// helperLimitsProblem checks the total. Older clients can still send running and queued.
 func helperLimitsProblem(l wire.HelperLimits) string {
-	if l.Running != nil && (*l.Running < 1 || *l.Running > 10) {
-		return "Running helpers must be between 1 and 10."
-	}
-	if l.NotArchived != nil && (*l.NotArchived < 1 || *l.NotArchived > 20) {
-		return "Helpers not yet archived must be between 1 and 20."
-	}
-	if l.Queued != nil && (*l.Queued < 1 || *l.Queued > 20) {
-		return "Queued helpers must be between 1 and 20."
-	}
-	running, places := int64(defaultHelpersRunning), int64(defaultHelpersNotArchived)
-	if l.Running != nil {
-		running = *l.Running
-	}
-	if l.NotArchived != nil {
-		places = *l.NotArchived
-	}
-	if running > places {
-		return fmt.Sprintf("Running helpers (%d) cannot be more than helpers not yet archived (%d).", running, places)
+	if l.NotArchived != nil && (*l.NotArchived < 1 || *l.NotArchived > sessionadmission.MaxSessions) {
+		return fmt.Sprintf("Helpers not yet archived must be between 1 and %d.", sessionadmission.MaxSessions)
 	}
 	return ""
 }
@@ -325,10 +308,8 @@ func (d *Daemon) setHelperLimits(r wire.SetHelperLimitsRequest) (wire.FolderSumm
 	if !d.settled(folder, ".agents/folder.json") {
 		return wire.FolderSummary{}, guardedRefusal(".agents/folder.json", "The helper limits were not changed: ")
 	}
-	// running, notArchived and queued are rules now (#2957, FR-015, #4377): they go to the
-	// folder's own policy layer (.agents/policy.json), and .agents/folder.json keeps the rest
-	// (#3149).
-	if err := d.setFolderHelperRules(folder, r.Limits.Running, r.Limits.NotArchived, r.Limits.Queued); err != nil {
+	// The total goes in .agents/policy.json. The session options go in .agents/folder.json.
+	if err := d.setFolderHelperRules(folder, r.Limits.NotArchived); err != nil {
 		return wire.FolderSummary{}, err
 	}
 	defer d.approveWrite(folder, ".agents/folder.json")
@@ -363,21 +344,19 @@ func (d *Daemon) setHelperLimits(r wire.SetHelperLimitsRequest) (wire.FolderSumm
 	return d.sendFolder(folder)
 }
 
-// setFolderHelperRules writes helpers.mostRunning, helpers.mostNotArchived and
-// helpers.mostQueued into the folder's own policy layer, leaving its other rules as they
-// are; nil is no choice (the default). Nothing is written when they are already so.
-func (d *Daemon) setFolderHelperRules(folder string, running, notArchived, queued *int64) error {
+// setFolderHelperRules writes the total and keeps the other rules. A nil total uses the default.
+func (d *Daemon) setFolderHelperRules(folder string, notArchived *int64) error {
 	rules := d.folderApprovedRules(folder)
 	var was wire.PolicyHelpers
 	if rules.Helpers != nil {
 		was = *rules.Helpers
 	}
-	if sameInt(was.MostRunning, running) && sameInt(was.MostNotArchived, notArchived) && sameInt(was.MostQueued, queued) {
+	if sameInt(was.MostNotArchived, notArchived) {
 		return nil
 	}
 	rules.Helpers = nil
-	if running != nil || notArchived != nil || queued != nil {
-		rules.Helpers = &wire.PolicyHelpers{MostRunning: running, MostNotArchived: notArchived, MostQueued: queued}
+	if notArchived != nil {
+		rules.Helpers = &wire.PolicyHelpers{MostNotArchived: notArchived}
 	}
 	_, err := d.setFolderPolicy(wire.SetFolderPolicyRequest{Folder: store.FolderURL(folder), Rules: rules})
 	return err

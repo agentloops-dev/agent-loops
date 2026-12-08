@@ -28,7 +28,7 @@ public enum AutopilotWords {
         from == .off && to != .off
     }
 
-    /// "Within this folder's limits: 3 running, 5 queued, 5 in total".
+    /// "Within this folder's limits: 5 in total".
     public static func limitsLine(_ helpers: String) -> String { "Within this folder's limits: \(helpers)" }
 
     /// "Last run 2 min ago · 1 started, 4 waiting".

@@ -167,6 +167,7 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: reading) { refresh += 1 }
             }
+            .paperToolbarBackground()
         }
         .task(id: request) {
             asked = request

@@ -22,8 +22,8 @@ model checks that part.
 
 Three constants select the variant:
 
-- `AtomicEnd`: the fix for [#8156](https://github.com/agentloops-dev/agent-loops/issues/8156). Each write ends the wait only when the record still shows it open.
-- `RematchOnStart`: the fix for [#8157](https://github.com/agentloops-dev/agent-loops/issues/8157). Startup matches each open wait against the logged events.
+- `AtomicEnd`: the fix for [#8156](https://github.com/agentloops-dev/agent-loops/issues/8156). Each write ends the wait only when the record still shows it open. Go has it: `endOpenWait` checks the record in the write, so the configurations as Go is set it to `TRUE`.
+- `RematchOnStart`: the fix for [#8157](https://github.com/agentloops-dev/agent-loops/issues/8157). Startup matches each open wait against the logged events. Go has it: `resumeEventWaits` calls `rematchWait`, so the configurations as Go is set it to `TRUE`, and only `Progress` keeps the code before the fix.
 - `DropEndCheck`: the deliberately broken variant. A match ignores that the wait has ended.
 
 ## Run the checks
@@ -47,27 +47,37 @@ times include Java startup.
 
 | Configuration | Variant | Verdict | Distinct states | Depth | Elapsed |
 | --- | --- | --- | ---: | ---: | ---: |
-| `Faithful` | as Go is | `NoWakeAfterCancel` violated (exit 12) | 696 | 5 | 0.7 s |
-| `Race` | as Go is | `AtMostOneWake` violated (exit 12) | 1,660 | 6 | 0.7 s |
-| `Progress` | as Go is, one event | `EventEndsWait` violated (exit 13) | 35,378 | n/a | 3.2 s |
+| `Faithful` | as Go is (`AtomicEnd`, `RematchOnStart`) | all invariants hold (exit 0) | 1,121,280 | 25 | 15 s* |
+| `Race` | as Go is (`AtomicEnd`, `RematchOnStart`) | `AtMostOneWake` holds (exit 0) | 1,121,280 | 25 | 15 s* |
+| `Progress` | before #8157 (`AtomicEnd`), one event | `EventEndsWait` violated (exit 13) | 21,662 | n/a | 2 s* |
 | `Fixed` | `AtomicEnd`, `RematchOnStart` | all invariants hold (exit 0) | 1,121,280 | 25 | 18.6 s |
 | `FixedProgress` | `AtomicEnd`, `RematchOnStart`, one event | `EventEndsWait` holds (exit 0) | 21,482 | 18 | 3.9 s |
 | `Broken` | fixed, with `DropEndCheck` | `AtMostOneWake` violated (exit 12) | 1,650 | 6 | 0.8 s |
 
-**Doubled wake (`Race`, #8156).** The event is logged and `matchWaits` reads
-the wait as open. The deadline timer reads it as open too, ends it as timed out
-and queues a prompt. `matchWaits` then writes on its older read. It ends the
-wait as matched and queues a second prompt. The agent takes two turns.
+\* Run again after the #8157 fix, in the `eclipse-temurin:21-jre` container
+(Java 21, arm64 Linux) with the same jar. The time is TLC's own "Finished in",
+without Java startup.
 
-**Wake after cancel (`Faithful`, #8156).** The deadline timer and `endWait`
-both read the open wait. The time-out queues its prompt, then `endWait` clears
-the wait and reports "Stopped waiting". The prompt stays in the queue, so the
-agent runs after the cancel.
+**Doubled wake (#8156, fixed).** Before the fix (`AtomicEnd = FALSE`), TLC
+found this at depth 6. The event is logged and `matchWaits` reads the wait as
+open. The deadline timer reads it as open too, ends it as timed out and queues
+a prompt. `matchWaits` then writes on its older read. It ends the wait as
+matched and queues a second prompt. The agent takes two turns. With the fix,
+the write of `matchWaits` finds the wait timed out and changes nothing.
 
-**Lost wake (`Progress`, #8157).** The event is logged and the daemon crashes
-before `matchWaits` runs. Startup does not match the log again, so the wait
-stays open until its deadline. The model makes no deadline fair, so the wait
-stays open for ever.
+**Wake after cancel (#8156, fixed).** Before the fix, TLC found this at depth
+5. The deadline timer and `endWait` both read the open wait. The time-out
+queues its prompt, then `endWait` clears the wait and reports "Stopped
+waiting". The prompt stays in the queue, so the agent runs after the cancel.
+With the fix, `endWait` writes only over an open wait, so it says nothing
+stopped and the time-out wakes the agent once.
+
+**Lost wake (`Progress`, #8157, fixed).** Before the fix, the event is logged
+and the daemon crashes before `matchWaits` runs. Startup does not match the log
+again, so the wait stays open until its deadline. The model makes no deadline
+fair, so the wait stays open for ever. With the fix, startup wakes the wait on
+the first logged event after its `From` (and before its deadline) with a
+queued prompt.
 
 **Broken variant.** With both fixes on, a match that writes over an ended wait
 queues a second prompt after a time-out. TLC finds it at depth 6.
@@ -79,15 +89,17 @@ queues a second prompt after a time-out. TLC finds it at depth 6.
 | `Init` | [`waitForEvent`](../../../Go/internal/agentsd/eventwaits.go) parks the call in `openWaits`, then writes `EventWait` to the agent record. After [`eventHoldReached`](../../../Go/internal/agentsd/eventwaits.go) the record still shows the open wait and no call is parked. |
 | `Raise` | [`logEvent`](../../../Go/internal/agentsd/events.go), the first half of `raiseEnveloped`, appends to `events.jsonl` under `eventMu`. `raiseEnveloped` then calls `matchWaits` with no lock held. |
 | `MatchRead` | [`matchWaits`](../../../Go/internal/agentsd/eventwaits.go) reads `Store.LiveAgents()` and checks `w.Ending == nil`. |
-| `MatchWrite` | [`wakeWait`](../../../Go/internal/agentsd/eventwaits.go) takes a parked call under `waitMu` and answers it, else writes the matched ending and its resume prompt in one `d.change`. A wait that it read as ended gets only new words in its prompt (`countExtraWakeMatch`). |
-| `DeadlineRead`, `DeadlineWrite` | [`waitDeadlinesPassed`](../../../Go/internal/agentsd/eventwaits.go) reads `LiveAgents()` and calls `endWaitWithNoMatch`, which answers a parked call or writes the timed-out ending and its prompt. The timer is a `jobFunc` on its own goroutine. |
-| `CancelRead`, `CancelWrite` | [`endWait`](../../../Go/internal/agentsd/eventwaits.go) (from `cancel_wait` and `events/cancelWait`) checks `Ending == nil`, clears `EventWait` and answers a parked call with why it ended. |
+| `MatchWrite` | [`wakeWait`](../../../Go/internal/agentsd/eventwaits.go) calls `endOpenWait`: in one record write, and only when the record still shows the wait open, it takes a parked call under `waitMu` and clears the wait, else writes the matched ending and its resume prompt. A wait that it read as ended gets only new words in its prompt (`countExtraWakeMatch`). |
+| `DeadlineRead`, `DeadlineWrite` | [`waitDeadlinesPassed`](../../../Go/internal/agentsd/eventwaits.go) reads `LiveAgents()` and calls `endWaitWithNoMatch`, which, through `endOpenWait`, answers a parked call or writes the timed-out ending and its prompt. The timer is a `jobFunc` on its own goroutine. |
+| `CancelRead`, `CancelWrite` | [`endWait`](../../../Go/internal/agentsd/eventwaits.go) (from `cancel_wait` and `events/cancelWait`) checks `Ending == nil`, then `endOpenWait` clears `EventWait` only when it is still open, and a parked call hears why it ended. |
 | `Crash` | The host stops. Calls in `openWaits`, matchWaits' work and timers are lost. Records and `events.jsonl` stay. |
-| `Reload` | [`loadEvents`](../../../Go/internal/agentsd/events.go) reads the log without matching it. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go) sends queued wakes and ends passed deadlines. |
+| `Reload` | [`loadEvents`](../../../Go/internal/agentsd/events.go) reads the log. [`resumeEventWaits`](../../../Go/internal/agentsd/eventwaits.go) sends queued wakes, calls `rematchWait` for each open wait (the first logged event that `matchWaits` would wake it on, through `wakeWait`, as a queued prompt), and then ends passed deadlines. |
 
-Each `*Write` writes what its `*Read` saw, with no check in the write. That is
-the code as it is: the `d.change` closures in `wakeWait`, `endWaitWithNoMatch`
-and `endWait` set `EventWait` without looking at the record they change.
+With `AtomicEnd`, each `*Write` checks the record it changes (`StillOpen`). That
+is the code as it is since #8156: `wakeWait`, `endWaitWithNoMatch` and `endWait`
+end the wait through `endOpenWait`, whose edit runs under `agentMu` and goes on
+only when `EventWait` has the same `ID` and no `Ending`. Before #8156 each wrote
+what its read saw, with no check in the write (`AtomicEnd = FALSE`).
 
 Broadcasts (`broadcasts.go`, `broadcastend.go`) are outside the model.
 `saveBroadcastEnds` checks `EndedAt` inside the locked write, so an `until:`
@@ -127,25 +139,25 @@ so each row sees the record's queue as it is.
 | The event is in the log | `Raise` |
 | A copy of the record, as matchWaits reads it | `MatchRead` |
 | `waitDeadlinesPassed`: timed out, one prompt | `DeadlineWrite` (with `DeadlineRead` before it) |
-| `wakeWait` on the copy: matched, two prompts | `MatchWrite` |
+| `wakeWait` on the copy: still timed out, one prompt | `MatchWrite` |
 | Restart: an open wait, no call | `Init` |
 | The event is in the log | `Raise` |
 | The host stops | `Crash` |
-| A second host starts on the store: the wait is still open | `Reload` |
-| `waitDeadlinesPassed`: timed out, one prompt | `DeadlineWrite` |
+| A second host starts on the store: the wait is matched, one prompt | `Reload` |
 
 `EventTrace.tla` checks each recorded run against the model. `Trace.cfg` (the
 model as Go is) must admit every row. `TraceFixed.cfg` (both fixes) must stop
-where Go differs from the fix: at `MatchWrite` (row 5) in the race, and at
-`Reload` (row 4) in the restart. Each test then lets the runtime run and counts
-the turns: two in the race, and one time-out turn after the restart. When a
-bug is fixed, its test changes to expect the fixed behaviour.
+where Go differs from the fix. Since the #8156 fix it admits every row of the
+race; before it, it stopped at `MatchWrite` (row 5). Since the #8157 fix it
+admits every row of the restart; before it, it stopped at `Reload` (row 4). Each test then lets the runtime run and counts the turns: one time-out
+turn in the race, and one turn for the event after the restart. When a bug is fixed,
+its test changes to expect the fixed behaviour.
 
 | Check | Result | Distinct states |
 | --- | --- | ---: |
 | Race trace, as Go is | All rows admitted (exit 0) | 6 |
-| Race trace, fixed | Rejected at `MatchWrite`, row 5 (exit 11) | 5 |
-| Restart trace, as Go is | All rows admitted (exit 0) | 6 |
-| Restart trace, fixed | Rejected at `Reload`, row 4 (exit 11) | 3 |
+| Race trace, fixed | All rows admitted (exit 0) | 6 |
+| Restart trace, as Go is | All rows admitted (exit 0) | 4 |
+| Restart trace, fixed | All rows admitted (exit 0) | 4 |
 
 The two Go tests passed 20 of 20 runs with `-race -count=20`.

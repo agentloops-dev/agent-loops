@@ -55,7 +55,7 @@ type yourPolicyBook struct {
 }
 
 // WarmYourPolicy reads or makes your layer once, before any connection is accepted
-// (cmd/agentsd/main.go, after PersonKey is set to its real store): yourPolicyRules then
+// (cmd/agentsd/main.go; PersonKey is its real store from New on, #8841): yourPolicyRules then
 // never has to take yoursMu from inside another lock's critical section (cost.go's costMu
 // reads your layer's budgets, for one), which could risk a lock-order deadlock with a
 // concurrent policy/setYours.
@@ -155,12 +155,17 @@ func (d *Daemon) trustsYoursLocked(k *keptYourPolicy) bool {
 	return controllink.VerifyPolicy(public, k.Policy, k.Signature.Sig)
 }
 
-// yoursPublicKeyLocked is this machine's own person key's public half, making the key the
-// first time, as the keeper of a new layer does.
+// yoursPublicKeyLocked is this machine's own person key's public half, or nil when the
+// store has none. It never makes a key (#8841): a read that made one wrote a stray
+// person-key file and checked the layer against it, so the layer failed its check. Only a
+// save (saveYoursLocked) makes the key, the first time this machine signs a layer.
 func (d *Daemon) yoursPublicKeyLocked() []byte {
-	private, err := controllink.PersonPrivateKey(d.PersonKey)
+	private, ok, err := d.PersonKey.Load()
 	if err != nil {
 		log.Printf("policy: the person key: %v", err)
+		return nil
+	}
+	if !ok {
 		return nil
 	}
 	public, err := controllink.PublicKey(private)

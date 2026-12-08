@@ -645,7 +645,7 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 		s.HearsFor = &bot
 	}
 	s.McpTriggers = d.mcpTriggerStatuses(folder, id)
-	if isLabelled(f.wf) && d.labelledWorkflowsOn() {
+	if isLabelled(f.wf) {
 		d.setBroadcastStatuses(&s, folder, id, *f.wf.To)
 	}
 	if f.scope == "user" {

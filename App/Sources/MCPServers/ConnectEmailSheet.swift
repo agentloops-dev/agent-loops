@@ -23,44 +23,34 @@ struct ConnectEmailSheet: View {
     @State private var password = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ConnectorMark(letters: ConnectorSetupWords.letters(.email), filled: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Connect \(ConnectorSetupWords.Email.name)").appText(.reading).fontWeight(.semibold)
-                        Text(ConnectorSetupWords.sheetSubtitle(.email)).appText(.fine).foregroundStyle(.secondary)
-                    }
-                }
-                Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                VStack(spacing: 0) {
-                    ForEach(Array(ConnectorSetupWords.abilities(.email).enumerated()), id: \.offset) { index, ability in
-                        if index > 0 { Divider() }
-                        Text(ability).appText(.supporting)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                    }
-                }
-                .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                fields
-                Text(ConnectorSetupWords.sheetChoose(.email)).appText(.fine).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                status
+        PaperSheet(title: "Connect \(ConnectorSetupWords.Email.name)") {
+            HStack(spacing: 12) {
+                ConnectorMark(letters: ConnectorSetupWords.letters(.email), filled: true)
+                Text(ConnectorSetupWords.sheetSubtitle(.email)).appText(.fine).foregroundStyle(.secondary)
             }
-            .padding(20)
-            Divider()
-            HStack(spacing: 8) {
-                Text(ConnectorSetupWords.Email.sheetFoot).appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                Button(ConnectorSetupWords.Email.button) { Task { await connect() } }
-                    .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
-                    .disabled(!isComplete || step == .checking)
+            Text("Dragon Rider will be able to").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            VStack(spacing: 0) {
+                ForEach(Array(ConnectorSetupWords.abilities(.email).enumerated()), id: \.offset) { index, ability in
+                    if index > 0 { Divider() }
+                    Text(ability).appText(.supporting)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            fields
+            Text(ConnectorSetupWords.sheetChoose(.email)).appText(.fine).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            status
+            Text(ConnectorSetupWords.Email.sheetFoot).appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            Button(ConnectorSetupWords.Email.button) { Task { await connect() } }
+                .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
+                .disabled(!isComplete || step == .checking)
         }
-        .frame(width: 500)
+        .frame(width: Paper.SheetWidth.regular)
         .paperSheet()
     }
 

@@ -26,8 +26,12 @@ import (
 //     the session's own #n. With no PR, the session's #n issues; with none, the session itself.
 //   - Session is the session's id. Not its web address (#/h/<host>/p/<folder>/s/<id>), which
 //     would put the Mac's hardware id and the person's home folder in public history.
-//   - Fixes is one line per issue the session is labelled with, and the issues the PR fixes;
-//     with no PR it is Refs, as a commit on a branch closes nothing.
+//   - Fixes is one line per issue the PR closes: the forge's read of the PR (GitHub's
+//     closingIssuesReferences, from its body or branch), else, when the read fails, the issues
+//     its body names in the cost ledger. An epic is never Fixes, as a PR that closes it would
+//     close a plan, not its work (#8838). Each other issue the session is labelled with, or the
+//     PR names, is a Refs line. With no PR every one is Refs, as a commit on a branch closes
+//     nothing.
 //   - Epic is the first issue's parent, from lineage's part-of link (the forge's answer, kept
 //     an hour), else the resolve cache's parent (the forge's plan, #3562), else one read of
 //     the issue from the forge cache. Approved-by is each login whose newest review of the PR
@@ -82,11 +86,13 @@ func (d *Daemon) gitTrailers(ctx context.Context, r wire.GitTrailersRequest) (wi
 			continue
 		}
 		for _, v := range values[key] {
-			name := key
-			if key == "Fixes" && r.Pr == nil {
-				name = "Refs"
+			lines = append(lines, key+": "+v)
+		}
+		// Fixes also writes Refs, for the issues the PR does not close.
+		if key == "Fixes" {
+			for _, v := range values["Refs"] {
+				lines = append(lines, "Refs: "+v)
 			}
-			lines = append(lines, name+": "+v)
 		}
 	}
 	return wire.GitTrailers{Lines: lines}, nil
@@ -129,33 +135,43 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 	if prNode != nil {
 		ref = prNode.Ref
 	}
-	if on["Fixes"] {
-		for _, n := range issues {
-			add("Fixes", shortRef(n.Ref, ref))
-		}
-	}
-	// The two forge reads (Epic's issue, Approved-by's PR) run at the same time: a commit
-	// waits for the slower, not the sum (#6530).
+	// The two forge reads (Epic's issue; the PR, for Fixes and Approved-by) run at the same
+	// time: a commit waits for the slower, not the sum (#6530).
 	var epic wire.LineageNode
 	var hasEpic bool
-	var approvers []string
+	var prItem wire.ForgeItemDetail
+	var prRead bool
 	var wg sync.WaitGroup
+	// Epic is the parent of the first issue that is not an epic itself: a lane's refs can
+	// start with its epic (#8838).
+	var work wire.LineageNode
 	if on["Epic"] && len(issues) > 0 {
-		wg.Go(func() { epic, hasEpic = d.issueEpic(ctx, issues[0]) })
+		work = d.firstWork(issues)
+		wg.Go(func() { epic, hasEpic = d.issueEpic(ctx, work) })
 	}
-	if on["Approved-by"] && prNode != nil {
-		wg.Go(func() { approvers = d.prApprovers(ctx, *prNode) })
+	if (on["Fixes"] || on["Approved-by"]) && prNode != nil {
+		wg.Go(func() { prItem, prRead = d.prRead(ctx, *prNode) })
 	}
 	wg.Wait()
+	if on["Fixes"] {
+		fixes, refs := d.fixesAndRefs(prNode, prItem, prRead, issues)
+		for _, n := range fixes {
+			add("Fixes", shortRef(n.Ref, ref))
+		}
+		for _, n := range refs {
+			add("Refs", shortRef(n.Ref, ref))
+		}
+	}
 	if hasEpic {
-		add("Epic", shortRef(epic.Ref, issues[0].Ref))
+		add("Epic", shortRef(epic.Ref, work.Ref))
 	}
 	if on["Requested-by"] {
 		if login := d.forgeViewer(repo.forge); login != nil {
 			add("Requested-by", *login)
 		}
 	}
-	for _, login := range approvers {
+	// The PR may be read for Fixes alone: gitTrailers leaves out Approved-by when it is off.
+	for _, login := range prApprovers(prItem) {
 		add("Approved-by", login)
 	}
 	if on["Cost"] || on["Tokens"] || on["Duration"] {
@@ -259,14 +275,63 @@ func (d *Daemon) resolvedParent(issue wire.LineageNode) *wire.LineageNode {
 	return nil
 }
 
-// prApprovers is each login whose newest review of pr approves it.
-func (d *Daemon) prApprovers(ctx context.Context, pr wire.LineageNode) []string {
+// firstWork is the first of issues that is not an epic, else the first.
+func (d *Daemon) firstWork(issues []wire.LineageNode) wire.LineageNode {
+	if i := slices.IndexFunc(issues, func(n wire.LineageNode) bool { return !d.trailerEpic(n) }); i >= 0 {
+		return issues[i]
+	}
+	return issues[0]
+}
+
+// fixesAndRefs is the issues Fixes names (those the PR closes, none with no PR) and those Refs
+// names (each other of issues).
+func (d *Daemon) fixesAndRefs(pr *wire.LineageNode, item wire.ForgeItemDetail, read bool, issues []wire.LineageNode) (fixes, refs []wire.LineageNode) {
+	if pr != nil {
+		fixes = d.prCloses(*pr, item, read)
+	}
+	for _, n := range issues {
+		if !slices.Contains(fixes, n) {
+			refs = append(refs, n)
+		}
+	}
+	return fixes, refs
+}
+
+// prRead is the forge's read of pr, and whether it could be read.
+func (d *Daemon) prRead(ctx context.Context, pr wire.LineageNode) (wire.ForgeItemDetail, bool) {
 	ctx, cancel := context.WithTimeout(ctx, trailerForgeWait)
 	defer cancel()
 	item, err := trailerItem(ctx, d, lineage.KindPR, pr)
-	if err != nil {
-		return nil
+	return item, err == nil
+}
+
+// prCloses is the issues pr closes, as Fixes names them (#8838): the forge's read of the PR
+// (item, when read), else the issues its body names in the cost ledger; never an epic.
+func (d *Daemon) prCloses(pr wire.LineageNode, item wire.ForgeItemDetail, read bool) []wire.LineageNode {
+	var closes []wire.LineageNode
+	if read {
+		for _, c := range item.Closes {
+			if c.Node.Kind == lineage.KindIssue {
+				closes = appendNew(closes, c.Node)
+			}
+		}
+	} else {
+		closes = d.prFixes(pr)
 	}
+	return slices.DeleteFunc(closes, d.trailerEpic)
+}
+
+// trailerEpic is whether issue has the level label epic (also a standing epic), as the
+// resolve cache last had it from the forge.
+func (d *Daemon) trailerEpic(issue wire.LineageNode) bool {
+	d.resolveSoon(issue)
+	d.resolveMu.Lock()
+	defer d.resolveMu.Unlock()
+	return lineage.LevelOf(d.resolveCache[issue].resolved.Labels) == "epic"
+}
+
+// prApprovers is each login whose newest review of the PR, as item reads it, approves it.
+func prApprovers(item wire.ForgeItemDetail) []string {
 	var out []string
 	for _, r := range item.Reviewers {
 		if r.State == wire.ForgeReviewerStateApproved && r.Login != "" {

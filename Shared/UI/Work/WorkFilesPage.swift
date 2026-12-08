@@ -91,6 +91,7 @@ struct WorkFilesPage: View {
         ToolbarItemGroup(placement: .primaryAction) {
             WorkRefreshButton(running: reading) { asked += 1 }
         }
+        .paperToolbarBackground()
     }
     #endif
 

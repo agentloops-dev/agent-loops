@@ -44,7 +44,7 @@ struct RuntimesView: View {
                     Spacer(minLength: 16)
                     if let readAt { LastUpdateText(read: readAt) }
                     Button("Refresh") { Task { await reload() } }
-                        .buttonStyle(.link)
+                        .buttonStyle(.paper)
                         .disabled(refreshing)
                         .help("Read the runtimes again")
                 }
@@ -67,8 +67,7 @@ struct RuntimesView: View {
         .navigationTitle("Runtimes")
         .overlay {
             if runtimes.isEmpty {
-                Text("No runtimes known yet.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView("No runtimes known yet.", icon: SettingsPane.runtimes.symbol)
             }
         }
         .task { await reload() }
@@ -91,12 +90,13 @@ struct RuntimesView: View {
             Text("You choose it when you start a session. Then sign it in here.")
         }
         .heldProblem("Not added", problem: { addProblem }, dismiss: { addProblem = nil })
-        .confirmationDialog("Remove \(removing?.name ?? "this account")?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .heldAlert("Remove \(removing?.name ?? "this account")?",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 guard let account = removing else { return }
                 Task { await model.removeAccount(account) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(AccountWords.removeMessage(stopping: removing.map(model.agentsHolding(account:))?.count ?? 0,
                                             from: "this Mac"))
@@ -152,7 +152,7 @@ struct RuntimesView: View {
                     Spacer()
                     if detailed {
                         Button(open.wrappedValue ? "Hide Details" : "Details") { open.wrappedValue.toggle() }
-                            .buttonStyle(.link)
+                            .paperLink()
                             .appText(.fine)
                     }
                 }
@@ -372,7 +372,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
             switch status.availability {
             case .available: break
             case .missing: return "Not on this Mac"
-            case .needsSignIn, .failed: return status.unavailableReason ?? "Can’t be used"
+            case .needsSignIn, .failed: return status.unavailableReason ?? "Cannot be used"
             case .installing(let progress): return progress.map { "\($0)…" } ?? "Starting…"
             case .installFailed(let reason): return reason
             }
@@ -381,7 +381,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
         switch status.availability {
         case .available: return "Available · no plan of its own"
         case .missing: return "Not on this Mac"
-        case .needsSignIn, .failed: return status.unavailableReason ?? "Can’t be used"
+        case .needsSignIn, .failed: return status.unavailableReason ?? "Cannot be used"
         case .installing(let progress): return progress.map { "\($0)…" } ?? "Starting…"
         case .installFailed(let reason): return reason
         }

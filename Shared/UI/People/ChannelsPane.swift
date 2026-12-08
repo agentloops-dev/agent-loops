@@ -55,7 +55,7 @@ struct ChannelsPane: View {
                             }
                             Spacer()
                             Button("Remove…", role: .destructive) { removing = link }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.paper)
                         }
                     }
                 } footer: {
@@ -73,9 +73,9 @@ struct ChannelsPane: View {
             }
         }
         .refreshable { await load() }
-        .confirmationDialog(removing.map(ChannelLinkWords.removeTitle) ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { link in
+        .heldAlert(removing.map(ChannelLinkWords.removeTitle) ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { link in
             Button("Unlink", role: .destructive) { Task { await remove(link) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
@@ -87,7 +87,7 @@ struct ChannelsPane: View {
     @discardableResult
     private func load() async -> Bool {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return true
         }
         do {

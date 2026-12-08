@@ -120,7 +120,7 @@ test("runtimes: one the organisation does not allow cannot start, and says why (
 // An org account as a member sees it (#999, slice 3): OrgAccountMemberWordsTests says the same.
 const avail = { credentialKey: "claude:account:org:acme", entryID: "E", since: 0, status: { available: {} } };
 const clock = (wire) => `t${wire}`;
-const other = () => "Out since then";
+const other = () => "Out for a while";
 
 test("org account: no plan limit, its tokens today, and out until its time", () => {
   assert.equal(r.orgAllowanceLine(avail, 12000, new Date(), clock, other), "Organisation · No plan limit · 12,000 tokens today");
@@ -192,6 +192,19 @@ test("account words: Remove counts the sessions it stops and says it can't be un
   assert.equal(r.agentsHolding(agents, work).length, 1);
 });
 
+test("an out allowance says how long, not a bare clock time, across midnight (#7959)", () => {
+  const wire = (iso) => (Date.parse(iso) - Date.UTC(2001, 0, 1)) / 1000;
+  const since = wire("2026-12-04T07:30:00Z"); // 23:30 in Los Angeles
+  const state = { status: { out: { why: "allowanceSpent", retryAfter: since + 4 * 3600 } }, since };
+  assert.equal(r.allowanceLine(state, new Date("2026-12-04T09:00:00Z")), "Out for 1 hour · checking again in 2 hours · allowance spent");
+  assert.equal(r.allowanceLine(state, new Date("2026-12-06T09:00:00Z")), "Out for 2 days · check was due 1 day ago · allowance spent");
+  assert.equal(r.allowanceLine({ status: { out: { why: "creditUsedUp", retryAfter: since + 60 } }, since }, new Date("2026-12-04T07:30:30Z")),
+    "Credit used up · checking again in under a minute");
+  assert.equal(r.span(30_000), "under a minute");
+  assert.equal(r.span(60_000), "1 minute");
+  assert.equal(r.span(86_400_000), "1 day");
+});
+
 test("account words: a choice says it is not signed in, not usable or out (#2265)", () => {
   const now = new Date();
   const work = { id: "work", runtimeID: "claude", name: "Work", reach: { signIn: { folder: "/w" } }, signedIn: true, signedInAs: "a@b.c" };
@@ -200,9 +213,9 @@ test("account words: a choice says it is not signed in, not usable or out (#2265
   assert.equal(r.choiceNote(work, undefined, now), "a@b.c");
   assert.equal(r.choiceNote(work, row({ available: {} }), now), "a@b.c");
   assert.equal(r.choiceNote(work, row({ available: {} }, { unusable: "no key" }), now), "Not usable: no key");
-  assert.match(r.choiceNote(work, row({ out: {} }), now), /^Out since /);
+  assert.match(r.choiceNote(work, row({ out: {} }), now), /^Out for /);
   const spent = r.allowanceLine({ status: { out: { why: "allowanceSpent", retryAfter: 1 } }, since: 0 });
-  assert.match(spent, /^Out since /);
+  assert.match(spent, /^Out for /);
   assert.match(spent, /allowance spent/);
   assert.match(r.allowanceLine({ status: { out: { why: "overage", until: 1 } }, since: 0 }), /paid extra usage began/);
   assert.equal(r.allowanceLine({ status: { out: { why: "creditUsedUp" }, since: 0 } }), "Credit used up");

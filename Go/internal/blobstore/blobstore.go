@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/paging"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -114,15 +115,8 @@ type Store interface {
 	Delete(ctx context.Context, d Digest) error
 }
 
-func pageLimit(n int) int {
-	switch {
-	case n <= 0:
-		return DefaultListLimit
-	case n > MaxListLimit:
-		return MaxListLimit
-	}
-	return n
-}
+// pageLimit is a page's size (proved in package verified/paging).
+func pageLimit(n int) int { return paging.Limit(n, DefaultListLimit, MaxListLimit) }
 
 // checkAfter accepts "" or a digest-shaped cursor.
 func checkAfter(after Digest) error {

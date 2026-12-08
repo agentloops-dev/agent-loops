@@ -10,7 +10,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -72,11 +71,15 @@ func TestStoreReadsAreReadOnceByTag(t *testing.T) {
 	}
 }
 
-// #2056: past mostRunsRead claims in a week, the newest are counted, not the oldest.
+// #2056: past the most claims read in a week, the newest are counted, not the oldest. The
+// bound is 40 here, not mostRunsRead: 5000 reads through the store took more than the
+// call's 10 s on a loaded runner with -race (#7061).
 func TestTeamWorkflowsCountsTheNewestRuns(t *testing.T) {
-	flaky.UnderLoad(t, "#7061")
 	t.Parallel()
-	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) { c.ProviderHome = t.TempDir() })
+	const most = 40
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(c *Config) {
+		c.ProviderHome, c.runsRead = t.TempDir(), most
+	})
 	_, admin := p.client("Alex's Mac")
 	var made wire.BotMade
 	var platform wire.Group
@@ -87,7 +90,7 @@ func TestTeamWorkflowsCountsTheNewestRuns(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	old := now.Add(-3 * 24 * time.Hour)
-	for i := range mostRunsRead {
+	for i := range most {
 		if _, err := p.s.claimRun(ctx, host, wire.WorkflowClaim{Workflow: "old", Trigger: fmt.Sprint(i)}, old); err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +109,7 @@ func TestTeamWorkflowsCountsTheNewestRuns(t *testing.T) {
 			runs[w.Workflow] = w.Runs
 		}
 	}
-	if runs["new"] != 3 || runs["old"] != mostRunsRead-3 {
+	if runs["new"] != 3 || runs["old"] != most-3 {
 		t.Fatalf("%v", runs)
 	}
 }

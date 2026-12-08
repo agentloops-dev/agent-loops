@@ -11,13 +11,13 @@ struct BackgroundStartShortcutSetting: View {
 
     var body: some View {
         Section {
-            LabeledContent("New Session in Background, from any app") {
+            LabeledContent("New session in background, from any app") {
                 HStack {
                     Button(monitor == nil ? hotKey.shortcut?.label ?? "Record Shortcut" : "Press Shortcut") {
                         if monitor == nil { record() } else { stopRecording() }
                     }
                     .buttonStyle(.paper)
-                    .accessibilityLabel("Record shortcut for New Session in Background")
+                    .accessibilityLabel("Record shortcut for New session in background")
                     .accessibilityValue(monitor == nil ? hotKey.shortcut?.label ?? "None" : "Recording")
                     if hotKey.shortcut != nil {
                         Button("Clear") {
@@ -26,7 +26,7 @@ struct BackgroundStartShortcutSetting: View {
                             error = nil
                         }
                         .buttonStyle(.paper)
-                        .accessibilityLabel("Clear shortcut for New Session in Background")
+                        .accessibilityLabel("Clear shortcut for New session in background")
                     }
                 }
             }

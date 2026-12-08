@@ -5,6 +5,7 @@ package wire
 // The capabilities that Packages/Wire names (#1748): x-capability on each method.
 const CapAchievements1 = "achievements/1"
 const CapAgent1 = "agent/1"
+const CapAgentsCharge1 = "agents.charge/1"
 const CapAgentsEditQueued1 = "agents.edit-queued/1"
 const CapAgentsExport1 = "agents.export/1"
 const CapAgentsFind1 = "agents.find/1"
@@ -241,10 +242,13 @@ const CapProviders1 = "providers/1"
 const CapProviders2 = "providers/2"
 const CapReadapi1 = "readapi/1"
 const CapReportsChanges1 = "reports.changes/1"
+const CapReportsCostCentres1 = "reports.cost-centres/1"
 const CapReportsNodes2 = "reports.nodes/2"
+const CapReportsOutput1 = "reports.output/1"
 const CapReportsProblem1 = "reports.problem/1"
 const CapReportsScope1 = "reports.scope/1"
 const CapReportsScope2 = "reports.scope/2"
+const CapReportsStatement1 = "reports.statement/1"
 const CapReportsValue2 = "reports.value/2"
 const CapReportsViews1 = "reports.views/1"
 const CapReportsViews2 = "reports.views/2"
@@ -266,6 +270,7 @@ const CapSealing1 = "sealing/1"
 const CapSessionSummary1 = "session-summary/1"
 const CapSessionsAdmission1 = "sessions.admission/1"
 const CapSessionsElsewhere1 = "sessions.elsewhere/1"
+const CapSessionsMoveResolve1 = "sessions.move-resolve/1"
 const CapSessionsMove1 = "sessions.move/1"
 const CapSessionsMoving1 = "sessions.moving/1"
 const CapSessionsOnMachine1 = "sessions.on-machine/1"
@@ -282,6 +287,7 @@ const CapStoresClientSizes1 = "stores.client-sizes/1"
 const CapStoresSizes1 = "stores.sizes/1"
 const CapSurface1 = "surface/1"
 const CapTime1 = "time/1"
+const CapUsageSpend1 = "usage-spend/1"
 const CapUsage1 = "usage/1"
 const CapUser1 = "user/1"
 const CapUser2 = "user/2"
@@ -313,6 +319,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/archive", "agents/1"},
 	{"agents/branchFrom", "chat.branch/1"},
 	{"agents/cancelContinue", "chat.continue-when-back/1"},
+	{"agents/charge", "agents.charge/1"},
 	{"agents/continueInFolder", "agents/1"},
 	{"agents/continueInNew", "host.org-routes/1"},
 	{"agents/continueInNewSession", "chat.continue-in-new-session/1"},
@@ -333,6 +340,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/list", "agents/1"},
 	{"agents/move", "agents/1"},
 	{"agents/moveIn", "sessions.move/1"},
+	{"agents/moveResolve", "sessions.move-resolve/1"},
 	{"agents/moveToMachine", "sessions.move/1"},
 	{"agents/moves", "sessions.moving/1"},
 	{"agents/options", "agents/1"},
@@ -728,6 +736,7 @@ var HostCapabilities = pairs([][2]string{
 	{"surface/identify", "surface/1"},
 	{"time/history", "time/1"},
 	{"usage/history", "usage/1"},
+	{"usage/spend", "usage-spend/1"},
 	{"velocity/history", "velocity/1"},
 	{"views/call", "views/1"},
 	{"views/context", "views/1"},
@@ -1127,15 +1136,19 @@ var ControlCapabilities = pairs([][2]string{
 	{"readApi/make", "readapi/1"},
 	{"readApi/revoke", "readapi/1"},
 	{"reports/changes", "reports.changes/1"},
+	{"reports/costCentres", "reports.cost-centres/1"},
 	{"reports/deleteView", "reports.views/1"},
 	{"reports/export", "reports/2"},
 	{"reports/featuresAll", "machines.all/1"},
 	{"reports/nodes", "reports.nodes/2"},
+	{"reports/output", "reports.output/1"},
 	{"reports/policy", "reports.scope/1"},
 	{"reports/saveView", "reports.views/2"},
 	{"reports/scopes", "reports.scope/1"},
 	{"reports/sendStoreSizes", "stores.client-sizes/1"},
+	{"reports/setCostCentres", "reports.cost-centres/1"},
 	{"reports/setPolicy", "reports.scope/2"},
+	{"reports/statement", "reports.statement/1"},
 	{"reports/storeSizes", "stores.sizes/1"},
 	{"reports/usage", "reports/2"},
 	{"reports/value", "reports.value/2"},

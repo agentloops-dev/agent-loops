@@ -119,7 +119,7 @@ final class SecretShowState {
                        part: DaemonAPI.UserSealedSecretRequest.Part?, account: DaemonAPI.UserSealedSecretRequest.Account?,
                        on control: DaemonClient?) async -> String? {
         guard let control else {
-            problems[row.name] = "The control plane can’t be reached."
+            problems[row.name] = "The control plane cannot be reached."
             return nil
         }
         guard let (key, client) = key() else {

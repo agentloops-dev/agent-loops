@@ -92,12 +92,14 @@ struct ClientPermissionCapsule: View {
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paper)
                 Spacer(minLength: 12)
                 Button(ClientPermissionWords.confirmButton, role: .destructive) {
                     isConfirming = false
                     set(own == nil && settings == .alwaysApprove ? nil : .alwaysApprove)
                     dismiss()
                 }
+                .buttonStyle(.paperProminent)
             }
             .appText(.fine)
         }

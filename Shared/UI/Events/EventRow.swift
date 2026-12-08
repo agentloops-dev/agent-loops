@@ -131,7 +131,7 @@ private struct ConsequenceLine: View {
             link(workflowID) { openWorkflow.map { open in { open(folder, workflowID) } } }
             if let agentID, let openAgent {
                 Button("›") { openAgent(agentID) }
-                    .buttonStyle(.plain)
+                    .paperLink()
                     .foregroundStyle(.secondary)
                     .help("Open the agent it started")
             }
@@ -144,7 +144,7 @@ private struct ConsequenceLine: View {
     private func link(_ text: String, action: () -> (() -> Void)?) -> some View {
         if let action = action() {
             Button(text, action: action)
-                .buttonStyle(.plain)
+                .paperLink()
                 .underline()
         } else {
             Text(text)

@@ -11,11 +11,13 @@ import (
 )
 
 // At its join, a machine that updates Agents Host itself is told the release this control
-// plane names, its own version; one that does not is told nothing (#2178).
+// plane names. A machine without the update capability is told nothing (#2178).
 func TestAMachineIsToldTheRelease(t *testing.T) {
 	t.Parallel()
-	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
-	p.s.cfg.Version = "0.12.0"
+	p := startPlaneWith(t, store.NewMemory(), controllink.NewPrivateKey(), func(cfg *Config) {
+		cfg.Version = "0.12.1-dev.2+g123"
+		cfg.ReleaseVersion = "0.12.0"
+	})
 	var mu sync.Mutex
 	told := map[string]string{}
 	p.told = func(host, method string, params json.RawMessage) {

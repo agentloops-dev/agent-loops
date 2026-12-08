@@ -52,7 +52,7 @@ struct ArchivedSessionsPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(ArchivedPage.Sessions.title)
+        .pageTitle(ArchivedPage.Sessions.title)
         .navigationSubtitle(model.work.folder(folder)?.name ?? "")
         .searchable(text: $filter, prompt: ArchivedPage.filterPrompt)
         // A page of them while the page is open, let go when it closes (#165).
@@ -155,7 +155,7 @@ struct ArchivedWorkflowsPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle(ArchivedPage.Workflows.title)
+        .pageTitle(ArchivedPage.Workflows.title)
         .navigationSubtitle(model.work.folder(folder)?.name ?? "")
         .searchable(text: $filter, prompt: ArchivedPage.filterPrompt)
     }
@@ -178,7 +178,7 @@ private struct ArchivedFooter: View {
                 if let loadMore {
                     Text("·")
                     Button("Load more", action: loadMore)
-                        .buttonStyle(.link)
+                        .paperLink()
                 }
             }
             Spacer(minLength: 0)
@@ -212,9 +212,7 @@ private struct ArchivedNoMatch: View {
     let clear: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label(title, icon: "magnifyingglass")
-        } actions: {
+        ContentUnavailableView(title, icon: "magnifyingglass") {
             Button("Clear", action: clear)
         }
     }

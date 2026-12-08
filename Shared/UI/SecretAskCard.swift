@@ -82,7 +82,8 @@ struct SecretAskCard: View {
             if secret.canBeSessionOnly {
                 Toggle(SessionSecretWords.toggle, isOn: $sessionOnly)
                     #if os(macOS)
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel(SessionSecretWords.toggle)
                     #endif
                     .appText(.supporting)
                     .disabled(sending)

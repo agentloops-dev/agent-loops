@@ -638,6 +638,22 @@
       ]
     },
     {
+      "lucide": "cloud-off",
+      "group": "Things",
+      "meaning": "A machine that is offline",
+      "sf": [
+        "icloud.slash"
+      ]
+    },
+    {
+      "lucide": "folder-x",
+      "group": "Things",
+      "meaning": "A folder that is missing on its machine",
+      "sf": [
+        "folder.badge.minus"
+      ]
+    },
+    {
       "lucide": "radio",
       "group": "Things",
       "meaning": "Broadcast, live",

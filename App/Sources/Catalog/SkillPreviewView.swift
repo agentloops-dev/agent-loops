@@ -26,19 +26,8 @@ struct SkillPreviewView: View {
     @State private var confirmingLoss = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                if update == nil {
-                    Button("‹ Results", action: back).buttonStyle(.link)
-                    Text(preview.name).appText(.title).lineLimit(1)
-                    Spacer(minLength: 12)
-                } else {
-                    Text("Update \(preview.name)").appText(.title).lineLimit(1)
-                    Spacer(minLength: 12)
-                }
-            }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
-
+        PaperSheet(title: update == nil ? preview.name : "Update \(preview.name)") {
+            if update == nil { Button("‹ Results", action: back).paperLink() }
             HStack(alignment: .top, spacing: 14) {
                 // Scrolls when the notes run long, rather than cutting them to one line.
                 ScrollView {
@@ -58,33 +47,28 @@ struct SkillPreviewView: View {
                 .frame(width: 300, alignment: .topLeading)
                 reader
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 12)
             .frame(maxHeight: .infinity)
 
-            Divider()
-            HStack(spacing: 8) {
-                Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
-                    .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                primaryButton
-            }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(Paper.wash)
+            Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
+                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            primaryButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
             // The preview came with the state for where Add points.
             state = preview.destinationState
         }
-        .confirmationDialog("Your edits to \(preview.name) will be lost", isPresented: $confirmingLoss) {
+        .heldAlert("Your edits to \(preview.name) will be lost", isPresented: $confirmingLoss) {
             Button("Update anyway", role: .destructive) { Task { await add(replace: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The copy there was changed since it was added. Updating puts it in the Trash and takes the new one.")
         }
-        .confirmationDialog("Replace \(preview.name)?", isPresented: $confirmingReplace) {
+        .heldAlert("Replace \(preview.name)?", isPresented: $confirmingReplace) {
             Button("Replace") { Task { await add(replace: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The copy there now goes to the Trash.")
         }
@@ -171,7 +155,7 @@ struct SkillPreviewView: View {
             }
         }
         if update?.edited == true {
-            note("You've edited this skill since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
+            note("You have edited this skill since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
                  attention: true)
         }
         if !preview.canAdd {
@@ -179,7 +163,7 @@ struct SkillPreviewView: View {
         }
         switch state {
         case .unmanaged(let path)?:
-            note("You already have a skill called \(preview.name) in \(Self.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it (it didn't come from here), so the app won't replace it.",
+            note("You already have a skill called \(preview.name) in \(Self.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it (it did not come from here), so the app will not replace it.",
                  attention: true)
         case .managedOther(let source)?:
             note("A skill of this name from \(source) is there already. Adding this one replaces it.", attention: false)
@@ -285,13 +269,13 @@ struct SkillPreviewView: View {
         for problem in preview.problems where problem.blocksAdding {
             switch problem {
             case .noSkillFile: return "Its SKILL.md has no name or description, so no agent would pick it up."
-            case .notFoundInRepo: return "The skill isn't where the catalogue says it is in that repository."
+            case .notFoundInRepo: return "The skill is not where the catalogue says it is in that repository."
             case .tooLarge(let bytes, let files):
-                return "It's too large to add: \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) in \(files) files."
+                return "It is too large to add: \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) in \(files) files."
             case .skipped: continue
             }
         }
-        return "This skill can't be added."
+        return "This skill cannot be added."
     }
 
     /// Every runtime gets a skill in `~/.agents/skills` or a folder's `.agents/skills` (054).

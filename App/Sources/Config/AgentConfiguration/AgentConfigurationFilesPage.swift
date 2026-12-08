@@ -65,8 +65,15 @@ struct AgentConfigurationFilesPage: View {
             model.agentConfigFileAsked = nil
         }
         .sheet(isPresented: $showingSkillCatalogue) {
-            AgentsSetupPage { AgentsSkillsSection(place: place) }
-                .frame(minWidth: 650, minHeight: 500)
+            PaperSheet(title: "Skills") {
+                AgentsSetupPage { AgentsSkillsSection(place: place) }
+            } actions: {
+                Button("Done") { showingSkillCatalogue = false }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.paperProminent)
+            }
+            .frame(width: Paper.SheetWidth.wide, height: 500)
+            .paperSheet()
         }
     }
 }

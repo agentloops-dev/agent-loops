@@ -123,7 +123,7 @@ private struct FolderMCPRow: View {
                 Image(icon: icon)
                     .appText(.reading)
                     .foregroundStyle((isWaiting || !server.missingSecrets.isEmpty || needsSignIn ? StateTint.attention : StateTint.none).style(or: .secondary))
-                    .accessibilityLabel(isWaiting ? "Waiting for your OK" : "Connector")
+                    .accessibilityLabel(isWaiting ? "Needs you" : "Connector")
                     .padding(.top, 1)
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -151,7 +151,7 @@ private struct FolderMCPRow: View {
                             Label("Tools", icon: showingTools ? "chevron.down" : "chevron.right")
                                 .appText(.supporting)
                         }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .foregroundStyle(.secondary)
                         .help("Allow, Ask or Off for each of its tools")
                     }
@@ -210,7 +210,7 @@ private struct FolderMCPRow: View {
                         }
                         .buttonStyle(.paper)
                         .appText(.fine)
-                        .help("Ask Show or Don't Show again the next time one of its views is drawn")
+                        .help("Ask Show or Do not Show again the next time one of its views is drawn")
                     }
                     // Every one (#2154): one written by hand in mcp.json too.
                     Button("Remove…") { removing = true }
@@ -254,26 +254,19 @@ private struct FolderMCPRow: View {
         let digest: String? = if case .waiting(let digest, _) = server.approval { digest } else { nil }
         let approval = Approval(kind: .mcpServer, key: place == .you ? "~|" + server.name : server.name, title: server.name,
                                 digest: digest, line: note ?? "", actions: [.approve])
-        return VStack(spacing: 0) {
-            ReviewPage(approval: approval,
-                       read: { await model.readApproval(approval, for: key) },
-                       answer: { _, digest, _ in
-                           await model.approveMCP(server.name, digest: digest ?? "", at: place.destination, on: key.host)
-                               .map(MCPCatalogWords.sentence)
-                       },
-                       done: {
-                           approving = false
-                           failed(nil)
-                           changed()
-                       })
-            HStack {
-                Spacer()
-                Button("Cancel") { approving = false }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 12)
-        }
-        .frame(width: 640, height: 460)
+        return ReviewPage(approval: approval,
+                          read: { await model.readApproval(approval, for: key) },
+                          answer: { _, digest, _ in
+                              await model.approveMCP(server.name, digest: digest ?? "", at: place.destination, on: key.host)
+                                  .map(MCPCatalogWords.sentence)
+                          },
+                          done: {
+                              approving = false
+                              failed(nil)
+                              changed()
+                          },
+                          cancelSheet: { approving = false })
+        .frame(width: Paper.SheetWidth.wide, height: 460)
     }
 
     private var signInTarget: DaemonAPI.MCPSignInTarget {

@@ -26,9 +26,9 @@ struct MermaidView: View {
     }
 
     private func draw(_ context: inout GraphicsContext) {
-        let ink = GraphicsContext.Shading.color(.primary.opacity(0.7))
+        let ink = GraphicsContext.Shading.color(Paper.secondary)
         for box in diagram.boxes where box.shape == .frame {
-            context.stroke(path(box), with: .color(.primary.opacity(0.35)), lineWidth: 1)
+            context.stroke(path(box), with: .color(Paper.edge), lineWidth: 1)
         }
         for line in diagram.lines {
             var path = Path()
@@ -50,7 +50,7 @@ struct MermaidView: View {
         for box in diagram.boxes where box.shape != .frame {
             let shape = path(box)
             context.fill(shape, with: .style(.background))
-            context.fill(shape, with: box.shape == .note ? .color(.yellow.opacity(0.2)) : .color(.accentColor.opacity(0.12)))
+            context.fill(shape, with: box.shape == .note ? .color(Paper.wash) : .color(Paper.raised))
             context.stroke(shape, with: ink, lineWidth: 1)
         }
         let lineHeight = MermaidDiagram.lineHeight

@@ -312,3 +312,38 @@ func TestASignedOutServerStaysItsOwnAfterTheSignInIsGone(t *testing.T) {
 		t.Fatal("signed out, with the sign-in gone, is not its own any more")
 	}
 }
+
+// On a server whose control-plane name is not the name the clients show (#7640), the words a
+// person reads name it as the clients do, and an agent that names it either way names this one.
+func TestAServerIsNamedAsTheClientsShowIt(t *testing.T) {
+	d, key, _ := joinedMachine(t)
+	defer d.Shutdown()
+	must(t, (&controllink.Membership{Host: "h-1", Addresses: []string{}, Name: "run-scratch"}).Save(d.Store.Loc.Root))
+	mac := newLockKey(t)
+	root := lockEntry(t, mac, wire.LockEntryKindRoot, mac, nil)
+	h := machinelock.HashOf(root)
+	id, name := "h-1", "devbox-1"
+	add, err := machinelock.Sign(mac, wire.LockBody{Kind: wire.LockEntryKindAddMachine, Person: "sam", Previous: h[:],
+		At: wire.DateOf(time.Now()), Key: key, SealingKey: key, ID: &id, Name: &name})
+	must(t, err)
+	d.TakeLock(wire.Lock{Person: "sam", Entries: []wire.LockEntry{root, add}})
+	if got := d.ownName(); got != "run-scratch" {
+		t.Fatalf("ownName %q, not the control plane's run-scratch", got)
+	}
+	if got := d.driveAsk(wire.SecretUseBrowser, "").Place; got != name {
+		t.Fatalf("the secret's place is %q, not %q", got, name)
+	}
+	for _, m := range []string{"h-1", "run-scratch", "DEVBOX-1"} {
+		if !d.isThisMachine(m) {
+			t.Fatalf("%q is not this machine", m)
+		}
+	}
+	if d.isThisMachine("other") {
+		t.Fatal("other is this machine")
+	}
+	t.Setenv("HOME", t.TempDir())
+	_, err = d.rootCommand()
+	if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "run-scratch") {
+		t.Fatalf("root set-up says %v, not %q", err, name)
+	}
+}

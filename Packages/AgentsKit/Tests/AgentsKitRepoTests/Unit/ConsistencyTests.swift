@@ -74,8 +74,6 @@ struct ConsistencyTests {
          why: "the same flag on a phone, where the accent is the colour of the person's own insertion point (034)"),
         (file: "App/Sources/Config/AgentConfiguration/AgentConfigurationView.swift", contains: "static let reach = Color.accentColor",
          why: "Agent Configuration draws what a runtime gets, and the chosen row, in the accent, as its approved frames do (054)"),
-        (file: "Shared/UI/Work/WorkTimelineView.swift", contains: "static let palette: [Color]",
-         why: "Work ▸ Timeline colours each epic by its feature from the system colours (#4173); a feature is not a state"),
         (file: "Shared/UI/Work/WorkStateIcon.swift", contains: "case .green: Paper.forgeOpen",
          why: "`WorkLook.Tone`'s case, the forge's green, put on its Paper token (#4618): the forge's state, not a state of the app's"),
         (file: "Shared/UI/Work/WorkStateIcon.swift", contains: "case .red: Paper.forgeClosed",
@@ -254,9 +252,10 @@ struct ConsistencyTests {
             """)
     }
 
-    /// The scale is four steps and a monospace one. It is worth a check of its own
+    /// The scale is five steps and a monospace one: `label` is the sixth, which Alex
+    /// approved in the Mac redesign (#8580, #8719). It is worth a check of its own
     /// because the failure it guards is not a call site drifting — it is somebody
-    /// adding a fifth step to avoid choosing between two that exist, which is how the
+    /// adding another step to avoid choosing between two that exist, which is how the
     /// app got to eight in the first place.
     @Test func theScaleStaysFourStepsAndCode() async throws {
         let definition = try Self.sources(under: ["Shared/UI"])
@@ -271,12 +270,14 @@ struct ConsistencyTests {
         #expect(cases.contains("case reading"))
         #expect(cases.contains("case supporting"))
         #expect(cases.contains("case fine"))
+        #expect(cases.contains("case label"))
         #expect(cases.contains("case code"))
-        #expect(cases.count == 5, """
-            The scale has \(cases.count) steps rather than five. Five is the number \
+        #expect(cases.count == 6, """
+            The scale has \(cases.count) steps rather than six. Five is the number \
             somebody asked for after reading the app with eight: title, reading, \
-            supporting, fine, code. A sixth is a decision, not a refactor — if one is \
-            genuinely needed, change this test deliberately and say why in TypeScale.
+            supporting, fine, code; the redesign added label (#8580). Another is a \
+            decision, not a refactor — if one is genuinely needed, change this test \
+            deliberately and say why in TypeScale.
             \(cases.joined(separator: "\n"))
             """)
     }

@@ -23,8 +23,8 @@ public enum AddMachine {
     }
 
     public enum Words {
-        public static let title = "Add a Machine"
-        public static let menuItem = "Add a Machine…"
+        public static let title = "Machine setup"
+        public static let menuItem = "Machine setup…"
         public static let addProvider = "Add Provider…"
 
         public static func choice(_ way: Way) -> String {
@@ -41,7 +41,7 @@ public enum AddMachine {
             case .provider: "A new machine from Docker, DigitalOcean, Codespaces, Coder and the others. It joins by itself."
             case .server: ssh ? "Run one command on it, or install it over ssh. It connects out, so nothing has to reach it."
                 : "Run one command on it. It connects out, so nothing has to reach it."
-            case .code: "For a machine that runs agentsd by hand. For another Mac, use Settings ▸ Clients ▸ Pair a Client… ▸ Mac on this Mac."
+            case .code: "For a machine that runs agentsd by hand. For another Mac, use Settings ▸ Clients ▸ Pair a client… ▸ Mac on this Mac."
             }
         }
 
@@ -52,7 +52,7 @@ public enum AddMachine {
         public static let providersYours = "Your providers are yours in every folder."
         public static let existing = "Or add one it has already"
         public static let next = "Next"
-        public static let machineTitle = "New Machine"
+        public static let machineTitle = "New machine"
         public static let namePrompt = "build-2"
         public static let repositoryOptional = "Clone a repository (optional)"
         public static let nameNote = "Letters, digits and dashes, starting with a letter."

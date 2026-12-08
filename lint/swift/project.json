@@ -8,7 +8,7 @@
     "lint": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "scripts/lint.sh swift",
+        "command": "scripts/lint.sh swift && lint/swift/asc-submit-selftest.sh",
         "cwd": "{workspaceRoot}"
       },
       "inputs": [
@@ -19,6 +19,7 @@
         "{workspaceRoot}/.swiftlint.yml",
         "{workspaceRoot}/.swiftlint-baseline.json",
         "{workspaceRoot}/scripts/lint.sh",
+        "{projectRoot}/asc-submit-selftest.sh",
         "{projectRoot}/project.json"
       ]
     }

@@ -45,7 +45,7 @@ func TestLineageSessionsOnAnEpic(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	c.call(t, 9, "folders/add", map[string]any{"folder": "file://" + folder})
 	repo := d.repos[folder]
 	epic, child, other := repo.issue(3465), repo.issue(3466), repo.issue(9)
@@ -89,7 +89,7 @@ func TestListQueryForAnIssue(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	c.call(t, 1, "folders/add", map[string]any{"folder": "file://" + folder})
 	titled, longer := "#3465: an epic", "#34650: another"
 	byUser := wire.AgentArchivedReasonByUser
@@ -119,7 +119,7 @@ func TestLineageSessionsIssuesInTheEpicsOrder(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := realTempDir(t)
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	c.call(t, 9, "folders/add", map[string]any{"folder": "file://" + folder})
 	repo := d.repos[folder]
 	epic, first, second, unsaid := repo.issue(3897), repo.issue(3900), repo.issue(3898), repo.issue(3899)

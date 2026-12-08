@@ -47,7 +47,6 @@ struct WorkflowPage: View {
     /// opening another in this same view — lets those go (#285). A bigger page of the
     /// same workflow is not a leaving.
     @State private var runsHeld: RunsHeld?
-    @AppStorage(FeatureFlag.labelledWorkflows.key, store: WindowDefaults.store) private var labelledWorkflowsOn = false
     @State private var confirmsDelete = false
     /// Which half of the page is on show (#863). Kept when another workflow is opened,
     /// so someone reading runs goes on reading runs.
@@ -74,7 +73,7 @@ struct WorkflowPage: View {
                     .padding(.top, 60)
             }
         }
-        .navigationTitle(summary?.workflow.name ?? "Workflow")
+        .pageTitle(summary?.workflow.name ?? "Workflow")
         // What you do to a workflow, in the window's toolbar (Alex, #495), as a chat's
         // are, rather than on the page's title line.
         .toolbar {
@@ -84,8 +83,8 @@ struct WorkflowPage: View {
                 }
             }
         }
-        .confirmationDialog("Delete \"\(summary?.workflow.name ?? "workflow")\"? Its file is removed from disk.",
-                            isPresented: $confirmsDelete, titleVisibility: .visible) {
+        .heldAlert("Delete \"\(summary?.workflow.name ?? "workflow")\"? Its file is removed from disk.",
+                   isPresented: $confirmsDelete) {
             if let summary {
                 Button("Delete", role: .destructive) {
                     Task {
@@ -272,7 +271,7 @@ struct WorkflowPage: View {
                         } label: {
                             Label("Deny", toolbarIcon: "hand.raised.slash")
                         }
-                        .help("Don't run it on this machine. Other machines still see it waiting; Approve takes this back")
+                        .help("Do not run it on this machine. Other machines still see it waiting; Approve takes this back")
                     }
                 } else if summary.runsHere {
                     // Offered even on a workflow that cannot fire on its own. Being able to
@@ -389,7 +388,7 @@ struct WorkflowPage: View {
     }
 
     private func showsBroadcasts(_ summary: WorkflowSummary) -> Bool {
-        labelledWorkflowsOn && summary.workflow.to != nil
+        summary.workflow.to != nil
     }
 
     private func statusRow(_ line: WorkflowStatusLine) -> some View {
@@ -418,7 +417,7 @@ struct WorkflowPage: View {
                         Image(icon: "arrow.right")
                     }
                 }
-                .buttonStyle(.link)
+                .paperLink()
                 .appText(.fine)
             }
         }
@@ -520,6 +519,7 @@ struct WorkflowPage: View {
                 }))
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .accessibilityLabel(ContinueWhenBackWords.workflowSwitch)
                 .controlSize(.small)
                 .disabled(summary.workflow.settingsLocked)
             }
@@ -661,7 +661,7 @@ struct WorkflowPage: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .overlay(Capsule().strokeBorder(.secondary.opacity(0.5)))
+                            .overlay(Capsule().strokeBorder(Paper.rule))
                             .help("This version does not know this trigger, so it never runs the workflow")
                     }
                 }
@@ -872,7 +872,7 @@ struct WorkflowPage: View {
                     Image(icon: "arrow.right")
                 }
             }
-            .buttonStyle(.link)
+            .paperLink()
             .appText(.fine)
             .lineLimit(1)
         } else {
@@ -1208,7 +1208,7 @@ struct WorkflowPage: View {
                         .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
                         .paperRow()
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
             }
             if started.count > shownRuns {
                 Button("Show more (\(started.count - shownRuns) more)") {

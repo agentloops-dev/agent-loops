@@ -322,6 +322,7 @@ func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
 		}
 		d.dress(&s, agents)
 		d.markHelperLimits(&s)
+		d.markProjectLimits(&s)
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -362,6 +363,7 @@ func (d *Daemon) folderSummary(folder string) (wire.FolderSummary, bool) {
 	s := summary(folder, records, agents, archived)
 	d.dress(&s, agents)
 	d.markHelperLimits(&s)
+	d.markProjectLimits(&s)
 	return s, true
 }
 
@@ -504,8 +506,12 @@ func (d *Daemon) archiveBy(id wire.UUID, by wire.AgentArchivedReason) error {
 // archiveSweeping is archiveBy, with its worktree then removed on the terms of sweep
 // (#3726).
 func (d *Daemon) archiveSweeping(id wire.UUID, by wire.AgentArchivedReason, sweep worktreeSweep) error {
-	if d.Store.Agent(id) == nil {
+	a := d.Store.Agent(id)
+	if a == nil {
 		return &Error{Code: CodeNoSuchAgent, Message: "no agent " + string(id)}
+	}
+	if err := d.movingRefusal(a); err != nil {
+		return err
 	}
 	d.admission.mu.Lock()
 	t := now()

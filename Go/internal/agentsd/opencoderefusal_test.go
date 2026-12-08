@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,6 +23,11 @@ func TestAnOpenCodeStreamErrorIsTheProvidersWords(t *testing.T) {
 	}
 	if wordsLimit("opencode", nil, "", said) != limitSpent {
 		t.Fatal("not a spent allowance")
+	}
+	line := strings.Replace(openCodeRefusalLine, want, openCodeFreeUsageRefusal, 1)
+	said, ok = openCodeStreamError(line, "ses_e4c0")
+	if !ok || said != openCodeFreeUsageRefusal || wordsLimit("opencode", nil, "", said) != limitSpent {
+		t.Fatalf("expected a spent allowance, got %q, %v", said, ok)
 	}
 	for name, line := range map[string]string{
 		"another session": openCodeRefusalLine,

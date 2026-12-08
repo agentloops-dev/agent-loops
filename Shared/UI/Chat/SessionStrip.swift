@@ -71,7 +71,7 @@ struct StripActions: View {
                     .foregroundStyle(Paper.secondary)
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .paperIconButton()
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(StripWords.moreActions)
@@ -90,7 +90,7 @@ struct StripActions: View {
             Button(stripMore.isOpen ? StripWords.showLess : StripWords.more(stripMore.count)) {
                 stripMore.toggle()
             }
-            .buttonStyle(.plain)
+            .paperLink()
             .appText(.fine)
             .foregroundStyle(Paper.accent)
             .fixedSize()

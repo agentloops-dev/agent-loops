@@ -218,10 +218,20 @@ what it was doing (an `uplink:` line says it joined the control plane);
 `$ROOT/agents/<uuid>/agent.json` and `transcript.jsonl` are the record itself and
 are plain to `cat`. `$ROOT/control/control.log` is the control plane's side.
 
-A runtime the daemon starts inherits your scratch root, so an agent you start
-this way is real: it costs money and it edits files. Point it at `$ROOT/work`,
-keep the prompt small, and prefer the socket calls that need no runtime at all
-when what you are testing is not the conversation.
+**Fake runtimes only, by default (#8289).** `launch.sh` puts the stand-in runtime
+(`scripts/fake-acp-runtime.py`) in `$ROOT/fake-runtimes` under every runtime's executable name
+(`npx` is Claude) and starts the host with `AGENTS_TEST_RUNTIMES` set to it (printed as
+`RUNTIMES=`). The host then starts runtimes from that folder only: never its own copy of Claude
+in `$ROOT/cache/tools`, never one on the PATH, and nothing installs at its first use. So
+Autopilot, a lead or any `agents/start` on a scratch root costs nothing. A turn does what
+`$ROOT/fake-runtimes/<name>.behaviour` says (`ok`, `spent`, `stream`, `tool`, … in the fake's
+header). `--env AGENTS_TEST_RUNTIMES=<dir>` names another folder of fakes.
+
+`launch.sh --real-runtimes` lets the host start real runtimes, as the app does: only for a walk
+that needs one (a runtime install, 048; a real conversation). An agent started then is real: it
+costs money and it edits files. Point it at `$ROOT/work`, keep the prompt small, do not turn
+Autopilot on (it starts a lead per ready epic of the real forge), and stop every session the
+walk started.
 
 ## Looking at it
 

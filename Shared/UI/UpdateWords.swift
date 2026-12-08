@@ -23,7 +23,7 @@ enum UpdateWords {
         guard let status, let required = status.required?.client else { return nil }
         let missing = required.filter { !mine.contains($0) }
         guard !missing.isEmpty else { return nil }
-        return "Update this app to Agent Loops \(status.version) to use this control plane. It does not have \(missing.joined(separator: ", "))."
+        return "Update this app to Dragon Rider \(status.version) to use this control plane. It does not have \(missing.joined(separator: ", "))."
     }
 }
 

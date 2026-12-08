@@ -53,15 +53,7 @@ struct MarketplacesPane: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Button("‹ Back", action: back).buttonStyle(.paper)
-                Text(kind == .mcp ? "Connector marketplaces" : "Skill marketplaces").appText(.title)
-                Spacer()
-                if !adding {
-                    Button("Add Marketplace…") { adding = true }.buttonStyle(.paper)
-                }
-            }
+        PaperSheet(title: kind == .mcp ? "Connector marketplaces" : "Skill marketplaces") {
             Text(kind == .mcp
                  ? "Add Connector… searches the one chosen in its menu. Any MCP Registry can be added, such as your company's own."
                  : "Add skill… searches the one chosen in its menu. A GitHub repository of skills can be added too.")
@@ -79,8 +71,13 @@ struct MarketplacesPane: View {
                     ForEach(answer?.marketplaces ?? []) { marketplace in row(marketplace) }
                 }
             }
+        } actions: {
+            Button("Back", action: back)
+            if !adding {
+                Button("Add marketplace…") { adding = true }
+                    .buttonStyle(.paperProminent)
+            }
         }
-        .padding(18)
         .task { await load() }
     }
 
@@ -89,7 +86,9 @@ struct MarketplacesPane: View {
             Toggle(marketplace.name, isOn: Binding(
                 get: { marketplace.enabled },
                 set: { on in Task { await setEnabled(marketplace, on) } }))
-                .toggleStyle(.switch).labelsHidden()
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .accessibilityLabel(marketplace.name)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(marketplace.name).fontWeight(.semibold)

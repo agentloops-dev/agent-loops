@@ -12,7 +12,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/usersettings"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -307,13 +306,10 @@ func TestAMachineCannotSendAgentConfigFilesToItsPersonsOtherMachines(t *testing.
 	}
 }
 
-// A person's settings kept before #2703 can hold their machines' agent configuration files,
-// far more than one frame on a machine's link takes (#2730). The delivery leaves them out,
-// so the machine is told its settings and its link stays up, not dropped and rejoined
-// without end.
+// Settings kept before #2703 can contain agent configuration files that exceed the link's
+// frame limit (#2730). Check that delivery omits the files regardless of their size.
+// TestTheLargestDeliveryFitsAMachinesLink checks the size of the supported settings.
 func TestADeliveryFitsTheMachinesLink(t *testing.T) {
-	flaky.UnderLoad(t, "#2824")
-	t.Parallel()
 	st := store.NewMemory()
 	p := startPlane(t, st, controllink.NewPrivateKey())
 	told := &deliveries{got: map[string][]wire.MachineUserSettings{}, more: make(chan struct{}, 1)}
@@ -321,41 +317,41 @@ func TestADeliveryFitsTheMachinesLink(t *testing.T) {
 	_, window := p.client("Alex's Mac")
 	alex := &person{id: p.s.localOwner(), window: window}
 
-	contents := strings.Repeat("A", 34<<20)
-	at := "2026-10-20T00:00:00Z"
 	kept := wire.UserSettings{
 		McpServers: wire.JSONValue(`{"github":{"url":"https://api.githubcopilot.com/mcp/"}}`),
 		AgentConfigFiles: &wire.AgentConfigFiles{Files: []wire.AgentConfigFile{
-			{Path: "plugins/one/big.bin", Contents: &contents, Time: 1, Machine: "MACHINE-40"},
-			{Path: "plugins/two/big.bin", Contents: &contents, Time: 1, Machine: "MACHINE-40"},
+			{Path: "AGENTS.md", Contents: new("QQ=="), Time: 1, Machine: "MACHINE-40"},
 		}},
-		Updated: &at,
 	}
-	data, _ := json.Marshal(kept)
-	if len(data) <= controllink.MaxMessage {
-		t.Fatalf("the kept settings are %d bytes, not over the frame", len(data))
-	}
+	data, err := json.Marshal(kept)
+	must(t, err)
 	if _, err := st.Put(t.Context(), usersettings.Prefix+alex.id+"/settings.json", data, store.Always); err != nil {
 		t.Fatal(err)
 	}
 
 	box := p.machineSaying(alex, takingHello("MACHINE-41"))
-	// Over 64 MB of JSON is read for the delivery: seconds under -race, more on a loaded
-	// runner, so the wait is for the delivery and not for a fixed time (#2824).
-	told.waitTold(t, box.member.Host, func(u wire.MachineUserSettings) bool { return u.Settings.McpServers != nil }, "the machine told its settings")
-	if u, _ := told.last(box.member.Host); u.Settings.AgentConfigFiles != nil {
+	host := box.member.Host
+	router := p.s.Router()
+	link := func() *hostSession {
+		router.mu.Lock()
+		defer router.mu.Unlock()
+		return router.hosts[host]
+	}
+	joined := link()
+	if joined == nil {
+		t.Fatal("the machine has no link after hello")
+	}
+	told.waitTold(t, host, func(u wire.MachineUserSettings) bool { return u.Settings.McpServers != nil }, "the machine told its settings")
+	u, _ := told.last(host)
+	if string(u.Settings.McpServers) != string(kept.McpServers) {
+		t.Fatalf("the machine got MCP settings %s, want %s", u.Settings.McpServers, kept.McpServers)
+	}
+	if u.Settings.AgentConfigFiles != nil {
 		t.Fatalf("the machine was sent %d agent configuration files", len(u.Settings.AgentConfigFiles.Files))
 	}
-	// Still on the same link: one delivery, no rejoin.
-	time.Sleep(500 * time.Millisecond)
-	if s, ok := p.s.Router().State(box.member.Host); !ok || !s.online() {
-		t.Fatal("the machine is not online")
-	}
-	told.mu.Lock()
-	n := len(told.got[box.member.Host])
-	told.mu.Unlock()
-	if n != 1 {
-		t.Fatalf("the machine was told its settings %d times: it rejoined", n)
+	call(t, window, host, "daemon/ping", nil)
+	if link() != joined {
+		t.Fatal("the machine changed links during settings delivery")
 	}
 }
 

@@ -62,6 +62,11 @@ type MeetingStore interface {
 	Create(m wire.Meeting) (wire.Meeting, error)
 	// Meeting is one meeting by its id.
 	Meeting(id wire.UUID) (wire.Meeting, error)
+	// Read returns the meeting, its latest notes and its action items together.
+	Read(id wire.UUID) (wire.MeetingRead, error)
+	// PendingActions returns actions to resume after restart. It can return actions
+	// from readable meetings along with errors from others.
+	PendingActions() ([]wire.MeetingActionItem, error)
 	// MeetingOf is the meeting of a session, and false when the session has none.
 	MeetingOf(agentID wire.UUID) (wire.Meeting, bool, error)
 	// List is a page of the meetings, newest first.
@@ -304,6 +309,55 @@ func (s *meetingFiles) Meeting(id wire.UUID) (wire.Meeting, error) {
 	defer s.mu.Unlock()
 	m, _, err := s.read(id)
 	return m, err
+}
+
+func (s *meetingFiles) Read(id wire.UUID) (wire.MeetingRead, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, dir, err := s.read(id)
+	if err != nil {
+		return wire.MeetingRead{}, err
+	}
+	notes, err := readMeetingNotes(dir)
+	if err != nil {
+		return wire.MeetingRead{}, err
+	}
+	items, err := readMeetingActions(dir)
+	return wire.MeetingRead{Meeting: m, Notes: notes, ActionItems: items}, err
+}
+
+func (s *meetingFiles) PendingActions() ([]wire.MeetingActionItem, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx, err := s.readIndex()
+	if err != nil {
+		return nil, err
+	}
+	var pending []wire.MeetingActionItem
+	var failures []error
+	for _, id := range meetingsNewestFirst(idx) {
+		dir := s.folder(idx[id].AgentID)
+		_, ok, err := readMeetingFile[wire.Meeting](filepath.Join(dir, "meeting.json"))
+		if err != nil || !ok {
+			continue // List also skips meetings with no readable record.
+		}
+		items, err := readMeetingActions(dir)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("meeting %s: %w", id, err))
+			continue
+		}
+		for _, item := range items {
+			switch item.State {
+			case wire.MeetingActionItemStateProposed:
+				if item.FileAfter != nil && item.FilingError == nil {
+					pending = append(pending, item)
+				}
+			case wire.MeetingActionItemStateFiling, wire.MeetingActionItemStateCanceling:
+				pending = append(pending, item)
+			}
+		}
+	}
+	return pending, errors.Join(failures...)
 }
 
 func (s *meetingFiles) MeetingOf(agentID wire.UUID) (wire.Meeting, bool, error) {
@@ -742,6 +796,10 @@ func (s *meetingFiles) Notes(id wire.UUID) (*wire.MeetingNotes, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readMeetingNotes(dir)
+}
+
+func readMeetingNotes(dir string) (*wire.MeetingNotes, error) {
 	n, _, err := readMeetingFile[notesFile](notesPath(dir))
 	if err != nil || len(n.Revisions) == 0 {
 		return nil, err
@@ -798,6 +856,10 @@ func (s *meetingFiles) ActionItems(id wire.UUID) ([]wire.MeetingActionItem, erro
 	if err != nil {
 		return nil, err
 	}
+	return readMeetingActions(dir)
+}
+
+func readMeetingActions(dir string) ([]wire.MeetingActionItem, error) {
 	a, _, err := readMeetingFile[actionsFile](actionsPath(dir))
 	if a.Items == nil {
 		a.Items = []wire.MeetingActionItem{}

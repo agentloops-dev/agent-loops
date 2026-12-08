@@ -78,6 +78,8 @@ type Config struct {
 	// Where the public releases' files are kept for the Macs' self-update (#5786): ""
 	// keeps none, and a Mac then takes its release from the public releases itself.
 	ReleaseFolder string
+	// The host release to offer. When empty, a stable build offers its own version.
+	ReleaseVersion string
 	// Where those files come from: ReleaseDownloads when empty (a test says another).
 	ReleaseSource string
 	// Where the runtimes' toolsets machines/install puts on a server are (#1136): "" puts none.
@@ -159,6 +161,9 @@ type Config struct {
 	ActivityEvery time.Duration
 	// activityClock replaces the clock of that interval in a test (#8253).
 	activityClock *activityClock
+	// runsRead is the most claims console/teamWorkflows reads; 0 is mostRunsRead. A test
+	// sets a few, so it proves the bound with tens of claims, not thousands (#7061).
+	runsRead int
 	// Posts this copy's own Web Push to a browser (#1486). Nil, with no VAPID key on the
 	// machine, sends none.
 	WebPush WebPusher
@@ -200,6 +205,8 @@ type Service struct {
 	controlMu      sync.Mutex
 	// moving is the move of the control plane that runs, if any (#6612).
 	moving moveState
+	// taking holds handover/take and handover/refuse in turn, so one wins (#8167).
+	taking sync.Mutex
 	// dialMachine is set by tests; nil opens a TCP connection (control/eligible, #6611).
 	dialMachine func(ctx context.Context, address string) error
 	// lookupMachine is set by tests; nil asks DNS for the domain a machine's control role
@@ -305,6 +312,8 @@ type Service struct {
 	lockJoins *lockJoins
 	// Which bots are at a spend cap today (#1761).
 	caps botCaps
+	// budgetStops is the Stop budgets reached (#5522).
+	budgetStops budgetStops
 	// The organisation's policy as this copy knows it, and what each machine was sent (#998).
 	policies policyBook
 	// The organisation's routes to the model (#999): opened secrets, tokens, and what each
@@ -353,6 +362,9 @@ type Service struct {
 
 // New makes a service; Start opens the store and listens.
 func New(cfg Config) (*Service, error) {
+	if cfg.ReleaseVersion != "" && !releaseVersionPattern.MatchString(cfg.ReleaseVersion) {
+		return nil, fmt.Errorf("host release version %q must be X.Y.Z", cfg.ReleaseVersion)
+	}
 	public, err := controllink.PublicKey(cfg.PrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("the control plane's key: %w", err)
@@ -588,6 +600,7 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 		s.providers.Start()
 		s.resumePendingJoinDelivery()
 		s.startMachineGroups()
+		s.startCompute()
 	}
 	go s.watchJoinFile()
 	s.log(fmt.Sprintf("listening on %s:%d for %s", s.cfg.Bind, port, s.cfg.URL))
@@ -598,6 +611,10 @@ func (s *Service) Start(ctx context.Context) (int, error) {
 // when the store already has its records. Started again after it took over: it serves,
 // as any copy would. A store with records that it never took is a handover that didn't
 // finish. Or it took over, then handed over again and forwards.
+//
+// Since #8167 it serves only records it took: an empty store is marked receiving, and a
+// store with that mark and no took mark receives again, so the old copy can ask how the
+// take went. A store from before the marks keeps the old rule.
 func (s *Service) startReceiving(ctx context.Context) error {
 	s.phase.set(phaseReceiving)
 	object, err := s.cfg.Store.Get(ctx, records.SettingsKey)
@@ -605,7 +622,19 @@ func (s *Service) startReceiving(ctx context.Context) error {
 		return err
 	}
 	if object == nil {
-		return nil
+		return s.putMark(ctx, receivingMarkKey, []byte("{}"))
+	}
+	if took, err := s.hasMark(ctx, tookMarkKey); err != nil || took {
+		if took {
+			s.phase.set(phaseServing)
+		}
+		return err
+	}
+	if receiving, err := s.hasMark(ctx, receivingMarkKey); err != nil || receiving {
+		if receiving {
+			s.log("receives again: the records here were copied, and it did not take over")
+		}
+		return err
 	}
 	var settings records.Settings
 	first := ""
@@ -629,6 +658,9 @@ func (s *Service) takeUpStore(ctx context.Context) error {
 		return err
 	}
 	if err := s.resumeForwardingIfMarked(ctx); err != nil {
+		return err
+	}
+	if err := s.resumeHandingIfMarked(ctx); err != nil {
 		return err
 	}
 	s.noteTeam()

@@ -66,9 +66,7 @@ struct MoveToMachineSheet: View {
     private var targets: [MachineRef] { model.moveTargets(for: agent) ?? [] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(MoveToMachineWords.title(agent.title))
-                .appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: MoveToMachineWords.title(agent.title)) {
             if targets.isEmpty {
                 Text(MoveToMachineWords.noTargets)
                     .appText(.supporting).foregroundStyle(.secondary)
@@ -94,20 +92,17 @@ struct MoveToMachineSheet: View {
             // The sheet's note (#4737): it failed, or it is moving.
             SheetNote(tone: problem == nil ? .neutral : .failure,
                       text: problem ?? (moving ? MoveToMachineWords.moving : nil))
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(moving)
-                Button("Move") { Task { await move() } }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(moving || machine == nil)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+                .disabled(moving)
+            Button("Move") { Task { await move() } }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(moving || machine == nil)
         }
-        .padding(20)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
         .onAppear { machine = machine ?? targets.first }
     }
 

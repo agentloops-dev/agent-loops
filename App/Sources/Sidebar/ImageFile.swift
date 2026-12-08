@@ -83,7 +83,7 @@ struct ImageFile: View {
                 .disabled(zoom.isFitted)
                 .help("Fit the picture to the pane")
         }
-        .buttonStyle(.borderless)
+        .paperIconButton(.borderless)
     }
 
     /// The kit's words for the file, then the size in pixels, which is the number a

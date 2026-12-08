@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -361,4 +362,47 @@ func TestMeetingSweepAgesOutSegmentsAndForgetsDeletedSessions(t *testing.T) {
 	if page, _ := s.List("", 50); len(page.Meetings) != 2 {
 		t.Fatalf("%+v", page)
 	}
+}
+
+func TestMeetingPendingActionsSkipsMissingSessionsAndKeepsReadableActions(t *testing.T) {
+	t.Parallel()
+	s, loc := meetingStore(t)
+	kept := newMeeting(t, s, loc, meetingNow)
+	broken := newMeeting(t, s, loc, meetingNow.Add(time.Second))
+	gone := newMeeting(t, s, loc, meetingNow.Add(2*time.Second))
+
+	actions := `{"items":[
+		{"text":"scheduled","state":"proposed","fileAfter":"2026-11-27T10:02:00Z"},
+		{"text":"unscheduled","state":"proposed"},
+		{"text":"failed","state":"proposed","fileAfter":"2026-11-27T10:02:00Z","filingError":"failed"},
+		{"text":"filing","state":"filing"},
+		{"text":"canceling","state":"canceling"},
+		{"text":"filed","state":"filed"}
+	]}`
+	for _, m := range []wire.Meeting{kept, gone} {
+		if err := os.WriteFile(actionsPath(filepath.Join(loc.Agent(string(m.AgentID)), "meeting")), []byte(actions), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(actionsPath(filepath.Join(loc.Agent(string(broken.AgentID)), "meeting")), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A stale index and a leftover actions file do not make a meeting recoverable.
+	if err := os.Remove(filepath.Join(loc.Agent(string(gone.AgentID)), "meeting", "meeting.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.PendingActions()
+	if err == nil || !strings.Contains(err.Error(), string(broken.ID)) {
+		t.Fatalf("want an error for meeting %s, got %v", broken.ID, err)
+	}
+	var texts []string
+	for _, item := range got {
+		texts = append(texts, item.Text)
+	}
+	if !slices.Equal(texts, []string{"scheduled", "filing", "canceling"}) {
+		t.Fatalf("pending actions = %v", texts)
+	}
+	_, err = s.Read(gone.ID)
+	refusedAs(t, err, MeetingNotFound)
 }

@@ -77,9 +77,9 @@ struct ImageViewer: View {
 
     /// Dark over the Mac's sheet, light over the Remote's black, as its Done is.
     #if os(macOS)
-    private static let arrowFill = Color.black.opacity(0.45)
+    private static let arrowFill = Color.black.opacity(0.45) // design-token-ignore colour-opacity: the scrim token over the viewer
     #else
-    private static let arrowFill = Color.white.opacity(0.2)
+    private static let arrowFill = Color.white.opacity(0.2) // design-token-ignore colour-opacity: on-fill over the viewer's black, as its Done is
     #endif
 
     /// The previous and the next arrows. An arrow at an end is not there.
@@ -101,7 +101,7 @@ struct ImageViewer: View {
                 .background(Self.arrowFill, in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .paperIconButton(.inField)
         .help("\(name) (\(key))")
         .accessibilityLabel(name)
         .opacity(target == nil ? 0 : 1)
@@ -111,7 +111,7 @@ struct ImageViewer: View {
 
     var body: some View {
         #if os(macOS)
-        stepsWithKeys(VStack(spacing: 0) {
+        stepsWithKeys(PaperSheet(title: label) {
             ZoomingImage(image: image, zoom: zoom, label: label)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay {
@@ -123,15 +123,12 @@ struct ImageViewer: View {
                     }
                 }
                 .onHover { overImage = $0 }
-            Divider()
-            HStack(spacing: 6) {
-                Text(label).appText(.supporting).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                if let counter {
-                    Text(counter).appText(.supporting).foregroundStyle(.tertiary).monospacedDigit()
-                        .fixedSize()
-                }
-                Spacer(minLength: 8)
+        } actions: {
+            if let counter {
+                Text(counter).appText(.supporting).foregroundStyle(.tertiary).monospacedDigit()
+                    .fixedSize()
+            }
+            Group {
                 Button(action: zoom.zoomOut) { Image(icon: "minus.magnifyingglass") }
                     .keyboardShortcut("-")
                     .disabled(!zoom.canZoomOut)
@@ -148,23 +145,20 @@ struct ImageViewer: View {
                     .disabled(!zoom.canZoomIn)
                     .help("Zoom In (⌘+)")
                     .accessibilityLabel("Zoom In")
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.bordered)
-                    .padding(.leading, 6)
             }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            // ⌘= is ⌘+ without Shift, as Safari and Preview take it.
-            .background {
-                Button("Zoom In", action: zoom.zoomIn)
-                    .keyboardShortcut("=")
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
+            .paperIconButton(.borderless)
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.paperProminent)
         })
-        .frame(minWidth: 480, idealWidth: idealSize.width, minHeight: 360, idealHeight: idealSize.height)
+        // ⌘= is ⌘+ without Shift, as Safari and Preview take it.
+        .background {
+            Button("Zoom In", action: zoom.zoomIn)
+                .keyboardShortcut("=")
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .frame(minWidth: Paper.SheetWidth.regular, idealWidth: idealSize.width, minHeight: 360, idealHeight: idealSize.height)
         .presentationSizing(.fitted)
         #else
         stepsWithKeys(ZStack(alignment: .topTrailing) {
@@ -186,16 +180,15 @@ struct ImageViewer: View {
                 arrows.frame(maxHeight: .infinity)
                 if let counter {
                     Text(counter).appText(.supporting).monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.black.opacity(0.45), in: Capsule())
+                        .background(.black.opacity(0.45), in: Capsule()) // design-token-ignore colour-opacity: the scrim token over the image
                         .padding()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
             Button("Done") { dismiss() }
-                .buttonStyle(.borderedProminent)
-                .tint(.white.opacity(0.2))
+                .buttonStyle(.paperProminent)
                 .padding()
         })
         .statusBarHidden()
@@ -206,12 +199,13 @@ struct ImageViewer: View {
     /// As large as the largest image, inside what a sheet on this screen can be; each image is
     /// then fitted to the sheet, which does not change size from one image to the next.
     private var idealSize: CGSize {
-        let bar: CGFloat = 44
+        let chrome = 2 * Paper.Space.xl + 2 * Paper.Space.m + 44
         let room = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 800)
         let largest = CGSize(width: images.map(\.image.size.width).max() ?? 0,
                              height: images.map(\.image.size.height).max() ?? 0)
-        let fitted = ImageViewerZoom.fitted(largest, in: CGSize(width: room.width * 0.85, height: room.height * 0.8 - bar))
-        return CGSize(width: max(480, fitted.width), height: max(360, fitted.height + bar))
+        let fitted = ImageViewerZoom.fitted(largest, in: CGSize(width: room.width * 0.85, height: room.height * 0.8 - chrome))
+        return CGSize(width: max(Paper.SheetWidth.regular, fitted.width + 2 * Paper.Space.xl),
+                      height: max(360, fitted.height + chrome))
     }
     #else
     private var pinch: some Gesture {
@@ -277,7 +271,7 @@ extension View {
     /// full-screen cover on the Remote.
     func imageViewer(_ image: Binding<ViewedImage?>) -> some View {
         #if os(macOS)
-        sheet(item: image) { ImageViewer(images: $0.images, start: $0.start) }
+        sheet(item: image) { ImageViewer(images: $0.images, start: $0.start).paperSheet() }
         #else
         fullScreenCover(item: image) { ImageViewer(images: $0.images, start: $0.start) }
         #endif

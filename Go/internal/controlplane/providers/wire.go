@@ -132,6 +132,7 @@ const (
 	MethodHostsListKept            = "machines/listKept"
 	MethodHostsDropKept            = "machines/dropKept"
 	MethodHostsRetryKept           = "machines/retryKept"
+	MethodHostsRetrySetup          = "machines/retrySetup"
 	MethodWorkspacesAgent          = "machines/forAgent"
 	MethodSessionOnMachine         = "machines/startSession"
 	MethodSessionCall              = "machines/sessionCall"
@@ -185,6 +186,7 @@ var AgentWorkspaceMethods = map[string]bool{
 	MethodProvidersCreate: true, MethodHostsDelete: true, MethodSessionOnMachine: true, MethodSessionCall: true,
 	MethodSessionEnded: true, MethodSendFolder: true, MethodProjectFolders: true, MethodProjectSessions: true,
 	MethodPreviewStart: true, MethodBotKey: true, MethodProvidersDeleteWorkspace: true, MethodSetupDeliver: true,
+	MethodHostsRetrySetup: true,
 }
 
 // KeptMethods is DaemonAPI.Method.keptMethods: the only requests that are kept.
@@ -227,6 +229,9 @@ func MakeProviderID(name string) string {
 // State is running, starting, stopping, stopped or unknown; Host, in providers/list, the
 // host it is linked to.
 type MachineInfo = wire.MachineInfo
+
+// MachinePrice is a workspace's structured list price (#5525).
+type MachinePrice = wire.MachinePrice
 
 // MayBe is MachineInfo.mayBe(hostNamed:) (#976): whether a host added by hand may be
 // this workspace.

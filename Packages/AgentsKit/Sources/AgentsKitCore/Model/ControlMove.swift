@@ -135,7 +135,7 @@ public extension DaemonAPI.Notification {
 public enum ControlMoveWords {
     public static let make = "Make This the Control Plane…"
     public static let confirm = "Make Control Plane"
-    public static let tryAgain = "Try Again…"
+    public static let tryAgain = "Retry…"
     public static let checking = "Checking this machine…"
     public static let section = "Control plane"
     public static let anotherRuns = "Another move of the control plane is running. Wait for it to end."

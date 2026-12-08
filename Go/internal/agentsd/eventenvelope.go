@@ -64,6 +64,11 @@ func (d *Daemon) envelope(e *wire.Event, server *serverEnvelope) {
 		}
 		s := d.appSubject(*e)
 		topic, subject = s.Topic, &s
+	case isMachineLifecycle(e.Name) && e.Details["machine"] != "":
+		// The machine it is about, and a key from the change (#8710): the same id on the
+		// machine that made the call and on the one that watched it happen.
+		s := machineSubject(e.Details["machine"])
+		topic, key, subject = s.ID, e.Details["change"], &s
 	default:
 		s := d.appSubject(*e)
 		topic, subject = s.Topic, &s

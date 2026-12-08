@@ -992,7 +992,13 @@ func TestToolsetFilesAreTheNamedOnesOnly(t *testing.T) {
 	if _, ok := toolsetFile("opencode/manifest.json", folder); !ok {
 		t.Fatal("OpenCode's manifest was not handed out")
 	}
-	for _, name := range []string{"claude/mac-node.json", "claude/../claude/manifest.json", "opencode/package.json", "claude/package.json"} {
+	// Antigravity's archive manifest, for cloud setup's runtime install (#8306).
+	must(t, os.MkdirAll(filepath.Join(folder, "antigravity"), 0o750))
+	must(t, os.WriteFile(filepath.Join(folder, "antigravity", "manifest.json"), []byte(`{"runtimeID":"antigravity"}`), 0o600))
+	if _, ok := toolsetFile("antigravity/manifest.json", folder); !ok {
+		t.Fatal("Antigravity's manifest was not handed out")
+	}
+	for _, name := range []string{"claude/mac-node.json", "claude/../claude/manifest.json", "opencode/package.json", "antigravity/package.json", "claude/package.json"} {
 		if _, ok := toolsetFile(name, folder); ok {
 			t.Fatalf("%s was handed out", name)
 		}

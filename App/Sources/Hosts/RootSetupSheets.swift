@@ -2,8 +2,8 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// Root set-up by hand (#7159, epic #7151; gate 2's *page root failed* and *own server*), behind
-/// the `machine-scripts` flag. Where nothing runs root.sh for the person (their own server, or a
+/// Root set-up by hand (#7159, epic #7151; gate 2's *page root failed* and *own server*), always on
+/// since #8899. Where nothing runs root.sh for the person (their own server, or a
 /// made machine whose root.sh failed), this Mac gives the line to run as root there: its own
 /// approved root.sh, in base64. Check then reads the result on that machine again. Show Log reads
 /// root.log from it. The web page is port epic #7160; the Remote does not have it (Mac + web).
@@ -35,8 +35,7 @@ struct RootCommandSheet: View {
     @State private var checking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Set up \(name) as root").appText(.reading)
+        PaperSheet(title: "Set up \(name) as root") {
             Text(MachineSetupWords.rootCommandLead(name, failed: failed))
             if let command {
                 Text(command.command)
@@ -47,7 +46,7 @@ struct RootCommandSheet: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                    .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                 Text(MachineSetupWords.rootCommandAfter).appText(.fine).foregroundStyle(.secondary)
             } else if let problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
@@ -60,18 +59,18 @@ struct RootCommandSheet: View {
             }
             .appText(.fine)
             .foregroundStyle(StateTint.warning.style(or: .secondary))
-            HStack {
-                Spacer()
-                Button(copied ? "Copied" : "Copy Command", action: copy)
-                    .disabled(command == nil)
-                Button("Check") { Task { await check() } }
-                    .disabled(command == nil || checking)
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
+        } actions: {
+            Button(copied ? "Copied" : "Copy Command", action: copy)
+                .disabled(command == nil)
+                .buttonStyle(.paper)
+            Button("Check") { Task { await check() } }
+                .disabled(command == nil || checking)
+                .buttonStyle(.paper)
+            Button("Done") { dismiss() }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await read() }
     }
 
@@ -85,7 +84,7 @@ struct RootCommandSheet: View {
                 ? "root.sh changed since you approved it. Approve it when you make a new machine, then copy the command again."
                 : error.message
         } catch {
-            problem = "This Mac can’t give the command now: \(error.localizedDescription)"
+            problem = "This Mac cannot give the command now: \(error.localizedDescription)"
         }
     }
 
@@ -114,7 +113,7 @@ struct RootCommandSheet: View {
             problem = error.message
             command = nil
         } catch {
-            problem = "\(name) can’t be asked now: \(error.localizedDescription)"
+            problem = "\(name) cannot be asked now: \(error.localizedDescription)"
             command = nil
         }
     }
@@ -131,8 +130,7 @@ struct RootLogSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("root.log on \(name)").appText(.reading)
+        PaperSheet(title: "root.log on \(name)") {
             if let log {
                 if log.cut { Text("Its last 64 KB.").appText(.fine).foregroundStyle(.secondary) }
                 ScrollView {
@@ -144,23 +142,20 @@ struct RootLogSheet: View {
                         .padding(8)
                 }
                 .defaultScrollAnchor(.bottom)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
             } else if let problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
             } else {
                 ProgressView().controlSize(.small)
             }
             Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
-        .padding(20)
-        .frame(width: 640, height: 420, alignment: .topLeading)
+        .frame(width: Paper.SheetWidth.wide, height: 420, alignment: .topLeading)
         .task {
             guard !model.hosts.isOffline(host) else {
-                problem = "\(name) is offline, so its log can’t be read now."
+                problem = "\(name) is offline, so its log cannot be read now."
                 return
             }
             do {
@@ -169,7 +164,7 @@ struct RootLogSheet: View {
             } catch let error as JSONRPCError {
                 problem = error.message
             } catch {
-                problem = "\(name) can’t be asked now: \(error.localizedDescription)"
+                problem = "\(name) cannot be asked now: \(error.localizedDescription)"
             }
         }
     }

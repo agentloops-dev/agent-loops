@@ -60,6 +60,8 @@ type mcpHealthBook struct {
 	reconciling, reconcileA bool
 	// healthTimeout is how long a check waits for initialize and tools/list.
 	healthTimeout time.Duration
+	// budgets are each server's API budgets from its newest poll answer, by healthID (#6179).
+	budgets map[string][]wire.MCPAPIBudget
 }
 
 type mcpDue struct {
@@ -305,6 +307,11 @@ func (d *Daemon) forgetUnlistedMCPHealthLocked(listed map[string]bool) {
 			delete(d.forced, id)
 		}
 	}
+	for id := range d.budgets {
+		if !listed[id] {
+			delete(d.budgets, id)
+		}
+	}
 }
 
 // mcpHealthRowLocked is the health row of the entry e, in folder (nil for the person's), with
@@ -313,6 +320,7 @@ func (d *Daemon) mcpHealthRowLocked(e mcpEntry, folder *string, cwd string, wait
 	secrets map[string]string, at time.Time) (wire.MCPServerHealth, *mcpDue) {
 	h := wire.MCPServerHealth{Name: e.name, Folder: folder, Transport: e.kind, Hosted: e.hosted, Check: wire.MCPCheckStateUnchecked}
 	id := healthID(folder, e.name)
+	h.Budgets = d.budgets[id]
 	mcpLevels(&h, e, nil)
 	filled, gone := filledServer(e.server, secrets)
 	switch {

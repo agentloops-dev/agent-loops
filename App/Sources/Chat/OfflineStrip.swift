@@ -66,7 +66,7 @@ struct OfflineStrip: View {
 
     private var tryButton: StripButton {
         host == .mac
-            ? StripButton(title: "Try Again") { model.tryMacHostAgain() }
+            ? StripButton(title: "Retry") { model.tryMacHostAgain() }
             : StripButton(title: "Try now") { model.hosts.retryNow() }
     }
 

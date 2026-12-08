@@ -161,8 +161,8 @@ var serverToolsHome string
 // locateMadeByATest is locate for a test: a runtime found outside the temporary folder and the
 // toolsets folders that the tests share (#4733), where every test makes its own, is installed
 // on the machine, so it is not found.
-func locateMadeByATest(r *runtimeDef) (string, []string, []string) {
-	path, args, looked := r.locate()
+func locateMadeByATest(ctx context.Context, r *runtimeDef) (string, []string, []string) {
+	path, args, looked := r.locateContext(ctx)
 	if path == "" || madeByATest(path, os.TempDir(), sharedToolsHome, serverToolsHome) {
 		return path, args, looked
 	}
@@ -347,7 +347,12 @@ func (f *fakeRuntime) ResumeSession(_ context.Context, r sdk.ResumeSessionReques
 	return out, nil
 }
 
-// NewSession in a folder called offers offers a model, and a command a moment after; in
+// heldCommands holds back a fake runtime's commands: AGENTS_FAKE_COMMANDS_AFTER names a
+// channel here, and the commands come once it is closed (#8685).
+var heldCommands sync.Map
+
+// NewSession in a folder called offers offers a model, and a command a moment after (once
+// the channel AGENTS_FAKE_COMMANDS_AFTER names is closed, when it is set); in
 // one called signedout it wants a sign-in, as Cursor and Antigravity do (#1430).
 func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
 	var out sdk.NewSessionResponse
@@ -374,9 +379,14 @@ func (f *fakeRuntime) NewSession(_ context.Context, r sdk.NewSessionRequest) (sd
 		"currentValue":"opus","options":[{"value":"opus","name":"Opus"},{"value":"sonnet","name":"Sonnet"}]}]}`), &out); err != nil {
 		return out, err
 	}
+	after := f.getenv("AGENTS_FAKE_COMMANDS_AFTER")
 	go func() {
 		<-f.ready
 		time.Sleep(50 * time.Millisecond)
+		// A slow runtime: its commands come only once the test lets them go (#8685).
+		if held, ok := heldCommands.Load(after); ok {
+			<-held.(chan struct{})
+		}
 		var u sdk.SessionUpdate
 		if err := json.Unmarshal([]byte(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"review","description":"Review the change"}]}`), &u); err != nil {
 			fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
@@ -496,10 +506,9 @@ func (f *fakeRuntime) Prompt(ctx context.Context, p sdk.PromptRequest) (sdk.Prom
 	// Claude with a background command (#4323): the prompt is answered when the model stops,
 	// and the command's end starts a cycle of the runtime's own, with no prompt in flight.
 	// The cycle says what it found, waits until the file the words name is there, then
-	// ends; "quietly" leaves out the result's usage_update, as a runtime that names no
-	// cycle's origin does.
+	// ends with a usage_update that names the cycle's origin.
 	if _, path, ok := strings.Cut(text, "build in the background, then wait for "); ok {
-		return f.promptBackgroundBuild(p.SessionId, text, path, say)
+		return f.promptBackgroundBuild(p.SessionId, path, say)
 	}
 	if strings.Contains(text, "a form") {
 		return f.form(ctx, p.SessionId, strings.Contains(text, "withdraw"), strings.Contains(text, "before it is asked"), say)
@@ -608,9 +617,8 @@ func (f *fakeRuntime) promptTypedLimit(ctx context.Context, session sdk.SessionI
 
 // promptBackgroundBuild answers as Claude with a background command (#4323). The goroutine
 // it starts is the runtime's own cycle, with no prompt in flight.
-func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, text, path string, say func(string)) (sdk.PromptResponse, error) {
+func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, path string, say func(string)) (sdk.PromptResponse, error) {
 	path = strings.Fields(path)[0]
-	quietly := strings.Contains(text, "quietly")
 	say("Started the build in the background.")
 	go func() {
 		bg := context.Background()
@@ -631,14 +639,12 @@ func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, text, path st
 			}
 		}
 		f.send(bg, sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("All done.")})
-		if !quietly {
-			var u sdk.SessionUpdate
-			if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":10,"size":100,"_meta":{"_claude/origin":{"kind":"task-notification"}}}`), &u); err != nil {
-				fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
-				return
-			}
-			f.send(bg, sdk.SessionNotification{SessionId: session, Update: u})
+		var u sdk.SessionUpdate
+		if err := json.Unmarshal([]byte(`{"sessionUpdate":"usage_update","used":10,"size":100,"_meta":{"_claude/origin":{"kind":"task-notification"}}}`), &u); err != nil {
+			fmt.Fprintf(os.Stderr, "fake runtime: %v\n", err)
+			return
 		}
+		f.send(bg, sdk.SessionNotification{SessionId: session, Update: u})
 	}()
 	return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
 }

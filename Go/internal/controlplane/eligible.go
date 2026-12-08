@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +79,7 @@ func eligibleReasons(f eligibleFacts) []wire.ControlEligibleReason {
 		add(wire.ControlIneligibilityBothRoles, "It runs agents. With more than one person, the control plane needs a machine that runs no agents: an agent there could read the control key.")
 	}
 	if olderThan(f.record.Version, f.planeVersion) {
-		add(wire.ControlIneligibilityOlderVersion, "It runs version %s, older than this control plane (%s). Update it first.", f.record.Version, f.planeVersion)
+		add(wire.ControlIneligibilityOlderVersion, "It runs version %s, older than this control plane (%s). Update it first.", releaseVersion(f.record.Version), releaseVersion(f.planeVersion))
 	}
 	return out
 }
@@ -134,6 +135,20 @@ func olderThan(version, plane string) bool {
 	}
 	p := first(plane)
 	return len(p) > 0 && slices.Compare(first(version), p) < 0
+}
+
+// releaseVersion is a version as a person reads it: its first three numbers, "0.19.1" for
+// "0.19.1-dev.801+g58c77f9db" (#7398). One with no numbers stays as it is.
+func releaseVersion(v string) string {
+	parts := versionParts(v)
+	if len(parts) == 0 {
+		return v
+	}
+	words := make([]string, 0, 3)
+	for _, n := range parts[:min(3, len(parts))] {
+		words = append(words, strconv.Itoa(n))
+	}
+	return strings.Join(words, ".")
 }
 
 // controlEligible is control/eligible.

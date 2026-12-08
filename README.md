@@ -311,6 +311,23 @@ and npm's caches. It needs no app tools, and goes on until 20% of the disk is fr
 steps run out. It never touches the folder, or a worktree a process works in.
 It too arrives turned off.
 
+**Fix machine set-up** (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
+`machine.setup_failed`, at most once an hour. It reads the failed step and its error on
+every machine whose set-up failed, frees space on a machine whose disk is full (package
+caches only), and runs the step again once with `retry_machine_setup`. When that try fails
+too, or the cause needs a person (a sign-in, the digits, the person's set-up script, a join
+that did not happen), it asks for help with `need_user_help`. It never tries a third time
+(`.agents/skills/fix-machine-setup/SKILL.md`).
+
+**Recover a stopped machine** (`.agents/workflows/recover-stopped-machine.md`, #8712) runs
+on `machine.stopped` with `by: provider`, at most once in 15 minutes. It leaves a machine that
+a person, an agent or an idle stop stopped. When the provider stopped it alone (a spot
+reclaim, a crash), it starts it again once with `start_machine`, waits up to 30 minutes for
+its host to come back, and checks that the sessions that ran there carry on; Dragon Rider picks
+up a cut-off turn by itself. When the machine does not come back, or stops again within 6
+hours of a restart, it asks for help with `need_user_help`
+(`.agents/skills/recover-stopped-machine/SKILL.md`).
+
 **Crash reports** (`.agents/workflows/crash-reports.md`, #392) runs once a day at 07:00. It
 reads the crash reports of Dragon Rider (also under its old names, Agents and Agents Host), `agentsd` and `agents-control` written on
 this Mac since its last run, with the window's crash notes and any of the Remote's reports
@@ -368,7 +385,7 @@ Nothing the work needs is touched: reading, searching, editing, writing, running
 planning and keeping a to-do list stay, and so does the question tool each runtime raises
 an escalation through — the one thing here it would matter most to break. Nor are a
 runtime's own subagents and background tasks, where the app can show them: Claude keeps
-`Agent`, `TaskOutput` and `TaskStop`, and Codex runs with `multi_agent` on.
+`Agent` and `TaskStop`, and Codex runs with `multi_agent` on.
 
 To re-ask every runtime what it has today, and see anything the policy does not account
 for:

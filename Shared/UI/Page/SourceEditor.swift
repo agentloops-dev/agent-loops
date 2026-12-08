@@ -135,7 +135,7 @@ struct SourceEditor: View {
                 guard !Task.isCancelled else { return }
                 let server = diagnostics?.server ?? "the language server"
                 let why = (error as? JSONRPCError)?.message ?? error.localizedDescription
-                diagnostics = DaemonAPI.FileDiagnostics(diagnostics: [], server: server, reason: "Couldn't ask \(server): \(why)")
+                diagnostics = DaemonAPI.FileDiagnostics(diagnostics: [], server: server, reason: "Could not ask \(server): \(why)")
             }
         }
         .onChange(of: text) { _, disk in
@@ -258,7 +258,7 @@ private struct ProblemsList: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(diagnostics.diagnostics.enumerated()), id: \.offset) { _, problem in
                                 Button { goTo(problem.line) } label: { row(problem) }
-                                    .buttonStyle(.plain)
+                                    .paperRowButton()
                             }
                         }
                     }

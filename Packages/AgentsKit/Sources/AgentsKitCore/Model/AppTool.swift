@@ -132,6 +132,8 @@ public enum AppTool {
     public static let startMachine = "start_machine"
     /// Stop a host's workspace.
     public static let stopMachine = "stop_machine"
+    /// Run a machine's failed set-up step again, as Try Again does (#8711).
+    public static let retryMachineSetup = "retry_machine_setup"
     /// Make a new machine at a provider, once the person says yes.
     public static let makeMachine = "make_machine"
     /// Delete a host's workspace and the host, once the person says yes.
@@ -140,7 +142,7 @@ public enum AppTool {
     public static let bringBack = "bring_back"
     /// Move a session, with its unpushed work, to another machine, once the person says yes (#3717).
     public static let moveSession = "move_session"
-    public static let machineTools = [listMachines, startMachine, stopMachine, makeMachine, deleteMachine, bringBack, moveSession]
+    public static let machineTools = [listMachines, startMachine, stopMachine, retryMachineSetup, makeMachine, deleteMachine, bringBack, moveSession]
 
     /// The seven tools of the agent that wrote a provider's tool map or commands (#858), until
     /// Write It for Me was removed (#6623). No longer offered or answered; kept so a

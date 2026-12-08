@@ -99,11 +99,11 @@ struct PinnedViewPage: View {
 
     @ViewBuilder private var content: some View {
         if let reason = pin.missingReason {
-            note("This view can't be drawn here: \(reason).")
+            note("This view cannot be drawn here: \(reason).")
         } else if let problem {
             VStack(alignment: .leading, spacing: 8) {
                 Text(problem).appText(.supporting).foregroundStyle(.secondary)
-                Button("Try Again") { attempt += 1 }.buttonStyle(.paper)
+                Button("Retry") { attempt += 1 }.buttonStyle(.paper)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(24)

@@ -60,7 +60,9 @@ func checkMachineSmoke(t *testing.T, unavailable bool, want []string) {
 		t.Fatal(err)
 	}
 	var ids []wire.UUID
-	deps := hostsetup.Deps{Poll: time.Millisecond, SmokeWait: 5 * time.Second, Call: func(method string, params any) (json.RawMessage, error) {
+	// Smoke waits on the session's state. Its bound only catches a hang: under load the
+	// move from a spent runtime to the next one took more than 5 s (#8839).
+	deps := hostsetup.Deps{Poll: time.Millisecond, SmokeWait: waitLimit(t), Call: func(method string, params any) (json.RawMessage, error) {
 		raw, err := d.callOwn(method, params)
 		if err == nil && method == wire.CallAgentsStart.Name {
 			var id wire.UUID

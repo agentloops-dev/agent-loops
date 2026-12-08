@@ -810,7 +810,7 @@ func TestAMakeThatFailsStaysAsAFailedRow(t *testing.T) {
 	}
 	// An agent's list_machines says why too (#4706).
 	var said *AgentWorkspace
-	for _, w := range h.providers.forAgent("").Providers[0].Workspaces {
+	for _, w := range h.providers.forAgent("", true).Providers[0].Workspaces {
 		if w.State == "failed" {
 			said = &w
 		}
@@ -835,6 +835,16 @@ func TestAMakeSaysTheFirstSetUpSteps(t *testing.T) {
 	want := []string{"h-made create running", "h-made create done", "h-made join running"}
 	if got := h.madeSteps(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("steps %v, want %v", got, want)
+	}
+	// An agent's list carries the set-up too, for the lifecycle watcher (#8710).
+	var setup *wire.MachineSetup
+	for _, w := range h.providers.forAgent("", false).Providers[0].Workspaces {
+		if w.Setup != nil {
+			setup = w.Setup
+		}
+	}
+	if setup == nil || len(setup.Steps) == 0 || setup.Steps[len(setup.Steps)-1].ID != wire.MachineSetupStepIDJoin {
+		t.Errorf("an agent's list: set-up %+v", setup)
 	}
 
 	h = newHarness(t)
@@ -1035,6 +1045,28 @@ func TestAFailedMakeIsThereAfterARestart(t *testing.T) {
 	}
 	if object, _ := h.store.Get(context.Background(), failedMakesKey(id)); object != nil {
 		t.Errorf("the failed makes are still kept: %s", object.Data)
+	}
+}
+
+// A make that fails after the person's yes and before its provider is asked keeps a failed
+// row that says why (#7511), as one the provider refused does: it never just ends.
+func TestAMakeThatFailsBeforeTheProviderKeepsAFailedRow(t *testing.T) {
+	h := newHarness(t)
+	h.add()
+	h.providers.hooks.HostCommand = func(string, bool) (string, string, time.Time, error) {
+		return "", "", time.Time{}, errors.New("no host code could be made")
+	}
+	if _, err := h.createNameless(); err == nil {
+		t.Fatal("the make did not fail")
+	}
+	var failed []MachineInfo
+	for _, w := range h.providers.Summaries()[0].Workspaces {
+		if w.State == "failed" {
+			failed = append(failed, w)
+		}
+	}
+	if len(failed) != 1 || failed[0].Name != "machine-1" || deref(failed[0].Reason) != "no host code could be made" {
+		t.Fatalf("failed rows %+v", failed)
 	}
 }
 
@@ -1975,7 +2007,7 @@ func TestForAgentCarriesEachMachinesCapacity(t *testing.T) {
 		return wire.CapacityLevelFull, &load, heard, host == devbox
 	}
 	byName := map[string]AgentHost{}
-	for _, host := range h.providers.forAgent("kim").Hosts {
+	for _, host := range h.providers.forAgent("kim", true).Hosts {
 		byName[host.Name] = host
 	}
 	var withFigure, without int
@@ -1994,5 +2026,48 @@ func TestForAgentCarriesEachMachinesCapacity(t *testing.T) {
 	}
 	if withFigure != 1 || without == 0 {
 		t.Errorf("%d with a figure, %d without: %+v", withFigure, without, byName)
+	}
+}
+
+// An agent's list says who asked for a machine's last stop through the control plane, until
+// it is heard again (#8712): the Recover a stopped machine workflow starts again only a
+// machine its provider stopped alone.
+func TestAnAgentsListSaysWhoStoppedAMachine(t *testing.T) {
+	h := newHarness(t)
+	h.link(h.add(), devbox, "agents-devbox")
+	through := func() string {
+		for _, w := range h.providers.forAgent("", false).Providers[0].Workspaces {
+			if w.ID == "agents-devbox" {
+				return deref(w.StoppedThrough)
+			}
+		}
+		t.Fatalf("devbox is not in an agent's list: %+v", h.providers.forAgent("", false))
+		return ""
+	}
+	h.router.setOnline(devbox, true)
+	h.providers.Heard(devbox, MachineStatus{Idle: false, Running: []string{}})
+	h.must(MethodHostsStop, MachineStop{Host: devbox})
+	h.router.setOnline(devbox, false)
+	h.waitFor("stopped", devbox, 5, func(r row) bool { return r.Workspace.CanStart })
+	if got := through(); got != "a person, from the window or the web page" {
+		t.Errorf("after a person's stop: %q", got)
+	}
+	h.router.setOnline(devbox, true)
+	h.providers.Heard(devbox, MachineStatus{Idle: false, Running: []string{}})
+	if got := through(); got != "" {
+		t.Errorf("heard again: %q", got)
+	}
+}
+
+func TestStoppedThroughWords(t *testing.T) {
+	for who, want := range map[string]string{
+		"client 1a2b3c":                     "a person, from the window or the web page",
+		"agent Claude (fix-login) on box-1": "an agent Claude (fix-login) on box-1",
+		"idle (30 min)":                     "Dragon Rider, when it was idle (30 min)",
+		"suspension":                        "suspension",
+	} {
+		if got := stoppedThroughWords(who); got != want {
+			t.Errorf("%q: %q, want %q", who, got, want)
+		}
 	}
 }

@@ -67,14 +67,75 @@ public extension DaemonAPI {
         }
     }
 
+    struct OutputBaseline: Codable, Sendable, Hashable {
+        public var from: String
+        public var through: String
+    }
+
     /// The organisation's budget in Reports (#1804), an admin's to set in Console ▸ Report Policy.
     struct ReportPolicy: Codable, Sendable, Hashable {
         /// A budget for a calendar month in US dollars, by "org" for the organisation.
         public var budgetsUSD: [String: Double]
+        public var outputBaselines: [String: OutputBaseline]?
 
         public init(budgetsUSD: [String: Double] = [:]) {
             self.budgetsUSD = budgetsUSD
         }
+    }
+
+    /// The project and work at the time the machine banked the spend.
+    struct ChargeWork: Codable, Sendable, Hashable {
+        public var project: String
+        public var method: String
+        /// `ai` or `compute` (#5525): a machine's hour at its provider's list price. Nil is `ai`.
+        public var kind: String?
+        public var account: String?
+        public var model: String?
+        public var node: LineageNode?
+        public var epic: String?
+        public var feature: String?
+        public var adjustment: Bool?
+    }
+
+    /// An empty key means Unassigned.
+    struct SpendTotal: Codable, Sendable, Hashable {
+        public var key: String
+        public var cost: [String: Decimal]
+    }
+
+    struct ChargeAssignment: Codable, Sendable, Hashable {
+        public var target: LineageNode
+        public var at: Date
+        public var epic: String?
+        public var feature: String?
+    }
+
+    struct ChargeSessionRequest: Codable, Sendable, Hashable {
+        public var agentID: UUID
+        public var target: LineageNode
+
+        public init(agentID: UUID, target: LineageNode) {
+            self.agentID = agentID
+            self.target = target
+        }
+    }
+
+    struct SpendRequest: Codable, Sendable, Hashable {
+        public var range: ReportRange
+        public var exportCSV: Bool?
+
+        public init(range: ReportRange, exportCSV: Bool? = nil) {
+            self.range = range
+            self.exportCSV = exportCSV
+        }
+    }
+
+    struct SpendBreakdown: Codable, Sendable, Hashable {
+        public var byProject: [SpendTotal]
+        public var byEpic: [SpendTotal]
+        public var byFeature: [SpendTotal]
+        public var byRuntime: [SpendTotal]?
+        public var csv: String?
     }
 
     /// One hour or day of one machine's folder and runtime, with its person.
@@ -111,6 +172,7 @@ public extension DaemonAPI {
         /// What the agents did (#2019): sessions, pull requests and waits. Nil from a machine
         /// before #2019, whose rows count as nothing done.
         public var counts: ReportCounts?
+        public var charge: ChargeWork?
 
         public init(at: String, person: String, personName: String, host: String, hostName: String,
                     folder: String, project: String? = nil, projectName: String? = nil, runtime: String,
@@ -118,7 +180,7 @@ public extension DaemonAPI {
                     inputTokens: Int = 0, outputTokens: Int = 0, thoughtTokens: Int = 0, cachedReadTokens: Int = 0,
                     cachedWriteTokens: Int = 0, turns: Int = 0, unpricedTurns: Int = 0,
                     workingSeconds: Double = 0, waitingSeconds: Double = 0,
-                    counts: ReportCounts? = nil) {
+                    counts: ReportCounts? = nil, charge: ChargeWork? = nil) {
             self.at = at
             self.person = person
             self.personName = personName
@@ -140,6 +202,7 @@ public extension DaemonAPI {
             self.workingSeconds = workingSeconds
             self.waitingSeconds = waitingSeconds
             self.counts = counts
+            self.charge = charge
         }
     }
 
@@ -194,16 +257,18 @@ public extension DaemonAPI {
         public var budgetUSD: Double?
         /// What the scope spent this calendar month (UTC), in US dollars, beside the budget.
         public var monthSpentUSD: Double?
+        public var spend: SpendBreakdown?
 
         public init(range: ReportRange, rows: [ReportRow], admin: Bool, scope: ReportScope? = nil,
                     budgetUSD: Double? = nil,
-                    monthSpentUSD: Double? = nil) {
+                    monthSpentUSD: Double? = nil, spend: SpendBreakdown? = nil) {
             self.range = range
             self.rows = rows
             self.admin = admin
             self.scope = scope
             self.budgetUSD = budgetUSD
             self.monthSpentUSD = monthSpentUSD
+            self.spend = spend
         }
     }
 
@@ -267,6 +332,13 @@ public extension DaemonAPI.Method {
     static let reportsPolicy = "reports/policy"
     /// `ReportPolicy` → `ReportPolicy` (#1804). Admins only.
     static let reportsSetPolicy = "reports/setPolicy"
+    /// `Empty` → `CostCentres` (#5520), which the web page's Report Policy names budgets by (#5522). Admins only.
+    static let reportsCostCentres = "reports/costCentres"
+    static let reportsOutput = "reports/output"
+    /// `CostCentres` → `CostCentres` (#5520): the web's Settings ▸ Cost Centres (#5521). Admins only.
+    static let reportsSetCostCentres = "reports/setCostCentres"
+    /// `ReportStatementQuery` → `ReportStatement` (#5526): the web's Reports ▸ Cost ▸ Statement. No Swift type: web only.
+    static let reportsStatement = "reports/statement"
     /// `Empty` → `ReportViews` (#2019).
     static let reportsViews = "reports/views"
     /// `ReportView` → `ReportViews` (#2019).

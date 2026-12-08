@@ -47,6 +47,9 @@ struct AgentsApp: App {
                 .onChange(of: appearance, initial: true) { Appearance.apply(appearance) }
         }
         .defaultSize(width: 1_100, height: 720)
+        // The window is its content's size: any size from the main window's least, and with
+        // project windows on, Welcome to Dragon Rider's fixed 860 × 560 (#8733).
+        .windowResizability(.contentSize)
         .commands {
             AgentsCommands(model: model, requests: requests, frame: frame, terminal: terminal)
         }
@@ -67,6 +70,28 @@ struct AgentsApp: App {
                 .environment(model)
         }
         .defaultSize(width: 1_240, height: 760)
+
+        // A project's main window (#8729, behind `project-windows`): one per project, from
+        // everything that opens a folder's window while the flag is on. Opening one already
+        // open brings it forward.
+        WindowGroup(id: ProjectWindowScene.id, for: ProjectWindowKey.self) { $key in
+            ProjectWindow(key: key)
+                .environment(model)
+        }
+        .defaultSize(width: 1_240, height: 760)
+
+        // File ▸ Open Project… (⌘O, #8732, behind `project-windows`): a small window of its own,
+        // never a sheet, so it works with no project window. One only; never restored at launch.
+        Window(OpenProjectScene.title, id: OpenProjectScene.id) {
+            OpenProjectWindow()
+                .environment(model)
+                // New Project… adds a folder in the main window.
+                .environment(requests)
+        }
+        .windowResizability(.contentSize)
+        // Centred on the screen (the design system, Open Project… (⌘O)).
+        .defaultWindowPlacement { _, _ in WindowPlacement(.center) }
+        .restorationBehavior(.disabled)
 
         // The Dashboard in a window of its own (#5772), from Open in New Window on its sidebar row or
         // Window ▸ Open Dashboard in New Window. One only: opening it again brings it forward. Saved and
@@ -122,6 +147,16 @@ struct AgentsApp: App {
         }
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
+
+        #if DEBUG
+        // The component gallery (#8629): Window ▸ Component Gallery, Debug builds only. It reads
+        // no model. Never restored at launch.
+        Window(ComponentGallery.title, id: ComponentGallery.id) {
+            ComponentGalleryView()
+        }
+        .defaultSize(width: 1_100, height: 800)
+        .restorationBehavior(.disabled)
+        #endif
 
         // The app's first Settings scene, and what gives it ⌘, and the menu item.
         // A scene rather than a page beside Spending, which Spending itself is not:

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	sdk "github.com/coder/acp-go-sdk"
 )
@@ -70,14 +69,15 @@ func backHow(d *Daemon, runtime string) string {
 }
 
 func TestAllowanceCheckMarksAvailable(t *testing.T) {
-	flaky.UnderLoad(t, "#8513")
 	t.Parallel()
 	d, _ := start(t, t.TempDir())
 	setProbe(d, func(context.Context, string, *wire.AccountProfile, map[string]bool) bool { return true })
 	at := time.Now()
 	key := ownKey("grok")
-	putOut(d, outState(key, at.Add(-5*time.Hour), at.Add(-time.Minute)))
-	before, _ := allowanceOf(d, key)
+	// The baseline is the seeded state, not a read after putOut: the host's startup
+	// look can ask the credential first, and either look gives the same end state (#8513).
+	before := outState(key, at.Add(-5*time.Hour), at.Add(-time.Minute))
+	putOut(d, before)
 	d.checkDueAllowances(at)
 	waitCheckDone(t, d, key)
 	s, _ := allowanceOf(d, key)

@@ -41,16 +41,19 @@ struct ServerRuntimeSignInSheet: View {
                 if RuntimeSignInWords.offersKey(runtime.id) {
                     Button(byKey ? RuntimeSignInWords.useAccount : RuntimeSignInWords.useKey) { switchWay() }
                         .disabled(busy)
+                        .buttonStyle(.paper)
                 }
                 Spacer()
                 Button("Cancel") { leave() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.paper)
                 Button(busy ? RuntimeSignInWords.signingIn
                        : byKey || step?.wantsCode == true ? RuntimeSignInWords.signIn : RuntimeSignInWords.done) {
                     Task { await finish() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!ready || busy)
+                .buttonStyle(.paperProminent)
             }
             .padding(16)
         }
@@ -111,7 +114,7 @@ struct ServerRuntimeSignInSheet: View {
             Section {
                 SheetNote(text: problem, reservesSpace: false)
                 if !byKey && step == nil {
-                    Button("Try Again") { Task { await start() } }
+                    Button("Retry") { Task { await start() } }
                 }
             }
         }

@@ -144,7 +144,7 @@ struct MachineAgentsSections: View {
             agents = try await read(host)
             readAt = Date()
         } catch {
-            failure = "The control plane can’t say which version runs here now."
+            failure = "The control plane cannot say which version runs here now."
         }
     }
 

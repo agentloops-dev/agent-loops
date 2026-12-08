@@ -4,7 +4,7 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 
 - [Team/enterprise roadmap (#733)](733-team-enterprise-roadmap.md) — T1–T10 = #994–#1003 (labels team/enterprise/hosted), self-hosted first…
 - [829-usage-by-label-parked](829-usage-by-label-parked.md) — #829 usage charts by label — Alex parked it twice (2026-10-13, 2026-10-15); do not restart it without Alex s
-- [Waits hold no running place](approval-waits-hold-places.md) — since #4377 a lane in wait_for_event holds no running place; a woken one always runs; total bounds open work
+- [Waits hold no running place](approval-waits-hold-places.md) — A lane waiting on an event still counts toward the total until it is archived
 - [auto-approve-not-planned](auto-approve-not-planned.md) — Issue #46 Auto-approve (model judges Cursor/Grok permission requests) closed as won't do 2026-09-29; spike res
 - [Bound data, not concurrency](bound-data-not-concurrency.md) — performance fixes bound what is held/returned; every store has a controlle…
 - [Data principles](data-principles.md) — Alex 2026-11-21: stores bounded by size/count, 90-day age-out, config in .agents, roll-ups allowed
@@ -21,8 +21,8 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [Never mutate source to prove a test](do-not-mutate-source-to-prove-a-test.md) — an interrupt leaves it on disk; assert the prop…
 - [Drive a scratch window by pid with AX](drive-a-scratch-window-by-pid-with-ax.md) — Swift AXUIElement helper by pid presses cards a…
 - [Driving agentsd by hand](driving-agentsd-by-hand.md) — never `env -i` (auth dies), cwd must be a file…
-- [Fake runtime needs a scratch shell](fake-runtime-needs-a-scratch-shell.md) — AGENTS_TEST_SEARCH_PATHS is dead in the Go host and started the real Grok; SHELL with the fake first on PATH, check runtimes/list
-- [Autopilot walks start real Claude](autopilot-walk-starts-real-claude.md) — the scratch host fetches its own Claude to cache/tools; a fake-first PATH does not stop Autopilot leads; stop every started session
+- [Fake runtime needs a scratch shell](fake-runtime-needs-a-scratch-shell.md) — AGENTS_TEST_SEARCH_PATHS is dead; the host reads AGENTS_TEST_RUNTIMES (launch.sh default, #8289); check runtimes/list
+- [Autopilot walks start real Claude](autopilot-walk-starts-real-claude.md) — the host prefers its own Claude in cache/tools; since #8289 launch.sh gives fakes only unless --real-runtimes
 - [The suite is broadly flaky under load](flaky-stop-before-pickup-test.md) — many tests, not two; compare six full runs on b…
 - [Full autonomy goal](full-autonomy-goal.md) — Alex 2026-11-07: every human step becomes an automation; file it under the autonomy epic
 - [Grok cannot ask over ACP](grok-question-goes-to-needs-answer.md) — its question tool is a TUI card with no ACP cha…
@@ -100,3 +100,11 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [autopilot-lead-restart](autopilot-lead-restart.md) — Autopilot replaces a stalled lead; cancelled = person's stop, never restarted
 - [Second scratch host by a second root](second-scratch-host-by-a-second-root.md) — an online second machine for a walk: agentsd on its own root, real HOME, --control-code + --host-name; set-up records are store files (#7558)
 - [Control calls through the scratch web page](control-calls-through-the-scratch-web-page.md) — rpc.py reaches only the host; send providers/add (a preset's api) or machineGroups/* over the paired page's WebSocket
+- [Xcode tests see a mapped #filePath](xcode-tests-see-a-mapped-filepath.md) — build-cache.sh maps it to /^worktree; pass the root by TEST_RUNNER_ env (#8629)
+- [set_session_refs item kinds](set-session-refs-item-kind.md) — `itemKind` is `issue` or `pullRequest`; `pr` and `pull_request` are refused as an unknown kind
+- [Helper limits refuse another machine's start](helper-limits-refuse-another-machine-start.md) — start_session refuses at the project's 5 of 5 total and 3 of 3 running, on every machine; the policy ceiling is not the limit that applies
+- [show_file opens only inside the agent's folders](show-file-opens-only-inside-the-agent-folders.md) — a draft under /tmp is refused "Outside this agent's folders"; write it in the worktree
+- [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
+- [Docs pages cannot link the repo](docs-pages-cannot-link-the-repo.md) — docs-check refuses github.com/agentloops-dev/agent-loops links (#1064); cite "#N comment <id>" as text
+- [TLA+ Java is in the build cache](tla-java-in-build-cache.md) — no system Java; JAVA=…/Agents-build/tla/jre/…/java TLA2TOOLS_JAR=…/tla/tla2tools.jar
+- [go2lean proofs](go2lean-proofs.md) — contracts in Go/internal/verified/<pkg>; v0.4.0 panics on controlplane; gen ./... then check under "build"

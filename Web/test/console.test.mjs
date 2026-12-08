@@ -18,7 +18,7 @@ test("Reports' pages are grouped by the question each answers (#5280)", async ()
   const n = await load("src/model/nav.ts");
   const groups = n.groupedPages(n.navPages.reports).map(([g, list]) => [g, list.map((p) => p.title)]);
   assert.deepEqual(groups, [
-    ["Cost", ["Cost", "Tokens", "Time"]],
+    ["Cost", ["Cost", "Tokens", "Time", "Statement"]], // Statement since #5526
     ["Output", ["Outcomes", "Delivery", "Builds", "Environments"]], // no Summary since #5853
     ["Plan", ["Forecast", "Estimates"]],
     ["Use", ["Adoption", "Runtimes", "Workflows"]],
@@ -33,8 +33,8 @@ test("Reports' pages are grouped by the question each answers (#5280)", async ()
   assert.equal(n.usagePaneTitle.spending, "Spend"); // #6884, was Cost
   assert.deepEqual(n.usagePanesOf("spend"), ["spending"]);
   assert.deepEqual(n.usagePanesOf("tokens"), ["tokens"]);
-  assert.deepEqual(n.costTabs.map(([id]) => id), ["spend", "tokens", "time"]);
-  assert.deepEqual(n.navPages.reports.filter((p) => p.tabOf).map((p) => p.id), ["tokens", "time"]);
+  assert.deepEqual(n.costTabs.map(([id]) => id), ["spend", "tokens", "time", "statement"]);
+  assert.deepEqual(n.navPages.reports.filter((p) => p.tabOf).map((p) => p.id), ["tokens", "time", "statement"]);
   assert.deepEqual(n.usagePanesOf("time"), ["time"]);
   assert.deepEqual(n.usagePanesOf("outcomes"), ["velocity", "cycletime"]);
   assert.deepEqual(n.usagePanesOf("adoption"), []);
@@ -99,6 +99,27 @@ test("Report Policy: budgets as typed", () => {
   assert.equal(c.budgetInput(99.5), "99.50");
 });
 
+test("Report Policy: budgets of the organisation, a project or a cost centre (#5522)", () => {
+  // A control plane before #5522 has only budgetsUSD: its org is the organisation's monthly budget.
+  assert.deepEqual(c.budgetDrafts({ budgetsUSD: { org: 400 } }), [{ of: "org", amount: "400", period: "month", mode: "warn" }]);
+  assert.deepEqual(c.budgetDrafts({ budgetsUSD: {} }), []);
+  const kept = { budgetsUSD: { org: 400 }, budgets: [
+    { id: "org:month", scope: "org", amount: 400, currency: "USD", period: "month", mode: "warn" },
+    { id: "centre:plat:day", scope: "centre", of: "plat", amount: 99.5, currency: "USD", period: "day", mode: "stop" }] };
+  const rows = c.budgetDrafts(kept);
+  assert.deepEqual(rows[1], { of: "centre:plat", amount: "99.50", period: "day", mode: "stop" });
+  // Back to the wire: an empty amount is left out; two of the same period for one thing are refused.
+  const asked = c.budgetsOf([...rows, { of: "project:p1", amount: "", period: "month", mode: "warn" }]);
+  assert.deepEqual(asked.budgets.map((b) => b.id), ["org:month", "centre:plat:day"]);
+  assert.equal(asked.budgets[0].of, undefined);
+  assert.equal(asked.budgets[1].of, "plat");
+  assert.match(c.budgetsOf([rows[0], { ...rows[0], amount: "5" }]).problem, /two budgets a month/);
+  assert.match(c.budgetsOf([{ ...rows[0], amount: "ten" }]).problem, /not an amount/);
+  // A new row is of the first thing with no monthly budget yet.
+  assert.equal(c.newBudgetDraft(rows, ["org", "project:p1"]).of, "project:p1");
+  assert.equal(c.newBudgetDraft([], ["org"]).mode, "warn");
+});
+
 test("Requests: a channel identity's words", () => {
   assert.equal(c.linkWords({ identity: "U1", channel: "Slack", name: "Sam", email: "sam@acme.dev", forName: "Sam" }),
     "Sam (sam@acme.dev) on Slack wants to be linked to Sam");
@@ -160,4 +181,18 @@ test("an Ask for More waits on Requests until it is answered", () => {
   assert.deepEqual(c.withBudgetRequest([], sam).map((r) => r.id), ["a"]);
   assert.deepEqual(c.withBudgetRequest([sam], bea).map((r) => r.id), ["b", "a"]);
   assert.deepEqual(c.withBudgetRequest([sam, bea], { ...sam, state: "raised" }).map((r) => r.id), ["b"]);
+});
+
+// #5528: a budget's holder answers its asks; a member's own ask is theirs to wait on, not to answer.
+test("a budget's holder answers the asks of it", () => {
+  const ask = { id: "a", user: "sam", userName: "Sam", day: "2026-12-05", at: 2, state: "waiting", budget: "centre:platform:day",
+    budgetName: "Platform", currency: "USD", amount: 500, why: "the release" };
+  const bea = { admin: false, people: [{ id: "bea" }] };
+  assert.equal(c.answersRequest(bea, ask), true);
+  assert.equal(c.answersRequest({ admin: false, people: [{ id: "sam" }] }, ask), false);
+  assert.equal(c.answersRequest(bea, { ...ask, budget: undefined }), false);
+  assert.equal(c.answersRequest(bea, { ...ask, state: "raised" }), false);
+  assert.equal(c.answersRequest({ admin: true, people: [] }, { ...ask, budget: undefined }), true);
+  assert.equal(c.answersRequest(null, ask), false);
+  assert.match(c.budgetAskWords(ask), /^Sam asks for \$500(\.00)? more of Platform's budget: the release$/);
 });

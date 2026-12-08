@@ -47,17 +47,8 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 final class SidebarFrame {
-    /// The narrowest the column is worth being, and the widest before it is taking the
-    /// window rather than sharing it.
-    static let minimumWidth: Double = 280
-    /// Wide enough for a large display. The chat's column stops at its measure however
-    /// wide the pane is, so past that the room is the sidebar's to use.
-    static let maximumWidth: Double = 2000
-
-    /// Below this, the conversation and the sidebar cannot both be usable, and the app
-    /// has to choose. It chooses the conversation. Picked in front of the running app;
-    /// see research section 8.
-    static let minimumConversationWidth: Double = 520
+    /// The session and the inspector share the room by `InspectorSplit` (#8903): the
+    /// inspector opens on half, and neither drops below a third.
 
     /// Where the width and the pane are kept: `sidebar.width`, `sidebar.pane` for the
     /// main window, and a key of its own for each folder's window (#1089).
@@ -96,10 +87,9 @@ final class SidebarFrame {
             }
     }
 
-    /// How wide the window and the pane beside the folder list are. Measured by the
-    /// window as it lays out and never stored: they are facts about now.
+    /// How wide the room beside the folder list is, which the session and the inspector
+    /// share. Measured by the window as it lays out and never stored: it is a fact about now.
     var windowWidth: Double = 0
-    var paneWidth: Double = 0
 
     /// `keyedBy` names a folder's window, whose inspector is its own (#1089, Alex).
     init(defaults: UserDefaults = WindowDefaults.store, keyedBy window: String? = nil) {
@@ -109,52 +99,40 @@ final class SidebarFrame {
         paneKey = "\(prefix).pane"
         // Kept through #358, and read back into every launch since.
         defaults.removeObject(forKey: "sidebar.isOpen")
-        // Clamped on the way in as well as on the way out. A width stored on a larger
-        // screen would otherwise be honoured on a smaller one and leave the
-        // conversation with nothing.
-        //
-        // 460 rather than the 380 it opened at through 022: the document pane is set at
-        // the app's `reading` step now, and 60 characters of it needs about 406 points
-        // of text plus its padding. `PageMetrics.comfortablePane` is the same number for
-        // the same reason.
-        width = Self.clamp((defaults.object(forKey: widthKey) as? Double) ?? Self.readableWidth)
+        // A width kept from before is held inside the room's limits where it is drawn, so
+        // one kept on a larger screen does not leave the session too little on a smaller one.
+        width = max(0, (defaults.object(forKey: widthKey) as? Double) ?? 0)
         pane = (defaults.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
         if pane == .meeting, !FeatureFlag.meetingMode.isOn(in: WindowDefaults.store) { pane = .files }
     }
 
-    /// The width at which the document pane clears the 60-character floor at the
-    /// reading step. `PageMetrics.comfortablePane` is this number on the other side of
-    /// the arithmetic; they are repeated rather than shared for the reason given there.
-    static let readableWidth: Double = 460
-
-    static func clamp(_ width: Double) -> Double {
-        min(max(width, minimumWidth), maximumWidth)
+    /// The most the column may take: what leaves the session its third.
+    static func maximumWidth(inWindowOf total: Double) -> Double {
+        InspectorSplit.most(inRoomOf: total)
     }
 
-    /// The most the column may take without leaving the conversation unusable.
-    static func maximumWidth(inWindowOf total: Double) -> Double {
-        max(minimumWidth, min(maximumWidth, total - minimumConversationWidth))
+    /// The column's width as drawn: the width kept, inside the room's limits.
+    static func drawnWidth(_ width: Double, inWindowOf total: Double) -> Double {
+        InspectorSplit.clamp(width, inRoomOf: total)
     }
 
     /// Whether there is room for the column at all. Below this the control says why
     /// rather than doing nothing, which is the spec's narrow-window edge case.
     static func fits(inWindowOf total: Double) -> Bool {
-        total >= minimumConversationWidth + minimumWidth
+        InspectorSplit.fits(inRoomOf: total)
     }
 
-    /// Open the column across half the pane, the chat taking the other half (Alex).
-    ///
-    /// What opens it is most often an artifact, a page or a diff, which needs the room
-    /// as much as the chat does. It is never less than the document pane needs to be
-    /// read, and never so much that the conversation drops below its minimum. A width
-    /// dragged to afterwards is kept until the column is next opened.
+    /// Open the column across half the room, the session taking the other half (Alex,
+    /// #8903). What opens it is most often an artifact, a page or a diff, which needs the
+    /// room as much as the session does. A width dragged to afterwards is kept until the
+    /// column is next opened.
     func open() {
-        setWidth(max(Self.readableWidth, paneWidth / 2), inWindowOf: windowWidth)
+        width = InspectorSplit.opening(inRoomOf: windowWidth)
         isOpen = true
     }
 
     func setWidth(_ proposed: Double, inWindowOf total: Double) {
-        width = min(Self.clamp(proposed), Self.maximumWidth(inWindowOf: total))
+        width = InspectorSplit.clamp(proposed, inRoomOf: total)
     }
 }
 

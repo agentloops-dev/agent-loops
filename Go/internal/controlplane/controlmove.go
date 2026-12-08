@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -68,6 +69,18 @@ type moveState struct {
 	// progressEvery is the least wait between two counts of the copy (#7395); tests make it
 	// short.
 	progressEvery time.Duration
+	// loseTakeAnswer drops the answer to handover/take after the new copy has it; tests lose
+	// it as a link would (#8167).
+	loseTakeAnswer atomic.Bool
+}
+
+// callTake is handover/take on the link.
+func (s *Service) callTake(link *HandoverLink) error {
+	_, err := link.Call("handover/take", nil)
+	if err == nil && s.moving.loseTakeAnswer.Load() {
+		err = errors.New("the copy stopped answering")
+	}
+	return err
 }
 
 func (m *moveState) take(id string) bool {
@@ -226,22 +239,40 @@ func (s *Service) runMove(ctx context.Context, move wire.ControlMove, h records.
 			s.log("the move's record could not be kept at the new copy: " + err.Error())
 		}
 	}
-	if _, err := link.Call("handover/take", nil); err != nil {
-		s.moveFailed(ctx, &move, "The new copy did not take over: "+moveWords(err), true)
+	// The handing-over mark (#8167): from here, a restart or a take with no answer keeps this
+	// copy frozen until the new copy says whether it took over.
+	mark := handingMark{Move: move.ID, URL: endpoint.URL, Pin: endpoint.Pin, Until: records.At(until)}
+	if err := s.markHanding(ctx, mark); err != nil {
+		s.moveFailed(ctx, &move, "The handover could not be noted in the store: "+err.Error(), true)
 		return
 	}
+	if err := s.callTake(link); err != nil {
+		s.log("the new copy did not answer the take (" + moveWords(err) + "): asking it whether it took over")
+		switch s.settleTake(ctx, endpoint) {
+		case settledRefused:
+			s.moveFailed(ctx, &move, "The new copy did not take over: "+moveWords(err), true)
+			return
+		case settledLeft:
+			s.moveFailed(ctx, &move, "This copy stopped asking the new copy whether it took over: "+moveWords(err), false)
+			return
+		}
+	}
+	s.tookOver(ctx, mark)
 	s.log("the control plane moved to " + move.ToName + " at " + endpoint.URL)
 
 	if !forwarding {
-		// The same address: whoever comes reaches the new copy. This one stays frozen.
+		// The same address: whoever comes reaches the new copy. This one stays frozen, also
+		// after a restart: the mark stays.
 		step(wire.ControlMovePhaseDone)
 		return
 	}
 	if err := s.forwardTo([]records.Endpoint{endpoint}, until); err != nil {
-		// The new copy serves: this one stays frozen, and members that come here are not sent on.
+		// The new copy serves: this one stays frozen, and members that come here are not sent
+		// on. A restart tries again.
 		s.moveFailed(ctx, &move, fmt.Sprintf("The new copy took over, but this one could not send members to it: %v. Pair each client with %s again.", err, endpoint.URL), false)
 		return
 	}
+	s.clearHanding()
 	move.ForwardingUntil = new(dateOf(until))
 	step(wire.ControlMovePhaseForwarding)
 }

@@ -28,6 +28,12 @@ type sessionAdmission struct {
 	// freed is closed when a place may have come free, for turns waiting to resume.
 	freedMu sync.Mutex
 	freed   chan struct{}
+	// limits is each active project ledger's limits, by scope, as it last said them (#8321).
+	limitsMu sync.Mutex
+	limits   map[string]sessionadmission.Limits
+	// rulesMu holds a folder policy write from its change of the project's limits to the
+	// file, so two saves at once leave the file and the project the same (#8321).
+	rulesMu sync.Mutex
 }
 
 type admissionScope struct {
@@ -105,7 +111,11 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 			Store: controlstore.NewFolder(filepath.Join(d.admissionDir(), "local")),
 			Key:   scope.key + ".json",
 		}
-		return ledger.Apply(ctx, host, []string{host}, request)
+		answer, err := ledger.Apply(ctx, host, []string{host}, request)
+		if err == nil {
+			d.rememberProjectLimits(scope, answer)
+		}
+		return answer, err
 	}
 	ask := d.askControl.Load()
 	if ask == nil {
@@ -119,6 +129,7 @@ func (d *Daemon) admissionCall(scope admissionScope, request sessionadmission.Re
 	if json.Unmarshal(data, &answer) != nil {
 		return sessionadmission.Answer{}, sessionadmission.ErrUnavailable
 	}
+	d.rememberProjectLimits(scope, answer)
 	return answer, nil
 }
 
@@ -181,20 +192,18 @@ func (d *Daemon) admissionLimits(folder string) sessionadmission.Limits {
 }
 
 func (d *Daemon) admissionFolderLimits(folder string) sessionadmission.Limits {
-	effective := d.effective(folder)
-	read := func(name wire.PolicyRuleName) int {
-		r := effectiveRule(effective, name)
-		var value int
-		if r != nil && r.Decides != nil && json.Unmarshal(r.Value, &value) == nil {
-			return value
+	limits := sessionadmission.Limits{
+		Working: sessionadmission.UnsetLimit,
+		Total:   sessionadmission.UnsetLimit,
+		Pending: sessionadmission.UnsetLimit,
+	}
+	if r := effectiveRule(d.effective(folder), wire.PolicyRuleNameHelpersMostNotArchived); r != nil && r.Decides != nil {
+		var total int
+		if json.Unmarshal(r.Value, &total) == nil {
+			limits.Total = total
 		}
-		return sessionadmission.UnsetLimit
 	}
-	return sessionadmission.Limits{
-		Working: read(wire.PolicyRuleNameHelpersMostRunning),
-		Total:   read(wire.PolicyRuleNameHelpersMostNotArchived),
-		Pending: read(wire.PolicyRuleNameHelpersMostQueued),
-	}
+	return limits
 }
 
 func (d *Daemon) admissionReserve(scope admissionScope, reservation sessionadmission.Reserve) (sessionadmission.Claim, error) {
@@ -208,7 +217,7 @@ func (d *Daemon) admissionReserve(scope admissionScope, reservation sessionadmis
 	case sessionadmission.ErrWorking.Error():
 		return sessionadmission.Claim{}, sessionadmission.ErrWorking
 	case sessionadmission.ErrTotal.Error():
-		return sessionadmission.Claim{}, sessionadmission.ErrTotal
+		return sessionadmission.Claim{}, &sessionadmission.LimitReached{Limit: answer.Limits.Total, Count: answer.Total}
 	case sessionadmission.ErrQueue.Error():
 		return sessionadmission.Claim{}, sessionadmission.ErrQueue
 	case sessionadmission.ErrMachine.Error():

@@ -64,9 +64,30 @@ work goes bad (#5902) are the next slices of the epic.
 
 ## Its limits
 
-It starts nothing past the folder's helper limits (running sessions and open PRs) or the
-machine's capacity level. An epic `on hold` is never started. Because the order comes from
-the priority, the Product Owner sets the priority with care.
+An epic `on hold` is never started. Because the order comes from the priority, the Product
+Owner sets the priority with care.
+
+### How Autopilot's starts are limited (#8555)
+
+Autopilot starts a lead or a lane only when all of these are true:
+
+- **The machine has room.** Its capacity level is `ok`. At `near` or `full` the row waits with
+  `capacity near` or `capacity full`. The level is measured when the daemon starts and every
+  15 s after, so a run never reads a level that was not measured.
+- **The project is below its total.** The total is `helpers.mostNotArchived`, one number for
+  the project (#8541). There is no working or pending limit. Where project admission governs,
+  its ledger counts every session that is not archived. Elsewhere the folder's helper limits
+  count the sessions started by sessions and Autopilot's lanes, and for Autopilot the leads
+  count too. At the total the row waits with `limit running`.
+- **The open pull requests are below their limit** (`limit open-prs`).
+
+It checks these twice: once when the run picks what to start, and again just before the start.
+A start that came in between does not take Autopilot past a limit. In that case the row says
+`start failed:` and the reason. Under project admission, a start near capacity is refused. It
+is not kept pending until the machine has room.
+
+A session that is archived, or asked to be archived, holds no place and is never shown as
+Running.
 
 ## What it says
 

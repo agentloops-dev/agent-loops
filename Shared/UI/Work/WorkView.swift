@@ -55,10 +55,15 @@ struct WorkView: View {
                     Button { model.workHistory.back() } label: { Image(toolbarIcon: "chevron.left") }
                         .disabled(!model.workHistory.canGoBack)
                         .help("Back")
+                        .accessibilityLabel("Back")
+                        .paperToolbarButton()
                     Button { model.workHistory.forward() } label: { Image(toolbarIcon: "chevron.right") }
                         .disabled(!model.workHistory.canGoForward)
                         .help("Forward")
+                        .accessibilityLabel("Forward")
+                        .paperToolbarButton()
                 }
+                .paperToolbarBackground()
             }
         }
     }
@@ -175,6 +180,7 @@ private struct WorkListPane: View {
                 ToolbarItem(placement: .primaryAction) {
                     WorkRefreshButton(running: list.reading || list.loadingMore) { list.asked += 1 }
                 }
+                .paperToolbarBackground()
             }
         }
         // The machines that read the forges are part of what the list asks (#6152, #6635): one that comes online, as at
@@ -276,27 +282,33 @@ private struct WorkListPane: View {
         }
     }
 
-    /// The list's body, and the footer bar under it in every state (#5968, #6639): what runs or failed, the count and
-    /// Last update stay in one place at the bottom, with no strip above the rows.
+    /// The list and its read failure. The footer shows progress, counts and the last update.
     private var content: some View {
         let noMachine = kind.fromForge && model.forgeMachines.isEmpty
         // With no machine online, the kept rows stay (#6635), and the footer says why they are not new.
         let lines = [list.problem].compactMap { $0 } + errors + (noMachine && !list.all.isEmpty ? [WorkList.noForgeOnline] : [])
         return VStack(spacing: 0) {
-            if noMachine, list.all.isEmpty {
+            if !lines.isEmpty {
+                PaneBanner(tone: .failure, WorkLook.couldNotRead(kind), detail: lines.joined(separator: "\n")) {
+                    Button(WorkLook.tryAgain) { list.asked += 1 }
+                    if list.all.isEmpty, let action = connectors(lines) {
+                        Button(action.title, action: action.run)
+                    }
+                }
+                .paneBannerInset()
+            }
+            if noMachine, list.all.isEmpty, lines.isEmpty {
                 WorkEmptyState(symbol: kind.sidebarIcon, title: WorkLook.emptyTitle(kind, state: list.filter.state, filtered: false),
                                line: WorkList.noForgeHere)
             } else {
-                switch WorkLook.listBody(drawn: list.lists != nil, read: list.all.count, shown: list.rows.count,
+                switch WorkLook.listBody(drawn: list.lists != nil || !lines.isEmpty, read: list.all.count, shown: list.rows.count,
                                          reading: list.reading, failed: !lines.isEmpty) {
                 case .placeholders:
                     // A read runs and there is nothing to draw: placeholder rows, never an empty state (#5925, #5968).
                     List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
                 case .failed:
-                    // Nothing read: what the forge said in the middle, in place of the list.
-                    WorkEmptyState(symbol: "exclamationmark.triangle", title: WorkLook.couldNotRead(kind),
-                                   line: lines.joined(separator: "\n"), action: (WorkLook.tryAgain, { list.asked += 1 }),
-                                   also: connectors(lines))
+                    ScrollView { Color.clear.frame(height: 0) }
+                        .frame(maxHeight: .infinity)
                         .modifier(PullToRefresh(list: list))
                 case .empty:
                     empty.modifier(PullToRefresh(list: list))
@@ -304,7 +316,7 @@ private struct WorkListPane: View {
                     WorkRowsList(model: model, list: list, kind: kind, compact: compact)
                 }
             }
-            WorkListBar(model: model, list: list, kind: kind, lines: lines)
+            WorkListBar(model: model, list: list, kind: kind)
         }
     }
 
@@ -483,13 +495,12 @@ private struct WorkListBar: View {
     let list: WorkListState
     let kind: WorkList.Kind
     /// What the forges or the machines said, one line each.
-    let lines: [String]
 
     var body: some View {
         let shown = list.rows.count
         let total = Self.total(list)
         let state = WorkLook.footerState(drawn: list.lists != nil, read: list.all.count, reading: list.reading,
-                                         fromDevice: list.fromDevice, lines: lines)
+                                         fromDevice: list.fromDevice, lines: [])
         HStack(spacing: 6) {
             if let saves = model.workSaves, let line = saves.line {
                 WorkSaveLine(line: line) {
@@ -598,11 +609,7 @@ struct WorkReadLine: View {
             Text(state.words).lineLimit(1).truncationMode(.tail).help(Self.help(state))
         }
         if case .couldNotUpdate = state {
-            #if os(macOS)
-            Button(WorkLook.tryAgain, action: retry).buttonStyle(.link)
-            #else
-            Button(WorkLook.tryAgain, action: retry).buttonStyle(.borderless)
-            #endif
+            Button(WorkLook.tryAgain, action: retry).paperLink()
         }
     }
 
@@ -642,7 +649,7 @@ private struct WorkListRow<Menu: View>: View {
             WorkItemRow(row: row, several: several, compact: compact, latest: latest, pick: pick, session: session,
                         openSession: { model.openWorkSession($0) })
         }
-        .buttonStyle(WorkRowButtonStyle())
+        .paperRowButton(pressed: true)
         #if os(iOS)
         .contextMenu { menu() }
         .workWindowDrag(WorkPlace(kind: WorkList.kind(of: row.node) ?? .issue, ref: row.id), title: row.title)
@@ -651,19 +658,6 @@ private struct WorkListRow<Menu: View>: View {
         // A change the forge refused went back (#6354): a short red wash on the row.
         .workWashed(model.workSaves?.isWashed(row.node) == true)
         .tag(row.id)
-    }
-}
-
-/// A row as a button: plain on the Mac, whose list draws the selection; on the Remote the row
-/// shows pressed (grey) as a tap opens it (lists.md section 3).
-private struct WorkRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        #if os(iOS)
-        configuration.label
-            .background(Color.secondary.opacity(configuration.isPressed ? 0.15 : 0).padding(.horizontal, -16).padding(.vertical, -4))
-        #else
-        configuration.label
-        #endif
     }
 }
 

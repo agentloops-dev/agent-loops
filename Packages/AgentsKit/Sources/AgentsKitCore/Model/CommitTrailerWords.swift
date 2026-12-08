@@ -9,7 +9,7 @@ public enum CommitTrailerWords {
     public static let intro = "Lines at the end of each commit that an agent makes."
     public static let previewTitle = "Preview"
     public static let previewScope = "the squash commit of a pull request, in a folder with no rules of its own"
-    public static let tryAgain = "Try Again"
+    public static let tryAgain = "Retry"
     /// This Mac's host, when it is the one that does not follow the rule yet.
     public static let thisMac = "This Mac"
 

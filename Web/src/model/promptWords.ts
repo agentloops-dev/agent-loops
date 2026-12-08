@@ -1,6 +1,6 @@
 // PromptWords (Shared/UI/Chat/PromptPieces.swift), for the page's prompt bar (#254): what the
 // empty field says, whether what is typed will wait, and Send's words.
-import type { Agent } from "../protocol/generated";
+import type { Agent, ElicitationRequest, PermissionRequest } from "../protocol/generated";
 
 /** AgentState.hasTurnInFlight. */
 export function hasTurnInFlight(agent: Agent): boolean {
@@ -18,9 +18,23 @@ export function promptPlaceholder(agent: Agent | undefined): string {
   return agent.state === "archived" ? "Say what next, and this comes back" : askPlaceholder;
 }
 
-/** PromptWords.willQueue: what is typed now will wait rather than go. */
-export function willQueue(agent: Agent | undefined): boolean {
-  return !!agent && (hasTurnInFlight(agent) || agent.state === "queued" || (agent.queuedPrompts ?? []).length > 0);
+/** ElicitationRequest.closesOnMessage: the person's message closes an agent's question form;
+ * a secret, a hand-off and a link stay open (#7853). */
+export function closesOnMessage(request: ElicitationRequest): boolean {
+  return !request.secret && !request.handOff && "form" in request.mode;
+}
+
+/** PromptWords.willQueue: what is typed now will wait rather than go. With the agent's cards
+ * (#7853), an agent held only by a question the message closes takes it now, as the answer;
+ * a permission still holds the turn. */
+export function willQueue(agent: Agent | undefined, permissions: readonly PermissionRequest[] = [],
+  elicitations: readonly ElicitationRequest[] = []): boolean {
+  if (!agent) return false;
+  const queued = agent.queuedPrompts ?? [];
+  if (agent.state === "waitingOnUser" && queued.length === 0
+    && !permissions.some((p) => p.agentID === agent.id)
+    && elicitations.some((e) => e.agentID === agent.id && closesOnMessage(e))) return false;
+  return hasTurnInFlight(agent) || agent.state === "queued" || queued.length > 0;
 }
 
 export const stopHelp = "Stop this agent and stay on the chat";

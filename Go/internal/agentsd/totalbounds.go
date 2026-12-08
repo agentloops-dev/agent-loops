@@ -92,17 +92,42 @@ func sumUses(a, b map[string]int64) map[string]int64 {
 // addReportRow adds to a row of an hour. With no room for it, its tokens and cost go on the row
 // of its runtime and route with the folder "other", and past that on "other" alone.
 func addReportRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow) {
-	k := reportKey(folder, runtime, workflow, route)
-	if !boundmap.Fits(rows, k, reportRows, reportKeyBytes) {
+	addReportPeriodRow(rows, folder, runtime, workflow, route, add, reportRows, reportRowsMost)
+}
+
+func chargeReportKey(folder, runtime, workflow, route string, charge *wire.ChargeWork) string {
+	if charge == nil {
+		return reportKey(folder, runtime, workflow, route)
+	}
+	encoded, _ := json.Marshal(charge)
+	key := reportKey(folder, runtime, workflow, "") + "\tcharge:" + string(encoded)
+	if route != "" {
+		key += "\troute:" + route
+	}
+	return key
+}
+
+func addReportPeriodRow(rows map[string]wire.UsageRollupRow, folder, runtime, workflow, route string, add wire.UsageRollupRow, regular, most int) {
+	charge := add.Charge
+	k := chargeReportKey(folder, runtime, workflow, route, charge)
+	if !boundmap.Fits(rows, k, regular, reportKeyBytes) {
+		if charge != nil || regular == most {
+			overflow := rows[boundmap.Other]
+			overflow.Folder, overflow.Runtime = boundmap.Other, boundmap.Other
+			overflow.Charge = &wire.ChargeWork{Method: wire.ChargeMethodOther}
+			addRollupRow(&overflow, add)
+			rows[boundmap.Other] = overflow
+			return
+		}
 		folder, workflow = boundmap.Other, ""
 		k = reportKey(folder, runtime, workflow, route)
 	}
-	if !boundmap.Fits(rows, k, reportRowsMost, reportKeyBytes) {
+	if !boundmap.Fits(rows, k, most, reportKeyBytes) {
 		runtime, route = boundmap.Other, ""
 		k = reportKey(folder, runtime, workflow, route)
 	}
 	row := rows[k]
-	row.Folder, row.Runtime = folder, runtime
+	row.Folder, row.Runtime, row.Charge = folder, runtime, charge
 	if workflow != "" {
 		row.Workflow = &workflow
 	}

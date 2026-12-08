@@ -7,6 +7,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -27,7 +28,7 @@ func TestAutopilotStatusSaysTheRoom(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 3, "autopilot/set", map[string]any{"folder": url, "mode": "on"}), &st)
 	mustUnmarshal(t, c.call(t, 4, "autopilot/status", map[string]any{"folder": url}), &st)
 	r := st.Room
-	if r == nil || r.Working != 0 || r.MostWorking != defaultHelpersRunning || r.MostOpenPRs != defaultHelpersNotArchived ||
+	if r == nil || r.Working != 0 || r.MostWorking != int64(sessionadmission.DefaultLimits().Working) || r.MostOpenPRs != defaultHelpersNotArchived ||
 		r.Capacity != wire.CapacityLevelOk || r.Places == nil || len(r.Places) != 0 {
 		t.Fatalf("%+v", r)
 	}

@@ -38,6 +38,10 @@ type awakeSession struct {
 	provider string
 	cancel   context.CancelFunc
 	lease    *time.Timer
+	// until is when the lease ends: the last keepAwake plus keepAwakeLease. The timer's
+	// callback can fire and then wait for the lock while a keepAwake resets the lease, so
+	// it ends the session only once until has passed (#8912, tla/KeepAwake.tla).
+	until time.Time
 }
 
 // keepAwake holds a session to codespace, with token, for keepAwakeLease from now: a new
@@ -49,15 +53,13 @@ func (a *awake) keepAwake(provider, codespace, token string) {
 		a.held = map[string]*awakeSession{}
 	}
 	if s := a.held[codespace]; s != nil {
+		s.until = time.Now().Add(keepAwakeLease)
 		s.lease.Reset(keepAwakeLease)
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &awakeSession{provider: provider, cancel: cancel}
-	s.lease = time.AfterFunc(keepAwakeLease, func() {
-		log.Printf("providers: %s kept awake for its time, no longer asked", codespace)
-		a.end(codespace, s)
-	})
+	s := &awakeSession{provider: provider, cancel: cancel, until: time.Now().Add(keepAwakeLease)}
+	s.lease = time.AfterFunc(keepAwakeLease, func() { a.leaseEnded(codespace, s) })
 	a.held[codespace] = s
 	log.Printf("providers: keeping %s awake", codespace)
 	go func() {
@@ -100,6 +102,25 @@ func (a *awake) forget(provider string) {
 	for _, codespace := range ending {
 		a.letSleep(codespace)
 	}
+}
+
+// leaseEnded is s's timer firing: it ends s when no keepAwake renewed it since, else sets
+// the timer for what is left. The check and the end are under one lock, so a keepAwake
+// that comes between the fire and the lock is not lost (#8912).
+func (a *awake) leaseEnded(codespace string, s *awakeSession) {
+	a.mu.Lock()
+	if a.held[codespace] == s {
+		if left := time.Until(s.until); left > 0 {
+			s.lease.Reset(left)
+			a.mu.Unlock()
+			return
+		}
+		delete(a.held, codespace)
+		log.Printf("providers: %s kept awake for its time, no longer asked", codespace)
+	}
+	a.mu.Unlock()
+	s.lease.Stop()
+	s.cancel()
 }
 
 // end ends s, when it is still codespace's session.

@@ -18,12 +18,14 @@ final class MeetingStream {
     /// The live line: the words being heard, not final yet.
     private(set) var volatile = ""
 
+    var onAudioOverload: ((String) -> Void)?
     var onWords: ((HeardWords) -> Void)?
     var onDiarizer: ((DiarizerNews) -> Void)?
     var onVolatile: ((String) -> Void)?
 
+    private var inputEnded = false
     private var analyzer: SpeechAnalyzer?
-    private var analyzerInput: AsyncStream<AnalyzerInput>.Continuation?
+    private var analyzerInput: MeetingAudioQueue<AnalyzerInput>?
     private var results: Task<Void, Never>?
     private var diarizer: (any SpeakerDiarizing)?
     private let makeDiarizer: () -> any SpeakerDiarizing
@@ -56,20 +58,28 @@ final class MeetingStream {
     }
 
 
-    /// The end: the input closes, the last words and turns come, and all is let go.
-    func stop() async {
+    /// Close every input before waiting for the first processor.
+    func endInput() {
+        guard !inputEnded else { return }
+        inputEnded = true
         input.close()
         feed.close()
         analyzerInput?.finish()
-        if feed.fedSeconds == 0 {
-            // Speech analysis can wait for input even after the input sequence ends.
-            results?.cancel()
-            if let diarizer { Task { await diarizer.finish() } }
-        } else {
+    }
+
+    /// Keep the results from the audio accepted before capture stopped.
+    func stop() async {
+        endInput()
+        if analyzerInput?.hasAudio == true {
             if let analyzer { try? await analyzer.finalizeAndFinishThroughEndOfInput() }
             await results?.value
-            await diarizer?.finish()
+        } else {
+            // Speech analysis can wait for input even after the input sequence ends.
+            results?.cancel()
+            await analyzer?.cancelAndFinishNow()
         }
+        await diarizer?.finish()
+        analyzerInput = nil
         analyzer = nil
         results = nil
         diarizer = nil
@@ -92,14 +102,17 @@ final class MeetingStream {
             throw MeetingStreamError.noTranscriber(locale.identifier)
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
-        let (stream, input) = AsyncStream<AnalyzerInput>.makeStream()
-        try await analyzer.start(inputSequence: stream)
+        let input = MeetingAudioQueue<AnalyzerInput>()
+        try await analyzer.start(inputSequence: input.stream)
         self.analyzer = analyzer
         analyzerInput = input
-        feed.transcriber(format) { buffer, _ in
+        feed.transcriber(format) { [weak self] buffer, _ in
             // Resampling rounds to whole frames. Let Speech place each buffer after the
             // previous converted buffer so a rounded duration cannot cause an overlap.
-            input.yield(AnalyzerInput(buffer: buffer, bufferStartTime: nil))
+            let seconds = Double(buffer.frameLength) / buffer.format.sampleRate
+            if !input.append(seconds: seconds, { AnalyzerInput(buffer: buffer, bufferStartTime: nil) }) {
+                Task { @MainActor in self?.onAudioOverload?("transcription") }
+            }
         }
         results = Task { [weak self] in
             do {
@@ -130,7 +143,11 @@ final class MeetingStream {
         }
         self.diarizer = diarizer
         isDiarized = true
-        feed.diarizer { samples, fedStart in diarizer.append(samples, fedStart: fedStart) }
+        feed.diarizer { [weak self] samples, fedStart in
+            if !diarizer.append(samples, fedStart: fedStart) {
+                Task { @MainActor in self?.onAudioOverload?("speaker identification") }
+            }
+        }
     }
 
     private func heard(_ text: String, from start: Double, to end: Double, final: Bool) {

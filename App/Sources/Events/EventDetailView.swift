@@ -23,9 +23,10 @@ struct EventDetailView: View {
                     Button(action: close) {
                         Image(icon: "xmark").glyph(.caption) // decorative glyph
                     }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .foregroundStyle(.secondary)
                     .help("Close")
+                    .accessibilityLabel("Close")
                 }
                 Text(event.sentence).appText(.reading)
                 detailGrid

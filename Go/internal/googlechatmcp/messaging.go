@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/paging"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	chat "google.golang.org/api/chat/v1"
@@ -65,12 +66,8 @@ type replyArgs struct {
 // ReplyAs is who reply posts as, in words.
 const ReplyAs = "the Google Chat app"
 
-func pageLimit(n int) int {
-	if n <= 0 {
-		return defaultLimit
-	}
-	return min(maxLimit, n)
-}
+// pageLimit is a page's size (proved in package verified/paging).
+func pageLimit(n int) int { return paging.Limit(n, defaultLimit, maxLimit) }
 
 // A read_messages cursor says where it reads: the Chat API's page token, or a place in the
 // inbox of this run.

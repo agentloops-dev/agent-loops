@@ -38,49 +38,58 @@ struct PromptsList: View {
                               earlier: page.firstPrompt ?? 0)
         let shown = SessionPrompts.filtered(prompts, by: query)
         let chosen = shown.firstIndex { $0.id == picked } ?? (shown.isEmpty ? nil : shown.count - 1)
+        #if os(macOS)
+        PaperSheet(title: "Prompts") {
+            promptList(shown: shown, chosen: chosen, isEmpty: prompts.isEmpty)
+        } actions: {
+            Button("Done", action: close).keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
+        }
+        .frame(width: Paper.SheetWidth.regular, height: 480)
+        .paperSheet()
+        #else
         NavigationStack {
-            ScrollViewReader { scroller in
-                List(selection: Binding(get: { chosen.map { shown[$0].id } }, set: { picked = $0 })) {
-                    if page.hasMoreOfTheConversation {
-                        earlierRow
-                    }
-                    ForEach(shown) { prompt in
-                        PromptsListRow(prompt: prompt,
-                                       go: { close(); go(prompt) },
-                                       branch: branch.map { branch in { close(); branch(prompt) } },
-                                       branchNeedsUpdate: branchNeedsUpdate)
+            promptList(shown: shown, chosen: chosen, isEmpty: prompts.isEmpty)
+                .navigationTitle("Prompts")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: close)
                     }
                 }
-                // Opened at the newest, which is the one most often wanted.
-                .defaultScrollAnchor(.bottom, for: .initialOffset)
-                .overlay {
-                    if prompts.isEmpty {
-                        // None in hand while earlier ones are not loaded: the first row says so.
-                        if !page.hasMoreOfTheConversation {
-                            ContentUnavailableView("No prompts yet", icon: "text.bubble")
-                        }
-                    } else if shown.isEmpty {
-                        ContentUnavailableView("No prompts match", icon: "magnifyingglass")
-                    }
+        }
+        .paperSheet()
+        #endif
+    }
+
+    private func promptList(shown: [SessionPrompt], chosen: Int?, isEmpty: Bool) -> some View {
+        ScrollViewReader { scroller in
+            List(selection: Binding(get: { chosen.map { shown[$0].id } }, set: { picked = $0 })) {
+                if page.hasMoreOfTheConversation {
+                    earlierRow
                 }
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    filterField(shown: shown, chosen: chosen, scroller: scroller)
+                ForEach(shown) { prompt in
+                    PromptsListRow(prompt: prompt,
+                                   go: { close(); go(prompt) },
+                                   branch: branch.map { branch in { close(); branch(prompt) } },
+                                   branchNeedsUpdate: branchNeedsUpdate)
                 }
             }
-            .navigationTitle("Prompts")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: close)
+            // Opened at the newest, which is the one most often wanted.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .overlay {
+                if isEmpty {
+                    // None in hand while earlier ones are not loaded: the first row says so.
+                    if !page.hasMoreOfTheConversation {
+                        ContentUnavailableView("No prompts yet", icon: "text.bubble")
+                    }
+                } else if shown.isEmpty {
+                    ContentUnavailableView("No prompts match", icon: "magnifyingglass")
                 }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                filterField(shown: shown, chosen: chosen, scroller: scroller)
             }
         }
-        #if os(macOS)
-        .frame(minWidth: 460, idealWidth: 520, minHeight: 360, idealHeight: 480)
-        #endif
-        .paperSheet()
     }
 
     /// Filter prompts, with the list's keys: a field of its own, as Open File's is, since a
@@ -121,7 +130,7 @@ struct PromptsList: View {
     /// The prompts before the page are not in hand: said, with the way to bring them.
     private var earlierRow: some View {
         HStack {
-            Text("Earlier prompts aren't loaded")
+            Text("Earlier prompts are not loaded")
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if isLoadingEarlier {
@@ -136,7 +145,7 @@ struct PromptsList: View {
                         isLoadingEarlier = false
                     }
                 }
-                .buttonStyle(.borderless)
+                .paperLink()
             }
         }
         .appText(.supporting)
@@ -173,7 +182,7 @@ private struct PromptsListRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityHint("Goes to this prompt in the chat")
             #if os(iOS)
             // A touch screen has no right click: the row's menu is one tap away too.
@@ -184,7 +193,7 @@ private struct PromptsListRow: View {
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             #endif
         }
         .appText(.supporting)

@@ -340,7 +340,7 @@ struct PromptBar: View {
     }
 
     /// Whether what is typed now will wait for the turn to end rather than go.
-    private var willQueue: Bool { PromptWords.willQueue(agent) }
+    private var willQueue: Bool { PromptWords.willQueue(agent, in: model.work) }
 
     private func send() {
         guard canSend else { return }
@@ -575,7 +575,7 @@ struct PromptBar: View {
                 ContextMeter(agent: agent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .paperRaised(in: Capsule())
+                    .paperPill()
             }
             .padding(.vertical, 1)
             .frame(minWidth: optionsWidth, alignment: .leading)
@@ -616,7 +616,7 @@ private struct SuggestionChip: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .paperRaised(in: .capsule)
+        .paperPill()
         .padding(.horizontal, 2)
         .frame(height: 36)
         .accessibilityHint("Puts this in the prompt. Nothing is sent yet.")
@@ -644,7 +644,7 @@ private struct PromptHead: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .appText(.fine)
-                    .paperRaised(in: .capsule)
+                    .paperPill()
                     .accessibilityLabel("Worktree: \(place)")
             }
             // The labels take the width the place leaves, not half of it: a Spacer beside
@@ -658,7 +658,7 @@ private struct PromptHead: View {
                 .padding(.vertical, 4)
                 .appText(.fine)
                 .fixedSize()
-                .paperRaised(in: .capsule)
+                .paperPill()
                 .accessibilityLabel("Runtime: \(PromptWords.runtimeName(agent, accounts: model.accountProfiles))")
         }
         // Asked once a chat, as the window asks: the branch is not on the agent's record.

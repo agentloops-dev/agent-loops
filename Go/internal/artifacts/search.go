@@ -20,6 +20,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/blobstore"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	verified "github.com/agentloops-dev/agent-loops/Go/internal/verified/artifacts"
 )
 
 // The full-text index (#5961, spec 5713 §5 "Index"): Bleve over each artifact's head, its
@@ -368,16 +369,8 @@ func (idx *index) commit(rec Record, doc indexDoc) error {
 	return nil
 }
 
-// cutText is at most n bytes of text, cut at a rune's start.
-func cutText(text string, n int) string {
-	if len(text) <= n {
-		return text
-	}
-	for n > 0 && !utf8.RuneStart(text[n]) {
-		n--
-	}
-	return text[:n]
-}
+// cutText is at most n bytes of text, cut at a rune's start (proved in package verified/artifacts).
+func cutText(text string, n int) string { return verified.CutText(text, n) }
 
 // Unindex takes an artifact out of the index.
 func (s *Store) Unindex(id string) {

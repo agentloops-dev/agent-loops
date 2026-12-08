@@ -62,14 +62,26 @@ func (i *Identity) Bot() (connections.Bot, bool) {
 
 // Token is the bot's installation token, or the user token.
 func (i *Identity) Token() string {
-	if i.bot != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		if t, _ := i.bot.For(ctx, i.account()); t != "" {
-			return t
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if t := i.InstallationToken(ctx, ""); t != "" {
+		return t
 	}
 	return i.user()
+}
+
+// InstallationToken returns the installation token for this folder's repository owner.
+func (i *Identity) InstallationToken(ctx context.Context, repo string) string {
+	if i.bot == nil {
+		return ""
+	}
+	owner := i.account()
+	repoOwner, _, _ := strings.Cut(repo, "/")
+	if repo != "" && !strings.EqualFold(repoOwner, owner) {
+		return ""
+	}
+	token, _ := i.bot.For(ctx, owner)
+	return token
 }
 
 // UserOrBot is the token the views and the events send (#8238): the user's when there is

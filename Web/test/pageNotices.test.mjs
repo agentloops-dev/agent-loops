@@ -65,3 +65,16 @@ test("a key is said in base64url without padding", () => {
   assert.equal(pageNotices.base64url(new Uint8Array([251, 255, 0]).buffer), "-_8A");
   assert.equal(pageNotices.base64url(null), "");
 });
+
+test("only a reached budget push opens Ask for More of that budget", () => {
+  const period = "2027-01-01T00:00:00Z";
+  const reached = `budget:project:shop:month#reached@${period}`;
+  const shown = pushItem.notificationFor({ needID: { notice: reached }, alert: true });
+  assert.deepEqual(shown.options.actions, [{ action: "budget-ask", title: "Ask for More" }]);
+  const url = new URL(shown.options.data.open, "https://example.test");
+  assert.equal(url.searchParams.get("budgetNotice"), reached);
+
+  const warning = pushItem.notificationFor({ needID: { notice: reached.replace("reached", "warning") }, alert: true });
+  assert.equal(warning.options.actions, undefined);
+  assert.equal(warning.options.data.open, "/");
+});

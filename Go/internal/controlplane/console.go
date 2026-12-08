@@ -388,8 +388,12 @@ func (m *Methods) botRuns(ctx context.Context, bots map[string]*wire.TeamBot, no
 	}
 	counts := map[string]map[string]*tally{}
 	// The keys sort by day, oldest first: the newest mostRunsRead of the week.
+	most := m.s.cfg.runsRead
+	if most <= 0 {
+		most = mostRunsRead
+	}
 	var read []store.Key
-	for i := len(keys) - 1; i >= 0 && len(read) < mostRunsRead; i-- {
+	for i := len(keys) - 1; i >= 0 && len(read) < most; i-- {
 		day, _, _ := strings.Cut(strings.TrimPrefix(keys[i].Key, runsPrefix), "/")
 		if day < oldest {
 			break

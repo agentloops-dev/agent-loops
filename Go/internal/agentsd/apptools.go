@@ -98,6 +98,7 @@ func appToolCalls() []appTool {
 		{"list_machines", (*Daemon).listMachines},
 		{"start_machine", (*Daemon).startMachine},
 		{"stop_machine", (*Daemon).stopMachine},
+		{"retry_machine_setup", (*Daemon).retryMachineSetup},
 		{"make_machine", (*Daemon).makeMachine},
 		{"delete_machine", (*Daemon).deleteMachine},
 		{"bring_back", (*Daemon).bringBackTool},

@@ -1,3 +1,4 @@
+import { showsUnassignedCharge } from "../model/sessionCharge";
 // One session in the sidebar, as the Mac's AgentRow draws it (071 FR-018, #251): the status
 // mark (Coming back after a restart too), the title with who or what started it, the agent's own
 // last report, labels and the worktree, what it holds or waits for, what runs in the background,
@@ -16,10 +17,9 @@ import { drawsUnread, folderPath } from "../model/groups";
 import { archiveDetail, archiveLine, archiveMark } from "../model/archiveWords";
 import { fileToSeeLine, reportLine } from "../model/fileToSeeWords";
 import { needsYouLine, queuedLine, rowStatus, type StatusShape } from "../model/status";
-import { fromWireDate } from "../protocol/dates";
 import { Telling } from "./Telling";
 import { folderIsMissing, folderPath as missingFolderPath, missingFolderLabel } from "../model/missingFolder";
-import { shortAgo } from "../model/activity";
+import { lastActivity, shortAgo } from "../model/activity";
 import { FilterChip } from "./Labels";
 import { runningTool, runningToolLabel, sessionMark, type SessionMark } from "../model/sidebar";
 import { isMuted, muteMark, mutedHelp, mutedWords } from "../model/mute";
@@ -233,7 +233,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
   const fileToSee = fileToSeeLine(agent);
   const report = reportLine(agent);
   const reason = needsYouLine(agent, extras?.question, extras?.comingBack);
-  const activity = fromWireDate(agent.lastActivityAt);
+  const activity = lastActivity(agent);
   const labels = agent.labels ?? [];
   return (
     <button class={`row session${chosen ? " chosen" : ""}`} aria-current={chosen} onClick={onPick}>
@@ -256,6 +256,7 @@ export function SessionRow({ agent, chosen, onPick, going, extras, inSidebar = f
           {extras?.startedByAgent && (
             <span class="started-by" role="img" title={extras.startedByAgent} aria-label={extras.startedByAgent}>⇆</span>
           )}
+          {showsUnassignedCharge(agent) && <span class="quiet small"> · Unassigned</span>}
           {/* High or low (#5849), as the Work rows mark an issue's (#5690): medium and none show nothing. */}
           <SessionPriorityChip agent={agent} />
           {/* Mute Notifications (#2003): a bell with a slash, as the window's row has it. */}

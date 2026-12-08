@@ -21,7 +21,7 @@ import (
 
 // unpromptedQuiet is how long an unprompted turn with no tool in flight and no card open
 // may go without an update before it is taken as ended.
-var unpromptedQuiet = 2 * time.Minute
+const unpromptedQuiet = 2 * time.Minute
 
 // promptAnswered runs as a prompt's answer comes back, before its turn ends: a test holds
 // the turn there.
@@ -60,7 +60,6 @@ func (l *live) beginUnpromptedSaying(late bool) bool {
 		return false
 	}
 	l.turnSeq++
-	seq := l.turnSeq
 	// prompting, so a stop sends session/cancel: the runtime has the turn.
 	l.inTurn, l.prompting, l.unprompted = true, true, true
 	l.stopped, l.reported, l.showedFile, l.heldBlock = false, false, false, nil
@@ -73,8 +72,9 @@ func (l *live) beginUnpromptedSaying(late bool) bool {
 		l.lastMessageID = ""
 	}
 	l.failure = nil
-	l.armQuiet(seq)
+	l.quietWork++
 	l.mu.Unlock()
+	defer l.finishQuietWork()
 	if a := l.d.Store.Agent(l.id); a == nil || a.State == wire.AgentStateArchived {
 		// An archived agent's runtime finishing off is not a turn to show.
 		l.endUnprompted(wire.AgentStateFinished, wire.EndedReasonEndTurn)
@@ -117,36 +117,40 @@ func (l *live) cycleEnded() {
 	l.endUnprompted(wire.AgentStateFinished, wire.EndedReasonEndTurn)
 }
 
-// armQuiet starts or restarts the quiet timer of unprompted turn seq. Called with l.mu held.
-func (l *live) armQuiet(seq int) {
+// armQuiet starts or restarts the quiet timer. Called with l.mu held.
+func (l *live) armQuiet() {
 	if l.quiet != nil {
 		l.quiet.Stop()
 	}
-	l.quiet = time.AfterFunc(unpromptedQuiet, l.d.jobFunc("unprompted timer", func() { l.quietEnded(seq) }))
+	l.quietGeneration++
+	generation := l.quietGeneration
+	l.quiet = time.AfterFunc(unpromptedQuiet, l.d.jobFunc("unprompted timer", func() { l.quietEnded(generation) }))
 }
 
-// quietEnded ends unprompted turn seq after a quiet stretch, unless a tool or a card is
-// still open: a hand_to_person or a permission waits on the person, not on the runtime.
-func (l *live) quietEnded(seq int) {
+// quietEnded ends the turn after a quiet stretch. A turn start or update in progress
+// will arm a fresh timer when it finishes. An open tool or card needs more time.
+func (l *live) quietEnded(generation uint64) {
 	l.mu.Lock()
-	if !l.unprompted || l.turnSeq != seq {
+	if !l.unprompted || l.quietWork != 0 || l.quietGeneration != generation {
 		l.mu.Unlock()
 		return
 	}
 	if len(l.tools.open) > 0 || len(l.pending) > 0 {
-		l.armQuiet(seq)
+		l.armQuiet()
 		l.mu.Unlock()
 		return
 	}
+	l.clearUnprompted()
 	l.mu.Unlock()
-	l.endUnprompted(wire.AgentStateFinished, wire.EndedReasonEndTurn)
+	l.finishUnprompted(wire.AgentStateFinished, wire.EndedReasonEndTurn)
 }
 
-// heard is an update during an unprompted turn: the quiet stretch starts again.
-func (l *live) heard() {
+// finishQuietWork starts the quiet period after the last in-flight update or turn start.
+func (l *live) finishQuietWork() {
 	l.mu.Lock()
-	if l.unprompted {
-		l.armQuiet(l.turnSeq)
+	l.quietWork--
+	if l.unprompted && l.quietWork == 0 {
+		l.armQuiet()
 	}
 	l.mu.Unlock()
 }
@@ -157,6 +161,10 @@ func (l *live) endUnprompted(s wire.AgentState, why wire.EndedReason) {
 	if !l.leaveUnprompted() {
 		return
 	}
+	l.finishUnprompted(s, why)
+}
+
+func (l *live) finishUnprompted(s wire.AgentState, why wire.EndedReason) {
 	l.flushHeld()
 	l.d.end(l, s, why)
 }
@@ -168,11 +176,16 @@ func (l *live) leaveUnprompted() bool {
 	if !l.unprompted {
 		return false
 	}
+	l.clearUnprompted()
+	return true
+}
+
+// clearUnprompted releases the turn and its timer. Called with l.mu held.
+func (l *live) clearUnprompted() {
 	l.unprompted = false
 	l.inTurn, l.prompting = false, false
 	if l.quiet != nil {
 		l.quiet.Stop()
 		l.quiet = nil
 	}
-	return true
 }

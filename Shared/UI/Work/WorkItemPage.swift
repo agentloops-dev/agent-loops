@@ -22,11 +22,6 @@ struct WorkItemPage: View {
     #endif
     @Environment(\.openURL) private var openURL
     @Environment(\.openWorkWindow) private var openWorkWindow
-    #if os(macOS)
-    /// Whether the person turned the Docs flag on (`FeatureFlag`, #6572).
-    @AppStorage(FeatureFlag.docs.key, store: WindowDefaults.store) private var docsOn = false
-    /// Whether the person turned the Image hosts flag on (#7139).
-    #endif
     /// Opens a place on the web page; the Mac window sets it while it can open the page (#5180).
     @Environment(\.openWebPlace) private var openWebPlace
     let place: WorkPlace
@@ -197,6 +192,7 @@ struct WorkItemPage: View {
             stepper
             WorkRefreshButton(running: reading) { asked += 1 }
         }
+        .paperToolbarBackground()
     }
     #endif
 
@@ -389,7 +385,7 @@ struct WorkItemPage: View {
                 }
                 .frame(maxWidth: narrow ? .infinity : nil)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .controlSize(compact ? .large : .regular)
             .help("The lead's chat")
             .accessibilityValue(WorkPlan.leadWords(lead.state))
@@ -407,7 +403,7 @@ struct WorkItemPage: View {
         switch state {
         case .waitingOnUser: Paper.forgeWaiting
         case .starting, .running: WorkLook.Tone.green.color
-        default: Color.secondary.opacity(0.5)
+        default: Paper.edge
         }
     }
 
@@ -467,7 +463,7 @@ struct WorkItemPage: View {
                 .help("Next item (⌥⌘↓)")
                 .accessibilityLabel("Next")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
         }
     }
 
@@ -721,8 +717,8 @@ struct WorkItemPage: View {
             linked(item)
             lineageSection(item)
             #if os(macOS)
-            // The docs it names and those like it (#3322), with the Docs flag on (#6572): Mac + web, so not on the Remote (#2796).
-            if docsOn, item.node.kind == "issue" || item.node.kind == "pr" {
+            // The docs it names and those like it (#3322): Mac + web, so not on the Remote (#2796).
+            if item.node.kind == "issue" || item.node.kind == "pr" {
                 WorkDocsSection(item: item, text: detail?.got.body ?? "", asked: asked)
             }
             #endif

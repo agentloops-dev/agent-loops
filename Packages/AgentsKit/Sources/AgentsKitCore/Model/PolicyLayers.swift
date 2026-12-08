@@ -174,7 +174,7 @@ public extension DaemonAPI {
     /// The effective value of one rule, with every layer that sets it (#2957, data-model.md
     /// "EffectiveRule").
     struct EffectiveRule: Codable, Sendable, Hashable {
-        /// `permissionMode`, `budgets.daily`, `helpers.mostRunning`, and so on.
+        /// `permissionMode`, `budgets.daily`, `helpers.mostNotArchived`, and so on.
         public var rule: String
         public var value: JSONValue?
         public var words: String

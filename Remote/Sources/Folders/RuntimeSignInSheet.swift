@@ -73,7 +73,7 @@ struct RuntimeSignInSheet: View {
                     Section {
                         Text(problem).foregroundStyle(StateTint.failure.style(or: .secondary))
                         if !byKey && step == nil {
-                            Button("Try Again") { Task { await start() } }
+                            Button("Retry") { Task { await start() } }
                         }
                     }
                 }

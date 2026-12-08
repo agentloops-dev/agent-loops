@@ -702,7 +702,12 @@ func (d *Daemon) answerLostForm(req wire.ElicitationRequest, action wire.AnswerE
 	if action == wire.AnswerElicitationRequestActionCancel {
 		return nil
 	}
-	if err := d.promptFromApp(req.AgentID, d.formAnsweredWords(req, action, content, said, "")); err != nil {
+	words := d.formAnsweredWords(req, action, content, said, "")
+	// A make_machine (or other yes-or-no) card: what was done, which is nothing (#7511).
+	if yesWords, ok := d.lostYesCardWords(req, action, content); ok {
+		words = yesWords
+	}
+	if err := d.promptFromApp(req.AgentID, words); err != nil {
 		log.Printf("agent %s: request answer: %v", req.AgentID, err)
 	}
 	return nil

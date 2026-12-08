@@ -12,8 +12,11 @@ import Observation
 final class MeetingDesk {
     /// The meetings this window knows, by their session.
     private(set) var byAgent: [UUID: DaemonAPI.Meeting] = [:]
-    /// The open transcript's segments, by meeting, oldest first: at most `kept` of the last.
-    private(set) var segments: [UUID: [DaemonAPI.MeetingSegment]] = [:]
+    /// The open transcript's lines, by meeting: the last `MeetingWindow.kept`, or the pages the
+    /// person read earlier, at most `MeetingWindow.held` (#8536).
+    private(set) var windows: [UUID: MeetingWindow] = [:]
+    /// The meetings reading a page of earlier or later lines, one page at a time.
+    private(set) var paging: Set<UUID> = []
     /// The gaps this window saw, by meeting (`meetings/changed` moving `sentThroughSeq`); the
     /// first one is everything sent before the window read it, with no time.
     private(set) var gaps: [UUID: [MeetingLines.Gap]] = [:]
@@ -31,13 +34,10 @@ final class MeetingDesk {
     private(set) var failedNotes: [UUID: MeetingFailedNotes] = [:]
     private(set) var failedItems: [UUID: MeetingFailedItem] = [:]
 
-    /// The most segments the window holds for a transcript: the last ones; earlier ones are
-    /// a count over the first line.
-    static let kept = 400
-
     /// The app model, for this Mac's host and the window's failure toast.
     @ObservationIgnored weak var model: AppModel?
-    @ObservationIgnored private var reading: Set<UUID> = []
+    @ObservationIgnored private var readingAfter: [UUID: Int64] = [:]
+    @ObservationIgnored private var pendingAfter: [UUID: Int64] = [:]
     @ObservationIgnored private var readingNotes: Set<UUID> = []
     @ObservationIgnored private var levels: Task<Void, Never>?
 
@@ -61,14 +61,20 @@ final class MeetingDesk {
 
     // MARK: Reads
 
-    /// The newest page of meetings, after a connect.
+    /// Load the retained meetings after connecting so session rows can use the cache.
     func refresh() async {
         guard Self.isOn else { return }
+        var cursor: String?
         do {
-            let page = try await client.call(DaemonAPI.Method.meetingsList,
-                                               DaemonAPI.MeetingListRequest(limit: DaemonAPI.MeetingListRequest.pageLimit),
-                                               returning: DaemonAPI.MeetingPage.self)
-            for meeting in page.meetings { keep(meeting) }
+            repeat {
+                let page = try await client.call(
+                    DaemonAPI.Method.meetingsList,
+                    DaemonAPI.MeetingListRequest(cursor: cursor, limit: DaemonAPI.MeetingListRequest.pageLimit),
+                    returning: DaemonAPI.MeetingPage.self)
+                guard !Task.isCancelled else { return }
+                for meeting in page.meetings { keep(meeting) }
+                cursor = page.cursor
+            } while cursor != nil
         } catch {
             note("meetings: list refused: \(error)")
         }
@@ -116,41 +122,71 @@ final class MeetingDesk {
             touched = true
         }
         if touched { readsAt[change.meetingID] = Date() }
-        guard let meeting = meeting(id: change.meetingID), segments[meeting.id] != nil else { return }
-        let have = segments[meeting.id]?.last?.seq ?? 0
-        if change.lastSeq > have { Task { await readAfter(meeting.id, have) } }
+        let id = change.meetingID
+        guard windows[id] != nil || readingAfter[id] != nil else { return }
+        // A window loose from the end reads new words when the person comes back to them.
+        guard windows[id]?.isAtEnd != false else { return }
+        let have = windows[id]?.last ?? readingAfter[id] ?? 0
+        if change.lastSeq > have { requestRead(id, after: have) }
     }
 
     private func keep(_ meeting: DaemonAPI.Meeting) {
         let old = byAgent[meeting.agentID]
         if let old, old.updatedAt > meeting.updatedAt { return }
         byAgent[meeting.agentID] = meeting
-        guard segments[meeting.id] != nil else { return }
+        guard windows[meeting.id] != nil || readingAfter[meeting.id] != nil else { return }
         let before = old?.sentThroughSeq ?? 0
         if let gap = MeetingLines.gap(movedFrom: before, to: meeting.sentThroughSeq,
                                       at: old == nil ? nil : MeetingLines.elapsed(meeting, now: Date())) {
             gaps[meeting.id, default: []].append(gap)
-            // The words of a gap have settled speakers by now: read them again.
-            Task { await readAfter(meeting.id, max(0, gap.from - 1), replacing: true) }
+            // The words of a gap have settled speakers by now: read them again, unless the
+            // window holds none of them.
+            if let window = windows[meeting.id], !window.isAtEnd, let last = window.last, gap.from > last { return }
+            requestRead(meeting.id, after: max(0, gap.from - 1))
         }
     }
 
-    /// The transcript of a meeting that opens: its last `kept` segments.
+    /// The transcript of a meeting that opens: its last `MeetingWindow.kept` segments.
     func open(_ meeting: DaemonAPI.Meeting) async {
-        guard segments[meeting.id] == nil else { return }
-        segments[meeting.id] = []
+        guard windows[meeting.id] == nil, readingAfter[meeting.id] == nil else { return }
         if meeting.sentThroughSeq > 0 {
             gaps[meeting.id] = [MeetingLines.Gap(from: 1, through: meeting.sentThroughSeq, at: nil)]
         }
-        await readAfter(meeting.id, max(0, meeting.lastSeq - Int64(Self.kept)))
+        let read = requestRead(meeting.id, after: max(0, meeting.lastSeq - Int64(MeetingWindow.kept)))
+        await read?.value
     }
 
-    /// The segments after `seq`, page by page; with `replacing`, those already held are
-    /// read again (a changed speaker).
-    private func readAfter(_ id: UUID, _ seq: Int64, replacing: Bool = false) async {
-        guard !reading.contains(id) else { return }
-        reading.insert(id)
-        defer { reading.remove(id) }
+    /// One read at a time per meeting. The earliest pending cursor covers new lines and
+    /// any lines with a speaker correction.
+    @discardableResult
+    private func requestRead(_ id: UUID, after seq: Int64) -> Task<Void, Never>? {
+        if readingAfter[id] != nil {
+            pendingAfter[id] = min(pendingAfter[id] ?? seq, seq)
+            return nil
+        }
+        readingAfter[id] = seq
+        return Task { await readAfter(id, seq) }
+    }
+
+    private func readAfter(_ id: UUID, _ seq: Int64) async {
+        defer { readingAfter[id] = nil }
+        var hasTranscript = windows[id] != nil
+        var after = min(seq, pendingAfter.removeValue(forKey: id) ?? seq)
+        while true {
+            readingAfter[id] = after
+            let complete = await readPages(id, after: after)
+            hasTranscript = hasTranscript || complete
+            if !hasTranscript {
+                windows[id] = nil
+            } else if windows[id] == nil {
+                windows[id] = MeetingWindow()
+            }
+            guard let pending = pendingAfter.removeValue(forKey: id) else { return }
+            after = complete ? pending : min(after, pending)
+        }
+    }
+
+    private func readPages(_ id: UUID, after seq: Int64) async -> Bool {
         var after = seq
         while true {
             let page: DaemonAPI.MeetingSegmentsPage
@@ -161,22 +197,68 @@ final class MeetingDesk {
                                                returning: DaemonAPI.MeetingSegmentsPage.self)
             } catch {
                 note("meetings: segments of \(id) refused: \(error)")
-                return
+                return false
             }
-            merge(page.segments, into: id)
-            guard page.more, let last = page.segments.last?.seq else { return }
+            var window = windows[id] ?? MeetingWindow()
+            window.mergeRead(page.segments)
+            windows[id] = window
+            guard page.more, let last = page.segments.last?.seq else { return true }
+            // A window loose from the end takes no lines after its last one: stop reading.
+            if !window.isAtEnd, let held = window.last, last >= held { return true }
             after = last
         }
     }
 
-    private func merge(_ new: [DaemonAPI.MeetingSegment], into id: UUID) {
-        guard !new.isEmpty, var held = segments[id] else { return }
-        let first = new[0].seq
-        held.removeAll { $0.seq >= first && $0.seq <= new[new.count - 1].seq }
-        held += new
-        held.sort { $0.seq < $1.seq }
-        if held.count > Self.kept { held.removeFirst(held.count - Self.kept) }
-        segments[id] = held
+    /// Show Earlier Lines: the page before the first line held. Returns the line that was
+    /// first, so the transcript keeps it where it was.
+    @discardableResult
+    func readEarlier(_ meeting: DaemonAPI.Meeting) async -> Int64? {
+        let id = meeting.id
+        guard let window = windows[id], let read = window.earlierRead, !paging.contains(id) else { return nil }
+        paging.insert(id)
+        defer { paging.remove(id) }
+        do {
+            let page = try await client.call(DaemonAPI.Method.meetingsSegments,
+                                             DaemonAPI.MeetingSegmentsRequest(meetingID: id, afterSeq: read.after,
+                                                                              limit: read.limit),
+                                             returning: DaemonAPI.MeetingSegmentsPage.self)
+            var now = windows[id] ?? window
+            now.mergeEarlier(page.segments.filter { $0.seq <= read.after + Int64(read.limit) })
+            windows[id] = now
+            return window.first
+        } catch {
+            note("meetings: earlier segments of \(id) refused: \(error)")
+            problem("Could not read the earlier lines: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// Show Later Lines, on a window loose from the end: the page after the last line held.
+    /// Returns the line that was last, so the transcript keeps it where it was.
+    @discardableResult
+    func readLater(_ meeting: DaemonAPI.Meeting) async -> Int64? {
+        let id = meeting.id
+        guard let window = windows[id], !window.isAtEnd, let last = window.last, !paging.contains(id) else { return nil }
+        paging.insert(id)
+        defer { paging.remove(id) }
+        do {
+            let page = try await client.call(DaemonAPI.Method.meetingsSegments,
+                                             DaemonAPI.MeetingSegmentsRequest(meetingID: id, afterSeq: last,
+                                                                              limit: MeetingWindow.page),
+                                             returning: DaemonAPI.MeetingSegmentsPage.self)
+            var now = windows[id] ?? window
+            now.mergeLater(page.segments, more: page.more)
+            windows[id] = now
+            // Back at the end: read any words that came while the window was loose.
+            if now.isAtEnd, let held = now.last, (byAgent[meeting.agentID]?.lastSeq ?? meeting.lastSeq) > held {
+                requestRead(id, after: held)
+            }
+            return last
+        } catch {
+            note("meetings: later segments of \(id) refused: \(error)")
+            problem("Could not read the later lines: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     func read(_ meeting: DaemonAPI.Meeting) async {
@@ -319,9 +401,24 @@ final class MeetingDesk {
         actionItems[id] = held
     }
 
+    /// The open transcript's lines, oldest first.
+    func segments(_ meeting: DaemonAPI.Meeting) -> [DaemonAPI.MeetingSegment] {
+        windows[meeting.id]?.segments ?? []
+    }
+
     /// The segments before the first one held.
     func earlier(_ meeting: DaemonAPI.Meeting) -> Int64 {
-        max(0, (segments[meeting.id]?.first?.seq ?? meeting.lastSeq + 1) - 1)
+        windows[meeting.id]?.earlier(lastSeq: meeting.lastSeq) ?? 0
+    }
+
+    /// The transcript keeps the newest line in view: the person has not read an earlier page.
+    func isFollowing(_ meeting: DaemonAPI.Meeting) -> Bool {
+        windows[meeting.id]?.isBrowsing != true
+    }
+
+    /// The segments after the last one held, while the person reads earlier pages.
+    func later(_ meeting: DaemonAPI.Meeting) -> Int64 {
+        windows[meeting.id]?.later(lastSeq: meeting.lastSeq) ?? 0
     }
 
     // MARK: Transcript | Chat
@@ -377,6 +474,7 @@ final class MeetingDesk {
         #if DEBUG
         listener.walkFiles = walkFiles
         #endif
+        listener.onAudioOverload = { [weak self] message in self?.problem(message) }
         self.listener = listener
         watchLevel()
         await listener.listen(to: meeting)

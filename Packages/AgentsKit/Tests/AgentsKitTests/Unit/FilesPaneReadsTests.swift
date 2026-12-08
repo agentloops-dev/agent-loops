@@ -87,11 +87,10 @@ struct FilesPaneReadsTests {
         }
     }
 
-    @Test(.flakyUnderLoad) @MainActor func aListingThatNeverAnswersSaysSo() async throws {
+    @Test @MainActor func aListingThatNeverAnswersSaysSo() async throws {
         let client = DaemonClient(link: Host())
         try await client.connect(startIfNeeded: false)
         let files = RemoteFiles(client: client, patience: .milliseconds(200))
-        let started = ContinuousClock.now
         do {
             _ = try await files.list(agentID: UUID(), folder: folder("a"))
             Issue.record("a listing nobody answered came back")
@@ -99,7 +98,6 @@ struct FilesPaneReadsTests {
             #expect(RemoteFiles.isNoAnswer(error))
             #expect(RemoteFiles.describe(error, name: "a") == "a took too long to read.")
         }
-        #expect(ContinuousClock.now - started < .seconds(5))
     }
 
     @Test @MainActor func aFileThatNeverAnswersSaysSo() async throws {

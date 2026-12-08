@@ -215,19 +215,35 @@ func (d *Daemon) setFolderPolicy(r wire.SetFolderPolicyRequest) (wire.PolicyRule
 	if err := tooLarge(folderPolicyFile, b, guardedMostBytes); err != nil {
 		return wire.PolicyRules{}, Invalid("%v", err)
 	}
-	path := filepath.Join(folder, folderPolicyFile)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return wire.PolicyRules{}, &Error{Code: CodeInternal, Message: folderPolicyFile + " could not be written: " + err.Error()}
+	if err := d.writeFolderPolicy(folder, r.Rules.Helpers, b); err != nil {
+		return wire.PolicyRules{}, err
 	}
-	// store-bounds: not a store: the folder's .agents/policy.json in the person's project, at most guardedMostBytes.
-	if err := store.WriteAtomically(path, b, 0o644); err != nil {
-		return wire.PolicyRules{}, &Error{Code: CodeInternal, Message: folderPolicyFile + " could not be written: " + err.Error()}
-	}
-	d.approveWrite(folder, folderPolicyFile)
 	d.guardedFilesMoved(folder)
 	d.policyChanged()
 	tellPolicyEffectiveChanged(d, folder)
 	return r.Rules, nil
+}
+
+// writeFolderPolicy changes the project's limits to the new helper rules first (#8321): once
+// its admission is on, they are what applies. Then it writes and approves the file. One save
+// at a time, from the project's change to the file, so saves at once leave the two the same;
+// nothing else (a broadcast to clients) is held up by it.
+func (d *Daemon) writeFolderPolicy(folder string, helpers *wire.PolicyHelpers, b []byte) error {
+	d.admission.rulesMu.Lock()
+	defer d.admission.rulesMu.Unlock()
+	if err := d.sendHelperRulesToProject(folder, d.folderApprovedRules(folder).Helpers, helpers); err != nil {
+		return err
+	}
+	path := filepath.Join(folder, folderPolicyFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return &Error{Code: CodeInternal, Message: folderPolicyFile + " could not be written: " + err.Error()}
+	}
+	// store-bounds: not a store: the folder's .agents/policy.json in the person's project, at most guardedMostBytes.
+	if err := store.WriteAtomically(path, b, 0o644); err != nil {
+		return &Error{Code: CodeInternal, Message: folderPolicyFile + " could not be written: " + err.Error()}
+	}
+	d.approveWrite(folder, folderPolicyFile)
+	return nil
 }
 
 // tellPolicyEffectiveChanged is policy/effectiveChanged for folder's own layer (contracts/

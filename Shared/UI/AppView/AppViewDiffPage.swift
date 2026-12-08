@@ -12,21 +12,25 @@ struct AppViewDiffPage: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        #if os(macOS)
+        PaperSheet(title: diff.title) {
+            DiffFilesView(diff: diff, openLink: openLink).paperGround()
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paperProminent)
+        }
+        .frame(minWidth: Paper.SheetWidth.wide, idealWidth: 1100, minHeight: 560, idealHeight: 760)
+        #else
         NavigationStack {
             DiffFilesView(diff: diff, openLink: openLink)
                 .paperGround()
                 .navigationTitle(diff.title)
-                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
                     }
                 }
         }
-        #if os(macOS)
-        .frame(minWidth: 760, idealWidth: 1100, minHeight: 560, idealHeight: 760)
         #endif
     }
 

@@ -18,7 +18,7 @@ import (
 // official server's answer to initialize.
 
 // Instructions are the events' words, put before the official server's own.
-const Instructions = "This repo's pull requests, their CI, and its issues as events, polled as the person signed in to GitHub in Dragon Rider: " +
+const Instructions = "This repo's pull requests, their CI, and its issues as events, polled using the GitHub connection in Dragon Rider: " +
 	"checks.failed, checks.passed, run.completed (a workflow run of any trigger, as a tag's release), deploy.waiting (a run held by an environment's required reviewers, or a starter's Deployment waiting for an approval in Dragon Rider), deploy.started, deploy.succeeded and deploy.failed (a GitHub Deployment's state changes), pr.opened, pr.merged, pr.conflicted, pr.blocked (a PR that cannot merge until its author acts), pr.closed, issue.opened, issue.labelled, issue.commented, issue.closed, " +
 	"and CodeRabbit's review.posted and review.comment. " +
 	"coderabbit_review, coderabbit_reply and coderabbit_resolve speak to CodeRabbit on a pull request, as the person. " +

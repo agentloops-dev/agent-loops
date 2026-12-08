@@ -6,6 +6,7 @@
 public enum Capability {
     public static let achievements1 = "achievements/1"
     public static let agent1 = "agent/1"
+    public static let agentsCharge1 = "agents.charge/1"
     public static let agentsEditQueued1 = "agents.edit-queued/1"
     public static let agentsExport1 = "agents.export/1"
     public static let agentsFind1 = "agents.find/1"
@@ -242,10 +243,13 @@ public enum Capability {
     public static let providers2 = "providers/2"
     public static let readapi1 = "readapi/1"
     public static let reportsChanges1 = "reports.changes/1"
+    public static let reportsCostCentres1 = "reports.cost-centres/1"
     public static let reportsNodes2 = "reports.nodes/2"
+    public static let reportsOutput1 = "reports.output/1"
     public static let reportsProblem1 = "reports.problem/1"
     public static let reportsScope1 = "reports.scope/1"
     public static let reportsScope2 = "reports.scope/2"
+    public static let reportsStatement1 = "reports.statement/1"
     public static let reportsValue2 = "reports.value/2"
     public static let reportsViews1 = "reports.views/1"
     public static let reportsViews2 = "reports.views/2"
@@ -267,6 +271,7 @@ public enum Capability {
     public static let sessionSummary1 = "session-summary/1"
     public static let sessionsAdmission1 = "sessions.admission/1"
     public static let sessionsElsewhere1 = "sessions.elsewhere/1"
+    public static let sessionsMoveResolve1 = "sessions.move-resolve/1"
     public static let sessionsMove1 = "sessions.move/1"
     public static let sessionsMoving1 = "sessions.moving/1"
     public static let sessionsOnMachine1 = "sessions.on-machine/1"
@@ -283,6 +288,7 @@ public enum Capability {
     public static let storesSizes1 = "stores.sizes/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
+    public static let usageSpend1 = "usage-spend/1"
     public static let usage1 = "usage/1"
     public static let user1 = "user/1"
     public static let user2 = "user/2"
@@ -314,6 +320,7 @@ public enum Capability {
         "agents/archive": "agents/1",
         "agents/branchFrom": "chat.branch/1",
         "agents/cancelContinue": "chat.continue-when-back/1",
+        "agents/charge": "agents.charge/1",
         "agents/continueInFolder": "agents/1",
         "agents/continueInNew": "host.org-routes/1",
         "agents/continueInNewSession": "chat.continue-in-new-session/1",
@@ -334,6 +341,7 @@ public enum Capability {
         "agents/list": "agents/1",
         "agents/move": "agents/1",
         "agents/moveIn": "sessions.move/1",
+        "agents/moveResolve": "sessions.move-resolve/1",
         "agents/moveToMachine": "sessions.move/1",
         "agents/moves": "sessions.moving/1",
         "agents/options": "agents/1",
@@ -729,6 +737,7 @@ public enum Capability {
         "surface/identify": "surface/1",
         "time/history": "time/1",
         "usage/history": "usage/1",
+        "usage/spend": "usage-spend/1",
         "velocity/history": "velocity/1",
         "views/call": "views/1",
         "views/context": "views/1",
@@ -1066,15 +1075,19 @@ public enum Capability {
         "readApi/make": "readapi/1",
         "readApi/revoke": "readapi/1",
         "reports/changes": "reports.changes/1",
+        "reports/costCentres": "reports.cost-centres/1",
         "reports/deleteView": "reports.views/1",
         "reports/export": "reports/2",
         "reports/featuresAll": "machines.all/1",
         "reports/nodes": "reports.nodes/2",
+        "reports/output": "reports.output/1",
         "reports/policy": "reports.scope/1",
         "reports/saveView": "reports.views/2",
         "reports/scopes": "reports.scope/1",
         "reports/sendStoreSizes": "stores.client-sizes/1",
+        "reports/setCostCentres": "reports.cost-centres/1",
         "reports/setPolicy": "reports.scope/2",
+        "reports/statement": "reports.statement/1",
         "reports/storeSizes": "stores.sizes/1",
         "reports/usage": "reports/2",
         "reports/value": "reports.value/2",

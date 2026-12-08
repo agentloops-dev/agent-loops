@@ -7,18 +7,10 @@ import SwiftUI
 struct EmptyState: View {
     let title: String
     let detail: String
-    var systemImage: String? = nil
+    let systemImage: String
 
     var body: some View {
-        ContentUnavailableView {
-            if let systemImage {
-                Label(title, icon: systemImage)
-            } else {
-                Text(title)
-            }
-        } description: {
-            Text(detail)
-        }
+        ContentUnavailableView(title, icon: systemImage, description: Text(detail))
     }
 }
 

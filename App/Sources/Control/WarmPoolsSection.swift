@@ -33,15 +33,15 @@ struct WarmPoolsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Warm Pools").appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text("Warm pools").appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
                 if let read = control.poolsReadAt { LastUpdateText(read: read) }
                 Spacer()
-                Button("New Warm Pool…") { editing = PoolEdit() }
+                Button("New warm pool…") { editing = PoolEdit() }
                     .buttonStyle(.paper)
                     .disabled(!provider.usable)
             }
             if pools.isEmpty {
-                Text("A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New Machine takes one in seconds, and the pool makes another.")
+                Text("A warm pool keeps machines ready: made, joined, with Agents, runtimes and the projects you choose, and signed in to nothing. New machine takes one in seconds, and the pool makes another.")
                     .appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -60,9 +60,9 @@ struct WarmPoolsSection: View {
             }
             .paperSheet()
         }
-        .confirmationDialog(deleting.map { "Delete \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { pool in
+        .heldAlert(deleting.map { "Delete \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                   presenting: deleting) { pool in
             Button("Delete", role: .destructive) { Task { await control.deletePool(pool.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
@@ -140,7 +140,7 @@ struct WarmPoolsSection: View {
             }
             if model.carriedHere(provider) {
                 Button("Review root.sh") { Task { await review(pool) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.paperProminent)
                     .help("Look at what changed in root.sh, and approve it for new machines")
             } else {
                 Text("Review it in Dragon Rider on \(provider.machineName ?? "the machine that carries \(provider.name)").")
@@ -167,7 +167,7 @@ struct WarmPoolsSection: View {
         } catch let error as JSONRPCError {
             reviewProblem[pool.id] = error.message
         } catch {
-            reviewProblem[pool.id] = "\(model.hosts.label(.mac))’s root.sh can’t be read now."
+            reviewProblem[pool.id] = "\(model.hosts.label(.mac))’s root.sh cannot be read now."
         }
     }
 
@@ -238,8 +238,7 @@ struct WarmPoolSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(pool == nil ? "New Warm Pool on \(provider.name)" : "Edit Warm Pool").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: pool == nil ? "New warm pool on \(provider.name)" : "Edit warm pool") {
             Form {
                 TextField("Name", text: $name, prompt: Text("dev-large"))
                 if loading {
@@ -292,20 +291,17 @@ struct WarmPoolSheet: View {
                 Text(WarmPoolWords.formCost(minReady: minReady, maxSize: maxSize, hourly: WarmPoolWords.hourly(costs[size])))
                     .appText(.supporting).foregroundStyle(.secondary)
             }
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { save() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working || loading || projectList == nil || WarmPoolWords.formProblem(name: name, minReady: minReady, maxSize: maxSize) != nil)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+            Button("Save") { save() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(working || loading || projectList == nil || WarmPoolWords.formProblem(name: name, minReady: minReady, maxSize: maxSize) != nil)
         }
-        .padding(28)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
         .task {
             let result = await loadProjects()

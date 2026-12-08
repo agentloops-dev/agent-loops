@@ -28,8 +28,29 @@ public actor BannerAnswers {
         await shared.register(answers)
     }
 
+    public nonisolated(nonsending) static func applyBudgetAction(to content: UNMutableNotificationContent) async {
+        content.categoryIdentifier = await budgetCategory()
+    }
+
+    private static func budgetCategory() async -> String {
+        await shared.registerBudgetAction()
+    }
+
+    private func registerBudgetAction() async -> String {
+        let id = "budget-ask"
+        return await register(id) {
+            let action = UNNotificationAction(identifier: id, title: PolicyLayersWords.askForMore,
+                                              options: [.foreground, .authenticationRequired])
+            return UNNotificationCategory(identifier: id, actions: [action], intentIdentifiers: [], options: [])
+        }
+    }
+
     func register(_ answers: [QuickAnswer]) async -> String {
         let id = QuickAnswer.categoryID(for: answers)
+        return await register(id) { Self.category(id, answers) }
+    }
+
+    private func register(_ id: String, category: () -> UNNotificationCategory) async -> String {
         let center = UNUserNotificationCenter.current()
         var categories = await center.notificationCategories()
         guard !categories.contains(where: { $0.identifier == id }) else { return id }
@@ -37,7 +58,7 @@ public actor BannerAnswers {
             let showing = Set(await center.deliveredNotifications().map(\.request.content.categoryIdentifier))
             categories = categories.filter { showing.contains($0.identifier) }
         }
-        categories.insert(Self.category(id, answers))
+        categories.insert(category())
         center.setNotificationCategories(categories)
         return id
     }

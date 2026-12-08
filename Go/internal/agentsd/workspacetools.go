@@ -8,6 +8,7 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
@@ -28,6 +29,8 @@ const (
 	hostsDeleteMachine = "machines/deleteMachine"
 	// A provider's machine that no host is linked to, or a failed make's row (#4610, #6078, #6080).
 	providersDeleteWS = "providers/deleteWorkspace"
+	// Try Again on a machine's failed set-up step (#8711).
+	hostsRetrySetup = "machines/retrySetup"
 )
 
 // askControl is a request of the control plane on channel 0, and its answer.
@@ -168,7 +171,7 @@ func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (st
 
 // startMachine is start_machine.
 func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
-	host, err := d.machineHost(agent, args, "started")
+	host, machine, err := d.machineHost(agent, args, "started")
 	if err != nil {
 		return "", err
 	}
@@ -183,13 +186,15 @@ func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) 
 		return host + " is running already.", nil
 	}
 	d.earnNow(firstCloudHost)
+	d.raiseMachineByAgent(agent, machineStarted, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" started the machine "+machine+".",
+		map[string]string{"host": host})
 	return "Starting " + host + ". It is up when it connects: wait for the server.online event " +
 		"(with wait_for_event) before you start anything there.", nil
 }
 
 // stopMachine is stop_machine.
 func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
-	host, err := d.machineHost(agent, args, "stopped")
+	host, machine, err := d.machineHost(agent, args, "stopped")
 	if err != nil {
 		return "", err
 	}
@@ -201,7 +206,38 @@ func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if _, err := d.askWorkspaces(agent, hostsStop, params); err != nil {
 		return "", err
 	}
+	d.raiseMachineByAgent(agent, machineStopped, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" stopped the machine "+machine+".",
+		map[string]string{"host": host})
 	return "Stopping " + host + ".", nil
+}
+
+// retryMachineSetup is retry_machine_setup (#8711): the machine's failed set-up step, or the
+// step named, runs again, as Try Again does in the window. The step's next end raises
+// machine.ready or machine.setup_failed.
+func (d *Daemon) retryMachineSetup(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
+	host, machine, err := d.machineHost(agent, args, "tried again")
+	if err != nil {
+		return "", err
+	}
+	params := map[string]any{"host": host}
+	step := strings.TrimSpace(argString(args, "step"))
+	if step != "" {
+		params["step"] = step
+	}
+	if _, err := d.askWorkspaces(agent, hostsRetrySetup, params); err != nil {
+		var refused *Error
+		if errors.As(err, &refused) && refused.Code == wire.FailureNotPermitted {
+			return "", &Error{Code: refused.Code, Message: "Nothing was tried again: this control plane is older than retry_machine_setup. " +
+				"Ask the person to choose Try Again on the machine's set-up."}
+		}
+		return "", err
+	}
+	what := "its failed set-up step"
+	if step != "" {
+		what = "its set-up step " + step
+	}
+	return "Trying " + what + " again on " + machine + ". Wait for machine.ready or machine.setup_failed, " +
+		"with where {\"machine\": \"" + machine + "\"}, before you do anything more with it.", nil
 }
 
 // makeMachine is make_machine.
@@ -276,6 +312,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if err := json.Unmarshal(out, &made); err != nil {
 			return "", err
 		}
+		d.raiseMade(agent, made.Workspace, found.Name, options)
 		at := " list_machines gives its public addresses once its provider has them."
 		if len(made.Workspace.Addresses) > 0 {
 			at = " Its public addresses: " + strings.Join(made.Workspace.Addresses, ", ") + "."
@@ -325,6 +362,8 @@ func (d *Daemon) deleteMachine(agent wire.UUID, args map[string]json.RawMessage)
 				if _, err := d.askWorkspaces(agent, providersDeleteWS, params); err != nil {
 					return "", err
 				}
+				d.raiseMachineByAgent(agent, machineDeleted, machine.Name, machine.ID,
+					d.agentWho(agent)+" deleted the machine "+machine.Name+" at "+provider.Name+".", map[string]string{"id": machine.ID})
 				return "Deleted the machine " + machine.Name + " at " + provider.Name + ".", nil
 			})
 	}
@@ -341,31 +380,34 @@ func (d *Daemon) deleteMachine(agent wire.UUID, args map[string]json.RawMessage)
 			if _, err := d.askWorkspaces(agent, hostsDeleteMachine, map[string]any{"host": host}); err != nil {
 				return "", err
 			}
+			d.raiseMachineByAgent(agent, machineDeleted, machine.Name, machine.ID,
+				d.agentWho(agent)+" deleted the machine "+machine.Name+" at "+provider.Name+".", map[string]string{"id": machine.ID, "host": host})
 			return "Deleted the machine " + host + " ran on, and removed the machine.", nil
 		})
 }
 
 // machineHost is the host that start_machine or stop_machine asks for (#6080): the machine
 // the agent named, by its name in list_machines or by its host's name, or what it gave when
-// no provider lists it (a host's id), for the control plane to find.
-func (d *Daemon) machineHost(agent wire.UUID, args map[string]json.RawMessage, done string) (string, error) {
+// no provider lists it (a host's id), for the control plane to find. Then the machine's
+// name, as its lifecycle events name it (#8710).
+func (d *Daemon) machineHost(agent wire.UUID, args map[string]json.RawMessage, done string) (string, string, error) {
 	given, err := named(args, "host", "host")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	listed, err := d.agentWorkspaces(agent)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	provider, machine, err := findMachine(given, argString(args, "provider"), listed, done)
 	if err != nil || provider == nil {
-		return given, err
+		return given, given, err
 	}
 	if machine.Host == nil {
-		return "", &Error{Code: wire.FailureNoSuchHost, Message: "Nothing was " + done + ": the machine " + machine.Name + " at " +
+		return "", "", &Error{Code: wire.FailureNoSuchHost, Message: "Nothing was " + done + ": the machine " + machine.Name + " at " +
 			provider.Name + " has no host, so Dragon Rider does not run there. list_machines says why."}
 	}
-	return *machine.Host, nil
+	return *machine.Host, machine.Name, nil
 }
 
 // findMachine is the machine an agent named (#6080): by the provider's name for it, as
@@ -478,12 +520,17 @@ func (d *Daemon) personSaysYes(agent wire.UUID, title, question, yes string, the
 // inside the tool's time limit. The same card open already is not asked again: the call says
 // it is still open, and the one answer does what it says once.
 func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, question, yes string, then func(yes bool) (string, error)) (string, error) {
+	// The person said yes to this card already, and a restart took it before it was done
+	// (#7511): it is done now, and the person is not asked again.
+	if d.lostYes.take(agent, title, question) {
+		return then(true)
+	}
 	for _, card := range d.cardsOpen(title) {
 		if card.agent == agent && card.question == question {
 			return yesStillOpen, nil
 		}
 	}
-	q, _ := json.Marshal([]map[string]any{{"id": "go", "prompt": question,
+	q, _ := json.Marshal([]map[string]any{{"id": yesCardField, "prompt": question,
 		"options": []map[string]string{{"id": "yes", "label": yes}, {"id": "no", "label": "Don’t"}}}})
 	t, _ := json.Marshal(title)
 	said := func(note string) bool { return strings.Contains(note, ": "+yes) }
@@ -505,6 +552,98 @@ func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, que
 		return yesStillOpen, nil
 	}
 	return then(said(note))
+}
+
+// yesCardField is the one question of a personSaysYes card: "yes" or "no".
+const yesCardField = "go"
+
+// yesCardOf is the title, question and yes label of a personSaysYes card, and false for
+// any other form.
+func yesCardOf(req wire.ElicitationRequest) (title, question, yes string, ok bool) {
+	if req.Message == nil || req.Mode.Form == nil || req.Secret != nil || req.HandOff != nil {
+		return "", "", "", false
+	}
+	props := req.Mode.Form.Value.Properties
+	if len(props) != 1 || props[0].Name != yesCardField || props[0].Title == nil || props[0].Kind.String == nil {
+		return "", "", "", false
+	}
+	choices := props[0].Kind.String.Choices
+	if len(choices) != 2 || choices[0].Value != "yes" || choices[1].Value != "no" {
+		return "", "", "", false
+	}
+	return *req.Message, *props[0].Title, choices[0].Title, true
+}
+
+// lostYesFor is how long a yes on a card that a restart took is kept for the call made again.
+const lostYesFor = time.Hour
+
+// lostYesMost bounds lostYesBook: the oldest goes first.
+const lostYesMost = 32
+
+// lostYesBook is each yes given on a personSaysYes card whose held call a restart took
+// (#7511): nothing was done, and the same call made again by the same agent does it without a
+// second card, within lostYesFor.
+type lostYesBook struct {
+	mu  sync.Mutex
+	yes []lostYes
+}
+
+type lostYes struct {
+	agent           wire.UUID
+	title, question string
+	at              time.Time
+}
+
+func (b *lostYesBook) keep(agent wire.UUID, title, question string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.dropOld()
+	if len(b.yes) == lostYesMost {
+		b.yes = b.yes[1:]
+	}
+	b.yes = append(b.yes, lostYes{agent: agent, title: title, question: question, at: nowFunc()})
+}
+
+// take is whether a yes is kept for this card, and forgets it: it does what it says once.
+func (b *lostYesBook) take(agent wire.UUID, title, question string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.dropOld()
+	for i, y := range b.yes {
+		if y.agent == agent && y.title == title && y.question == question {
+			b.yes = append(b.yes[:i], b.yes[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+func (b *lostYesBook) dropOld() {
+	cut := nowFunc().Add(-lostYesFor)
+	kept := b.yes[:0]
+	for _, y := range b.yes {
+		if y.at.After(cut) {
+			kept = append(kept, y)
+		}
+	}
+	b.yes = kept
+}
+
+// lostYesCardWords is the prompt for an answer to a personSaysYes card whose held call a
+// restart took (#7511): nothing was done, and with a yes, the same call made again does it.
+func (d *Daemon) lostYesCardWords(req wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue) (string, bool) {
+	title, question, yes, ok := yesCardOf(req)
+	if !ok {
+		return "", false
+	}
+	said, _ := text(value(content[yesCardField]))
+	if action != wire.AnswerElicitationRequestActionAccept || said != "yes" {
+		return "The person answered your card \"" + title + "\": no. Nothing was done.", true
+	}
+	d.lostYes.keep(req.AgentID, title, question)
+	return "The person answered your card \"" + title + "\": " + yes + ". Dragon Rider restarted while the card was open, " +
+		"so nothing was done yet. Call the same tool again, with the same arguments, within " + lostYesFor.String() +
+		": it goes ahead without asking the person again.", true
 }
 
 // yesStillOpen is what a call that asks with personSaysYes says when the card is not answered
@@ -672,7 +811,44 @@ func workspacesNoteMachine(w wire.AgentMachinesMachine) string {
 	if w.Cost != nil {
 		cost = ", " + *w.Cost
 	}
-	return "  - " + w.Name + ": " + w.State + host + cost + addressesNote(w.Addresses)
+	return "  - " + w.Name + ": " + w.State + host + cost + addressesNote(w.Addresses) + setupNote(w.Setup) + stoppedNote(w.StoppedThrough)
+}
+
+// stoppedNote is ", stopped by <who> through Dragon Rider" for a machine whose last stop went
+// through the control plane (#8712). A stopped machine without it was stopped by its provider
+// alone: a spot reclaim, a crash or its console.
+func stoppedNote(through *string) string {
+	if through == nil || *through == "" {
+		return ""
+	}
+	return ", stopped by " + *through + " through Dragon Rider"
+}
+
+// setupNote is ", set-up failed at <step>: <error>" for a machine whose set-up has a failed
+// step, or ", set-up trying <step> again" while a retry waits (#8711): what
+// retry_machine_setup acts on. Nothing for a set-up that is ready, or runs with no failure.
+func setupNote(setup *wire.MachineSetup) string {
+	if setup == nil || setup.ReadyAt != nil {
+		return ""
+	}
+	for _, step := range setup.Steps {
+		if step.RetryQueued != nil && *step.RetryQueued {
+			return ", set-up trying " + string(step.ID) + " again"
+		}
+		if step.State != wire.MachineSetupStateFailed {
+			continue
+		}
+		note := ", set-up failed at " + string(step.ID)
+		if step.Error != nil && *step.Error != "" {
+			text := strings.Join(strings.Fields(*step.Error), " ")
+			if r := []rune(text); len(r) > 200 {
+				text = "…" + string(r[len(r)-200:])
+			}
+			note += ": " + text
+		}
+		return note
+	}
+	return ""
 }
 
 // addressesNote is ", addresses …" for a machine's public addresses, or nothing (#7466).

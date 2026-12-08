@@ -1,0 +1,9 @@
+{
+  "groups": [
+    { "id": "now", "sections": ["setup", "sessions", "summary"] },
+    { "id": "capacity", "sections": ["disks", "processes"] },
+    { "id": "software", "sections": ["agents", "runtimes", "worktrees", "resources"] },
+    { "id": "identityLinks", "sections": ["labels", "providerLink", "yourSetup"] },
+    { "id": "controlPlane", "sections": ["controlFigures", "controlMove"] }
+  ]
+}

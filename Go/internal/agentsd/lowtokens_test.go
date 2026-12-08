@@ -39,7 +39,6 @@ func TestLowTokensBroadcast(t *testing.T) {
 	}
 	writeLabelledWorkflow(t, dir, id, strings.Replace(allowanceBroadcastFile, "enabled: false", "enabled: true", 1))
 	approveAll(t, c, store.FolderURL(dir))
-	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 
 	session := func(runtime string, account *string) wire.Agent {
 		return seeded(t, d, dir, func(a *wire.Agent) {

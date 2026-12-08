@@ -37,7 +37,7 @@ extension WorkflowSummary {
         lines += mcpArgumentLines
         if let waiting = awaitingApproval {
             lines.append(WorkflowStatusLine(symbol: "checkmark.shield",
-                                            text: waiting.note.map { "Waiting for your OK — \($0)" }
+                                            text: waiting.note.map { "Needs you — \($0)" }
                                                 ?? (waiting.isNew ? "New — waiting for your OK" : "Changed since you approved it — waiting for your OK"),
                                             detail: approveDetail,
                                             tint: .attention))
@@ -128,7 +128,7 @@ extension WorkflowSummary {
         case .person?, nil: text = "Off — turned off here"
         }
         return WorkflowStatusLine(symbol: "pause.circle", text: text,
-                                  detail: "None of its triggers run it; Run now still does. It doesn't count towards the workflows running")
+                                  detail: "None of its triggers run it; Run now still does. It does not count towards the workflows running")
     }
 
     /// When it next runs, or that nothing will until something changes.
@@ -228,9 +228,9 @@ extension MCPTriggerStatus {
         case .retrying:
             let again = retryAt.map { " · trying again in \(Self.span(max(0, $0.timeIntervalSince(now))))" } ?? ""
             if let failure, failure.code == .unreachable {
-                body = "Can't reach \(who) since \(Self.clock(failure.since))\(again)"
+                body = "Cannot reach \(who) since \(Self.clock(failure.since))\(again)"
             } else {
-                body = (failure?.message ?? "Can't reach \(who)") + again
+                body = (failure?.message ?? "Cannot reach \(who)") + again
             }
             tint = .warning
         case .stopped:

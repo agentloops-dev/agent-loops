@@ -45,7 +45,7 @@ struct MachineGroupRows: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityHint("Opens the machine group")
         }
     }
@@ -93,7 +93,7 @@ struct MachineGroupPage: View {
             Button { close() } label: {
                 Label("\(ControlPage.providers.title) / \(providerName)", icon: "chevron.left")
             }
-            .buttonStyle(.link)
+            .paperLink()
             .appText(.supporting)
             if let group {
                 content(group)
@@ -120,7 +120,7 @@ struct MachineGroupPage: View {
                 sheetView(sheet, group).paperSheet()
             }
         }
-        .confirmationDialog(MachineGroupWords.stopTitle(group?.name ?? ""), isPresented: $stopping, titleVisibility: .visible) {
+        .heldAlert(MachineGroupWords.stopTitle(group?.name ?? ""), isPresented: $stopping) {
             Button("Stop Installs") { Task { await act { await groups.stopInstall(id) } } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -159,7 +159,7 @@ struct MachineGroupPage: View {
             }
         }
         if let problem = group.listProblem, !problem.isEmpty {
-            PaneBanner(tone: .attention, "Couldn’t list \(providerName)’s members.", detail: problem)
+            PaneBanner(tone: .attention, "Could not list \(providerName)’s members.", detail: problem)
         }
         ControlCard {
             ControlRow(dot: .none, title: MachineGroupWords.title(group.environment),
@@ -221,7 +221,7 @@ struct MachineGroupPage: View {
             if groups.cache.next[id] != nil {
                 Divider()
                 Button("Show More") { Task { await groups.more(id) } }
-                    .buttonStyle(.link)
+                    .paperLink()
                     .padding(12)
             }
         }
@@ -315,7 +315,7 @@ struct MachineGroupPage: View {
                         matches: [DaemonAPI.ControlMachine]) -> some View {
         switch state {
         case .failed:
-            Button("Try Again") { Task { await act { await groups.installAgain(id, member: member.providerID) } } }
+            Button("Retry") { Task { await act { await groups.installAgain(id, member: member.providerID) } } }
                 .buttonStyle(.paper).disabled(working)
         case .possibleMatch:
             Button("Link…") { sheet = .link(member, matches) }.buttonStyle(.paper).disabled(working)

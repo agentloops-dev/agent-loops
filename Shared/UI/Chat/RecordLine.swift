@@ -78,7 +78,7 @@ struct RecordLine<More: View>: View {
     private var summary: some View {
         if let onClick {
             Button(action: onClick) { words }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help(clickHelp ?? "")
                 .accessibilityHint(clickHelp ?? "")
         } else if opens {
@@ -87,7 +87,7 @@ struct RecordLine<More: View>: View {
             } label: {
                 words
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .help(isExpanded ? openHelp.hide : openHelp.show)
             .accessibilityHint(isExpanded ? openHelp.hide : openHelp.show)
         } else {

@@ -98,7 +98,7 @@ done
 codesign --verify --deep --strict "$app"
 print "signed: $(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
 
-dmg=$out/Agent-Loops-$version.dmg
+dmg=$out/Dragon-Rider-$version.dmg
 stage=$out/dmg
 mkdir -p $stage
 ditto "$app" "$stage/Dragon Rider.app"

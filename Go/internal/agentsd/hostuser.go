@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	goruntime "runtime"
 	"strings"
 	"sync"
@@ -80,6 +81,8 @@ func (d *Daemon) toldHostUser(params json.RawMessage) {
 		// Which workflows run here may have changed.
 		d.tellEveryWorkflow()
 	}
+	// The budgets at a warning or reached (#5523): a notice for each new crossing.
+	d.noteBudgetNotices()
 }
 
 // keepHostUser writes host-user.json. The bots' names and the labels are the parts that grow: one
@@ -322,3 +325,34 @@ func (d *Daemon) senderLinked(sender wire.ChannelSender) (wire.ChannelLinkChecke
 // noOneAnswersWords is said in an agent's transcript on a bot's machine, where a question
 // or a permission has no one to answer it.
 const noOneAnswersWords = "No one answers on a bot's machine: the bot's policy refused it, and the agent carries on."
+
+// budgetStopRefusal is why a new turn in folder does not start (#5522): a Stop budget that the
+// control plane says is reached covers its project, or every turn. A turn already running
+// finishes; the refusal is checked at the start of each turn. nil when none covers it.
+func (d *Daemon) budgetStopRefusal(folder string) error {
+	u := d.user()
+	if u == nil || len(u.BudgetStops) == 0 {
+		return nil
+	}
+	now := nowFunc()
+	project, read := "", false
+	for _, stop := range u.BudgetStops {
+		until := stop.Until.Time()
+		if !now.Before(until) {
+			continue
+		}
+		covers := stop.All != nil && *stop.All
+		if !covers {
+			if !read {
+				project, read = projectOfFolder(folder), true
+			}
+			covers = project == "" && stop.NoProject != nil && *stop.NoProject || project != "" && slices.Contains(stop.Projects, project)
+		}
+		if covers {
+			// The organisation's layer, as the budget a day has: the chat draws a Stopped by a
+			// policy card, whose Ask for More asks the budget's holder for more (#5528).
+			return policyRefusal("budget", "budgets."+stop.Budget, stop.Words, &until, orgLayerRef(nil))
+		}
+	}
+	return nil
+}

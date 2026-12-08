@@ -84,15 +84,7 @@ struct PoppedChatWindow: View {
     private var toolbar: some ToolbarContent {
         if let agent, chat != nil {
             ToolbarItemGroup {
-                let pinned = model.isPinned(agent)
-                Button {
-                    Task { await model.setPinned(agent, !pinned) }
-                } label: {
-                    Label(pinned ? "Unpin" : "Pin", toolbarIcon: pinned ? "pin.slash" : "pin")
-                }
-                .disabled(agent.state == .archived)
-                .help(pinned ? "Take this session out of Pinned in the sidebar"
-                             : "Keep this session in Pinned, at the top of the sidebar")
+                PinButton(agent: agent)
                 RenameButton(agent: agent, place: .ownWindow)
                 if agent.state == .archived {
                     Button {
@@ -101,6 +93,7 @@ struct PoppedChatWindow: View {
                         Label("Unarchive", toolbarIcon: "tray.and.arrow.up")
                     }
                     .help("Unarchive this session (⌥⌘⌫)")
+                    .paperToolbarButton()
                 } else {
                     // Archived, it stays open here, saying so: the window is closed by
                     // the person, not from under them.
@@ -110,8 +103,10 @@ struct PoppedChatWindow: View {
                         Label("Archive", toolbarIcon: "archivebox")
                     }
                     .help("Archive this session (⌥⌘⌫)")
+                    .paperToolbarButton()
                 }
             }
+            .paperToolbarBackground()
         }
     }
 }

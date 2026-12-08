@@ -453,7 +453,7 @@ private struct SummaryLine: View {
             if let last = summary.lastRun {
                 Text(verbatim: "·").foregroundStyle(.secondary)
                 Button("\(last) ›", action: openActivity)
-                    .buttonStyle(.borderless)
+                    .paperLink()
                     .lineLimit(1)
                     .help("Open Work ▸ Autopilot activity")
             }
@@ -464,7 +464,7 @@ private struct SummaryLine: View {
                     .lineLimit(1)
                     .help(problem)
                 Button(WorkLook.tryAgain, action: retry)
-                    .buttonStyle(.borderless)
+                    .paperLink()
             }
             Spacer(minLength: 0)
         }
@@ -501,7 +501,7 @@ private struct NextFoldRow<Content: View>: View {
                 .frame(width: 16, height: 20)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .help(WorkNext.childrenTitle)
             .accessibilityValue(isOpen ? "open" : "folded")
             content()
@@ -535,7 +535,7 @@ private struct StateCell<Fixes: View>: View {
                 }
                 if case .running = state, let lead {
                     Button(WorkNext.openLead, action: lead)
-                        .buttonStyle(.borderless)
+                        .paperLink()
                         .help(WorkNext.leadHelp)
                 }
                 fixes()
@@ -582,7 +582,7 @@ private struct EpicRow<Fixes: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             StateCell(state: state, detail: detail, fixes: fixes)
         }
         .padding(.vertical, 2)
@@ -619,7 +619,7 @@ private struct RunningRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             StateCell(state: .running(lead: row.session),
                       detail: title.map { "lead: “\($0)”" }, lead: lead) { EmptyView() }
         }
@@ -665,7 +665,7 @@ private struct ChildRows: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
             }
             HStack(spacing: 4) {
                 LastUpdateText(read: read)

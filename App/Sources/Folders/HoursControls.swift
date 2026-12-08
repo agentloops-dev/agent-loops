@@ -39,11 +39,12 @@ struct HoursWindowControls: View {
                 .fixedSize()
             }
             .pickerStyle(.menu)
-            HStack(spacing: 4) {
+            // One labelled switch per day (#8695), in rows that wrap with the width.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), alignment: .leading)], alignment: .leading, spacing: 4) {
                 ForEach(WorkflowHours.shownDays, id: \.self) { day in
                     Toggle(WorkflowHours.dayName(day), isOn: Binding(get: { current.admits(day) },
                                                                      set: { _ in write(current.toggling(day)) }))
-                        .toggleStyle(.button)
+                        .toggleStyle(.switch)
                         .controlSize(.small)
                         .help(current.admits(day) ? "Take \(WorkflowHours.dayName(day)) out of \(whose) hours"
                                                   : "Put \(WorkflowHours.dayName(day)) in \(whose) hours")

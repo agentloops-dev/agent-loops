@@ -209,13 +209,8 @@ private struct SharedEmptyState: View {
     let home: String
 
     var body: some View {
-        VStack(spacing: 14) {
-            // Decorative: the tab's own symbol, large, above the words that say it all.
-            Image(icon: SettingsPane.agentConfiguration.symbol).glyph(size: 34).foregroundStyle(.secondary)
-            Text("Nothing here yet").appText(.title)
-            Text(words)
-                .appText(.supporting).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .frame(maxWidth: 460)
+        ContentUnavailableView("Nothing here yet", icon: SettingsPane.agentConfiguration.symbol,
+                               description: Text(words)) {
             Button("Reveal \(place.folderName) in Finder") { SharedFiles.reveal(home) }.buttonStyle(.paper)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -234,14 +229,8 @@ private struct SharedEmptyState: View {
 /// A copy of the app with no personal home of its own (research R4).
 private struct SharedOffState: View {
     var body: some View {
-        VStack(spacing: 10) {
-            // Decorative: the tab's own symbol, large, above the words that say it all.
-            Image(icon: SettingsPane.agentConfiguration.symbol).glyph(size: 34).foregroundStyle(.secondary)
-            Text("The shared folder is off for this copy of the app").appText(.reading)
-            Text("It lays out and reports on ~/.agents only for the app’s own daemon, so a copy being tried out leaves your home folder alone.")
-                .appText(.fine).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
-        }
+        ContentUnavailableView("The shared folder is off for this copy of the app", icon: SettingsPane.agentConfiguration.symbol,
+                               description: Text("It lays out and reports on ~/.agents only for the app’s own daemon, so a copy being tried out leaves your home folder alone."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -347,7 +336,7 @@ struct SharedRow<Content: View>: View {
                     .strokeBorder(chosen ? SharedInk.reach : .clear, lineWidth: chosen ? 2 : 0))
                 .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityLabel(label)
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }
@@ -401,13 +390,13 @@ struct AgentConfigurationPageList: View {
                         action: { choose(each) }) {
             if warns {
                 Image(icon: "exclamationmark.triangle")
-                    .foregroundStyle(lit ? .white : SharedInk.warning)
+                    .foregroundStyle(SharedInk.warning)
             }
             if waiting.contains(each) {
                 Circle().fill(StateTint.attention.style(or: .secondary)).frame(width: 7, height: 7)
                     .accessibilityHidden(true)
             }
-            PageCount(count: count, lit: lit)
+            PageCount(count: count)
         }
     }
 }

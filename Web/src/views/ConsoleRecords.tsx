@@ -1,6 +1,7 @@
 // The Console's records (#1804): Audit (M8), who did what, for one person or everyone, with CSV;
 // and Requests (M7), what waits for an admin: machines asking to join, channel identities asking
 // to be linked, bots stopped at a cap, and people at the organisation's budget asking for more (#3262).
+import { BudgetAsks } from "./BudgetAsks";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import type { Store } from "../model/store";
@@ -114,6 +115,8 @@ export function RequestsPage({ store, down }: { store: Store; down: boolean }) {
       <GovernanceRequests store={store} down={down} />
       {/* People at the organisation's budget asking for more today (#3262). */}
       <BudgetRequests store={store} down={down} />
+      {/* People at a budget with no holder asking for more of it (#5528); a holder answers theirs on Reports ▸ Spend. */}
+      <BudgetAsks store={store} down={down} />
       {removals.value.length > 0 && (
         <section aria-labelledby="requests-removals">
           <h3 class="section-head" id="requests-removals">Removals</h3>
@@ -149,7 +152,7 @@ export function RequestsPage({ store, down }: { store: Store; down: boolean }) {
 function BudgetRequests({ store, down }: { store: Store; down: boolean }) {
   const problem = useSignal<string | null>(null);
   const amounts = useSignal<Record<string, string>>({});
-  const list = store.budgetRequests.value;
+  const list = store.budgetRequests.value.filter((r) => r.budget === undefined);
   // The budget a day, for the raise to start from: policy/mine, if Settings ▸ Policy has not read it yet.
   useEffect(() => {
     if (list.length > 0 && !down && store.orgPolicy.value === null) {

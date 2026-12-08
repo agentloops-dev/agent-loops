@@ -55,6 +55,20 @@ type Commands struct {
 	// HostKeyRenews: the workspace's ssh host key is made again at each start (#1701).
 	HostKeyRenews bool
 	Cost          *string
+	// Price is the machine's structured list price (#5525), read from a value of its
+	// listing; nil when the provider gives none.
+	Price *Price
+}
+
+// Price is how a workspace's structured price is read: Amount names the listing value
+// that holds the amount, a number in Currency for each Per while While.
+type Price struct {
+	Amount   string
+	Currency string
+	// Per is hour or month.
+	Per string
+	// While is exists (billed also when off) or running.
+	While string
 }
 
 // Entry is one workspace written out: its commands are run as they are, with ${id} and

@@ -169,6 +169,10 @@ func TestCutTextKeepsWholeRunes(t *testing.T) {
 	if got := cutText("abc", 5); got != "abc" {
 		t.Fatalf("%q", got)
 	}
+	// A negative n panicked at text[:n] (#8913).
+	if got := cutText("abc", -1); got != "" {
+		t.Fatalf("%q", got)
+	}
 }
 
 func TestPutsDuringABuildAreIndexedWhenItEnds(t *testing.T) {

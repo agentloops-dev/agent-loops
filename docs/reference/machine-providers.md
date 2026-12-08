@@ -75,6 +75,7 @@ logged.
 | `tunnel` | boolean, optional | It can't reach the control plane, so the control plane holds a reverse tunnel over ssh. |
 | `hostKeyRenews` | boolean, optional | Its ssh host key is made again at each start, as a Google Cloud workstation's is. After a Start that the control plane made, its ssh start takes the key it is offered and pins it again; at any other time a changed key is refused (#1701). |
 | `cost` | string, optional | Shown as it is, such as `$0.03/hour while running`. At most 120 characters. |
+| `price` | object, optional | Its list price, which the control plane banks as compute spend each hour (#5525): `{amount, currency, per, while}`. `amount` is a number above 0, `currency` an ISO 4217 code such as `USD`, `per` is `hour` or `month` (a month is 730 hours), and `while` is `exists` (billed also when off, as a droplet is) or `running`. A price with any part missing or wrong is left out whole. The `digitalocean-api` preset reads `size.price_hourly` from the droplet list: per hour, while it exists. It is the list rate, not the invoice: caps, discounts and other charges are not in it. |
 | `idleTimeoutMinutes` | integer, optional | The provider stops it by itself after this many minutes with no use, as GitHub stops a codespace. The `codespaces-api` preset reads it from GitHub's `idle_timeout_minutes`; a command provider's `json` paths can name it too. The machine's page says *Kept awake while it works; GitHub stops it N minutes after that.* (#4803) |
 
 ## Answers and failures
@@ -89,7 +90,9 @@ logged.
 ## How the control plane uses it
 
 - **Checks.** When a provider is added, its `tools/list` must have the three required
-  tools. Its first `workspaces_list` must report `contract: 1`. If either fails, the
+  tools. Its first `workspaces_list` must report `contract: 1` or `contract: 2` (contract 2
+  adds `price`; a contract 1 list may carry it too, and an older control plane leaves it
+  out, so the command provider still says 1). If either fails, the
   provider is refused, naming what is missing.
 - **Lists.** The control plane lists each provider when it starts, every five minutes,
   after every start and stop, and when the Providers page opens.

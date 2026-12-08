@@ -22,13 +22,13 @@ struct ScriptDiffView: View {
             .padding(8)
         }
         .frame(minHeight: 80, maxHeight: 280)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
     }
 
     static func tint(_ mark: Character) -> Color {
         switch mark {
-        case "+": StateTint.vouched.color?.opacity(0.15) ?? .clear
-        case "-": StateTint.failure.color?.opacity(0.15) ?? .clear
+        case "+": Paper.diffAddedWash
+        case "-": Paper.diffRemovedWash
         default: .clear
         }
     }
@@ -39,7 +39,7 @@ struct ScriptDiffView: View {
 /// script that is new or changed since it was approved, with its diff, and one press that signs
 /// an approval of each with this device's lock key. New Machine shows it before a make (Approve
 /// and Make), and a warm pool that waits for root.sh (Approve). A text that looks like a token
-/// warns, and the press says Approve Anyway. Behind the flag `machine-scripts`; the Mac only.
+/// warns, and the press says Approve Anyway. Always on since #8899; the Mac only.
 struct SetupScriptReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     let scripts: [DaemonAPI.SetupScript]
@@ -63,8 +63,7 @@ struct SetupScriptReviewSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(MachineScriptWords.reviewTitle(scripts)).appText(.reading)
+        PaperSheet(title: MachineScriptWords.reviewTitle(scripts)) {
             if let tokenAt {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Line \(tokenAt.line) of \(tokenAt.script.file) looks like a token.")
@@ -73,7 +72,7 @@ struct SetupScriptReviewSheet: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(StateTint.failure.color?.opacity(0.4) ?? .secondary))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(Paper.lineFailure))
             }
             ForEach(scripts) { script in
                 VStack(alignment: .leading, spacing: 6) {
@@ -87,20 +86,19 @@ struct SetupScriptReviewSheet: View {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                if tokenAt == nil {
-                    Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working)
-                } else {
-                    // A token is not refused, but Return does not approve it.
-                    Button("\(action) Anyway") { press() }.disabled(working)
-                }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            if tokenAt == nil {
+                Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working).buttonStyle(.paperProminent)
+            } else {
+                // A token is not refused, but Return does not approve it.
+                Button("\(action) Anyway") { press() }.disabled(working)
             }
         }
-        .padding(20)
-        .frame(width: 600)
+        #if os(macOS)
+        .frame(width: Paper.SheetWidth.wide)
+        #endif
     }
 
     private func press() {

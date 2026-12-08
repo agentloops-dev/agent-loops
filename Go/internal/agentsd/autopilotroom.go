@@ -11,6 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -41,7 +42,7 @@ func (d *Daemon) autopilotStatusFor(ctx context.Context, r wire.AutopilotRequest
 }
 
 // autopilotRoomOf is what the folder and the machine allow now: the running sessions started by
-// sessions or by Autopilot and the limit on them, the open pull requests and their limit, and
+// sessions or by Autopilot, the open pull requests and their limit, and
 // the machine's capacity. An open-PR count the forge could not give in time is left out.
 // The other machines' count is asked again when it is old, as for a start (#8477): a session
 // archived on another machine must not stay in places until the next start asks.
@@ -56,9 +57,9 @@ func (d *Daemon) autopilotRoomOf(ctx context.Context, folder string) wire.Autopi
 	d.queueMu.Lock()
 	reserved := d.reservedInLocked(limitScope(folder))
 	d.queueMu.Unlock()
-	mostRunning, _, _ := d.helperLimitsIn(folder)
+	// Older clients expect mostWorking. Keep the old default as display metadata.
 	room := wire.AutopilotRoom{
-		Working: int64(len(running) + reserved), MostWorking: mostRunning,
+		Working: int64(len(running) + reserved), MostWorking: int64(sessionadmission.DefaultLimits().Working),
 		Places: []wire.UUID{}, Capacity: d.capacityLevel(),
 	}
 	slices.SortStableFunc(running, func(a, b wire.Agent) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })

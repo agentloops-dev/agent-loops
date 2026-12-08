@@ -197,14 +197,14 @@ struct FirstBuildQuestionView: View {
                     Button("Open Login Items") { firstOpen.openLoginItems() }
                 }
                 Button(showingDetails ? "Hide Details" : "Show Details") { showingDetails.toggle() }
-                Button("Try Again") { Task { await firstOpen.run(pair: pair) } }
+                Button("Retry") { Task { await firstOpen.run(pair: pair) } }
             }
             if showingDetails {
                 Text(details)
                     .appText(.supporting).foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Show Logs") { firstOpen.showLogs() }.buttonStyle(.link)
+                Button("Show Logs") { firstOpen.showLogs() }.paperLink()
             }
         }
     }

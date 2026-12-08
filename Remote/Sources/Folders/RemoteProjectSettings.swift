@@ -90,14 +90,15 @@ struct RemoteProjectSettings: View {
             // A section per control, its note under it, as iOS Settings has them.
             Section {
                 LabeledContent(HelperLimitWords.helpers) {
-                    Text(HelperLimitWords.helpersNow(summary.helperLimits))
+                    Text(HelperLimitWords.helpersNow(summary))
                         .monospacedDigit()
                 }
-                if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
+                // The project's shared limits (#8321) are no layer's: the mark would name the wrong one.
+                Text(HelperLimitWords.source(summary))
             } header: {
                 Text(HelperLimitWords.workAtOnce)
             } footer: {
-                Text(HelperLimitWords.helpersNote)
+                Text(ProjectCapacityWords.totalNote)
             }
             Section {
                 HelperLimitSwitch(limits: limits, title: HelperLimitWords.allowanceSwitch, disabled: offline,

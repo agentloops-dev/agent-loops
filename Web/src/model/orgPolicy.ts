@@ -167,13 +167,9 @@ export function budgetWords(b: PolicyBudgets): string | null {
   return parts.length === 0 ? null : parts.join(", ");
 }
 
-/** "At most 3 running and 10 in total in a folder"; null when none is set. */
-export function helperWords(h: { mostRunning?: number; mostQueued?: number; mostNotArchived?: number }): string | null {
-  const parts: string[] = [];
-  if (h.mostRunning !== undefined) parts.push(`${h.mostRunning} running`);
-  if (h.mostQueued !== undefined) parts.push(`${h.mostQueued} queued`);
-  if (h.mostNotArchived !== undefined) parts.push(`${h.mostNotArchived} in total`);
-  return parts.length === 0 ? null : `At most ${parts.join(" and ")} in a folder`;
+/** The total helper limit, when set. */
+export function helperWords(h: { mostNotArchived?: number }): string | null {
+  return h.mostNotArchived === undefined ? null : `At most ${h.mostNotArchived} in total in a folder`;
 }
 
 /** "At most 3 in a burst, then a wait of 10 min"; null when neither is set (#2957, FR-003). */
@@ -321,7 +317,6 @@ export interface PolicyForm {
   perAgent: string;
   perAgentTokens: string;
   allowUnmetered: string[];
-  mostRunning: string;
   mostNotArchived: string;
   /** #2957, FR-003: the most workflows on in a folder, and the notices' burst and wait. */
   mostWorkflows: string;
@@ -369,7 +364,6 @@ export function formOf(p: OrgPolicy | undefined): PolicyForm {
     perAgent: numberText(p?.budgets?.perAgent),
     perAgentTokens: numberText(p?.budgets?.perAgentTokens),
     allowUnmetered: [...(p?.budgets?.allowUnmetered ?? [])],
-    mostRunning: numberText(p?.helpers?.mostRunning),
     mostNotArchived: numberText(p?.helpers?.mostNotArchived),
     mostWorkflows: numberText(p?.workflows?.mostOn),
     burst: numberText(p?.noticeLimits?.burst),
@@ -457,14 +451,9 @@ export function policyOf(form: PolicyForm, base: OrgPolicy | undefined, me: Audi
   } else {
     set("budgets", undefined);
   }
-  const mostRunning = count(form.mostRunning), mostNotArchived = count(form.mostNotArchived);
-  if (mostRunning === null) return { problem: `“${form.mostRunning}” is not a number of helper sessions.` };
+  const mostNotArchived = count(form.mostNotArchived);
   if (mostNotArchived === null) return { problem: `“${form.mostNotArchived}” is not a number of helper sessions.` };
-  if (mostRunning !== undefined || mostNotArchived !== undefined) {
-    set("helpers", { ...(mostRunning !== undefined && { mostRunning }), ...(mostNotArchived !== undefined && { mostNotArchived }) });
-  } else {
-    set("helpers", undefined);
-  }
+  set("helpers", mostNotArchived === undefined ? undefined : { mostNotArchived });
   const mostOn = count(form.mostWorkflows), burst = count(form.burst), waitMinutes = count(form.waitMinutes);
   if (mostOn === null) return { problem: `“${form.mostWorkflows}” is not a number of workflows.` };
   if (burst === null) return { problem: `“${form.burst}” is not a number of notices.` };

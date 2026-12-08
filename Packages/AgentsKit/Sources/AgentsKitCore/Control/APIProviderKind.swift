@@ -55,7 +55,7 @@ public enum APIProviderKind: String, CaseIterable, Identifiable, Sendable {
         case .aws:
             "Needs an IAM user’s access key, with the smallest policy: ec2:DescribeInstances on all resources, and ec2:StartInstances and ec2:StopInstances only on instances that have the tag (the condition aws:ResourceTag/‹tag› not Null). Nothing to install."
         case .compute:
-            "Needs a service account’s JSON key, with the smallest role: compute.instances.list, start and stop, and for New Machine… compute.instances.create, delete, setMetadata and setLabels, compute.disks.create, and compute.subnetworks.use and useExternalIp. ssh goes to each VM’s external address, so the network must let in port 22. Nothing to install."
+            "Needs a service account’s JSON key, with the smallest role: compute.instances.list, start and stop, and for New machine… compute.instances.create, delete, setMetadata and setLabels, compute.disks.create, and compute.subnetworks.use and useExternalIp. ssh goes to each VM’s external address, so the network must let in port 22. Nothing to install."
         }
     }
 

@@ -107,7 +107,11 @@ final class DeviceNotifier: NSObject, UNUserNotificationCenterDelegate {
         note("notifier: showing \(token) alert=\(alert) answers=\(headline.answers?.count ?? 0)")
         Task { [weak self, center] in
             // Its buttons first (#1170): a category must be known before the banner is.
-            await BannerAnswers.apply(headline.answers, to: content)
+            if NeedID.reachedBudget(fromToken: token) != nil {
+                await BannerAnswers.applyBudgetAction(to: content)
+            } else {
+                await BannerAnswers.apply(headline.answers, to: content)
+            }
             do {
                 try await center.add(UNNotificationRequest(identifier: token, content: content, trigger: nil))
             } catch {
@@ -181,7 +185,8 @@ final class DeviceNotifier: NSObject, UNUserNotificationCenterDelegate {
                                             withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
         let userInfo = response.notification.request.content.userInfo
         let agentID = (userInfo["agentID"] as? String).flatMap(UUID.init(uuidString:))
-        let token = userInfo["needToken"] as? String
+        let token = (userInfo["needToken"] as? String) ?? response.notification.request.identifier
+        let budgetWords = response.notification.request.content.body
         // One of its buttons (#1170): answered from here, with the app in the background,
         // for as long as iOS lets it finish.
         if let chosen = BannerAnswers.chosen(in: response) {
@@ -196,9 +201,11 @@ final class DeviceNotifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         Task { @MainActor in
-            if let agentID {
+            if let budget = NeedID.reachedBudget(fromToken: token) {
+                PolicyStopAsks.shared.openBudget = BudgetAskTarget(budget: budget.id, until: budget.until, words: budgetWords)
+            } else if let agentID {
                 open(agentID, NeedID.noticeEntry(fromToken: token))
-            } else if let token {
+            } else {
                 openNeed(token)
             }
             completionHandler()

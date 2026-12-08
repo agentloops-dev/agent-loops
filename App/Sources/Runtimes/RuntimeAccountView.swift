@@ -51,8 +51,7 @@ struct RuntimeAccountView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(name).appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: name) {
             Text(state)
                 .appText(.supporting)
                 .foregroundStyle((account.state == .needsSignIn ? StateTint.failure : .none)
@@ -142,7 +141,7 @@ struct RuntimeAccountView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             Spacer()
                             // Only where the runtime can take it: one it marks required
                             // stays on, and one it has not configured has nothing to stop.
@@ -150,7 +149,7 @@ struct RuntimeAccountView: View {
                                 Button("Turn off") {
                                     Task { await model.disableProvider(runtimeID: runtimeID, providerID: provider.id) }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.paper)
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
                             }
@@ -164,24 +163,22 @@ struct RuntimeAccountView: View {
                                        takesMore: takesMoreAccounts, terminalCommand: $terminalCommand)
             }
 
-            HStack {
-                if account.canLogOut, account.state == .ready {
-                    Button("Sign out") { isConfirmingSignOut = true }
-                        .buttonStyle(.paper)
-                }
-                Spacer()
-                Button("Done") { dismiss() }
+        } actions: {
+            if account.canLogOut, account.state == .ready {
+                Button("Sign out") { isConfirmingSignOut = true }
                     .buttonStyle(.paper)
-                    .keyboardShortcut(.defaultAction)
             }
+            Button("Done") { dismiss() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(20)
-        .frame(width: 420)
+        .frame(width: Paper.SheetWidth.narrow)
         .task { await model.refreshAccounts() }
-        .confirmationDialog("Sign out of \(name)?", isPresented: $isConfirmingSignOut) {
+        .heldAlert("Sign out of \(name)?", isPresented: $isConfirmingSignOut) {
             Button("Sign out", role: .destructive) {
                 Task { await model.signOut(runtimeID: runtimeID) }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             let stopped = model.agentsHolding(runtimeID: runtimeID)
             Text(stopped.isEmpty

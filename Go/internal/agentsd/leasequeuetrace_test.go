@@ -83,11 +83,17 @@ func TestLeaseQueueTrace(t *testing.T) {
 	release("a2", "x")
 	release("a1", "y")
 
-	// A line waits and nothing has run out when the daemon stops: after the restart no
-	// lease timer is armed (#8160).
+	// A line waits and nothing has run out when the daemon stops: the restart reads the
+	// book for a1's line wait, and reading it arms the lease timer for a3's lease (#8160).
 	ask("a1", "x")
 	crash()
 	restart()
+	d.leaseMu.Lock()
+	armed := d.leaseTick != nil
+	d.leaseMu.Unlock()
+	if !armed {
+		t.Fatal("after a restart with a line and a holder, no lease timer is armed (#8160)")
+	}
 }
 
 type leaseQueueTrace struct {

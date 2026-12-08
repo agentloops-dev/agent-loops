@@ -54,6 +54,40 @@
         "design:gen",
         "web:build"
       ]
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "options": {
+        "commands": [
+          "scripts/gallery-snapshots.sh check"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      },
+      "inputs": [
+        "sharedGlobals",
+        "xcode-project",
+        "{projectRoot}/**/*",
+        "!{projectRoot}/Resources/servers/**/*",
+        "{workspaceRoot}/Host/**/*",
+        "{workspaceRoot}/Go/**/*",
+        "!{workspaceRoot}/Go/out/**/*",
+        "!{workspaceRoot}/Go/coverage.out",
+        "!{workspaceRoot}/Go/internal/controlplane/walk/observability/run/**/*",
+        "go-toolchain",
+        "{workspaceRoot}/scripts/check-window-defaults.py",
+        "{workspaceRoot}/scripts/web.sh",
+        "{workspaceRoot}/scripts/node.sh",
+        "{workspaceRoot}/scripts/go-agentsd.sh",
+        "{workspaceRoot}/scripts/go-control.sh",
+        "{workspaceRoot}/scripts/go-github-mcp.sh",
+        "{workspaceRoot}/scripts/version.sh",
+        "{workspaceRoot}/scripts/gallery-snapshots.sh"
+      ],
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }

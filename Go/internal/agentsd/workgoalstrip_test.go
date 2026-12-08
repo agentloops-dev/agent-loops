@@ -159,7 +159,7 @@ func TestPlanningRowsNameTheirOpenSessions(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	working := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Title = new("Fix the crash")
 		a.State = wire.AgentStateRunning

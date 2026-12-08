@@ -19,6 +19,29 @@ public enum PoolWords {
         return date.formatted(.dateTime.day().month(.abbreviated))
     }
 
+    /// How long, in the largest whole unit: "under a minute", "1 minute", "3 hours", "2 days".
+    /// The web's `span` in Web/src/model/runtimes.ts says the same (#7959).
+    public static func span(_ seconds: TimeInterval) -> String {
+        let s = max(0, seconds)
+        let (count, unit): (Int, String) = s >= 86400 ? (Int(s / 86400), "day")
+            : s >= 3600 ? (Int(s / 3600), "hour")
+            : s >= 60 ? (Int(s / 60), "minute")
+            : (0, "")
+        guard count > 0 else { return "under a minute" }
+        return "\(count) \(unit)\(count == 1 ? "" : "s")"
+    }
+
+    /// "for 2 days", after "Out": how long since it went out, so a day ago never reads as today (#7959).
+    public static func outFor(_ since: Date, now: Date) -> String {
+        "for \(span(now.timeIntervalSince(since)))"
+    }
+
+    /// "checking again in 3 hours", or "check was due 2 hours ago" once that time has passed (#7959).
+    public static func checking(_ retry: Date, now: Date) -> String {
+        retry > now ? "checking again in \(span(retry.timeIntervalSince(now)))"
+            : "check was due \(span(now.timeIntervalSince(retry))) ago"
+    }
+
     /// The state line on the Pool page (US3).
     public static func state(_ state: AllowanceState, now: Date) -> String {
         switch state.current(now: now) {
@@ -27,21 +50,21 @@ public enum PoolWords {
         case .rateLimited(let until):
             return "Rate limited · trying again at \(time(until, now: now))"
         case .out(let until?, let retry?, let why):
-            return "Out · reset \(time(until, now: now)) · checking after \(time(retry, now: now))"
+            return "Out · reset \(time(until, now: now)) · \(checking(retry, now: now))"
                 + whyPhrase(why)
         case .out(let until?, nil, let why):
             return "Out · reset \(time(until, now: now))" + whyPhrase(why)
         case .out(nil, let retry?, .creditUsedUp):
-            return "Credit used up · checking after \(time(retry, now: now))"
+            return "Credit used up · \(checking(retry, now: now))"
         case .out(nil, let retry?, let why):
-            return "Out since \(time(state.since, now: now)) · checking after \(time(retry, now: now))"
+            return "Out \(outFor(state.since, now: now)) · \(checking(retry, now: now))"
                 + whyPhrase(why)
         case .out(nil, nil, .creditExpired):
             return "Free credit expired"
         case .out(nil, nil, .creditUsedUp):
             return "Credit used up"
         case .out(nil, nil, let why):
-            return "Out since \(time(state.since, now: now))" + whyPhrase(why)
+            return "Out \(outFor(state.since, now: now))" + whyPhrase(why)
         }
     }
 
@@ -59,12 +82,12 @@ public enum PoolWords {
     }
 
     /// The models a provider failed on, while the runtime works (#140): "Model
-    /// ling-3.0-flash out since 09:05 · checking after 13:05". Nil when none is out.
+    /// ling-3.0-flash out for 2 hours · checking again in 4 hours". Nil when none is out.
     public static func modelsOut(_ state: AllowanceState, now: Date) -> String? {
         let marks = state.modelsOut(now: now)
         guard !marks.isEmpty else { return nil }
         return marks.map {
-            "Model \($0.name ?? $0.model) out since \(time($0.since, now: now)) · checking after \(time($0.retryAfter, now: now))"
+            "Model \($0.name ?? $0.model) out \(outFor($0.since, now: now)) · \(checking($0.retryAfter, now: now))"
         }.joined(separator: " · ")
     }
 

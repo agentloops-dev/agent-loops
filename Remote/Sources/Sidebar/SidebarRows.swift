@@ -92,6 +92,9 @@ struct SidebarSessionRow: View {
                                 .lineLimit(1)
                         }
                     }
+                    if agent.showsUnassignedCharge {
+                        Text("Unassigned").appText(.fine).foregroundStyle(.secondary)
+                    }
                     // Started by a workflow (the Mac row's mark), then by another agent.
                     if let workflowName = startedByWorkflowName {
                         Image(icon: "flowchart")
@@ -184,7 +187,7 @@ struct SidebarSessionRow: View {
                 ArchivedTime(date: agent.archivedOrder)
             } else {
                 // When it last did anything, as the page's row has it (#341).
-                ActivityTime(date: agent.lastActivityAt)
+                ActivityTime(date: ActivityWords.lastActivity(of: agent))
             }
         }
         // A child one indent a level in, under its parent's mark (#835, #3553); in a

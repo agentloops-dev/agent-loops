@@ -31,7 +31,7 @@ struct ControlPlanePage: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .navigationTitle(title)
+        .pageTitle(title)
         .task(id: host) { await ControlCapacityFigures.follow(model) }
     }
 
@@ -165,7 +165,7 @@ struct ControlPlaneSection: View {
                 .padding(.vertical, 4)
         } header: {
             HStack {
-                Text("Control plane")
+                Text("Capacity figures")
                 Spacer()
                 ControlCapacityFreshness()
             }

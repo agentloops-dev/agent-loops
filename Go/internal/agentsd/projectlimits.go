@@ -33,6 +33,9 @@ type projectCount struct {
 	// helpers are those started by an agent, not archived and not a lead; queued are those
 	// waiting for a place. Each title says its machine.
 	helpers, queued []wire.Agent
+	// leads are the leads not archived (#8572): Autopilot starts no lead for an issue that one
+	// of them leads.
+	leads []wire.ProjectSession
 	// counted is false when the control plane did not answer: this machine counts alone.
 	// unreached is the machines it did not hear from, whose helpers are not in it.
 	counted   bool
@@ -45,7 +48,6 @@ type projectCounts struct {
 	last   map[string]projectCount
 }
 
-// isLead says a is a lead (#3265), which counts in no limit.
 // isAutopilotLane is a lane that Autopilot started (autopilotLaneRequest): it has no starting
 // agent, but it has the Software Engineer persona and the label lane that the loop gave it.
 // The folder's helper limits count it as they count an agent's helper (#8110).
@@ -57,6 +59,7 @@ func isAutopilotLane(a *wire.Agent) bool {
 		})
 }
 
+// isLead says a is a lead (#3265). It counts in the total as every session does (#8784).
 func isLead(a *wire.Agent) bool {
 	return slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "lead" })
 }
@@ -97,6 +100,21 @@ func (d *Daemon) projectCountOf(folder string) (c projectCount, ok bool) {
 	return c, heard
 }
 
+// forgetCounted takes session out of every project's last count (#8555): it was heard
+// archived or gone on its machine, and a count up to projectCountFresh old must not keep it
+// running in the helper limits and Autopilot's room until the next ask.
+func (d *Daemon) forgetCounted(session wire.UUID) {
+	d.projectCounts.mu.Lock()
+	defer d.projectCounts.mu.Unlock()
+	for project, c := range d.projectCounts.last {
+		kept := slices.DeleteFunc(slices.Clone(c.helpers), func(a wire.Agent) bool { return strings.EqualFold(string(a.ID), string(session)) })
+		if len(kept) != len(c.helpers) {
+			c.helpers = kept
+			d.projectCounts.last[project] = c
+		}
+	}
+}
+
 // countProject asks the control plane for the other machines' helpers of folder's project
 // when the last count is older than projectCountFresh, and for the machines of the
 // sessions started elsewhere (checkThereMachines, #5976). Call it before counting, never with
@@ -134,7 +152,11 @@ func (d *Daemon) countProject(folder string) {
 		}
 		for _, s := range sessions {
 			a := s.Session
-			if (a.StartedByAgent == nil && !isAutopilotLane(&a)) || a.State == wire.AgentStateArchived || isLead(&a) {
+			if a.State != wire.AgentStateArchived && isLead(&a) {
+				c.leads = append(c.leads, s)
+			}
+			// Every session not archived counts in the total, a person's and a lead's too (#8784).
+			if a.State == wire.AgentStateArchived {
 				continue
 			}
 			title := "Untitled"

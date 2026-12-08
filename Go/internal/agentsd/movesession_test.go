@@ -68,6 +68,10 @@ func movingPairWith(t *testing.T, hold chan struct{}, lose bool) (here, there *D
 			var f wire.FolderSummary
 			f, err = there.receive(*s.Receive)
 			out.Folder = &f
+		case s.MoveResolve != nil:
+			step = "moveResolve"
+			resolved, resolveErr := there.moveResolve(*s.MoveResolve)
+			out.MoveResolve, err = &resolved, resolveErr
 		case s.MoveIn != nil:
 			if hold != nil {
 				<-hold
@@ -373,5 +377,99 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 	}
 	if len(steps()) != before {
 		t.Fatal(steps())
+	}
+}
+
+// A prompt while a session moves would start it here while the machine there starts it too
+// (#8166, the model's MoveRunsTwice): agents/prompt and message_session are refused with
+// where it goes, until the move ends.
+func TestPromptWhileMovingIsRefused(t *testing.T) {
+	t.Parallel()
+
+	hold := make(chan struct{})
+	here, there, c, _ := movingPairHeld(t, hold)
+	src := repo(t)
+	sendGit(t, src, nil, "checkout", "-q", "-b", "fix-login")
+	title := "Fix the login"
+	a := seeded(t, here, src, func(a *wire.Agent) { a.Title = &title })
+	lead := seeded(t, here, src, func(a *wire.Agent) { l := "Lead"; a.Title = &l })
+	folder := filepath.Join(canonical(t.TempDir()), "app")
+
+	c.call(t, 1, "agents/moveToMachine", map[string]any{"agentID": a.ID, "machine": "pc-id", "machineName": "pc", "folder": folder})
+	var last *wire.MoveNotification
+	for last == nil || !last.BranchSent {
+		if last = nextMove(c, 10*time.Second); last == nil {
+			t.Fatal("no move/changed")
+		}
+		if last.Finished {
+			t.Fatal(moveWords(last))
+		}
+	}
+	want := "“Fix the login” is moving to pc. Send this to it there once it has arrived."
+	if msg := c.callError(t, 2, "agents/prompt", map[string]any{"agentID": a.ID, "text": "and the tests", "from": "person"}).Message; msg != want {
+		t.Fatal(msg)
+	}
+	m := appClient(t, here, lead.ID)
+	m.post("initialize", map[string]any{}, 3)
+	if text, isErr := m.tool(4, "message_session", map[string]any{"to": string(a.ID), "message": "Run the tests too"}); !isErr || text != "Nothing was sent: "+want {
+		t.Fatal(text)
+	}
+	if got := here.Store.Agent(a.ID); got == nil || len(got.QueuedPrompts) != 0 || inFlight(got.State) {
+		t.Fatalf("%+v", got)
+	}
+	close(hold)
+	for last == nil || !last.Finished {
+		if last = nextMove(c, 10*time.Second); last == nil {
+			t.Fatal("no finished move/changed")
+		}
+	}
+	if last.Problem != nil || here.Store.Agent(a.ID) != nil || there.Store.Agent(a.ID) == nil {
+		t.Fatal(moveWords(last))
+	}
+}
+
+func TestSessionMoveResolveFencesLateArrival(t *testing.T) {
+	t.Parallel()
+
+	here, there, _, _ := movingPair(t)
+	folder := repo(t)
+	a := seeded(t, here, folder, nil)
+	up, err := here.exportForMove(&a, "pc", a)
+	must(t, err)
+
+	check := wire.SessionMoveResolve{AgentID: a.ID, Upload: up}
+	for range 2 {
+		got, err := there.moveResolve(check)
+		must(t, err)
+		if got.Arrived == nil || *got.Arrived {
+			t.Fatalf("expected a confirmed cancellation, got %+v", got)
+		}
+	}
+	in := wire.SessionMoveIn{Upload: up, Folder: folder, From: wire.StartedFrom{Machine: "mac"}}
+	if err := there.moveIn(in); err == nil {
+		t.Fatal("the late move restored the cancelled upload")
+	}
+	if here.Store.Agent(a.ID) == nil || there.Store.Agent(a.ID) != nil {
+		t.Fatal("the source must keep the only copy")
+	}
+}
+
+func TestSessionMoveMarkBlocksPromptsAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	here, _ := start(t, root)
+	a := seeded(t, here, repo(t), nil)
+	must(t, here.saveMachineMove(a.ID, pendingMachineMove{Machine: "pc-id", Name: "pc", Upload: a.ID}))
+	here.Shutdown()
+
+	again, c := start(t, root)
+	moves := again.movesUnderWay()
+	if len(moves) != 1 || moves[0].AgentID != a.ID || moves[0].MachineName != "pc" {
+		t.Fatalf("move guard missing after restart: %+v", moves)
+	}
+	err := c.callError(t, 1, "agents/prompt", map[string]any{"agentID": a.ID, "text": "continue", "from": "person"})
+	if !strings.Contains(err.Message, "is moving to pc") {
+		t.Fatal(err)
 	}
 }

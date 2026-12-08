@@ -243,7 +243,7 @@ func (d *Daemon) readResolvedNode(ctx context.Context, n wire.LineageNode) (wire
 		for _, label := range item.Item.Labels {
 			labels = append(labels, label.Name)
 		}
-		return wire.LineageResolved{Title: item.Item.Title, State: &item.Item.State, Labels: labels}, nil
+		return wire.LineageResolved{Title: item.Item.Title, State: &item.Item.State, Labels: labels, CreatedAt: item.Item.CreatedAt, ClosedAt: item.Item.ClosedAt}, nil
 	}
 	d.resolveMu.Lock()
 	ask := d.resolveLookup
@@ -372,6 +372,7 @@ type forgeIssueOrPR struct {
 	Labels   []json.RawMessage `json:"labels"`
 	// CreatedAt is GitHub's and GitLab's both (#4552).
 	CreatedAt string `json:"created_at"`
+	ClosedAt  string `json:"closed_at"`
 }
 
 // resolvedOf is a node's title, state, labels and when it was made from the forge's own JSON for it, an object.
@@ -406,6 +407,13 @@ func resolvedOf(kind string, out []byte) (wire.LineageResolved, error) {
 	if t, err := time.Parse(time.RFC3339, j.CreatedAt); err == nil {
 		at := wire.DateOf(t)
 		r.CreatedAt = &at
+	}
+	closed := j.ClosedAt
+	if state == "merged" {
+		closed = *j.MergedAt
+	}
+	if state == "closed" || state == "merged" {
+		r.ClosedAt = forgeDateOptional(closed)
 	}
 	return r, nil
 }

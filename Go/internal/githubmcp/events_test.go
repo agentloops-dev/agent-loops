@@ -1296,3 +1296,44 @@ func TestMineCountsTheAgentsBotsPRs(t *testing.T) {
 	equal(t, y.ownsPR(PR{Number: 1, Author: "alexec[bot]"}), false, "another bot")
 	equal(t, y.ownsPR(PR{Number: 1, Author: "mallory-agents[bot]"}), false, "someone else's bot")
 }
+
+func TestRepositoryPollsUseInstallationWithoutChangingPersonalPolls(t *testing.T) {
+	h := newHarness(t)
+	bot := newHarness(t)
+	bot.fake.addPR(732, "agents/bot", func(p *fakePR) { p.blocking.HeadSHA = "bot-head" })
+	selected := 0
+	h.events.InstallationGitHub = func(_ context.Context, got string) GitHub {
+		equal(t, got, repo, "installation repository")
+		selected++
+		return bot.fake
+	}
+	args := map[string]any{"repo": repo, "any": true}
+	first := h.poll("pr.blocked", args, nil)
+	bot.fake.edit(732, func(p *fakePR) { p.blocking.Conflict = true })
+	equal(t, len(ids(h.poll("pr.blocked", args, first["cursor"]))), 1, "the installation's PR became blocked")
+	h.poll("pr.blocked", map[string]any{"repo": repo, "mine": true}, nil)
+	h.poll("review.requested", map[string]any{"repo": repo}, nil)
+	equal(t, selected, 2, "only the repository-scoped polls look for an installation")
+}
+
+type installationBlockedError struct {
+	GitHub
+	err error
+}
+
+func (g installationBlockedError) BlockedPRs(context.Context, string) ([]BlockedPR, error) {
+	return nil, g.err
+}
+
+func TestRepositoryPollFallsBackOnInstallationRefusal(t *testing.T) {
+	h := newHarness(t)
+	install := installationBlockedError{GitHub: h.fake, err: &GitHubError{Kind: NotFound}}
+	h.events.InstallationGitHub = func(context.Context, string) GitHub { return install }
+	h.poll("pr.blocked", map[string]any{"repo": repo}, nil)
+
+	install.err = rateLimited(30_000)
+	_, err := h.rpc(map[string]any{"name": "pr.blocked", "arguments": map[string]any{"repo": repo}})
+	if err == nil || err.Code != -32013 {
+		t.Fatalf("installation rate limit should be returned, got %+v", err)
+	}
+}

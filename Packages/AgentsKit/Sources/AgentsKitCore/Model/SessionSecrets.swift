@@ -95,7 +95,7 @@ public enum SessionSecretWords {
     public static let toggle = "For this session only"
     public static let footer = "Only that session's agent can use one, and it is deleted when the session is archived. "
         + "It stays on this machine and is not sent to your other machines."
-    public static let sheetTitle = "Add a Secret for a Session"
+    public static let sheetTitle = "Add a secret for a session"
     public static let session = "Session"
     public static let noSessions = "No session to add one for."
     public static let removeMessage = "Its agent is told it expired."

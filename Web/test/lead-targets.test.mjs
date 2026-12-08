@@ -31,8 +31,17 @@ test("a queued lead waits for a place; an active one says its machine and state"
   assert.equal(m.leadLine(lead("pending"), "Mac Studio", undefined), "Queued · Waiting for a place");
   assert.equal(m.leadLine(lead("active"), "Mac Studio", "running"), "Session on Mac Studio · working");
   assert.equal(m.leadLine(lead("active"), undefined, undefined), "Session on another machine");
-  assert.equal(m.memberLeadWords(undefined), "No issue lead");
-  assert.equal(m.memberLeadWords(lead("queued")), "Queued · Waiting for a place");
+});
+
+test("a member's lead opens where this page has its chat, else says where it runs and has no button (#8448)", () => {
+  const issue = (state) => lead(state, "github:issue:acme/app#1", "issue");
+  assert.deepEqual(m.memberLead(undefined, false, undefined), { open: false, words: "No issue lead" });
+  assert.deepEqual(m.memberLead(issue("ended"), true, "Mac Studio"), { open: false, words: "No issue lead" });
+  assert.deepEqual(m.memberLead(issue("active"), true, "Mac Studio"), { open: true });
+  assert.deepEqual(m.memberLead(issue("active"), false, "Mac Studio"), { open: false, words: "Session on Mac Studio" });
+  assert.deepEqual(m.memberLead(issue("active"), false, undefined), { open: false, words: "Session on another machine" });
+  assert.deepEqual(m.memberLead(issue("queued"), true, undefined), { open: true, words: "Queued · Waiting for a place" });
+  assert.deepEqual(m.memberLead(issue("queued"), false, undefined), { open: false, words: "Queued · Waiting for a place" });
 });
 
 test("a lead card names the machines that have yet to import their leads", () => {

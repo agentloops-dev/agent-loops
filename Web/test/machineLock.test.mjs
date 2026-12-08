@@ -14,7 +14,6 @@ const vectors = JSON.parse(readFileSync(new URL("../../Packages/AgentsKit/Tests/
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
 const bytes = (text) => new Uint8Array(Buffer.from(text, "base64"));
 const hex = (u) => Buffer.from(u).toString("hex");
-const wait = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("Go's lock checks here, with its root, head and members", async () => {
   const state = await m.check(vectors.lock.entries);
@@ -192,8 +191,7 @@ test("the first browser makes the root; a second asks, compares digits and is ap
 
   const web = plane.connect("BBBB-2222", "A browser");
   await web.lock.run();
-  await wait();
-  assert.equal(web.lock.device.value.kind, "asking");
+  await eventually(() => web.lock.device.value.kind === "asking" && mac.lock.cards.value.length === 1);
   assert.equal(web.lock.device.value.digits, undefined);
   // The signer sees the request, and never its own.
   assert.equal(mac.lock.cards.value.length, 1);
@@ -202,15 +200,14 @@ test("the first browser makes the root; a second asks, compares digits and is ap
   assert.equal(web.lock.cards.value.length, 0);
 
   await mac.lock.compare(mac.lock.cards.value[0].request.request);
-  await wait(50);
   // The browser showed its nonce on the signer's; both make the same digits.
-  const shown = web.lock.device.value.digits;
+  const shown = await eventually(() => mac.lock.cards.value[0]?.view.kind === "digits" && web.lock.device.value.digits);
   assert.match(shown, /^\d{6}$/);
   const card = mac.lock.cards.value[0];
   assert.deepEqual(card.view, { kind: "digits", digits: shown });
 
   await mac.lock.approve(card.request.request);
-  await wait(50);
+  await eventually(() => web.lock.device.value.kind === "member" && mac.lock.cards.value.length === 0 && web.pins.pin?.count === 3);
   assert.equal(plane.lock.entries.length, 3);
   assert.equal(web.lock.device.value.kind, "member");
   assert.equal(mac.lock.cards.value.length, 0);
@@ -276,7 +273,7 @@ test("after a new sign-in, the old key signs in a new key for the new client id 
   web.client = "CCCC-3333";
   const count = plane.lock.entries.length;
   await web.lock.run();
-  await wait();
+  await eventually(() => web.lock.device.value.kind === "member");
   assert.equal(web.lock.device.value.kind, "member");
   assert.notEqual(web.keys.pair, old);
   assert.equal(plane.lock.entries.length, count + 1);
@@ -311,20 +308,20 @@ test("another signer sees that one is comparing; a deny ends the ask, and Ask Ag
     new Uint8Array(await crypto.subtle.exportKey("raw", mac.keys.pair.publicKey)),
     { kind: "addClient", person: "alex", previous: b64(head), at: m.wireNow(), key: b64(phoneRaw), clientKind: "remote" })] });
   await phone.lock.run();
-  await wait();
+  await eventually(() => phone.lock.device.value.kind === "member");
   assert.equal(phone.lock.device.value.kind, "member");
 
   const web = plane.connect("BBBB-2222", "A browser");
   await web.lock.run();
-  await wait();
+  await eventually(() => mac.lock.cards.value.length === 1);
   const request = mac.lock.cards.value[0].request.request;
   await phone.lock.compare(request);
-  await wait(50);
+  await eventually(() => mac.lock.cards.value[0]?.view.kind === "another" && phone.lock.cards.value[0]?.view.kind === "digits");
   assert.equal(mac.lock.cards.value[0].view.kind, "another");
   assert.equal(phone.lock.cards.value[0].view.kind, "digits");
 
   await mac.lock.deny(request);
-  await wait(50);
+  await eventually(() => web.lock.device.value.kind === "ended" && phone.lock.cards.value.length === 0);
   assert.deepEqual(web.lock.device.value, { kind: "ended", result: "denied" });
   assert.equal(phone.lock.cards.value.length, 0);
 
@@ -332,7 +329,7 @@ test("another signer sees that one is comparing; a deny ends the ask, and Ask Ag
   await web.lock.run();
   assert.equal(web.lock.device.value.kind, "ended");
   await web.lock.askAgain();
-  await wait();
+  await eventually(() => web.lock.device.value.kind === "asking" && mac.lock.cards.value.length === 1);
   assert.equal(web.lock.device.value.kind, "asking");
   assert.equal(mac.lock.cards.value.length, 1);
   assert.equal(mac.lock.cards.value[0].view.kind, "compare");
@@ -388,22 +385,20 @@ test("a machine that asks is approved with an addMachine, its key its sealing ke
   const mac = plane.connect("AAAA-1111", "Mac");
   await mac.lock.run();
   const box = await machineAsks(plane, "h-box", "dev-3");
-  await wait();
+  await eventually(() => mac.lock.cards.value.length === 1);
   const card = mac.lock.cards.value[0];
   assert.equal(card.request.machine, "h-box");
   assert.equal(card.view.kind, "compare");
   await mac.lock.compare(box.request);
-  await wait();
+  await eventually(() => plane.requests.get(box.request).nonce);
   // The machine reveals its nonce, as agentsd does once it hears the signer's.
   const r = plane.requests.get(box.request);
   await plane.answer("h-box", "dev-3", "unknown", "lock/joinReveal", { request: box.request, nonce: b64(box.nonce) });
-  await wait(50);
   const shown = await m.digits(box.key, box.nonce, bytes(r.nonce));
+  await eventually(() => mac.lock.cards.value[0]?.view.kind === "digits");
   assert.deepEqual(mac.lock.cards.value[0].view, { kind: "digits", digits: shown });
   await mac.lock.approve(box.request);
-  await wait(50);
-  const state = await m.check(plane.lock.entries);
-  const added = state.member(box.key);
+  const added = await eventually(async () => (await m.check(plane.lock.entries)).member(box.key));
   assert.equal(added.kind, "addMachine");
   assert.equal(added.id, "h-box");
   assert.equal(added.name, "dev-3");
@@ -417,20 +412,19 @@ test("a made machine whose digits matched is approved with no card; a broken rev
   const mac = plane.connect("AAAA-1111", "Mac");
   await mac.lock.run();
   const box = await machineAsks(plane, "h-box", "dev-3");
-  await wait();
+  await eventually(() => mac.lock.cards.value.length === 1);
   // Not compared yet: the card, as for any machine.
   assert.equal(mac.lock.cards.value.length, 1);
   // Its set-up compared the digits the control plane made (#5359): the row is told again.
   const r = plane.requests.get(box.request);
   r.compared = true;
   mac.lock.notify("control/lockJoinRequested", structuredClone(r));
-  await wait(50);
-  assert.equal(mac.lock.cards.value.length, 0);
+  await eventually(() => mac.lock.cards.value.length === 0 && r.answeredBy);
   assert.equal(r.answeredBy, "AAAA-1111");
   await plane.answer("h-box", "dev-3", "unknown", "lock/joinReveal", { request: box.request, nonce: b64(box.nonce) });
-  await wait(50);
-  const added = (await m.check(plane.lock.entries)).member(box.key);
-  assert.equal(added?.kind, "addMachine");
+  // The reveal is checked and the entry signed after the answer returns (#7150): wait for it.
+  const added = await eventually(async () => r.result && (await m.check(plane.lock.entries)).member(box.key));
+  assert.equal(added.kind, "addMachine");
   assert.equal(added.id, "h-box");
   assert.equal(r.result, "approved");
   assert.equal(mac.lock.cards.value.length, 0);
@@ -441,14 +435,13 @@ test("a made machine whose digits matched is approved with no card; a broken rev
   const d = plane.requests.get(dev.request);
   d.compared = true;
   mac.lock.notify("control/lockJoinRequested", structuredClone(d));
-  await wait(50);
+  await eventually(() => d.answeredBy);
   assert.equal(d.answeredBy, "AAAA-1111");
   const count = plane.lock.entries.length;
   mac.lock.notify("control/lockJoinRequested", { ...structuredClone(d), reveal: b64(new Uint8Array(16).fill(7)) });
-  await wait(50);
+  await eventually(() => mac.lock.cards.value[0]?.view.kind === "notPromised");
   assert.equal(plane.lock.entries.length, count);
   assert.equal(mac.lock.cards.value.length, 1);
-  assert.equal(mac.lock.cards.value[0].view.kind, "notPromised");
 });
 
 test("a host code gets an invite on the lock, and only machines the lock names are sealed to (#3491)", async () => {
@@ -482,13 +475,14 @@ test("a host code gets an invite on the lock, and only machines the lock names a
 
   // Sealing: a client, a machine the lock names, and one it does not.
   const box = await machineAsks(plane, "h-box", "dev-3");
-  await wait();
+  const boxCard = () => mac.lock.cards.value.find((c) => c.request.request === box.request);
+  await eventually(boxCard);
   await mac.lock.compare(box.request);
-  await wait();
+  await eventually(() => plane.requests.get(box.request).nonce);
   await plane.answer("h-box", "dev-3", "unknown", "lock/joinReveal", { request: box.request, nonce: b64(box.nonce) });
-  await wait(50);
+  await eventually(() => boxCard()?.view.kind === "digits");
   await mac.lock.approve(box.request);
-  await wait(50);
+  await eventually(async () => (await m.check(plane.lock.entries)).member(box.key));
   const { publicRaw: stranger } = await m.makeSigningKey();
   const recipients = [
     { id: "c:BBBB-2222", name: "A browser", publicKey: b64(stranger) },
@@ -540,13 +534,12 @@ test("a browser that lost every device adds itself with the recovery key, or sta
   // The Mac is lost. A new browser asks; nobody can approve it, so it types the key.
   const web = plane.connect("BBBB-2222", "A browser");
   await web.lock.run();
-  await wait();
+  await eventually(() => web.lock.device.value.kind === "asking");
   assert.equal(web.lock.device.value.kind, "asking");
   assert.match(await web.lock.useRecoveryKey("not a key"), /typo/);
   assert.match(await web.lock.useRecoveryKey(recovery.other), /not your lock/);
   assert.equal(await web.lock.useRecoveryKey(shown.text.replace(/-/g, " ")), null);
-  await wait(50);
-  assert.equal(web.lock.device.value.kind, "member");
+  await eventually(() => web.lock.device.value.kind === "member");
   const state = await m.check(plane.lock.entries);
   assert.ok(state.signer(web.keys.publicRaw ?? new Uint8Array(await crypto.subtle.exportKey("raw", web.keys.pair.publicKey))));
   // Its own request was approved by its addClient.
@@ -555,10 +548,9 @@ test("a browser that lost every device adds itself with the recovery key, or sta
   // Every device and the key lost: a third browser starts a new lock, with a new key.
   const fresh = plane.connect("CCCC-3333", "Another browser");
   await fresh.lock.run();
-  await wait();
+  await eventually(() => fresh.lock.device.value.kind === "asking");
   await fresh.lock.startNewLock();
-  await wait(50);
-  assert.equal(fresh.lock.device.value.kind, "member");
+  await eventually(() => fresh.lock.device.value.kind === "member");
   assert.equal(fresh.lock.recovery.value.kind, "show");
   assert.notEqual(fresh.lock.recovery.value.text, shown.text);
   const fresher = await m.check(plane.lock.entries);

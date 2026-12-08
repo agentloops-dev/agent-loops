@@ -37,8 +37,8 @@ page.
 ## Reports' pages, by question (#5280)
 
 The list groups Reports' pages by the question each answers (spec #5276, option A): **Cost**
-(Cost, with the tabs Spend, Tokens and Time, #6884), **Output** (Outcomes, Delivery), **Plan** (Forecast, Estimates), **Use**
-(Adoption, Runtimes, Workflows), **Storage** (Store sizes, behind a flag) and **Saved** (Saved Views); Audit is under Records, for admins.
+(Cost, with the tabs Spend, Tokens, Time and Statement, #6884, #5526), **Output** (Outcomes, Delivery), **Plan** (Forecast, Estimates), **Use**
+(Adoption, Runtimes, Workflows), **Storage** (Store sizes) and **Saved** (Saved Views); Audit is under Records, for admins.
 Usage and Multiplier are no longer pages: in the Me lens, Spend, Time and Outcomes end with **On
 your machines**, the charts of the pane each repeats (Spend on Spend, Tokens on Tokens, Time on Time, the
 Multiplier and Velocity on Outcomes). Features is Status ▸ Features: it is about the product and
@@ -48,8 +48,7 @@ as before.
 
 ## Reports ▸ Store sizes, on the web page
 
-**Store sizes** (#6907, `#/reports/stores`, under **Storage**) is behind the **Store sizes** switch in
-Settings ▸ This app ▸ Features. It lists each declared store of the control plane
+**Store sizes** (#6907, `#/reports/stores`, under **Storage**) lists each declared store of the control plane
 (`reports/storeSizes`, for an admin), of your apps under **Apps** (what your Mac, Remote or web page sent last,
 #7204: its caches and its small stores, #8377) and of each of your machines (`stores/list`): its size, its records,
 its average record, each of its limits with how much of it is used, when it was measured and its status.
@@ -70,14 +69,162 @@ Reports is one of the control plane's three apps on the web page, beside Workspa
 
 - **Me:** your own machines, as the Cost page's Reports pane on all three clients.
 - **The organisation:** everyone, for an admin only.
-- **A budget:** when the scope has one (Console ▸ Report Policy), the page shows the spend
-  of this calendar month (UTC) against it, with a forecast to the end of the month. The
-  control plane adds up the month (`monthSpentUSD`, #2057).
+- **Budgets (#5522):** the lens's budgets from Console ▸ Report Policy, each with what its scope
+  spent in its day or calendar month (UTC), Warn only or Stop, and where it is: a warning at 80%,
+  reached at 100%, and for a Stop budget "New turns stopped until …". A month's budget in US dollars
+  under its first warning has a forecast to the end of the month. A project's lens shows the
+  project's budgets; the organisation's lens shows the organisation's and every cost centre's to an
+  admin, and only their centres' to a holder; Me shows none. The control plane adds them up
+  (`UsageReport.budgets`; `budgetUSD` and `monthSpentUSD` stay for a client before #5522, #2057).
+  A centre's budget counts its direct spend, not its part of shared overhead.
+- **Notices (#5523):** at a budget's warning and at 100%, the people who work on what it covers get
+  a notice on every client with the percent used, the amount and currency, when it starts again
+  and its holder (the budget's own, else its cost centre's holders). At a Stop budget the prompt
+  bar says why it refuses a new turn and who holds the budget. New Session shows the chosen
+  project's budget in one line. At 100%, select **Ask for More** on the notice or the Stop budget
+  line. Enter the amount in the budget's currency and say why you need it. The line shows the
+  request status. `docs/explanation/organisation-policy.md` explains how notices reach each client.
+- **Ask for More of a budget (#5528):** when a Stop budget refuses a turn, the chat's Stopped by a
+  policy Ask on the Mac, the Remote and the web has two fields, an amount (in the budget's currency)
+  and a reason, and **Ask for More** (`policy/askForMore` with `budget` and `amount`). One ask a
+  person a budget a day. The budget's holder answers it: the budget's own `holder`, else its cost
+  centre's holders, else the admins. A holder answers on the web, under **Asks for More** on
+  Reports ▸ Spend (the Reports section shows a count); an admin also on Console ▸ Requests ▸
+  Budgets. **Approve** (`policy/raise` with the request and an amount) adds that amount to the
+  budget until its period ends (`BudgetStatus.raised`), so a stop it lifts is lifted on every
+  machine; **Deny** is `policy/refuseMore`. The person who asked sees the answer on the chat's stop.
+  Each ask, approval and refusal is an Audit entry naming the amount, the budget and the person.
+  The requests are kept in `v1/policy/requests/` until the budget's period ends (at most 1,000).
 
 There is no group lens (#5278): Reports adds up Me and the organisation only. A saved view of a
 group opens as Me and says so.
 
 The Mac and the Remote show the Me scope only, also of the pages below (#2183).
+
+### Spend in the API
+
+`reports/usage` and the Read API return spend by project, epic and feature. Each
+breakdown adds up to the spend in its scope, by currency. An empty key means
+**Unassigned**. If a day reaches its row limit, the excess goes to **Other**.
+The CSV and JSON lines exports include the project and initiative on each charge.
+
+The machine keeps the project and initiative it knew at the time of banking.
+Changes to a folder's project, an issue's parent or a feature label apply to
+future charges. Older report rows have no epic or feature stamp. They count as
+Unassigned in those breakdowns. For project, the control plane uses the
+machine's last reported folder mapping for those older rows.
+
+### Spend by cost centre (#5520)
+
+An admin sets the organisation's cost centres and their rules with
+`reports/setCostCentres` (the whole set at a time) and reads them with
+`reports/costCentres`. A cost centre has an id, a name, an optional `code` (the
+finance team's own id), its `holders` (person ids) and `showPeople`. A rule says:
+from this UTC day on, the shares of this feature, project or person go to this
+centre. An empty centre ends an earlier rule. At most 200 centres and 2,000 rules.
+
+The control plane applies the rules when it reads spend, for each share, on the
+share's own day. It tries the share's feature first, then its project, then its
+person. A share keeps no centre, so a new rule changes future spend only: moving
+a project to another centre from today does not move yesterday's spend.
+
+`reports/usage` and the Read API add `byCostCentre` to the spend breakdown. An
+empty key means no cost centre. `shared` spreads overhead and idle spend that has
+no centre over the centres by their direct spend in the same period. The empty
+key's `shared` is minus what it gave, so `cost` plus `shared` adds up to the same
+total. Unassigned spend is never spread.
+
+On the web page, Spend's Organisation lens adds up **By ▸ Cost centre** (#5521): each
+centre's Direct, Shared and Total, with No cost centre last. A holder who reads no
+centres sees their ids. An admin makes the centres and rules in Settings ▸ Cost Centres
+([the Console](console.md#cost-centres)).
+
+A holder who is not an admin has the organisation's scope in `reports/scopes`
+(`holderOf` names the centres). In `reports/usage`, `reports/export` and the Read
+API it keeps only the shares of the holder's centres, with no Unassigned and no
+organisation budget. The rows show no person or machine unless the centre has
+`showPeople`. The other reports refuse the organisation's scope to a holder.
+
+### Compute spend (#5525)
+
+Total spend is **AI** plus **Compute**. Compute is a machine's hours at its provider's
+list price (`price` in [the machine provider contract](machine-providers.md)), banked by
+the control plane, never by a provider's credential on it. Each hour that ended, the
+control plane meters every listed, linked machine that has a price: one billed while it
+exists is metered also when it is off, and one billed while it runs only when it runs.
+It then splits the hour over the machine's own usage of that hour, by working time
+(over the whole working time when parallel agents worked more than the hour). Each part
+keeps that work's project, epic and feature. The rest is `idle`. Idle keeps the project
+when all the hour's work was in one; otherwise it has none, and `byCostCentre` spreads it
+by direct spend. The split is done again for the hour before, as a machine sends an
+hour's usage after it ends. A machine's compute lines are rows of its own, with `charge.kind`
+`compute`, no runtime, no tokens and no working time, under the same hours (7 days) and
+days (13 months) as its usage. An hour when the control plane was not running is not
+banked. The person's daily budget and the OTLP export count AI only. The web's Spend line
+says **AI** and **Compute** when some of the cost is compute, and By ▸ Runtime names its
+rows **Compute**.
+
+On a machine, call `usage/spend` with the same range to read its spend breakdown.
+For a Lineage total, call `lineage/cost` with node kind `epic` and the full issue
+ref, or kind `feature` and the name after `feature:`.
+
+### Monthly statement (#5526)
+
+Reports ▸ Cost ▸ **Statement** is a month's spend for finance (showback). Pick a month (this
+month or one of the 12 before it; older records are not kept) and, in the organisation's lens, a
+cost centre: **All**, one centre or **No cost centre**. A holder who is not an admin picks only
+their own centres. In the Me lens it is one person's spend, by project and epic, so a person on
+their own (a contractor) can send it. It works with one person on a Mac too.
+
+The page shows one table a currency (no conversion): the spend by what was bought (**AI** by
+provider and runtime, **Compute** by machine, **Seats**, **Corrections**, **Overhead**,
+**Unassigned**), then by project and epic, each with a total. Only a cost centre's statement
+has a **Shared** column: its part of the overhead and idle spend with no cost centre, spread
+by its share of direct spend each day, as in By ▸ Cost centre. A holder gets no Unassigned,
+and no person or machine unless the centre has `showPeople`. **Download CSV (FOCUS 1.3)**
+saves the lines; **Print or save as PDF** prints the statement alone, for a budget holder to
+forward.
+
+A month is open until the 5th day after it (spec #5519): **Open until 5 Dec. Figures can
+still change.** After that it says **Closed 5 Dec. Final.** A seat line is final at the close.
+The control plane makes the statement from the days it keeps (13 months) each time it is
+asked, and keeps no copy (Principle 7).
+
+`reports/statement` takes a `month` (`2006-01`), a `scope` as `reports/usage` does, and, for
+the organisation's scope, a `centre` (an id, or empty for no cost centre). It answers the
+`tables` and the `csv`.
+
+The CSV is a [FOCUS 1.3](https://focus.finops.org/) Cost and Usage dataset, made with Go's
+`encoding/csv` (no Go FOCUS library was found). It has every FOCUS 1.3 column, empty where a
+statement has nothing (commitment discounts, capacity reservations, contracts, regions, unit
+prices), then ours:
+
+| Column | What it says |
+|---|---|
+| `BillingAccountId`, `BillingAccountName`, `BillingAccountType` | This control plane's id, the organisation's name, `Organisation` |
+| `BillingPeriodStart`, `BillingPeriodEnd` | The month |
+| `ChargePeriodStart`, `ChargePeriodEnd` | The UTC day |
+| `ChargeCategory`, `ChargeClass`, `ChargeFrequency` | `Usage`, `Usage-Based`; a seat fee is `Recurring`; a correction is `Adjustment`, `Correction`, `One-Time` |
+| `ServiceCategory`, `ServiceSubcategory`, `ServiceName` | `AI and Machine Learning`, `Generative AI`, the runtime; or `Compute`, `Virtual Machines`, `Machines` |
+| `ServiceProviderName` and the other provider names | The runtime's maker (Anthropic, OpenAI, Google…) or `Machine provider` |
+| `ListCost`, `BilledCost`, `EffectiveCost`, `ContractedCost`, `PricingCurrencyEffectiveCost` | The line's amount, in `BillingCurrency` |
+| `SubAccountId`, `SubAccountName` | The runtime account, empty for the runtime's own sign-in |
+| `ResourceId`, `ResourceName`, `ResourceType` | The machine (`Machine`) |
+| `SkuId`, `SkuMeter` | The model, `Tokens` |
+| `AllocatedMethodId`, `AllocatedMethodDetails`, `AllocatedResourceId`, `AllocatedTags` | Only on a cost centre's part of a shared line: `shared-by-direct-spend`, its `AllocatedRatio`, the centre |
+| `Tags` | `x_Project`, `x_Feature`, `x_Epic`, `x_CostCentre` |
+| `x_Method` | `direct`, `overhead`, `idle`, `unassigned` or `other` |
+| `x_WorkNode`, `x_Project`, `x_ProjectName`, `x_Feature`, `x_Epic` | The work, as banked |
+| `x_CostCentre` | The share's cost centre on its day |
+| `x_Basis` | `reported`, `estimated`, `seat-spread` or `idle` |
+| `x_Kind` | `ai`, `compute` or `seat` |
+| `x_PersonId`, `x_Folder`, `x_Runtime`, `x_Workflow`, `x_Tokens` | Who, where, which runtime and workflow, and the tokens |
+| `x_CostClass` | Empty for now: build or run has no source yet |
+
+`scripts/focus-validator.sh` checks the CSV with the FinOps Foundation's
+[FOCUS validator](https://github.com/finopsfoundation/focus_validator) (`focus-validator`
+2.2.1, MIT) against FOCUS 1.3. Two of its 1.3 rules are wrong for every dataset with no
+capacity reservation or SKU price, and the test lists them (`validatorBug`).
 
 ## Reports ▸ Outcomes and Time, on the web page
 
@@ -113,6 +260,28 @@ Three more pages of Reports (#2019), with the same scopes:
 - **Workflows** (R6): each workflow's runs (`workflow.ran`), its failed runs (its agent
   ended in an error), the cost of a run and the time working a run. By Workflow first. The
   most failed runs come first. By Person shows each bot's runs under its name.
+
+## Reports ▸ Output ▸ Delivery: cost per delivered item (#5527)
+
+Use **Through month** and **Months** to select one, three or six calendar months (UTC).
+Group by project, feature, epic or cost centre. Admins and cost centre holders can filter
+to a centre they can see. In the organisation lens a holder sees only their own centres.
+The Me lens shows personal figures without baseline comparisons.
+
+- **Cost per merged PR** divides the cost of its recorded work shares by the number of
+  distinct merged PRs with shares. **Cost per closed issue** does the same for closed issues.
+  The merge or close date puts the item in a month. The date of each share selects the
+  cost centre rule. A PR or issue with shares in two groups counts once in each group
+  and once in the total. Each group includes only its own shares.
+- **Baseline.** In Console ▸ Report Policy an admin sets the first and last UTC day
+  for a cost centre. The comparison uses the same method for that period. When you select
+  a centre, each group uses its figures for that centre. With all centres selected, each
+  cost centre row uses its own baseline. The report compares each currency separately.
+- **Coverage.** A missing price gives an *At least* figure and no percentage comparison.
+  A PR sample under five has no percentage comparison. The report excludes unassigned
+  work, shared overhead, shares with no recorded completion, and seat prices spread at
+  report time. The excluded spend shown is from the selected months. Earlier periods
+  can have missing data because the spend and Lineage stores keep a limited history.
 
 ## Reports ▸ Delivery, Forecast and Estimates, on the web page (#2351, #4528, #5280)
 
@@ -238,6 +407,7 @@ machines' copies of one node add up, as each banked its own turns.
 - **The cost on links** (#2350): one file for each machine, `v1/lineage/<host>.json`. A
   node sent replaces that machine's copy of it. It keeps 90 days after a node's last
   change, at most 5,000 nodes. The sweep deletes the file of a removed machine.
+- **The cost centres** (#5520): one file, `v1/reports/cost-centres.json`, at most 512 KiB.
 - **The person is the machine's owner** (#994). Each machine belongs to one user. A row of
   a machine that was removed has no person. Only an admin sees it.
 
@@ -258,6 +428,10 @@ machines' copies of one node add up, as each banked its own turns.
 
 - `reports/value` (#2351) with a range and a scope: Reports ▸ Delivery, Forecast and Estimates (`ReportValue`), with
   `forecastScore` and `openEpics` (#4528), and `delivery` (#4555): a `ReportDelivery` a repo.
+- `reports/costCentres` and `reports/setCostCentres` (#5520): the organisation's cost
+  centres and their dated rules. Admins only.
+- `reports/statement` (#5526) with a month, a scope and, for the organisation, a centre: the
+  month's statement and its FOCUS CSV ([Monthly statement](#monthly-statement-5526)).
 - `reports/views`, `reports/saveView` (a view with no `id` is new) and `reports/deleteView`
   (#2019): the caller's saved views.
 
@@ -278,6 +452,10 @@ curl -H "Authorization: Bearer agread_…" \
   (the same as `reports/export`).
 - `report=delivery` (#4555) reads Reports ▸ Delivery's DORA figures instead, in JSON only:
   `{"delivery": [ReportDelivery, …]}`, a repo each.
+- `report=statement` (#5526) reads a month's statement: `month=2026-11` (last month when
+  absent), `centre=<id>` for one cost centre (`centre=` alone for no cost centre) and
+  `project=<id>` for a project. `format=csv` is the FOCUS CSV; `json`, the default, is
+  `reports/statement`'s answer. Finance can pull it on a schedule.
 - **A token reads these reports and nothing else.** It opens no socket and calls no
   method.
 - **The control plane keeps only the token's SHA-256.** The value is shown once.
@@ -285,6 +463,59 @@ curl -H "Authorization: Bearer agread_…" \
   `Retry-After`.
 - **A token stops** when an admin revokes it, or when the admin who made it is no longer
   an admin. At most 10 tokens are live, and 50 are kept, revoked ones too.
+
+### OpenCost
+
+Run the Agent Loops plugin in the OpenCost pod. Make a Read API token for the plugin
+in **Console ▸ Read API** on a control plane that serves the charge report.
+
+1. Build the executable for the architecture of the OpenCost pod. For Linux on amd64,
+   run this command from the Agent Loops checkout:
+
+   ```sh
+   GOOS=linux GOARCH=amd64 Go/scripts/go.sh build -trimpath \
+     -o out/agentloops.ocplugin.linux.amd64 ./cmd/agentloops-ocplugin
+   ```
+
+   For arm64, replace both instances of `amd64` with `arm64`. Add the executable
+   to the pod's plugin binary directory. OpenCost uses `/opt/opencost/plugin/bin` by default.
+2. Mount `agentloops_config.json` from a Kubernetes Secret in OpenCost's plugin config
+   directory. The default is `/opt/opencost/plugin/config`. Use the HTTPS address shown in
+   **Console ▸ Read API**. Each plugin instance sends one billing currency. The default is USD.
+
+   ```json
+   {
+     "url": "https://control.example.com/v1/read/reports",
+     "token": "agread_…",
+     "currency": "USD"
+   }
+   ```
+
+3. Set `CUSTOM_COST_ENABLED=true` in the OpenCost container and roll out the deployment.
+   With Helm, you can set this variable through `opencost.exporter.extraEnv` and add the
+   executable and Secret mounts with `extraVolumes` and `opencost.exporter.extraVolumeMounts`.
+4. Query `/customCost/total?window=today&aggregate=domain,resourceType,resourceName`
+   on OpenCost. The domain is `agentloops`. Use the default blended cost type to include
+   both reported and estimated AI spend and compute at list price. The resource name
+   shows the allocation.
+   The plugin response also supplies the FOCUS tags `x_Project`, `x_Feature`,
+   `x_Epic` and `x_CostCentre`.
+
+The plugin requests `/v1/read/reports?report=charges` with a bearer token and
+`start`, `end`, `resolution` and `currency` query parameters. The UTC window includes
+the start and excludes the end. Use RFC 3339 timestamps on hour or day boundaries,
+according to the resolution (`hour` or `day`). The window can span up to 400 days.
+Agent Loops keeps hourly data for seven days and daily data for 13 months.
+OpenCost has its own retention settings.
+
+The report resolves each charge's cost centre on the date of the charge. It includes AI
+usage, the allocation of configured seat fees, and machine provider compute (#5525,
+#8671). A compute line has `kind` `compute` and the service `compute`. It is a machine's
+hour at its provider's list price, split over the work on the machine by project, feature,
+epic and cost centre (`basis` `list-price`, list and effective cost, no billed cost). The
+rest of the hour is its own line with `basis` `idle`. A compute line is never part of an AI
+line of the same hour. In OpenCost, compute has the service category `Compute`, and an idle
+line's resource name has `idle` after the service.
 
 ### OTLP metrics
 
@@ -307,7 +538,18 @@ by `repo`: `agents.delivery.lead_time`, `agents.delivery.recovery_time`,
 `agents.delivery.approval_wait` and `agents.delivery.ci_time_to_green` (the median, in
 seconds), `agents.delivery.deployment_frequency` (releases a week),
 `agents.delivery.change_failure_rate`, `agents.delivery.rework_rate` and
-`agents.delivery.flow_efficiency` (0 to 1). A figure made from none sends no point. No person, folder or machine is named. Console ▸ Read API shows where the
+`agents.delivery.flow_efficiency` (0 to 1). A figure made from none sends no point. The token use is
+also sent with OpenTelemetry's GenAI names (#5556), pinned to
+[semantic conventions 1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-metrics.md)
+(the scope's `schemaUrl` says so): the histogram `gen_ai.client.token.usage`, each point
+today's turns (count) and tokens (sum), by `gen_ai.provider.name` (`anthropic` for
+Claude, `openai` for Codex, `gcp.gemini`, `x_ai` for Grok, else the runtime's id),
+`gen_ai.token.type` (`input`, `output`, and `cache_read` for the cache reads, a value of
+ours) and `runtime`, with `gen_ai.operation.name` `invoke_agent`. The GenAI conventions are
+still experimental: 1.41.0 is the last release with this metric before they moved to their
+own repository, whose v0.1.0 replaces it. `gen_ai.request.model` is not sent yet (a report
+row has no model; the charge line, #5531, will), and there is no GenAI cost name, so
+`agents.cost` is the only cost. No person, folder or machine is named. Console ▸ Read API shows where the
 exporter sends and how its last send went. For the control plane's own health, use the
 Prometheus metrics (`AGENTS_CONTROL_METRICS`, #2176).
 

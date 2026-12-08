@@ -27,7 +27,7 @@ struct OrgPolicyWordsTests {
             $0.runtimes = ["codex": .init(), "claude": .init(models: ["claude-sonnet-*"])]
             $0.marketplaces = .init(allowed: ["acme", "github"], customServers: "refuse")
             $0.budgets = .init(daily: 40, dailyTokens: 50_000, perAgent: 2.5, allowUnmetered: ["cursor"])
-            $0.helpers = .init(mostRunning: 3, mostNotArchived: 10)
+            $0.helpers = .init(mostNotArchived: 10)
             $0.environment = .init(passThrough: ["OPENAI_*", "ANTHROPIC_*"])
             $0.notices = .init(antigravityTerms: "refuse")
             $0.requireFollowing = true
@@ -38,7 +38,7 @@ struct OrgPolicyWordsTests {
                                        "Antigravity’s terms", "Machines"])
         #expect(rules.map(\.words) == [
             "Up to Approve for me", "Required", "Only Claude (claude-sonnet-*), Codex", "Only acme, github", "Not allowed",
-            "$40 a day, 50,000 tokens a day, $2.50 an agent", "Allowed: Cursor", "At most 3 running and 10 in total in a folder",
+            "$40 a day, 50,000 tokens a day, $2.50 an agent", "Allowed: Cursor", "At most 10 in total in a folder",
             "Only ANTHROPIC_*, OPENAI_*", "Antigravity is not allowed",
             "A machine that does not follow this policy starts no agent",
         ])

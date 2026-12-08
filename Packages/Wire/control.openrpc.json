@@ -5106,7 +5106,7 @@
     {
       "name": "machines/sendFolder",
       "x-capability": "folders.to-machine/1",
-      "description": "Through machine/machines only: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines, or of its bring_back (#2947), which brings a branch back from there, as Bring Back from ‹machine›… does, or of its move_session (#3717), which moves a session there after its branch. The control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn or folders/receiveSeed; the machine has to be online.",
+      "description": "Through machine/machines only: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines, or of its bring_back (#2947), which brings a branch back from there, as Bring Back from ‹machine›… does, or of its move_session (#3717), which moves a session there after its branch. The control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn, agents/moveResolve or folders/receiveSeed; the machine has to be online.",
       "paramStructure": "by-name",
       "params": [
         {
@@ -5947,7 +5947,7 @@
     {
       "name": "policy/askForMore",
       "x-capability": "policy.ask/1",
-      "description": "Any person's (#3262, spec 998 FR-019): at the organisation's budget, ask an admin to raise it for today. Asking again the same day answers the same request.",
+      "description": "Any person's (#3262, spec 998 FR-019): at the organisation's budget, ask an admin to raise it for today. With a budget and an amount (#5528), ask the Budget's holder (its cost centre's holders, else the admins) for more in its period. Asking again the same day answers the same request.",
       "tags": [
         {
           "name": "web"
@@ -6025,7 +6025,7 @@
     {
       "name": "policy/raise",
       "x-capability": "policy/1",
-      "description": "An admin's: raise a person's budget for today, UTC (#998, FR-019).",
+      "description": "An admin's: raise a person's budget for today, UTC (#998, FR-019). With an amount and a budget request (#5528), the Budget's holder's, or an admin's when it has none: approve that much more for the budget's period.",
       "tags": [
         {
           "name": "web"
@@ -6856,6 +6856,32 @@
       }
     },
     {
+      "name": "reports/costCentres",
+      "x-capability": "reports.cost-centres/1",
+      "description": "The organisation's cost centres and their dated rules (#5520). Admins only.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/core.schema.json#/definitions/Empty"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/CostCentres"
+        }
+      }
+    },
+    {
       "name": "reports/deleteView",
       "x-capability": "reports.views/1",
       "description": "Deletes one of the caller's saved views of Reports (#2019).",
@@ -6955,6 +6981,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/ReportNodes"
+        }
+      }
+    },
+    {
+      "name": "reports/output",
+      "x-capability": "reports.output/1",
+      "description": "Cost of merged pull requests and closed issues against their baseline (#5527).",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/OutputQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/OutputReport"
         }
       }
     },
@@ -7063,9 +7115,35 @@
       }
     },
     {
+      "name": "reports/setCostCentres",
+      "x-capability": "reports.cost-centres/1",
+      "description": "Replaces the organisation's cost centres and their dated rules (#5520). Admins only. A rule names a centre that is there, or none.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/CostCentres"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/CostCentres"
+        }
+      }
+    },
+    {
       "name": "reports/setPolicy",
       "x-capability": "reports.scope/2",
-      "description": "Changes the organisation budget in Reports (#1804). Admins only.",
+      "description": "Changes the budgets (#5522) and seat prices in Reports (#1804). Admins only.",
       "tags": [
         {
           "name": "web"
@@ -7085,6 +7163,32 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/ReportPolicy"
+        }
+      }
+    },
+    {
+      "name": "reports/statement",
+      "x-capability": "reports.statement/1",
+      "description": "A month's statement of a scope's spend, or of one cost centre's, for finance (#5526): the figures and a FOCUS 1.3 CSV, made when asked and not kept.",
+      "tags": [
+        {
+          "name": "web"
+        }
+      ],
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/ReportStatementQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/ReportStatement"
         }
       }
     },

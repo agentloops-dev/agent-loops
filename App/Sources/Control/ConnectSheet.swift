@@ -29,12 +29,11 @@ struct ConnectSheet: View {
     private var isHostCode: Bool { if case .host = parsed?.purpose { true } else { false } }
 
     private var hostCodeWords: String {
-        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a Client…."
+        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a client…."
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Connect to a control plane").appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Connect to a control plane") {
             Text("ON THIS NETWORK").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 0) {
                 if browser.found.isEmpty {
@@ -47,7 +46,7 @@ struct ConnectSheet: View {
                             Text(name).appText(.reading)
                             Spacer()
                             Button(chosen == name ? "Chosen" : "Choose") { chosen = name }
-                                .buttonStyle(.link)
+                                .buttonStyle(.paper)
                                 .disabled(chosen == name)
                         }
                         .padding(12)
@@ -56,8 +55,8 @@ struct ConnectSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-            .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Color.secondary.opacity(0.25)) }
+            .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            .overlay { RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule) }
 
             // With no code (#995): sign in as a person the control plane knows, with the
             // organisation's own providers first in it (#1002, FR-026). First (#2097); the code
@@ -84,7 +83,7 @@ struct ConnectSheet: View {
                     noneOn = false
                     usingCode = true
                 }
-                .buttonStyle(.link)
+                .paperLink()
             } else {
                 Text("CODE").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                 if noneOn {
@@ -98,7 +97,7 @@ struct ConnectSheet: View {
                     .appText(.supporting).foregroundStyle(.secondary)
                 if joined == nil {
                     Button(SignInWords.useSignIn) { usingCode = false }
-                        .buttonStyle(.link)
+                        .paperLink()
                 }
             }
             if isHostCode, joined == nil {
@@ -112,26 +111,25 @@ struct ConnectSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             SheetNote(text: answer)
-            HStack {
-                Spacer()
-                if joined != nil {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Cancel") {
-                        attempt?.cancel()
-                        dismiss()
-                    }
-                    if connecting { ProgressView().controlSize(.small) }
-                    if usingCode {
-                        Button(answer == nil ? "Connect" : "Try Again") { connect() }
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
-                    }
+        } actions: {
+            if joined != nil {
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
+            } else {
+                Button("Cancel") {
+                    attempt?.cancel()
+                    dismiss()
+                }
+                    .buttonStyle(.paper)
+                if connecting { ProgressView().controlSize(.small) }
+                if usingCode {
+                    Button(answer == nil ? "Connect" : "Retry") { connect() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
+                        .buttonStyle(.paperProminent)
                 }
             }
         }
-        .padding(24)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .onAppear { browser.start() }
         .onDisappear {
             browser.stop()
@@ -141,7 +139,7 @@ struct ConnectSheet: View {
 
     private func connect() {
         guard let parsed else {
-            answer = "That isn’t a control plane’s code. It starts with agents-control:."
+            answer = "That is not a control plane’s code. It starts with agents-control:."
             return
         }
         if case .host = parsed.purpose {

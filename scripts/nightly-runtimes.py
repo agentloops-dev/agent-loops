@@ -28,7 +28,8 @@ build    xcodegen + xcodebuild -scheme AgentsHost into <home>/tree/build/DD, the
          fault. A test that fails only with the new pins is put down to the pin that fails it
          alone; one no single pin fails is put down to all of them together. A new failure
          that a second run does not repeat is called flaky, and is no runtime's fault either.
-check    Starts a scratch host on that build (the run-app skill's launch.sh --no-window),
+check    Starts a scratch host on that build (the run-app skill's launch.sh --no-window
+         --real-runtimes: a scratch host starts only stand-ins otherwise, #8289, #8806),
          installs each app-copy runtime from its new pin, then per runtime:
          scripts/acp-handshake.sh, scripts/runtime-tools.sh (a NEW tool fails), and one real
          turn through agentsd on the cheapest model the runtime offers. With --assess, a
@@ -696,7 +697,13 @@ def check(args):
     tree = record["tree"]
     scripts = os.path.join(tree, ".agents/skills/run-app/scripts")
     slug = "n39-" + record["started"][-6:]
-    status, out = sh([f"{scripts}/launch.sh", "--no-build", "--no-window", "--slug", slug], cwd=tree, timeout=300)
+    # --real-runtimes: since #8289 a scratch host starts only the stand-in runtime, which
+    # echoes the first text it is given ("You said: …"), so every turn tested the fake (#8806).
+    status, out = sh([f"{scripts}/launch.sh", "--no-build", "--no-window", "--real-runtimes", "--slug", slug],
+                     cwd=tree, timeout=300)
+    fakes = f"/tmp/run-{slug}/fake-runtimes"
+    if status == 0 and os.path.isdir(fakes):
+        status, out = 1, f"the scratch host would start the stand-in runtimes in {fakes}, not the real ones (#8806)\n{out}"
     if status != 0:
         fail_all(record, rids, "start", False, out)
         for rid in rids:

@@ -10,6 +10,7 @@ import { moreOf, namesWords } from "./machineNames";
 import type { Route } from "../route";
 import { fromWireDate } from "../protocol/dates";
 import { absolutePath } from "./fileWatch";
+import { money } from "./limits";
 import { dollars } from "./orgPolicy";
 
 export const groupTitle = "Agents";
@@ -19,6 +20,17 @@ export const notSet = "Not set";
 export const keptNotUsed = "Kept, not used";
 export const sameAsYours = "Same as yours";
 export const cappedByYours = "Capped by yours";
+/** Under a helper rule that the project decides (#8321): PolicyLayersWords.projectLine. */
+export const projectLine = "Set by the project. A change here applies on every machine in the project.";
+/** The project's shared limit for a folder's helper rule once its project admission is on (#8321): it applies, not
+ * the rule's own value, and a change to the rule sets it. Undefined for any other rule, or before. */
+export function projectValue(limits: { working: number; total: number; pending: number } | undefined, rule: string): number | undefined {
+  if (!limits) return undefined;
+  switch (rule) {
+    case "helpers.mostNotArchived": return limits.total;
+    default: return undefined;
+  }
+}
 export const whereFrom = "Where this comes from";
 export const decides = "Decides";
 export const folderFile = "committed with the folder’s code";
@@ -101,12 +113,8 @@ export const rows: readonly Row[] = [
   { rule: "budgets.perAgentTokens", title: "Tokens per agent", section: "money", kind: { kind: "tokens" }, unset: "No limit" },
   { rule: "budgets.daily", title: "Per day", section: "money", kind: { kind: "money" }, unset: "No limit" },
   { rule: "budgets.dailyTokens", title: "Tokens per day", section: "money", kind: { kind: "tokens" }, unset: "No limit" },
-  { rule: "helpers.mostRunning", title: "Helpers running in each project", section: "workAtOnce",
-    kind: { kind: "count", numbers: range(1, 10), higherIsTighter: false }, unset: "3" },
-  { rule: "helpers.mostQueued", title: "Helpers queued in each project", section: "workAtOnce",
-    kind: { kind: "count", numbers: range(1, 20), higherIsTighter: false }, unset: "5" },
-  { rule: "helpers.mostNotArchived", title: "Helpers in total in each project", section: "workAtOnce",
-    kind: { kind: "count", numbers: range(1, 20), higherIsTighter: false }, unset: "5" },
+  { rule: "helpers.mostNotArchived", title: "Session limit in each project", section: "workAtOnce",
+    kind: { kind: "count", numbers: [], higherIsTighter: false }, unset: "5" },
   { rule: "workflows.mostOn", title: "Workflows turned on in each folder", section: "workAtOnce",
     kind: { kind: "count", numbers: range(1, 100), higherIsTighter: false }, unset: "20" },
   { rule: "noticeLimits.burst", title: "Notices in a burst", section: "attention",
@@ -301,7 +309,8 @@ export const stoppedTitle = "Stopped by a policy";
  * by its name. */
 export function stopRuleTitle(rule: string | undefined): string | undefined {
   if (rule === undefined) return undefined;
-  if (rule === "budgets") return "Budget";
+  // The organisation's whole budget across machines, or a Stop budget by its id (#5528): budgets.project:p1:month.
+  if (rule === "budgets" || rule.startsWith("budgets.") && rule.includes(":")) return "Budget";
   return rows.find((r) => r.rule === rule)?.title ?? rule;
 }
 
@@ -345,9 +354,41 @@ export function canAskForMore(refusal: PolicyRefusal): boolean {
   return refusal.reason === "budget" && stopAction(refusal).kind === "spending";
 }
 
+// Ask for More of a budget (#5528): at a project's, cost centre's or the organisation's Stop budget, the card asks the
+// budget's holder for an amount more, with a reason; the holder answers on the web.
+
+export const askBudgetHelp = "Ask the budget's holder for more this period. They answer on the web.";
+export const amountTitle = "How much more";
+export const amountPrompt = "Amount, in the budget's currency";
+export const reasonTitle = "Why";
+export const reasonPrompt = "What the extra is for";
+
+/** The budget a Stop refusal names (#5522): "budgets." and its id, such as budgets.project:p1:month. Undefined for a
+ * person's budget a day (budgets.daily). */
+export function budgetOf(refusal: PolicyRefusal): string | undefined {
+  if (refusal.reason !== "budget" || !refusal.rule?.startsWith("budgets.")) return undefined;
+  const id = refusal.rule.slice("budgets.".length);
+  return id.includes(":") ? id : undefined;
+}
+
+/** The amount typed, when it is more than 0. */
+export function typedAmount(text: string): number | undefined {
+  const value = Number(text.trim().replace(/,/g, "").replace(/^\$/, ""));
+  return text.trim() !== "" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 /** The card's line once asked, by where the request stands. */
 export function askedWords(r: BudgetRequest): string {
   const by = r.decidedBy ? ` by ${r.decidedBy}` : "";
+  if (r.budget !== undefined) {
+    const asked = r.amount !== undefined ? `${money(r.amount, r.currency ?? "USD")} more` : "more";
+    const of = r.budgetName ? ` of ${r.budgetName}'s budget` : "";
+    switch (r.state) {
+      case "raised": return `${r.granted !== undefined ? money(r.granted, r.currency ?? "USD") : "More"} more approved${by}. Send again to go on.`;
+      case "refused": return `Refused${by}.`;
+      default: return `Asked for ${asked}${of}. Its holder answers on the web.`;
+    }
+  }
   switch (r.state) {
     case "raised": return `Raised${r.daily !== undefined ? ` to ${dollars(r.daily)}` : ""} for today${by}. Send again to go on.`;
     case "refused": return `Refused for today${by}.`;

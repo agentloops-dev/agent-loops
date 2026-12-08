@@ -43,9 +43,14 @@ type optionEntry struct {
 
 func (e optionEntry) worthKeeping() bool { return len(e.Options) > 0 || len(e.Commands) > 0 }
 
-// commandsWait is how long a new session waits for its commands, which come as an update a
-// moment after the session itself (whatItOffers).
+// commandsWait is how long a form's answer waits for the runtime's commands, which come as
+// an update a moment after the session itself (offersNow). Commands that come later are not
+// lost: the probe listens up to lateCommandsWait more, keeps them and tells the form (#8685).
 var commandsWait = 500 * time.Millisecond
+
+// lateCommandsWait is how long a probe whose commands did not come in commandsWait listens
+// for them after the form has its answer.
+const lateCommandsWait = 30 * time.Second
 
 func (d *Daemon) optionCachePath() string {
 	return filepath.Join(d.Store.Loc.Cache, "option-cache.json")
@@ -167,17 +172,18 @@ func (d *Daemon) options(r wire.OptionsRequest) (wire.OptionsResponse, error) {
 		d.goJob("draft options", func() { d.settleDraft(draft, key, rt, path, shown) })
 		return wire.OptionsResponse{DraftID: draft, Options: d.markOptions(r.RuntimeID, shown.Options), Commands: shown.Commands}, nil
 	}
-	e, err := d.whatItOffers(rt, path)
+	e, listen, err := d.offersNow(rt, path)
 	if err != nil {
 		d.closeDraft(draft)
 		return wire.OptionsResponse{}, err
 	}
 	d.remember(key, e)
+	d.listenLate(listen, draft, key, rt, e)
 	return wire.OptionsResponse{DraftID: draft, Options: d.markOptions(r.RuntimeID, e.Options), Commands: e.Commands}, nil
 }
 
 func (d *Daemon) settleDraft(draft wire.UUID, key string, rt *runtimeDef, path string, shown optionEntry) {
-	e, err := d.whatItOffers(rt, path)
+	e, listen, err := d.offersNow(rt, path)
 	if err != nil {
 		if d.closeDraft(draft) {
 			msg := err.Error()
@@ -189,14 +195,42 @@ func (d *Daemon) settleDraft(draft wire.UUID, key string, rt *runtimeDef, path s
 		}
 		return
 	}
+	if listen != nil {
+		// Not said yet: the form keeps the commands it shows until the runtime says them.
+		e.Commands = shown.Commands
+	}
 	d.remember(key, e)
-	d.optionMu.Lock()
-	open := d.openDrafts[draft]
-	d.optionMu.Unlock()
-	if !open || (sameJSON(e.Options, shown.Options) && sameJSON(e.Commands, shown.Commands)) {
+	defer d.listenLate(listen, draft, key, rt, e)
+	if !d.draftOpen(draft) || (sameJSON(e.Options, shown.Options) && sameJSON(e.Commands, shown.Commands)) {
 		return
 	}
 	Broadcast(d, wire.NotifyAgentsDraftOptions, wire.DraftOptionsNotification{DraftID: draft, Options: d.markOptions(rt.ID, e.Options), Commands: e.Commands})
+}
+
+// listenLate hears the commands of a runtime that said them after commandsWait (#8685): they
+// are kept, and the draft, when it is still open, is told. listen nil is a probe that is done.
+func (d *Daemon) listenLate(listen func(func([]wire.SlashCommand)), draft wire.UUID, key string, rt *runtimeDef, e optionEntry) {
+	if listen == nil {
+		return
+	}
+	d.goJobOrNow("late commands", func() {
+		listen(func(cmds []wire.SlashCommand) {
+			if sameJSON(cmds, e.Commands) {
+				return
+			}
+			e.Commands = cmds
+			d.remember(key, e)
+			if d.draftOpen(draft) {
+				Broadcast(d, wire.NotifyAgentsDraftOptions, wire.DraftOptionsNotification{DraftID: draft, Options: d.markOptions(rt.ID, e.Options), Commands: e.Commands})
+			}
+		})
+	})
+}
+
+func (d *Daemon) draftOpen(draft wire.UUID) bool {
+	d.optionMu.Lock()
+	defer d.optionMu.Unlock()
+	return d.openDrafts[draft]
 }
 
 // closeDraft lets a draft go (agents/discardDraft, or the start that used it), and says
@@ -215,38 +249,70 @@ func sameJSON(a, b any) bool {
 	return string(x) == string(y)
 }
 
-// whatItOffers opens a session in the folder, with the folder's servers and the
-// person's, and reads what it offers: its options with the session, its commands a moment
-// after.
+// whatItOffers is offersNow for a caller that wants only what is said in commandsWait.
 func (d *Daemon) whatItOffers(rt *runtimeDef, path string) (optionEntry, error) {
+	e, listen, err := d.offersNow(rt, path)
+	if listen != nil {
+		listen(nil)
+	}
+	return e, err
+}
+
+// offersNow opens a session in the folder, with the folder's servers and the person's, and
+// reads what it offers: its options with the session, its commands a moment after. When the
+// commands do not come in commandsWait, listen is not nil and the session is still open: the
+// caller must call listen once, which waits up to lateCommandsWait for them, gives them to
+// heard, and stops the session. listen(nil) stops it at once.
+func (d *Daemon) offersNow(rt *runtimeDef, path string) (e optionEntry, listen func(heard func([]wire.SlashCommand)), err error) {
 	launch, err := d.launchFor(rt, path)
 	if err != nil {
-		return optionEntry{}, err
+		return optionEntry{}, nil, err
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, 90*time.Second)
-	defer cancel()
 	p := &probe{commands: make(chan []wire.SlashCommand, 1)}
 	meta := sessionMeta(rt.ID)
 	s, err := acp.Start(ctx, launch, p, d.sessionMCP(path), meta, meta, "", "")
 	if err != nil {
-		return optionEntry{}, &Error{Code: CodeRuntimeWillNotStart, Message: rt.Name + " did not start: " + err.Error()}
+		cancel()
+		return optionEntry{}, nil, &Error{Code: CodeRuntimeWillNotStart, Message: rt.Name + " did not start: " + err.Error()}
 	}
-	defer s.Stop()
-	e := optionEntry{Options: []wire.ConfigOption{}, Commands: []wire.SlashCommand{}}
+	stop := func() { s.Stop(); cancel() }
+	e = optionEntry{Options: []wire.ConfigOption{}, Commands: []wire.SlashCommand{}}
 	if opts := configOptions(s.NewResult.ConfigOptions); opts != nil {
 		e.Options = opts
 	}
+	heardInTime := false
+	wait := time.NewTimer(commandsWait)
 	select {
 	case cmds := <-p.commands:
-		e.Commands = cmds
-	case <-time.After(commandsWait):
+		e.Commands, heardInTime = cmds, true
+	case <-wait.C:
 	}
+	wait.Stop()
 	if opts := p.lastOptions(); opts != nil {
 		e.Options = opts
 	}
 	// The app's own options beside the runtime's, off for a new chat (#1837).
 	e.Options = withAppOptions(rt.ID, nil, e.Options)
-	return e, nil
+	if heardInTime {
+		stop()
+		return e, nil, nil
+	}
+	return e, func(heard func([]wire.SlashCommand)) {
+		defer stop()
+		if heard == nil {
+			return
+		}
+		late := time.NewTimer(lateCommandsWait)
+		defer late.Stop()
+		select {
+		case cmds := <-p.commands:
+			heard(cmds)
+		case <-late.C:
+		case <-s.Done():
+		case <-ctx.Done():
+		}
+	}, nil
 }
 
 // probe is the session whatItOffers opens: it hears the offers, and refuses anything else.

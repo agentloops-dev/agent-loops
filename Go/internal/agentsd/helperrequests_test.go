@@ -9,7 +9,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -32,7 +31,11 @@ func newRequestsFixture(t *testing.T) *requestsFixture {
 	d.SettingsDir = t.TempDir()
 	must(t, os.WriteFile(filepath.Join(d.SettingsDir, "client-permissions.json"),
 		[]byte(`{"cursor":"alwaysApprove","grok":"alwaysApprove","opencode":"alwaysApprove"}`), 0o600))
-	return &requestsFixture{t: t, d: d, c: c, dir: folder(t, c, 1), call: 10}
+	dir := folder(t, c, 1)
+	// Every lead it seeds counts in the total (#8784): leave room for all of them.
+	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{
+		"helpers": map[string]any{"mostNotArchived": 100}}})
+	return &requestsFixture{t: t, d: d, c: c, dir: dir, call: 10}
 }
 
 // lead is a person's own session on the runtime, in mode when it has one.
@@ -75,7 +78,6 @@ func (f *requestsFixture) approves(id wire.UUID) bool {
 func asking(a *wire.Agent) { a.ClientPermission = requestCards }
 
 func TestAHelperOnItsStartersRuntimeInheritsAlwaysApprove(t *testing.T) {
-	flaky.UnderLoad(t, "#7426")
 	t.Parallel()
 
 	for _, runtime := range []string{"opencode", "cursor", "grok"} {
@@ -200,9 +202,9 @@ func TestAQueuedHelperInheritsWhenItStarts(t *testing.T) {
 			t.Parallel()
 
 			f := newRequestsFixture(t)
-			f.c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + f.dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 			lead := f.lead("opencode", "build", nil)
 			busy := seeded(t, f.d, f.dir, func(a *wire.Agent) { a.State = wire.AgentStateRunning; a.StartedByAgent = &lead.ID })
+			holdHelperStarts(f.d, true)
 			queued := f.startSession(lead, map[string]any{})
 			if f.d.Store.Agent(queued).State != wire.AgentStateQueued {
 				t.Fatal("not queued")
@@ -211,6 +213,7 @@ func TestAQueuedHelperInheritsWhenItStarts(t *testing.T) {
 				c.change(f, lead.ID, queued)
 			}
 			f.d.change(busy.ID, func(a *wire.Agent) { a.State = wire.AgentStateFinished })
+			holdHelperStarts(f.d, false)
 			f.d.startFromQueue(f.dir)
 			waitFor(t, "the queued helper started", func() bool { return f.d.Store.Agent(queued).State != wire.AgentStateQueued })
 			if f.approves(queued) != c.want {
@@ -225,9 +228,9 @@ func TestAQueuedHelpersChoiceAfterThePassTookItsListIsKept(t *testing.T) {
 	t.Parallel()
 
 	f := newRequestsFixture(t)
-	f.c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + f.dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 	lead := f.lead("opencode", "build", nil)
 	seeded(t, f.d, f.dir, func(a *wire.Agent) { a.State = wire.AgentStateRunning; a.StartedByAgent = &lead.ID })
+	holdHelperStarts(f.d, true)
 	queued := f.startSession(lead, map[string]any{})
 	listed := *f.d.Store.Agent(queued)
 	f.c.call(t, 5, "agents/setClientPermission", map[string]any{"agentID": queued, "mode": "default"})

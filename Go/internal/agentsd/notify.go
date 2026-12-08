@@ -42,7 +42,8 @@ const (
 
 // postedNotice is a notice still posted: withdrawn when its chat is opened, the session
 // goes, or a day passes. Its id is its transcript entry's, so the banner names the line a
-// tap goes to (#2860); to is where its line last said it went. A machine's notice
+// tap goes to (#2860); to is where its line last said it went. A budget's notice (#5523)
+// has no chat: budget is its title. A machine's notice
 // (#3682) has no chat: mount is its volume, and it is withdrawn when the volume climbs
 // back.
 type postedNotice struct {
@@ -52,6 +53,8 @@ type postedNotice struct {
 	raised  wire.Date
 	to      wire.NoticeDevice
 	mount   string
+	// budget is a budget notice's title (#5523): it has no chat either.
+	budget string
 }
 
 // noticeLimits are the person's burst and cool-down, from your layer (#2957, FR-002's new
@@ -172,6 +175,17 @@ func (d *Daemon) noticeNeedsLocked(at time.Time) []wire.Need {
 	var out []wire.Need
 	kept := d.notices[:0]
 	for _, n := range d.notices {
+		if n.budget != "" {
+			if at.Sub(n.raised.Time()) >= noticeLife {
+				continue
+			}
+			kept = append(kept, n)
+			id := n.id
+			out = append(out, wire.Need{ID: wire.NeedID{Notice: &id}, Folder: fileURL(d.Store.Loc.Root, true),
+				Kind: wire.NeedKindNotice, RaisedAt: n.raised,
+				Headline: truncating(wire.Headline{H1: macName(), H2: n.budget, H3: n.h3})})
+			continue
+		}
 		if n.mount != "" {
 			kept = append(kept, n)
 			id := n.id
@@ -279,7 +293,7 @@ func (d *Daemon) notify(id wire.UUID, args map[string]json.RawMessage) (string, 
 // recorded: its chat was opened, so the line is in front of the person already. Nor is a
 // pause or push notice (#4079): no notify line in the chat says it.
 func (d *Daemon) noticeWentTo(id string, to wire.NoticeDevice) {
-	if strings.HasPrefix(id, pauseNoticePrefix) || strings.HasPrefix(id, pushNoticePrefix) {
+	if strings.HasPrefix(id, pauseNoticePrefix) || strings.HasPrefix(id, pushNoticePrefix) || strings.HasPrefix(id, budgetNoticePrefix) {
 		return
 	}
 	d.attentionMu.Lock()

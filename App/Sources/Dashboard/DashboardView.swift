@@ -98,15 +98,11 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Nothing is being worked on").appText(.reading)
-            Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")
-                .appText(.supporting).foregroundStyle(Paper.secondary)
+        ContentUnavailableView("Nothing is being worked on", icon: "rectangle.grid.2x2",
+                               description: Text("The sessions on this Mac show here, one row for each issue or pull request they work on.")) {
             if model.selectedFolderKey != nil {
-                Button("New Session") {
-                    model.composing = true
-                }
-                .buttonStyle(.paperProminent)
+                Button("New session") { model.composing = true }
+                    .buttonStyle(.paperProminent)
             }
         }
         .padding(.top, 40)
@@ -131,7 +127,7 @@ struct DashboardView: View {
                     .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .appText(.supporting)
                 .help(only == section ? "Show every section" : "Show only \(section.title)")
             }
@@ -149,8 +145,6 @@ struct DashboardView: View {
                     DashboardEpicCard(epic: epic) {
                         model.showWorkFromDashboard(WorkPlace(kind: .issue, ref: epic.node.ref), ownWindow: showMainWindow != nil, opening: openWindow)
                     }
-                    // Work off (#6572): there is no page to open.
-                    .allowsHitTesting(model.flags.isOn(.work))
                 }
             }
         }
@@ -256,7 +250,7 @@ struct DashboardMark: View {
             case .queued: Image(icon: "list.number").foregroundStyle(Paper.accent)
             case .paused: Image(icon: "pause.circle").foregroundStyle(Paper.accent)
             case .failed: Image(icon: "xmark.circle").foregroundStyle(StateTint.failure.style(or: .secondary))
-            case .done: Image(icon: "checkmark").foregroundStyle(Paper.accent)
+            case .done: Image(icon: "checkmark").foregroundStyle(StateTint.vouched.style(or: .secondary))
             }
         }
         .frame(width: 16 * scale, height: 16 * scale)
@@ -297,7 +291,7 @@ private struct DashboardEpicCard: View {
             .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .help("Open epic #\(epic.number)")
     }
 }
@@ -382,14 +376,13 @@ private struct DashboardRow: View {
 
     @ViewBuilder
     private var title: some View {
-        // With Work off (#6572) an item has no page to open.
-        if model.flags.isOn(.work), let node = item.node {
+        if let node = item.node {
             Button { open(node) } label: { Text(item.title).lineLimit(1) }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help("Open \(item.refText ?? item.title) in Work")
         } else if item.subject == .session, let session = item.sessions.first {
             Button { model.openSessionFromDashboard(session.agent.id, ownWindow: showMainWindow != nil, opening: openWindow) } label: { Text(item.title).lineLimit(1) }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help("Open its chat")
         } else {
             Text(item.title).lineLimit(1)
@@ -418,9 +411,9 @@ private struct DashboardPullChip: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-        if model.flags.isOn(.work), let node = pr.node {
+        if let node = pr.node {
             Button { open(node) } label: { chip }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .help(help)
         } else {
             chip.help(help)
@@ -475,7 +468,7 @@ private struct DashboardSessionLine: View {
             .appText(.fine)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .padding(.leading, 24)
         .help("Open its chat")
     }
@@ -564,7 +557,6 @@ private struct DashboardApprovalCard: View {
             }
         } decline: {
             AskDecline("Open pull request", action: open)
-                .disabled(!model.flags.isOn(.work))
         } buttons: {
             Button { approve() } label: {
                 HStack(spacing: 6) {
@@ -668,8 +660,8 @@ private struct DashboardRowActions: View {
             menu
         }
         .foregroundStyle(Paper.secondary)
-        .confirmationDialog(stoppable.count == 1 ? "Stop this session?" : "Stop \(stoppable.count) sessions?",
-                            isPresented: $confirmingStop) {
+        .heldAlert(stoppable.count == 1 ? "Stop this session?" : "Stop \(stoppable.count) sessions?",
+                   isPresented: $confirmingStop) {
             Button("Stop", role: .destructive) {
                 Task { for agent in stoppable { await model.stop(agent.id) } }
             }
@@ -677,7 +669,7 @@ private struct DashboardRowActions: View {
         } message: {
             Text("\(item.title) stops where it is. You can send a message to carry on.")
         }
-        .confirmationDialog("Archive this work?", isPresented: $confirmingArchive) {
+        .heldAlert("Archive this work?", isPresented: $confirmingArchive) {
             Button("Archive") { Task { await model.archive(sessions: archivable, workflows: []) } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -689,7 +681,7 @@ private struct DashboardRowActions: View {
         Button(action: run) {
             Image(icon: icon).frame(width: 22, height: 22).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperIconButton()
         .help(help)
         .accessibilityLabel(name)
     }
@@ -777,7 +769,7 @@ private struct DashboardPeek: View {
                 }
                 .buttonStyle(.paper)
                 Button(action: close) { Image(icon: "xmark").frame(width: 22, height: 22) }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .help("Close the drawer")
                     .accessibilityLabel("Close")
             }

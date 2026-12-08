@@ -11,10 +11,21 @@ enum MenuKeys {
     static let newBackgroundSession = KeyboardShortcut("n", modifiers: [.command, .shift])
     /// New Meeting (#7585): ⇧⌘M is New Machine…, so ⌃⌘M.
     static let newMeeting = KeyboardShortcut("m", modifiers: [.command, .control])
-    static let addFolder = KeyboardShortcut("o")
+    /// Add Folder…: ⇧⌘A with project windows on (#8736, the design system's keys), where ⌘O
+    /// is Open Project… (#8732); else ⌘O.
+    static func addFolder(projectWindows: Bool) -> KeyboardShortcut {
+        projectWindows ? KeyboardShortcut("a", modifiers: [.command, .shift]) : KeyboardShortcut("o")
+    }
     static let cloneFolder = KeyboardShortcut("o", modifiers: [.command, .shift])
-    /// New App… (#5132): Let's build your idea, again.
-    static let newApp = KeyboardShortcut("a", modifiers: [.command, .shift])
+    /// Window ▸ Welcome to Dragon Rider (#8733), with project windows on.
+    static let welcome = KeyboardShortcut("1", modifiers: [.command, .shift])
+    /// File ▸ Open Project… (#8732), with `project-windows` on, where Add Folder… is ⇧⌘A.
+    static let openProject = KeyboardShortcut("o")
+    /// New App… (#5132): Let's build your idea, again. No key with project windows on: ⇧⌘A
+    /// is Add Folder… there (#8736).
+    static func newApp(projectWindows: Bool) -> KeyboardShortcut? {
+        projectWindows ? nil : KeyboardShortcut("a", modifiers: [.command, .shift])
+    }
     static let findInChat = KeyboardShortcut("f")
     /// Find Session stays on ⌥⌘F for one release, then goes: ⌘K finds sessions (#4787).
     static let findSession = KeyboardShortcut("f", modifiers: [.command, .option])
@@ -75,11 +86,11 @@ enum CommandMenuItems {
     private static func folderID(_ key: FolderKey) -> String { "\(key.host)|\(key.folder.path)" }
 
     static func workItems(_ model: AppModel, _ kind: WorkList.Kind) -> [CommandFinder.Item] {
-        model.flags.isOn(.work) ? CommandMenuWork.items(model.workLists, kind) : []
+        CommandMenuWork.items(model.workLists, kind)
     }
 
     static func repos(_ model: AppModel) -> [String] {
-        model.flags.isOn(.work) ? CommandMenuWork.repos(model.workLists) : []
+        CommandMenuWork.repos(model.workLists)
     }
 
     /// What choosing an item that is not an action does: open it.

@@ -108,3 +108,49 @@ func TestTheMarkHoldsBeforeItChangesBack(t *testing.T) {
 		t.Fatalf("a tool undone inside the hold was shown: %q", s)
 	}
 }
+
+// A showTool whose timer fired before a newer timer was set does nothing: the newer timer's
+// title has not held for toolSettle (#8912, tla/RunningToolBugStaleShow.cfg). Before, the
+// stale showTool found want equal to the newer target and showed it at once.
+func TestAStaleShowToolShowsNothing(t *testing.T) {
+	oldSettle, oldHold := toolSettle, markHold
+	toolSettle, markHold = time.Hour, 0 // no timer fires by itself: the test fires them
+	t.Cleanup(func() { toolSettle, markHold = oldSettle, oldHold })
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) { a.State, a.EndedReason = wire.AgentStateRunning, nil })
+	l := d.live(a.ID)
+	tool := func(id, title, status string) wire.ToolCall {
+		return wire.ToolCall{ToolCallID: &id, Title: title, Status: &status}
+	}
+	shown := func() string {
+		if r := d.Store.Agent(a.ID).RunningTool; r != nil {
+			return *r
+		}
+		return ""
+	}
+	gen := func() uint64 {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.tools.gen
+	}
+
+	l.noteToolCall(tool("1", "ls", "in_progress"), true)
+	stale := gen()                                               // this timer fires, and its showTool waits for the lock
+	l.noteToolCall(tool("2", "git status", "in_progress"), true) // just begun
+	l.showTool(stale)
+	if s := shown(); s != "" {
+		t.Fatalf("a stale timer showed %q before it held", s)
+	}
+	// The same title back as a newer timer's target: still not shown by the stale one.
+	l.noteToolCall(tool("2", "git status", "completed"), false)
+	l.noteToolCall(tool("3", "ls", "in_progress"), true)
+	l.showTool(stale)
+	if s := shown(); s != "" {
+		t.Fatalf("a stale timer showed %q before it held", s)
+	}
+	l.showTool(gen()) // the newest timer, once toolSettle has passed
+	if s := shown(); s != "ls" {
+		t.Fatalf("the newest timer showed %q, want ls", s)
+	}
+}

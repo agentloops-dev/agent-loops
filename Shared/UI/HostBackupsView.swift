@@ -52,7 +52,7 @@ struct HostBackupsView: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(hostName) can’t be asked now: \(error.localizedDescription)"
+            failure = "\(hostName) cannot be asked now: \(error.localizedDescription)"
         }
     }
 

@@ -15,6 +15,7 @@ import { providerManaged, withoutJoin } from "../people";
 import { orgNames } from "../signIn";
 import { withoutRequest } from "../channelLinks";
 import { withoutSignIn } from "../signIn";
+import { answersRequest } from "../console";
 import type { Store } from "../store";
 import { takeMoves } from "../controlMove";
 import * as controlCapacity from "../controlPlaneMachine";
@@ -252,11 +253,11 @@ export const controlPlaneMethods = {
     // An admin's own decided ones come too, for Settings ▸ Policy: the Console has the waiting ones.
     this.governanceRequests.value = listed.filter((r) => r.state === "waiting");
   },
-  /** An admin's Ask for More requests of today waiting (#3262); a member, or a control plane before them, has none. */
+  /** The Ask for More requests this person answers, waiting: an admin's of today (#3262), and a budget holder's of
+   * their budgets (#5528); a control plane before them has none. The control plane sends a member their own too. */
   async loadBudgetRequests(this: Store): Promise<void> {
-    const admin = this.people.value?.admin ?? false;
-    const listed = admin ? await this.link.call("policy/requests", {}).then((l) => l.requests, () => []) : [];
-    this.budgetRequests.value = listed.filter((r) => r.state === "waiting");
+    const listed = this.people.value ? await this.link.call("policy/requests", {}).then((l) => l?.requests ?? [], () => []) : [];
+    this.budgetRequests.value = listed.filter((r) => answersRequest(this.people.value, r));
   },
   /** An admin's SCIM removals waiting (#1002, #2436); a member, or a control plane before SCIM, has none. */
   async loadRemoveRequests(this: Store): Promise<void> {

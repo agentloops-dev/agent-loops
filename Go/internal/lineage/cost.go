@@ -23,6 +23,9 @@ const (
 	// KindRepo is a rollup's node only: a repo or tracker, as LineageCostNode.repo names it.
 	// It was project; a project is now only the record many folders join (#3275).
 	KindRepo = "repo"
+	// KindEpic and KindFeature are spend rollups over the work stamped at banking.
+	KindEpic    = "epic"
+	KindFeature = "feature"
 )
 
 // Wasted says a PR's cost is waste: closed without a merge, or a merged revert.
@@ -125,6 +128,21 @@ func Rollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.LineageCostR
 		if in[n.Node] {
 			addToRollup(&r, n, of)
 		}
+	}
+	finishRollup(&r)
+	return r
+}
+
+// InitiativeRollup adds up nodes whose spend was charged to of. The caller has
+// already selected the shares of each node that belong to the initiative.
+func InitiativeRollup(nodes []wire.LineageCostNode, of wire.LineageNode) wire.LineageCostRollup {
+	r := emptyRollup(of)
+	own := of
+	if of.Kind == KindEpic {
+		own.Kind = KindIssue
+	}
+	for _, n := range nodes {
+		addToRollup(&r, n, own)
 	}
 	finishRollup(&r)
 	return r

@@ -29,7 +29,7 @@ test("a wait only the person can settle says what it asks of them (#3147)", () =
   assert.equal(status.needsYouLine({ ...agent, eventWait: { ...wait, serverEvents: undefined, patterns: [{ name: "issue.assigned", filters: {} }] } }),
     "Issue assigned");
   assert.equal(status.needsYouLine({ ...agent, eventWait: { ...wait, ending: { timedOut: {} } } }), null);
-  assert.equal(status.statusWords({ ...agent, report: { outcome: "needs_answer" } }), "Waiting on your answer");
+  assert.equal(status.statusWords({ ...agent, report: { outcome: "needs_answer" } }), "Needs you");
 });
 
 test("a runtime error says what the runtime said (#8308)", () => {

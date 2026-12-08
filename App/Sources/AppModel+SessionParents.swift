@@ -60,18 +60,13 @@ final class ParentTreeCache {
 }
 
 /// A session under a lead or a director (#7539, epic #7535, spec 7535): the picker in New
-/// Session, the drag in the sidebar and Move Under Lead…, all behind the per-person flag
-/// `session-parents`. The daemon makes the checks again and is the one that is true; the Mac
+/// Session, the drag in the sidebar and Move Under Lead…, for everyone (#8900). The daemon makes the checks again and is the one that is true; the Mac
 /// refuses what its cache can see first, and moves the row at once.
 extension AppModel {
-    /// The flag is on for this person: the controls and the nesting by parent show. The flag
-    /// `session-refs` (#7938) turns them on too, with any live session as a parent.
-    var sessionParentsOn: Bool { flags.isOn(.sessionParents) || sessionRefsOn }
-
     /// Whether this session can be moved under a lead now: not archived, on a host that says
     /// `agents.parent/1` and answers.
     func canSetParent(_ agent: Agent) -> Bool {
-        sessionParentsOn && agent.state != .archived && agent.purpose == nil
+        agent.state != .archived && agent.purpose == nil
             && self.agent(agent.id, has: Capability.agentsParent1) && !hostUnreachable(agent.host)
     }
 
@@ -103,15 +98,15 @@ extension AppModel {
 
     /// The lead New Session has chosen, while it is still a live lead on the form's host.
     var draftLead: Agent? {
-        guard sessionParentsOn, let id = draftParentID, let lead = work.agent(id),
+        guard let id = draftParentID, let lead = work.agent(id),
               sessionRefsOn ? SessionParents.isEligibleParent(lead) : SessionParents.isLead(lead),
               lead.host == draftHost else { return nil }
         return lead
     }
 
-    /// Whether New Session offers the Lead chip: the flag, a host that says it, and a lead.
+    /// Whether New Session offers the Lead chip: a host that says it, and a lead.
     var offersDraftLead: Bool {
-        sessionParentsOn && host(draftHost, has: Capability.agentsParent1)
+        host(draftHost, has: Capability.agentsParent1)
             && agents.contains { $0.host == draftHost && (sessionRefsOn ? SessionParents.isEligibleParent($0) : SessionParents.isLead($0)) }
     }
 

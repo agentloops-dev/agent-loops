@@ -12,7 +12,7 @@ the App Store. Pushing a version tag on main publishes a release. The tag starts
 `release` workflow, which:
 
 - builds Dragon Rider, with agentsd and agents-control inside it;
-- signs it with Developer ID and puts `Dragon Rider.app` in `Agent-Loops-<version>.dmg`.
+- signs it with Developer ID and puts `Dragon Rider.app` in `Dragon-Rider-<version>.dmg`.
   It notarizes and staples the disk image.
 - staples the same app and zips it as `Agent-Loops-<version>.zip`, for Macs that cannot
   mount a disk image;
@@ -41,7 +41,7 @@ the App Store. Pushing a version tag on main publishes a release. The tag starts
   runs the new copy; a host with neither does not update itself. A new copy that does not
   stay up gives `bin/current` back to the old one. Keep the tarball's names flat, as the
   server folder's;
-- creates the release, titled **Agent Loops <version>**, with these files and a
+- creates the release, titled **Dragon Rider <version>**, with these files and a
   `SHA256SUMS`, which its `sign` job signs as `SHA256SUMS.sig`. Agent Loops on a Mac updates itself from them (#2178): agentsd downloads
   `SHA256SUMS` and `Agent-Loops-<version>.zip`, first from its control plane
   (`GET /v1/releases/<version>/<file>`), and from the public releases
@@ -51,6 +51,8 @@ the App Store. Pushing a version tag on main publishes a release. The tag starts
   from there the first time a machine asks, checks it against that release's `SHA256SUMS`,
   keeps it in its releases folder (`AGENTS_CONTROL_RELEASES`, or `releases` in its
   `--home`), and keeps only its own release and the one before it (#5786).
+  `deploy/compose.public.yaml` and `deploy/compose.hosted.yaml` set
+  `AGENTS_CONTROL_RELEASES` to `/data/releases`, in the data volume (#8835).
   `AGENTS_RELEASE_DOWNLOADS` replaces both sources, for a test or a mirror. It checks the sum, then
   the app's signature (the same team and identifier), its notarisation and its
   `CFBundleShortVersionString`. Keep these names. Keep the app in
@@ -301,6 +303,11 @@ A control plane passes `SHA256SUMS.sig` on as it is. One with no internet serves
 in its releases folder: put `SHA256SUMS`, `SHA256SUMS.sig` and the Linux tarballs in
 `<releases folder>/<version>/`.
 
+Set `AGENTS_CONTROL_RELEASE_VERSION` to a stable version such as `0.20.0` to offer that
+host release from a development control plane. The Google Cloud deploy scripts use the
+last release tag for a development build by default. A stable build offers its own release
+unless you set this variable.
+
 ### A mirror, or your own build
 
 `AGENTS_RELEASE_DOWNLOADS` changes only where the files come from. Their signature is
@@ -334,7 +341,7 @@ host's log says why. `install.sh` stops on the same files.
 Developer ID identity in your keychain, and `ASC_KEY_ID`,
 `ASC_ISSUER_ID` and `ASC_KEY_PATH` set. It needs the Linux agentsd in `App/Resources/servers`,
 from `scripts/build-linux-agentsd.sh`, and Go installed (`brew install go`) for the Go
-programs Agent Loops carries. It writes `Agent-Loops-0.2.0.dmg`, `Agent-Loops-0.2.0.zip`,
+programs Agent Loops carries. It writes `Dragon-Rider-0.2.0.dmg`, `Agent-Loops-0.2.0.zip`,
 `Agents-0.2.0.zip`, `Agents-Host-0.2.0.zip`, the Linux tarballs and `SHA256SUMS` into `build/release/`.
 
 `scripts/release-host.sh --dry-run 0.2.0` needs none of that. It signs ad hoc and doesn't

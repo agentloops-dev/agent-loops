@@ -159,7 +159,7 @@ struct SettingsWindow: View {
         case .bots: control != nil && model.people.you?.isAdmin == true
         // A machine's list (#7139): the machines are the control plane's.
         case .imageHosts: control != nil
-        // The person's root.sh and setup.sh (#7512), behind the flag machine-scripts.
+        // The person's root.sh and setup.sh (#7512), on a Mac whose host reads them.
         case .machineScripts: model.showsMachineScriptsSettings
         default: true
         }
@@ -207,7 +207,6 @@ struct SettingsWindow: View {
         case .earlyFeatures:
             FormColumn {
                 Form {
-                    ProjectArtifactsSetting()
                     EarlyFeaturesSection(said: model.partsMaturity)
                 }
                 .paperForm()
@@ -224,7 +223,7 @@ struct SettingsWindow: View {
         case .autoDetect:
             if let control { ControlSettingsView(control: control, page: .autoDetect) }
         case .machineScripts:
-            // A window left on it after the flag went off opens This Mac.
+            // A window left on it when this Mac's host cannot read the scripts opens This Mac.
             if model.showsMachineScriptsSettings { FormColumn { MachineScriptsSettingsView() } } else { FormColumn { MacSettingsView() } }
         case .runtimes:
             HStack(spacing: 0) {
@@ -265,7 +264,7 @@ struct SettingsWindow: View {
             // The Console's admin pages the window does not draw open on the web page (#4939).
             FormColumn { OrgPolicyPane(control: model.controlRequests, people: model.people) }
                 .environment(\.openWebPlace, OpenWebPlace { [control] place in
-                    guard let control else { return "The control plane can’t be reached." }
+                    guard let control else { return "The control plane cannot be reached." }
                     return await control.openInBrowser(place: place)
                 })
         }
@@ -371,7 +370,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .machineScripts: "Machine scripts"
         case .runtimes: "Agent Runtimes"
         case .agentConfiguration: "Agent Configuration"
-        case .spending: "Spending"
+        case .spending: "Cost"
         case .resources: "Resources"
         case .browser: BrowserSettingsWords.title
         case .imageHosts: ImageHostsWords.title
@@ -539,13 +538,13 @@ private struct SettingsRail: View {
             HStack(spacing: 8) {
                 Image(icon: each.symbol)
                     .frame(width: 20)
-                    .foregroundStyle(lit ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(each.title).lineLimit(1)
                 Spacer()
                 if warns != nil {
                     Image(icon: "exclamationmark.triangle.fill")
-                        .foregroundStyle(lit ? AnyShapeStyle(.white) : StateTint.failure.style(or: .secondary))
+                        .foregroundStyle(StateTint.failure.style(or: .secondary))
                         .accessibilityHidden(true)
                 }
             }
@@ -603,20 +602,19 @@ struct PageLine<Trailing: View>: View {
 extension PageLine where Trailing == PageCount {
     init(title: String, lit: Bool, count: Int?, action: @escaping () -> Void) {
         self.init(title: title, lit: lit, label: title + (count.map { ", \($0)" } ?? ""), action: action) {
-            PageCount(count: count, lit: lit)
+            PageCount(count: count)
         }
     }
 }
 
-/// A page's count at the end of its line, white on the lit line.
+/// A page's count at the end of its line.
 struct PageCount: View {
     let count: Int?
-    let lit: Bool
 
     var body: some View {
         if let count {
             Text("\(count)").monospacedDigit()
-                .foregroundStyle(lit ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -644,7 +642,7 @@ private struct RuntimePageList: View {
 }
 
 /// One line of the rail. The whole line is the button (memory: a tap on a card never fires),
-/// lit in the accent when chosen, as Agent Configuration's own column was.
+/// drawn as every chosen row is when chosen (`PaperSelectionRow`, #8613): its words stay ink.
 struct RailButton<Content: View>: View {
     let lit: Bool
     let label: String
@@ -655,14 +653,14 @@ struct RailButton<Content: View>: View {
     var body: some View {
         Button(action: action) {
             content
-                .foregroundStyle(lit ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.primary))
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(lit ? Paper.accent : .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .background { if lit { PaperSelectionRow(inset: 0) } }
                 .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         // A button is already one element: `children: .ignore` would swap it for one
         // that cannot be pressed. No Text inside carries a label of its own (memory).
         .accessibilityLabel(label)

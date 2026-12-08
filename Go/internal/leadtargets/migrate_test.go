@@ -124,8 +124,8 @@ func TestEnrollKeepsAPersonsChoice(t *testing.T) {
 	if lead, err := l.Enroll(ctx, issue(1), true, true); err != nil || !lead.Autopilot || lead.AutopilotSet || lead.Session != "" {
 		t.Fatalf("the import: %+v %v", lead, err)
 	}
-	if lead, _, err := l.Lookup(ctx, issue(1)); err != nil || !lead.Autopilot {
-		t.Fatalf("an enrolled issue with no lead: %+v %v", lead, err)
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(1)}); err != nil || answer.Lead == nil || !answer.Lead.Autopilot {
+		t.Fatalf("an enrolled issue with no lead: %+v %v", answer, err)
 	}
 	if lead, err := l.Enroll(ctx, issue(2), false, false); err != nil || lead.Autopilot {
 		t.Fatalf("off on an issue with no record: %+v %v", lead, err)
@@ -133,7 +133,7 @@ func TestEnrollKeepsAPersonsChoice(t *testing.T) {
 	if lead, err := l.Enroll(ctx, issue(1), false, false); err != nil || lead.Autopilot || !lead.AutopilotSet {
 		t.Fatalf("the person's off: %+v %v", lead, err)
 	}
-	if _, ok, _ := l.Lookup(ctx, issue(1)); ok {
+	if answer, err := l.Apply(ctx, "host", Request{Operation: OpLookup, Target: issue(1)}); err != nil || answer.Lead != nil {
 		t.Fatal("a record with no lead and no Autopilot is kept")
 	}
 	if _, err := l.Enroll(ctx, issue(3), true, false); err != nil {

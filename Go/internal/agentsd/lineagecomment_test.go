@@ -73,7 +73,7 @@ func TestAMergedPRSaysWhatItCost(t *testing.T) {
 	setFor(t, &prCommentAfter, time.Hour)
 	d, c := start(t, root)
 	dir := folder(t, c, 1)
-	d.repos = map[string]forgeRepo{dir: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{dir: {"github", "alexec/agents"}})
 	c.call(t, 2, "folders/setPRCostComment", map[string]any{"folder": store.FolderURL(dir), "prCostComment": "cost"})
 	branch := "agents/7-fix"
 	a := seeded(t, d, dir, func(a *wire.Agent) {
@@ -167,7 +167,7 @@ func TestAMergeSaysNothingWhenOff(t *testing.T) {
 	fake := &fakeCommenter{}
 	setFor(t, &prCommenter, fake.comment)
 	dir := folder(t, c, 1)
-	d.repos = map[string]forgeRepo{dir: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{dir: {"github", "alexec/agents"}})
 	d.lineageEvent(wire.Event{Name: "pr.merged", Details: map[string]string{"payload": `{"pr":{"url":"https://github.com/alexec/Agents/pull/3"}}`}})
 	d.lineageSettle(2 * time.Second)
 	d.flushPRComments()

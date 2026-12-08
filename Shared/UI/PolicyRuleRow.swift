@@ -16,6 +16,9 @@ struct PolicyRuleRow: View {
     /// The person's own value for a folder's row (FR-022): nil on your own layer. A folder
     /// row that sets nothing says "Same as yours (<value>)", and a value above it is capped.
     var yourValue: String? = nil
+    /// Set when the project decides this rule on every machine (#8321): the row shows the
+    /// project's value, says so, and has no **Not set**, which would leave the project's as it is.
+    var projectLine: String? = nil
     let set: (JSONValue?) -> Void
 
     @State private var showsSource = false
@@ -27,25 +30,33 @@ struct PolicyRuleRow: View {
             } label: {
                 Text(row.title)
             }
+            if let projectLine {
+                Label(projectLine, icon: "square.stack.3d.up")
+                    .appText(.fine).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let line = rule?.capLine {
                 Label(line, icon: "lock.fill")
                     .appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let rule, isFolder ? PolicyLayersWords.folderIsCapped(rule) : PolicyLayersWords.yoursIsKept(rule) {
+            if projectLine == nil, let rule, isFolder ? PolicyLayersWords.folderIsCapped(rule) : PolicyLayersWords.yoursIsKept(rule) {
                 Text("\(isFolder ? PolicyLayersWords.cappedByYours : PolicyLayersWords.keptNotUsed). \(rule.words) applies.")
                     .appText(.fine).foregroundStyle(.secondary)
             }
-            Button(PolicyLayersWords.whereFrom) { showsSource = true }
-                .buttonStyle(.borderless)
-                .appText(.fine)
-                .disabled(rule == nil)
-                .popover(isPresented: $showsSource) {
-                    // A popover on the iPhone too, not a sheet: it is a short list.
-                    if let rule { PolicySourcePopover(row: row, rule: rule).presentationCompactAdaptation(.popover) }
-                }
+            if projectLine == nil { sourceButton }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var sourceButton: some View {
+        Button(PolicyLayersWords.whereFrom) { showsSource = true }
+            .paperLink()
+            .appText(.fine)
+            .disabled(rule == nil)
+            .popover(isPresented: $showsSource) {
+                if let rule { PolicySourcePopover(row: row, rule: rule).presentationCompactAdaptation(.popover) }
+            }
     }
 
     @ViewBuilder
@@ -73,6 +84,10 @@ struct PolicyRuleRow: View {
             menu([.bool(true), .bool(false)]) { $0.boolValue == false ? "Off" : "On" }
         case .toggle:
             Toggle(row.title, isOn: Binding(get: { yours?.boolValue ?? true }, set: { set(.bool($0)) }))
+                #if os(macOS)
+                .toggleStyle(.switch)
+                .accessibilityLabel(row.title)
+                #endif
                 .labelsHidden()
                 .disabled(!editable)
         case .list:
@@ -84,21 +99,33 @@ struct PolicyRuleRow: View {
     }
 
     /// The most a layer above allows: a value over it is looser, so the stepper stops there.
-    private var capLimit: Int { rule?.cap?.intValue ?? Int.max }
+    private var capLimit: Int {
+        let maximum = row.rule == "helpers.mostNotArchived" ? 1000 : Int.max
+        return min(rule?.cap?.intValue ?? maximum, maximum)
+    }
 
     /// What the rule is when nothing sets it, read from its words ("5"), or 1.
-    private var defaultCount: Int { min(Int(row.unset) ?? 1, capLimit) }
+    private var defaultCount: Int {
+        let effective = row.rule == "helpers.mostNotArchived" ? rule?.value?.intValue : nil
+        return min(effective ?? Int(row.unset) ?? 1, capLimit)
+    }
+
+    private var countLabel: String {
+        if let value = yours?.intValue { return PolicyLayersWords.count(row.rule, value) }
+        if row.rule == "helpers.mostNotArchived", isFolder { return notSetWords }
+        return "\(notSetWords) (\(row.unset))"
+    }
 
     /// A whole number to step or type, from 1 to the cap, and **Not set** to leave it to the layers
     /// above and the default.
     private var countStepper: some View {
         HStack(spacing: 8) {
-            if yours != nil {
-                Button(notSetWords) { set(nil) }.buttonStyle(.borderless).appText(.fine)
+            if yours != nil, projectLine == nil {
+                Button(notSetWords) { set(nil) }.paperLink().appText(.fine)
             }
             Stepper(value: Binding(get: { yours?.intValue ?? defaultCount },
                                    set: { set(.int($0)) }), in: 1...capLimit) {
-                Text(yours?.intValue.map { PolicyLayersWords.count(row.rule, $0) } ?? "\(notSetWords) (\(row.unset))")
+                Text(countLabel)
                     .monospacedDigit()
             }
             .fixedSize()

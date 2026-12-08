@@ -75,7 +75,7 @@ public enum TimeKind: String, Codable, CaseIterable, Sendable, Hashable, Identif
         case .agent: "Agent"
         case .tools: "Tools"
         case .others: "Waiting on others"
-        case .person: "Waiting for you"
+        case .person: "Needs you"
         }
     }
 }

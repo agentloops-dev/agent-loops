@@ -19,6 +19,7 @@ struct MachinesListPage: View {
     @State private var counts: DaemonAPI.MachineCounts?
     @State private var readAt: Date?
     @State private var problem: String?
+    @State private var failedCursor: String?
     @State private var loading = false
     @State private var picked: Set<MachineRef> = []
     @State private var working = false
@@ -42,9 +43,16 @@ struct MachinesListPage: View {
             if !labels.isEmpty { chipRow(labels) }
             if !selected.isEmpty { bulkBar }
             if let problem {
-                Text(problem).appText(.supporting).foregroundStyle(StateTint.failure.style(or: .secondary))
+                PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
+                    Button("Retry") { Task { await read(choice, cursor: failedCursor) } }
+                        .disabled(loading)
+                }
             }
-            table
+            if rows.isEmpty, problem == nil, readAt != nil {
+                emptyState
+            } else {
+                table
+            }
             footer
         }
         .padding(24)
@@ -63,8 +71,7 @@ struct MachinesListPage: View {
         }
         // A selected machine that is no longer in the list is let go.
         .onChange(of: rows.map(\.id)) { _, ids in picked.formIntersection(ids) }
-        .confirmationDialog(stopTitle, isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
-                            titleVisibility: .visible) {
+        .heldAlert(stopTitle, isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) {
             Button("Stop") { if let hosts = stopping?.hosts { Task { await stopConfirmed(hosts) } } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -72,9 +79,8 @@ struct MachinesListPage: View {
                 Text("\(MachineRow.list(names)) \(names.count == 1 ? "is" : "are") working there. Stopping the machines stops them.")
             }
         }
-        .confirmationDialog(MachineBulkActions.deleteTitle(deleting?.hosts.count ?? 0),
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible) {
+        .heldAlert(MachineBulkActions.deleteTitle(deleting?.hosts.count ?? 0),
+                   isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) { if let hosts = deleting?.hosts { Task { await deleteConfirmed(hosts) } } }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -173,7 +179,7 @@ struct MachinesListPage: View {
             }
             if choice.narrowed {
                 Button("Clear Filters") { choice = choice.cleared }
-                    .buttonStyle(.link)
+                    .buttonStyle(.paper)
             }
         }
     }
@@ -192,7 +198,8 @@ struct MachinesListPage: View {
             }
         }
         .accessibilityIdentifier("machine-filter-\(filter.rawValue)")
-        .frame(maxWidth: 156)
+        // Its own width: a cap cut the chosen value short ("DigitalO…", #8387); the row scrolls sideways.
+        .fixedSize()
     }
 
     /// Older control planes include reserved machine properties in their label counts.
@@ -228,16 +235,19 @@ struct MachinesListPage: View {
                 Task { await start(actions.start.map(\.id)) }
             }
             .disabled(working || actions.start.isEmpty)
+            .buttonStyle(.paper)
             Button(MachineBulkActions.label("Stop", reached: actions.stop.count, selected: selected.count)) {
                 Task { await stop(actions.stop.map(\.id)) }
             }
             .disabled(working || actions.stop.isEmpty)
+            .buttonStyle(.paper)
             Button(MachineBulkActions.label("Delete…", reached: actions.delete.count, selected: selected.count)) {
                 Task { await askDelete(actions.delete) }
             }
             .disabled(working || actions.delete.isEmpty)
+            .buttonStyle(.paper)
             Button("Clear Selection") { picked = [] }
-                .buttonStyle(.link)
+                .buttonStyle(.paper)
             Spacer()
         }
         .accessibilityElement(children: .contain)
@@ -281,23 +291,25 @@ struct MachinesListPage: View {
             if let id = ids.first, ids.count == 1 { model.machinePage = id }
         }
         .overlay {
-            if rows.isEmpty {
-                if readAt == nil {
-                    Text("Loading…").appText(.supporting).foregroundStyle(.secondary)
-                } else {
-                    ContentUnavailableView {
-                        Label(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer")
-                    } actions: {
-                        if choice.narrowed {
-                            Button("Clear Filters") { choice = choice.cleared }
-                        }
-                        Button("Add a Machine…") { requests.folderSheet = .addMachine }
-                    }
-                }
+            if rows.isEmpty, problem == nil, readAt == nil {
+                VStack(alignment: .leading) { WorkPlaceholderRows() }
+                    .padding()
             }
         }
         .accessibilityLabel("Machines")
         .frame(minHeight: 160, maxHeight: .infinity)
+    }
+
+    /// No rows once read: drawn in the table's place, not over it, so no table stripes cross the words and
+    /// VoiceOver reads them and their actions (#8387).
+    private var emptyState: some View {
+        ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
+            if choice.narrowed {
+                Button("Clear Filters") { choice = choice.cleared }
+            }
+            Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
+        }
+        .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -331,7 +343,7 @@ struct MachinesListPage: View {
                 Button(MachineListChoice.showMoreWords(shown: rows.count, total: total)) {
                     Task { await read(choice, cursor: next) }
                 }
-                .buttonStyle(.link)
+                .paperLink()
                 .disabled(loading)
             }
         }
@@ -399,17 +411,19 @@ struct MachinesListPage: View {
     // MARK: Reading
 
     private func read(_ asked: MachineListChoice, cursor: String? = nil) async {
-        guard let control = model.controlRequests else {
-            problem = "The control plane can’t be reached."
-            return
-        }
         serial += 1
         let mine = serial
+        guard let control = model.controlRequests else {
+            loading = false
+            failedCursor = cursor
+            problem = "The control plane cannot be reached."
+            return
+        }
         loading = true
         defer { if mine == serial { loading = false } }
         do {
             let answer = try await control.call(DaemonAPI.Method.hostsList, asked.query(cursor: cursor))
-            guard mine == serial else { return }
+            guard mine == serial, !Task.isCancelled else { return }
             if answer.arrayValue != nil {
                 // A control plane before machines/2: every machine, filtered and cut here.
                 let all = try answer.decode([DaemonAPI.ControlMachine].self)
@@ -430,9 +444,15 @@ struct MachinesListPage: View {
             readAt = Date()
             problem = nil
         } catch let error as JSONRPCError {
-            if mine == serial { problem = HostProblem.controlRefusal(error) }
+            if mine == serial, !Task.isCancelled {
+                failedCursor = cursor
+                problem = HostProblem.controlRefusal(error)
+            }
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial, !Task.isCancelled {
+                failedCursor = cursor
+                problem = "The control plane cannot be reached."
+            }
         }
     }
 

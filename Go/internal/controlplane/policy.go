@@ -19,6 +19,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/policylayers"
+	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -51,7 +52,6 @@ const (
 	mostPolicyNote     = 500
 	mostPolicyDailyUSD = 1_000_000
 	mostPolicyTokens   = 1_000_000_000_000
-	mostPolicyHelpers  = 1000
 	policyVersionsKept = 100
 	// policyVersionAge is how long a version is kept after the next one replaced it (#6765).
 	policyVersionAge    = 90 * 24 * time.Hour
@@ -141,6 +141,21 @@ func (m *Methods) policyMethod(ctx context.Context, method string, params json.R
 			return nil, err
 		}
 		return policyViewFor(kept.policy, user), nil
+	}
+	if method == "policy/raise" {
+		// A budget's holder approves more of it (#5528); a person's budget a day is an admin's.
+		if request, err := require[wire.PolicyRaiseRequest](params, "PolicyRaiseRequest"); err == nil && request.Amount != nil {
+			actor := m.s.actorFor(from.Client)
+			actor.User = user
+			if request.Request == nil {
+				return nil, fail(invalidParams, "Say which request the amount answers.")
+			}
+			answered, err := m.s.answerBudgetAsk(ctx, actor, *request.Request, request.Amount, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			return wire.PolicyKept{Request: &answered}, nil
+		}
 	}
 	if !m.s.isAdmin(user) {
 		return nil, fail(notPermitted, "Only an admin can see or change the organisation's policy.")
@@ -255,6 +270,7 @@ func (m *Methods) policyRaise(ctx context.Context, params json.RawMessage, actor
 	if err != nil {
 		return nil, err
 	}
+	m.s.auditAs(actor, "policy/raise", "today's budget for "+m.s.shownPerson(request.User))
 	// The person's Ask for More of today, if they asked (#3262), is answered by it.
 	m.s.raisedFor(ctx, actor, raised, time.Now())
 	return kept, nil
@@ -349,10 +365,8 @@ func checkPolicy(p wire.OrgPolicy) error {
 		}
 	}
 	if h := p.Helpers; h != nil {
-		for _, n := range []*int64{h.MostRunning, h.MostNotArchived, h.MostQueued} {
-			if n != nil && (*n < 0 || *n > mostPolicyHelpers) {
-				return fail(invalidParams, "A helper limit is from 0 to %d.", mostPolicyHelpers)
-			}
+		if total := h.MostNotArchived; total != nil && (*total < 0 || *total > sessionadmission.MaxSessions) {
+			return fail(invalidParams, "A helper limit is from 0 to %d.", sessionadmission.MaxSessions)
 		}
 	}
 	if e := p.Environment; e != nil {

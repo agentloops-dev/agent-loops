@@ -82,8 +82,7 @@ func TestBroadcastMatches(t *testing.T) {
 }
 
 // A labelled workflow's run with deliver: next-turn starts no session and queues nothing:
-// the matching session hears it once, with its next turn. With the flag off it sends nothing
-// and says why.
+// the matching session hears it once, with its next turn.
 func TestLabelledWorkflowSendsAtTheNextTurn(t *testing.T) {
 	t.Parallel()
 
@@ -102,16 +101,6 @@ func TestLabelledWorkflowSendsAtTheNextTurn(t *testing.T) {
 
 	var s wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 2, "workflows/run", map[string]any{"folder": url, "workflowID": "stop"}), &s)
-	if s.LastOutcome == nil || s.LastOutcome.Refused == nil || s.LastOutcome.Refused.Value.Unreadable == nil ||
-		s.LastOutcome.Refused.Value.Unreadable.Value != errLabelledWorkflowsOff.Message {
-		t.Fatalf("flag off: %+v", s.LastOutcome)
-	}
-	if d.broadcastTurnText(lane.ID) != "" {
-		t.Fatal("sent with the flag off")
-	}
-
-	c.call(t, 3, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
-	mustUnmarshal(t, c.call(t, 4, "workflows/run", map[string]any{"folder": url, "workflowID": "stop"}), &s)
 	if s.LastOutcome != nil || s.LastFiredAt == nil || len(s.Broadcasts) != 1 || s.Broadcasts[0].Reachable != 1 || s.Broadcasts[0].Read != 0 {
 		t.Fatalf("%+v %+v", s.LastOutcome, s.Broadcasts)
 	}
@@ -159,7 +148,6 @@ func TestLabelledWorkflowWakeSaysWhoWasNotTold(t *testing.T) {
 	url := store.FolderURL(dir)
 	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: wake\n---\nLook at main.\n")
 	approveAll(t, c, url)
-	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 	label := []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
 	stopped := seeded(t, d, dir, func(a *wire.Agent) { a.Labels, a.State = label, wire.AgentStateStopped })
 	asking := seeded(t, d, dir, func(a *wire.Agent) { a.Labels, a.State = label, wire.AgentStateWaitingOnUser })
@@ -193,7 +181,6 @@ func TestLabelledWorkflowSteerToIdleSessionsWritesOnce(t *testing.T) {
 	url := store.FolderURL(dir)
 	writeLabelledWorkflow(t, dir, "steer", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: steer\n---\nPush nothing new.\n")
 	approveAll(t, c, url)
-	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 	label := []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
 	idle := make([]wire.Agent, 25)
 	for i := range idle {
@@ -235,7 +222,6 @@ func TestLabelledWorkflowWakeAndTurnTellOnce(t *testing.T) {
 	url := store.FolderURL(dir)
 	writeLabelledWorkflow(t, dir, "wake", "---\nagent: labelled\nto:\n  labels: lane\ndeliver: wake\n---\nLook at main.\n")
 	approveAll(t, c, url)
-	c.call(t, 2, "preferences/set", map[string]any{labelledWorkflowsFlag: true})
 	lane := seeded(t, d, dir, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "lane", Owner: wire.SessionLabelOwnerAgent}}
 	})

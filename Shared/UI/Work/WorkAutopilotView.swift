@@ -173,7 +173,7 @@ struct WorkAutopilotPage: View {
                     let words = WorkNext.activityItem(item.entry)
                     if let ref = item.entry.ref, words != "main", !words.isEmpty {
                         Button(words) { model.showWork(WorkPlace(kind: .issue, ref: ref)) }
-                            .buttonStyle(.borderless)
+                            .paperLink()
                     } else {
                         Text(words)
                     }
@@ -189,7 +189,7 @@ struct WorkAutopilotPage: View {
                         } else if let session = item.entry.session, model.workSessionState(session) != nil {
                             // Only a session this app has (#8273): the web leaves the link out the same way.
                             Button(WorkNext.sessionTitle) { openSession(session) }
-                                .buttonStyle(.borderless)
+                                .paperLink()
                                 .help("Open the session Autopilot started")
                         }
                     }

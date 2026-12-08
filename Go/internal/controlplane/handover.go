@@ -165,6 +165,7 @@ func (s *Service) handoverAnswer(method string, params json.RawMessage) (any, er
 		}
 		s.methods.setFrozen(false)
 		s.phase.set(phaseServing)
+		s.clearHanding()
 		s.log("unfrozen: the handover was called off")
 		return s.handoverStatus(), nil
 	case "handover/stop":
@@ -182,7 +183,9 @@ func (s *Service) handoverAnswer(method string, params json.RawMessage) (any, er
 	case "handover/forward":
 		return s.handoverForward(phase, p)
 	case "handover/take":
-		return s.handoverTake(ctx, phase)
+		return s.handoverTake(ctx)
+	case "handover/refuse":
+		return s.handoverRefuse(ctx)
 	}
 	return nil, fail(methodNotFound, "%s is not part of a handover.", method)
 }
@@ -378,6 +381,7 @@ func (s *Service) handoverWithdraw(phase string) (any, error) {
 	}
 	s.methods.setFrozen(false)
 	s.phase.set(phaseServing)
+	s.clearHanding()
 	return s.handoverStatus(), nil
 }
 
@@ -410,6 +414,7 @@ func (s *Service) handoverForward(phase string, p handoverParams) (any, error) {
 	if err := s.markForwarding(until); err != nil {
 		return nil, err
 	}
+	s.clearHanding()
 	var urls []string
 	for _, e := range list {
 		urls = append(urls, e.URL)
@@ -419,10 +424,20 @@ func (s *Service) handoverForward(phase string, p handoverParams) (any, error) {
 }
 
 // handoverTake is handover/take: the receiving copy takes over what was copied into it
-// (R16 step 5).
-func (s *Service) handoverTake(ctx context.Context, phase string) (any, error) {
-	if phase != phaseReceiving {
+// (R16 step 5). The took mark is the moment it takes over (#8167): once it is on disk the copy
+// serves, also after a restart, and handover/refuse is refused; a copy that refused takes
+// nothing.
+func (s *Service) handoverTake(ctx context.Context) (any, error) {
+	s.taking.Lock()
+	defer s.taking.Unlock()
+	if s.phase.now() != phaseReceiving {
 		return nil, refuseHandover("Only a receiving copy takes over.")
+	}
+	if refused, err := s.hasMark(ctx, refusedMarkKey); err != nil || refused {
+		if err != nil {
+			return nil, err
+		}
+		return nil, refuseHandover("This copy will not take over: the old copy serves again.")
 	}
 	if object, err := s.cfg.Store.Get(ctx, records.SettingsKey); err != nil || object == nil {
 		return nil, refuseHandover("Nothing has been copied here yet.")
@@ -433,7 +448,13 @@ func (s *Service) handoverTake(ctx context.Context, phase string) (any, error) {
 	if err := s.setEndpoints([]records.Endpoint{s.ownEndpoint()}); err != nil {
 		return nil, err
 	}
+	if err := s.putMark(ctx, tookMarkKey, []byte("{}")); err != nil {
+		return nil, err
+	}
 	s.phase.set(phaseServing)
+	if err := s.cfg.Store.Delete(ctx, receivingMarkKey); err != nil {
+		s.log("the receiving mark could not be removed: " + err.Error())
+	}
 	if s.mesh != nil {
 		s.startMesh()
 	}

@@ -162,7 +162,7 @@ struct FilesPane: View {
                     Label("Back", icon: "chevron.left")
                         .labelStyle(.iconOnly)
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
             } else if root != agent.cwd {
                 Button {
                     state.folder = nil
@@ -170,7 +170,7 @@ struct FilesPane: View {
                     Label("The agent's folder", icon: "house")
                         .labelStyle(.iconOnly)
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .help("The agent's folder")
             }
 
@@ -208,14 +208,14 @@ struct FilesPane: View {
             Button { Task { await model.unpin(path, in: folder) } } label: {
                 Label("Unpin", icon: "pin.fill").labelStyle(.iconOnly)
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .help("Pinned under the folder. Click to unpin it.")
         } else {
             let full = pins.count >= PinLimits.perFolder
             Button { Task { await model.pin(path, in: folder) } } label: {
                 Label("Pin to Folder", icon: "pin").labelStyle(.iconOnly)
             }
-            .buttonStyle(.borderless)
+            .paperIconButton(.borderless)
             .disabled(full)
             .help(full ? "This folder already has \(PinLimits.perFolder) pinned pages, the most it can have. Unpin one first."
                        : "Pin to Folder: under the folder in the sidebar.")
@@ -233,12 +233,11 @@ struct FilesPane: View {
                                  set: { allowed in
                                      if allowed { state.scriptsAllowed.insert(path) } else { state.scriptsAllowed.remove(path) }
                                  })) {
-                Label("Allow scripts", icon: "curlybraces")
-                    .labelStyle(.iconOnly)
+                Text("Scripts")
             }
-            .toggleStyle(.button)
-            .buttonStyle(.borderless)
+            .toggleStyle(.switch)
             .controlSize(.small)
+            .accessibilityLabel("Allow scripts")
             .help(state.scriptsAllowed.contains(path)
                   ? "Scripts run on this page, with no network. Click to stop them."
                   : "Scripts are off on this page. Click to let them run, with no network.")
@@ -314,9 +313,9 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(.secondary)
-                                Button("Try Again") { reloadListing(of: folder) }
+                                Button("Retry") { reloadListing(of: folder) }
                                     .appText(.fine)
-                                    .buttonStyle(.link)
+                                    .buttonStyle(.paper)
                             }
                             .padding(.leading, indent(depth))
                         }
@@ -381,7 +380,7 @@ struct FilesPane: View {
         .listRowBackground(Group {
             if isMarked {
                 RoundedRectangle(cornerRadius: Paper.Radius.code)
-                    .fill(Paper.accent.opacity(0.18))
+                    .fill(Paper.selection)
                     .padding(.horizontal, 10)
             }
         })
@@ -668,20 +667,12 @@ private struct Gone: View {
     var retry: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(icon: "questionmark.folder")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text(message)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        ContentUnavailableView(message, icon: "questionmark.folder") {
             if let retry {
-                Button("Try Again", action: retry)
+                Button("Retry", action: retry)
                     .padding(.top, 4)
             }
         }
-        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

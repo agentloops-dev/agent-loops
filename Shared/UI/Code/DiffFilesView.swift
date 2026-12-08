@@ -174,7 +174,7 @@ struct DiffFilesView: View {
                         go(to: file.path, proxy)
                     }
                 } label: { listRow(file) }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
                 .accessibilityLabel("\(file.path), \(file.change), \(file.additions) added, \(file.deletions) removed")
             }
@@ -215,7 +215,7 @@ struct DiffFilesView: View {
                     .padding(.horizontal, 8).padding(.bottom, 4)
                 ForEach(diff.files) { file in
                     Button { go(to: file.path, proxy) } label: { listRow(file) }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         .help(file.path)
                         .accessibilityLabel("\(file.path), \(file.change), \(file.additions) added, \(file.deletions) removed")
                 }
@@ -282,7 +282,7 @@ struct DiffFilesView: View {
             .padding(.horizontal, 12).padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .background(Paper.raised)
         // An open file's header and its lines are one card: the header has its top corners.
         .clipShape(Self.top(open))

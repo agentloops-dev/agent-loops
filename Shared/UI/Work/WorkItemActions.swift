@@ -72,7 +72,7 @@ struct WorkMergeBox: View {
                 #if os(iOS)
                 if phone, row.kind == .checks, !checks.isEmpty {
                     Button { checksPage = true } label: { rowView(row) }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         .accessibilityHint("Opens the checks")
                 } else {
                     rowView(row)
@@ -191,7 +191,7 @@ struct WorkMergeBox: View {
                     }
                     .disabled(busy != nil)
                     #if os(iOS)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     #endif
                     if asking, let head = detail.head { requestField(head) }
                 }
@@ -255,7 +255,7 @@ struct WorkMergeBox: View {
                 if busy != nil { ProgressView().controlSize(.small) }
             }
             .disabled(busy != nil)
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .controlSize(.large)
             if asking, let head = detail.head { requestField(head) }
         }
@@ -378,7 +378,7 @@ struct WorkMergeBox: View {
             .accessibilityLabel("More ways to merge")
             .disabled(methods.count < 2 && waits)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.paperProminent)
         .tint(waits ? Paper.accent : WorkLook.Glyph.prOpen.tone.color)
         .fixedSize(horizontal: !full, vertical: true)
     }
@@ -480,13 +480,13 @@ struct WorkFilesChanged: View {
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .background(RoundedRectangle(cornerRadius: Paper.Radius.card).fill(Paper.well))
         } else {
             Button { showFiles() } label: {
                 Label(WorkLook.filesChanged(detail.filesChanged), icon: "doc.on.doc")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .help("The pull request's files changed")
         }
     }
@@ -567,7 +567,7 @@ struct WorkLabelsPicker: View {
                             .padding(.horizontal, 12).padding(.vertical, 5)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .paperIconButton()
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
@@ -739,12 +739,7 @@ private struct WorkLogSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(log.title).appText(.reading).fontWeight(.semibold)
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
+        PaperSheet(title: log.title) {
             ScrollView {
                 Text(log.text)
                     .appText(.code)
@@ -753,10 +748,11 @@ private struct WorkLogSheet: View {
             }
             // `forge/log` gives the end of the log, where a failure says why: open there.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+        } actions: {
+            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
         }
-        .padding(20)
         #if os(macOS)
-        .frame(minWidth: 640, minHeight: 420)
+        .frame(width: Paper.SheetWidth.wide, height: 420)
         #else
         .paperSheet()
         .presentationDetents([.medium, .large])
@@ -799,7 +795,7 @@ struct WorkChecksPage: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     .controlSize(.large)
                     .disabled(busy != nil)
                 }
@@ -849,12 +845,12 @@ struct WorkChecksPage: View {
         .contentShape(Rectangle())
         if logs {
             Button { Task { await readLog(check.name) } } label: { line }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .disabled(busy != nil)
                 .accessibilityHint("Opens the end of its log")
         } else if let url {
             Button { openURL(url) } label: { line }
-                .buttonStyle(.plain)
+                .paperRowButton()
                 .accessibilityHint(WorkList.openOnWords(node.ref))
         } else {
             line

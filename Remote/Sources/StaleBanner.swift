@@ -51,7 +51,7 @@ struct StaleBanner: View {
             let read = model.lastReadAt
             LastUpdateTimeline(read: read ?? .distantPast) { now in
                 PaneBanner(tone: account == nil ? .neutral : .attention, line: LastUpdate.banner(refusal, read: read, now: now),
-                      primary: StripButton(title: "Try Again") { model.tryAgainNow() },
+                      primary: StripButton(title: "Retry") { model.tryAgainNow() },
                       second: account.map { url in StripButton(title: "Open Account") { openURL(url) } })
             }
             .paneBannerInset()

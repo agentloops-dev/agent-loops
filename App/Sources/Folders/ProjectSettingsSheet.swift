@@ -99,12 +99,21 @@ struct ProjectSettingsSheet: View {
     @Environment(AppModel.self) private var model
     @Binding var pane: ProjectSettingsPane?
 
-    /// The smallest it can be dragged to, and where it opens the first time (#439).
-    /// Wide enough for the rail, Agent Configuration's page list and a page (#1076).
-    static let size = CGSize(width: 900, height: 560)
+    /// The smallest it can be dragged to (#439). Wide enough for the rail, Agent
+    /// Configuration's page list and a page (#1076).
+    static let size = CGSize(width: Paper.SheetWidth.wide, height: 560)
+    /// The width it opens at until the person drags it (#8906): the settings sheet's width.
+    static let openWidth = Paper.SheetWidth.settings
+
+    /// Where it opens: the width it was left at, or the open width when it was never
+    /// dragged. Builds before #8906 stored the old minimum on every open, so that
+    /// value counts as never dragged.
+    static func idealWidth(stored: Double) -> CGFloat {
+        stored <= Double(size.width) ? openWidth : CGFloat(stored)
+    }
 
     /// The size it was last left at, so it opens as the person left it.
-    @AppStorage("folderSettingsWidth", store: WindowDefaults.store) private var width = Double(Self.size.width)
+    @AppStorage("folderSettingsWidth", store: WindowDefaults.store) private var width = Double(Self.openWidth)
     @AppStorage("folderSettingsHeight", store: WindowDefaults.store) private var height = Double(Self.size.height)
 
     private var summary: DaemonAPI.FolderSummary? { model.selectedFolderSummary }
@@ -133,20 +142,17 @@ struct ProjectSettingsSheet: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            rail
-            Divider()
-            VStack(spacing: 0) {
+        PaperSheet(title: "Project settings") {
+            HStack(spacing: 0) {
+                rail
+                Divider()
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                HStack {
-                    Spacer()
-                    Button("Done") { $leaving.leave(unsaved: unsaved) { pane = nil } }
-                        .buttonStyle(.paperProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-                .padding(16)
             }
+        } actions: {
+            Button("Done") { $leaving.leave(unsaved: unsaved) { pane = nil } }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
         // Resizable: a range rather than a fixed size, so the sheet can be dragged big
         // enough to show a whole pane, and the panes fill what it is given (#439).
@@ -155,7 +161,7 @@ struct ProjectSettingsSheet: View {
         // Escape closes a sheet: with edits not saved, it asks as Done does.
         .interactiveDismissDisabled(unsaved)
         .onExitCommand { if unsaved { $leaving.leave(unsaved: unsaved) { pane = nil } } }
-        .frame(minWidth: Self.size.width, idealWidth: max(width, Self.size.width),
+        .frame(minWidth: Self.size.width, idealWidth: Self.idealWidth(stored: width),
                maxWidth: .infinity,
                minHeight: Self.size.height, idealHeight: max(height, Self.size.height),
                maxHeight: .infinity)
@@ -241,7 +247,7 @@ struct ProjectSettingsSheet: View {
             HStack(spacing: 8) {
                 Image(icon: symbol)
                     .frame(width: 20)
-                    .foregroundStyle(lit ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(title)
                     .lineLimit(1)
@@ -330,6 +336,8 @@ func settingsNote(_ words: String) -> some View {
 /// The words Project Settings and Folder Settings say about where a setting is kept.
 enum ProjectSettingsWords {
     static let menuItem = "Project Settings…"
+    /// The help tag of the project window's cog (#8908), with the menu item's key.
+    static let footerHelp = "Project Settings… ⌥⌘,"
     static let folderTitle = "Folder Settings"
     static let folderMenuItem = "Folder Settings…"
 
@@ -340,7 +348,7 @@ enum ProjectSettingsWords {
     }
 
     static let addOnAnotherMachine = "Add on Another Machine…"
-    static let noOtherMachine = "Every machine you have has a folder of this project. Add a machine under Machines in the sidebar first."
+    static let noOtherMachine = "Every machine you have has a folder of this project. Open Machine setup under Machines in the sidebar."
     static let notConnected = "not connected to this Mac"
     static let noControlPlane = "Connect to a control plane to see the project's folders on your other machines."
 
@@ -500,9 +508,9 @@ private struct ProjectGeneralPane: View {
                 settingsNote(ProjectSettingsWords.noControlPlane)
             }
         }
-        .confirmationDialog(removing.map { ProjectSettingsWords.removeQuestion(FolderPlace.path($0.folder.folder, on: $0.host)) } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            presenting: removing) { folder in
+        .heldAlert(removing.map { ProjectSettingsWords.removeQuestion(FolderPlace.path($0.folder.folder, on: $0.host)) } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { folder in
             Button(ProjectSettingsWords.removeButton) {
                 Task {
                     removeProblem = await model.removeFromProject(folder)
@@ -550,7 +558,7 @@ private struct ProjectGeneralPane: View {
     /// the tokens and time, or the cost too.
     private var prCostComment: some View {
         let current = summary.folder.prCostComment ?? .off
-        return Picker("", selection: Binding(get: { current }, set: { chosen in
+        return Picker("Cost on pull requests", selection: Binding(get: { current }, set: { chosen in
             Task { await model.setPRCostComment(chosen, for: summary.key) }
         })) {
             ForEach(PRCostComment.allCases, id: \.self) { choice in
@@ -595,7 +603,7 @@ private struct ProjectAutopilotPane: View {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
                     settingsRow(AutopilotWords.title) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Picker("", selection: Binding(get: { mode }, set: { choose($0) })) {
+                            Picker(AutopilotWords.title, selection: Binding(get: { mode }, set: { choose($0) })) {
                                 ForEach(DaemonAPI.AutopilotMode.allCases, id: \.self) { each in
                                     Text(AutopilotWords.title(of: each)).tag(each)
                                 }
@@ -604,9 +612,9 @@ private struct ProjectAutopilotPane: View {
                             .labelsHidden()
                             .disabled(offline || status == nil)
                             HStack(spacing: 6) {
-                                Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary.helperLimits)))
+                                Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary)))
                                 Text("·")
-                                Button(AutopilotWords.changeLimits, action: openLimits).buttonStyle(.link)
+                                Button(AutopilotWords.changeLimits, action: openLimits).paperLink()
                             }
                             .foregroundStyle(.secondary)
                             if let problem {
@@ -633,9 +641,9 @@ private struct ProjectAutopilotPane: View {
             }
         }
         .task(id: summary.key) { await read() }
-        .confirmationDialog(AutopilotWords.askTitle,
-                            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
-                            presenting: asking) { next in
+        .heldAlert(AutopilotWords.askTitle,
+                   isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+                   presenting: asking) { next in
             Button(AutopilotWords.turnOn) { Task { await set(next) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
@@ -721,10 +729,10 @@ private struct ProjectWorkAtOncePane: View {
                 if !model.sessionRefsOn {
                     settingsRow(HelperLimitWords.helpers) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(HelperLimitWords.helpersNow(summary.helperLimits))
+                            Text(HelperLimitWords.helpersNow(summary))
                                 .monospacedDigit()
-                            if let mark = summary.helperLimitsSetBy { OrgPolicyLine(mark: mark) }
-                            settingsNote(HelperLimitWords.helpersNote)
+                            settingsNote(HelperLimitWords.source(summary))
+                            settingsNote(ProjectCapacityWords.totalNote)
                         }
                     }
                 }
@@ -747,7 +755,7 @@ private struct ProjectWorkAtOncePane: View {
                 }
             }
             .appText(.supporting)
-            // The project's shared working and total limits and its queue (#7938, flag session-refs).
+            // The project's shared total and capacity waits (#7938, flag session-refs).
             if model.sessionRefsOn {
                 Divider().padding(.vertical, 14)
                 ProjectCapacitySection(summary: summary)

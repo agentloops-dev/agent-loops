@@ -18,7 +18,7 @@ struct SessionDeletedPage: View {
     let next: Next
 
     var body: some View {
-        ContentUnavailableView("This session was deleted", icon: "trash",
+        ContentUnavailableView("This session no longer exists", icon: "trash",
                                description: Text(description))
     }
 
@@ -40,12 +40,9 @@ struct SessionNotLoadedPage: View {
     @State private var retrying = false
 
     var body: some View {
-        ContentUnavailableView {
-            Label("This session did not load", icon: "exclamationmark.triangle")
-        } description: {
-            Text(failure.reason)
-        } actions: {
-            Button("Try Again") {
+        ContentUnavailableView("This session did not load", icon: "exclamationmark.triangle",
+                               description: Text(failure.reason)) {
+            Button("Retry") {
                 retrying = true
                 Task {
                     await retry()

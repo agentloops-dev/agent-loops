@@ -135,7 +135,7 @@ struct WorkItemRow: View {
             .fixedSize()
             if let openSession {
                 Button { openSession(session.id) } label: { mark }
-                    .buttonStyle(.plain)
+                    .paperRowButton()
                     .help("\(session.title ?? "The session"): \(WorkSessions.workingWords(session.state).lowercased()). Open its chat")
             } else {
                 mark

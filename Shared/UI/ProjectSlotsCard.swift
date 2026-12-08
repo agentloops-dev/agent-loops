@@ -76,7 +76,7 @@ struct ProjectSlotsCard: View {
                             .foregroundStyle(.secondary)
                         if let action = action(slot) {
                             Button(action.label) { Task { await set(slot.slot, action.value) } }
-                                .buttonStyle(.borderless)
+                                .paperLink()
                                 .tint(Paper.accent)
                                 .disabled(isAsking)
                         }

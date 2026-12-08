@@ -138,18 +138,31 @@ func (d *Daemon) laneLeadBatches(project string, st lineage.Store, lanes []wire.
 	return out
 }
 
-// lookupLeads reads the live leads of targets from the scope's authority, MaxLookup at a time.
+// lookupLeads reads the live leads of targets from the scope's authority with one call (#8442):
+// each call reads the scope's whole record, and on the control plane its joined folders too. Up
+// to MaxLookup targets it is a lookup-many, which answers with their leads alone; a larger board
+// (many lanes, or pages of 100) takes one snapshot of the scope's leads, at most MaxLeads, and
+// keeps the live leads of its targets.
 func (d *Daemon) lookupLeads(scope admissionScope, targets []leadtargets.Target) (map[leadtargets.Target]wire.WorkLead, bool) {
+	targets = uniqueTargets(targets)
+	request := leadtargets.Request{Operation: leadtargets.OpLookupMany, Targets: targets}
+	if len(targets) > leadtargets.MaxLookup {
+		request = leadtargets.Request{Operation: leadtargets.OpSnapshot, All: true}
+	}
+	answer, err := d.leadCall(scope, request)
+	if err == nil {
+		err = answer.Err()
+	}
+	if err != nil {
+		return nil, false
+	}
+	wanted := make(map[leadtargets.Target]bool, len(targets))
+	for _, t := range targets {
+		wanted[t] = true
+	}
 	leads := map[leadtargets.Target]wire.WorkLead{}
-	for chunk := range slices.Chunk(uniqueTargets(targets), leadtargets.MaxLookup) {
-		answer, err := d.leadCall(scope, leadtargets.Request{Operation: leadtargets.OpLookupMany, Targets: chunk})
-		if err == nil {
-			err = answer.Err()
-		}
-		if err != nil {
-			return nil, false
-		}
-		for _, lead := range answer.Leads {
+	for _, lead := range answer.Leads {
+		if wanted[lead.Target] && lead.Live() {
 			leads[lead.Target] = workLeadOf(lead)
 		}
 	}

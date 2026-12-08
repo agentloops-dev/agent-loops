@@ -8,8 +8,12 @@ import UIKit
 extension RemoteModel {
     // MARK: Secrets for one session (#3548, #4032), on the Mac's host
 
-    func sessionSecrets() async -> SessionSecrets? {
-        try? await client.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+    func sessionSecrets() async throws -> SessionSecrets? {
+        do {
+            return try await client.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        }
     }
 
     func setSessionSecret(_ request: SessionSecretSetRequest) async -> Result<SessionSecrets, Error> {
@@ -27,7 +31,7 @@ extension RemoteModel {
             _ = try await client.call(DaemonAPI.Method.secretsSetNeedsApproval,
                                       SecretNeedsApprovalRequest(name: secret.name, agentID: secret.agentID, needsApproval: on),
                                       returning: DaemonAPI.Empty.self)
-            return .success(await sessionSecrets())
+            return .success(try await sessionSecrets())
         } catch {
             return .failure(error)
         }
@@ -101,6 +105,31 @@ extension RemoteModel {
         guard let history = try? await client.call(DaemonAPI.Method.velocityHistory, Optional<String>.none,
                                                    returning: VelocityHistory.self) else { return nil }
         return .merged([history])
+    }
+
+    func usageHistory() async -> UsageHistory? {
+        var histories: [UsageHistory] = []
+        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
+            if let connection = try? client(for: DaemonAPI.Empty(), on: host),
+               let history = try? await connection.call(DaemonAPI.Method.usageHistory, DaemonAPI.Empty(),
+                                                        returning: UsageHistory.self) {
+                histories.append(history)
+            }
+        }
+        return histories.isEmpty ? nil : .merged(histories)
+    }
+
+    func usageSpend(_ range: DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown] {
+        let request = DaemonAPI.SpendRequest(range: range)
+        var reports: [DaemonAPI.SpendBreakdown] = []
+        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
+            if let connection = try? client(for: request, on: host),
+               let report = try? await connection.call(DaemonAPI.Method.usageSpend, request,
+                                                       returning: DaemonAPI.SpendBreakdown.self) {
+                reports.append(report)
+            }
+        }
+        return reports
     }
 
     func cycleTimeHistory() async -> CycleTimeHistory? {

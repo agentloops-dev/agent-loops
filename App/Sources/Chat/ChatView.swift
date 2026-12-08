@@ -329,7 +329,7 @@ struct ChatView: View {
             openPolicy: { [model, requests, openSettings] action in
                 Self.openPolicy(action, model: model, requests: requests, openSettings: openSettings)
             },
-            askForMore: { [model] in try await PolicyLayersWords.askForMore(on: model.controlRequests) },
+            askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlRequests, ask) },
             undoTurn: undoTurn,
             allowanceOut: allowanceOut)
     }

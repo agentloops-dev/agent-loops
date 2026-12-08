@@ -176,6 +176,9 @@ func (d *Daemon) prompt(r wire.PromptRequest) error {
 	if err := d.refuseToRun(a); err != nil {
 		return err
 	}
+	if err := d.movingRefusal(a); err != nil {
+		return err
+	}
 	if err := d.promptRefusal(a); err != nil {
 		return err
 	}
@@ -299,6 +302,9 @@ func (d *Daemon) sendNow(ctx context.Context, r wire.UnqueueRequest) error {
 		return noSuchAgent()
 	}
 	if err := d.refuseToRun(a); err != nil {
+		return err
+	}
+	if err := d.movingRefusal(a); err != nil {
 		return err
 	}
 	var queued *wire.QueuedPrompt

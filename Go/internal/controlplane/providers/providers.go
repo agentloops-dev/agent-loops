@@ -171,6 +171,9 @@ type Hooks struct {
 	PreviewStart func(request wire.AutoMachineRequest, caller Caller) (wire.AutoMachinePick, error)
 	// HasTool says this machine has a CLI on its PATH (#3367). Nil: exec.LookPath.
 	HasTool func(name string) bool
+	// RetrySetup is machines/retrySetup for an agent's own machine (#8711): its failed set-up
+	// step, or step when it is not "", runs again, as Try Again does. Nil: refused.
+	RetrySetup func(host string, step wire.MachineSetupStepID) error
 }
 
 // Config is what NewProviders is given.
@@ -274,6 +277,10 @@ type Providers struct {
 	log     func(string)
 
 	mu sync.Mutex
+	// What each provider last said a new machine could be, for forAgent (#8710); bounded by
+	// the providers, and kept for agentOptionsFor.
+	optionsMu   sync.Mutex
+	optionsKept map[string]keptOptions
 	// Held while changed() reads the records and tells the router, so two at once can
 	// never leave the older overlay there (#1296).
 	publishing sync.Mutex
@@ -298,6 +305,10 @@ type Providers struct {
 	idleStopping map[string]int
 	// "Stopped by Agents after 30 minutes idle", until it is started again.
 	stoppedBy map[string]string
+	// Who asked for each host's last stop through the control plane, for agents (#8712):
+	// a host stopped with no entry was stopped by its provider alone. Until it is heard
+	// again or a start begins.
+	stoppedThrough map[string]string
 	// Codespaces whose host was started over ssh since they were last seen not running
 	// (#3348): one try each time one starts.
 	broughtBack map[string]bool
@@ -374,7 +385,7 @@ func NewProviders(cfg Config) *Providers {
 		timing: cfg.Timing, hooks: cfg.Hooks, log: cfg.Log,
 		providers: map[string]heldProvider{}, adding: map[string]bool{}, connections: map[string]Provider{}, listed: map[string]*listed{},
 		activities: map[string]*activity{}, problems: map[string]string{}, statuses: map[string]MachineStatus{},
-		idleTimers: map[string]*time.Timer{}, idleStopping: map[string]int{}, stoppedBy: map[string]string{},
+		idleTimers: map[string]*time.Timer{}, idleStopping: map[string]int{}, stoppedBy: map[string]string{}, stoppedThrough: map[string]string{},
 		broughtBack: map[string]bool{}, joining: map[string]*joining{}, failedMakes: map[string][]failedMake{}, makingNow: map[string][]makingRow{}, making: map[string]*sync.Mutex{},
 		deleted: map[deletedWorkspace]time.Time{}, done: make(chan struct{})}
 }
@@ -558,7 +569,7 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 	// No client: the host's own channel.
 	caller := Caller{Session: records.NewUUID(), Client: records.NewUUID(), Kind: "unknown", Person: p.hooks.OwnerOf(host)}
 	if method == MethodWorkspacesAgent {
-		return p.forAgent(caller.Person), nil
+		return p.forAgent(caller.Person, true), nil
 	}
 	var given map[string]any
 	if decodeJSON(params, &given) != nil || given == nil {
@@ -586,6 +597,8 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 		return p.projectSessions(host, rawOf(given), caller)
 	case MethodPreviewStart:
 		return p.previewStart(rawOf(given), caller)
+	case MethodHostsRetrySetup:
+		return p.retrySetup(hostName, agent, given)
 	}
 	if method == MethodProvidersCreate || method == MethodProvidersOptions || method == MethodProvidersDeleteWorkspace {
 		if err := p.agentProvider(given); err != nil {
@@ -603,6 +616,24 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 		}
 	}
 	return p.answer(method, rawOf(given), caller, "agent "+agent+" on "+hostName)
+}
+
+// retrySetup is machines/retrySetup for an agent (#8711): a step of its own person's machine
+// runs again, as the window's Try Again. agentHost has already checked the host is theirs.
+func (p *Providers) retrySetup(from, agent string, given map[string]any) (any, error) {
+	if p.hooks.RetrySetup == nil {
+		return nil, fail(CodeNotPermitted, "Dragon Rider can’t ask that of the control plane.")
+	}
+	host, ok := str(given["host"])
+	if !ok || host == "" {
+		return nil, invalid("Name the machine.")
+	}
+	step, _ := str(given["step"])
+	if err := p.hooks.RetrySetup(host, wire.MachineSetupStepID(step)); err != nil {
+		return nil, err
+	}
+	p.log(fmt.Sprintf("agent %s on %s: tried the set-up of %s again", agent, from, host))
+	return map[string]any{}, nil
 }
 
 // agentHost writes the host given names by its id, as an agent names hosts as it saw
@@ -674,7 +705,7 @@ func (p *Providers) agentProvider(given map[string]any) error {
 func (p *Providers) agentSees(person string, given map[string]any) bool {
 	id, _ := str(given["id"])
 	workspace, _ := str(given["workspace"])
-	for _, provider := range p.forAgent(person).Providers {
+	for _, provider := range p.forAgent(person, false).Providers {
 		if string(provider.ID) != id {
 			continue
 		}
@@ -688,8 +719,10 @@ func (p *Providers) agentSees(person string, given map[string]any) bool {
 }
 
 // forAgent is what an agent is shown (US6 AS1): every provider's workspaces and their
-// hosts, and what a new one could be, never a secret or its name.
-func (p *Providers) forAgent(person string) AgentMachines {
+// hosts, and what a new one could be, never a secret or its name. Without withOptions, what a
+// new one could be is left out. What a provider said it could be is kept for
+// agentOptionsFor: asking it is slow, and the lifecycle watcher (#8710) lists every 30 s.
+func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 	hosts := p.records.Hosts()
 	out := AgentMachines{Providers: []AgentProvider{}}
 	for _, summary := range p.SummariesFor(person) {
@@ -699,19 +732,12 @@ func (p *Providers) forAgent(person string) AgentMachines {
 		}
 		canMake, canDelete := contains(summary.Capabilities, "create"), contains(summary.Capabilities, "delete")
 		var options any
-		if canMake {
-			options, _ = p.providerCall(string(summary.ID), func(c Provider) (any, error) { return c.Options() })
+		if canMake && withOptions {
+			options = p.agentOptions(string(summary.ID))
 		}
 		workspaces := []AgentWorkspace{}
 		for _, w := range summary.Workspaces {
-			aw := AgentWorkspace{ID: w.ID, Name: w.Name, State: w.State, Cost: w.Cost, Reason: w.Reason, Addresses: w.Addresses}
-			for _, h := range hosts {
-				if w.Host != nil && *w.Host != "" && h.ID == string(*w.Host) {
-					aw.Host = &h.Name
-					aw.HostState = new(p.router.HostState(h.ID))
-				}
-			}
-			workspaces = append(workspaces, aw)
+			workspaces = append(workspaces, p.agentWorkspace(w, hosts))
 		}
 		out.Providers = append(out.Providers, AgentProvider{ID: summary.ID, Name: summary.Name, CanMake: canMake,
 			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces})
@@ -733,6 +759,60 @@ func (p *Providers) forAgent(person string) AgentMachines {
 		}
 	}
 	return out
+}
+
+// agentWorkspace is one workspace as an agent is shown it, with its host's name and state,
+// and how its set-up stands (#8710): once it joined, its set-up is its machine's (#6073).
+func (p *Providers) agentWorkspace(w MachineInfo, hosts []records.MachineRecord) AgentWorkspace {
+	aw := AgentWorkspace{ID: w.ID, Name: w.Name, State: w.State, Cost: w.Cost, Reason: w.Reason, Addresses: w.Addresses,
+		Setup: w.Setup}
+	if w.Host == nil || *w.Host == "" {
+		return aw
+	}
+	for _, h := range hosts {
+		if h.ID == string(*w.Host) {
+			aw.Host = &h.Name
+			aw.HostState = new(p.router.HostState(h.ID))
+			p.mu.Lock()
+			aw.StoppedThrough = optional(p.stoppedThrough[h.ID])
+			p.mu.Unlock()
+			if aw.Setup == nil {
+				aw.Setup = p.hooks.Setup(h.ID)
+			}
+		}
+	}
+	return aw
+}
+
+// agentOptionsFor is how long forAgent keeps what a provider said a new machine could be.
+var agentOptionsFor = 5 * time.Minute
+
+// keptOptions is a provider's options, as it said them at a time.
+type keptOptions struct {
+	options any
+	at      time.Time
+}
+
+// agentOptions is what a new machine at provider id could be: what it said in the last
+// agentOptionsFor, else asked now. A failure is not kept: it is asked again next time.
+func (p *Providers) agentOptions(id string) any {
+	p.optionsMu.Lock()
+	kept, ok := p.optionsKept[id]
+	p.optionsMu.Unlock()
+	if ok && time.Since(kept.at) < agentOptionsFor {
+		return kept.options
+	}
+	options, err := p.providerCall(id, func(c Provider) (any, error) { return c.Options() })
+	if err != nil {
+		return nil
+	}
+	p.optionsMu.Lock()
+	if p.optionsKept == nil {
+		p.optionsKept = map[string]keptOptions{}
+	}
+	p.optionsKept[id] = keptOptions{options: options, at: time.Now()}
+	p.optionsMu.Unlock()
+	return options
 }
 
 func contains(list []string, s string) bool {
@@ -1766,6 +1846,9 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 		p.activities[host] = &activity{kind: kind, phase: phase, since: time.Now()}
 		delete(p.problems, host)
 		delete(p.stoppedBy, host)
+		if kind == starting {
+			delete(p.stoppedThrough, host)
+		}
 		if t := p.idleTimers[host]; t != nil {
 			t.Stop()
 			delete(p.idleTimers, host)
@@ -1819,19 +1902,34 @@ func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who 
 	p.Refresh(link.Provider)
 	if kind == stopping {
 		p.log(fmt.Sprintf("workspace: stop %s by %s: ok in %s", what, who, secondsSince(began)))
-		p.stopped(host)
+		p.stopped(host, who)
 		return
 	}
 	p.waitToConnect(host, link, name, what, who, began)
 }
 
+// stoppedThroughWords is who asked for a stop, in an agent's words (#8712), from the who
+// that the stop was logged with.
+func stoppedThroughWords(who string) string {
+	switch {
+	case strings.HasPrefix(who, "client "):
+		return "a person, from the window or the web page"
+	case strings.HasPrefix(who, "agent "):
+		return "an " + who
+	case strings.HasPrefix(who, "idle "):
+		return "Dragon Rider, when it was " + who
+	}
+	return who
+}
+
 // stopped ends a stop that the provider did. It is said on its row and strip until it is
 // started again (US4 AS1).
-func (p *Providers) stopped(host string) {
+func (p *Providers) stopped(host, who string) {
 	if p.hooks.Stopped != nil {
 		p.hooks.Stopped(host)
 	}
 	p.mu.Lock()
+	p.stoppedThrough[host] = stoppedThroughWords(who)
 	if minutes, ok := p.idleStopping[host]; ok {
 		delete(p.idleStopping, host)
 		p.stoppedBy[host] = "Stopped by Dragon Rider after " + minuteWords(minutes) + " idle"
@@ -1946,13 +2044,20 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	}
 	// The install line holds a host code: passed on, never logged.
 	// The workspace's machine is the starter's (FR-028).
+	// A make that fails from here on, before its provider is asked, keeps a failed row that
+	// says why (#7511): the person said yes to it, and a make that just ends says nothing.
+	failedBefore := func(err error) error {
+		p.log(fmt.Sprintf("workspace: create %s at %s by %s: failed before asking: %s", name, provider.Name, who, errorWords(err)))
+		p.failed(id, name, person, errorWords(err))
+		return err
+	}
 	command, madeHost, expires, err := p.hooks.HostCommand(person, provider.preset() == "digitalocean-api")
 	if err != nil {
 		var f *Failure
 		if errors.As(err, &f) {
-			return nil, f
+			return nil, failedBefore(f)
 		}
-		return nil, fail(CodeInternalError, "%s", errorWords(err))
+		return nil, failedBefore(fail(CodeInternalError, "%s", errorWords(err)))
 	}
 	firstBoot := command + " " + shellQuoted(name)
 	began := time.Now()
@@ -1967,10 +2072,10 @@ func (p *Providers) create(request ProviderCreate, who string, caller *Caller) (
 	used := valueOf(rawOf(options))
 	options, clones, err := p.withRepository(id, trimSpaces(deref(request.Repository)), options)
 	if err != nil {
-		return nil, err
+		return nil, failedBefore(err)
 	}
 	if err := p.keepPulls(madeHost, person, request.Projects, request.Clones, clones); err != nil {
-		return nil, err
+		return nil, failedBefore(err)
 	}
 	// Keep the same name, first-boot command and setup row through every attempt.
 	p.addMaking(id, name, madeHost)
@@ -2340,11 +2445,13 @@ func (p *Providers) rootStep(host, provider string, root rootSent) {
 	p.hooks.SetupStep(host, report)
 }
 
-// addMaking shows a make its provider has not answered yet (#6073).
+// addMaking shows a make its provider has not answered yet (#6073), and tells the clients
+// at once (#7511): the row is there from the person's yes on, not from the next change.
 func (p *Providers) addMaking(provider, name, host string) {
 	p.mu.Lock()
 	p.makingNow[provider] = append(p.makingNow[provider], makingRow{name: name, host: host})
 	p.mu.Unlock()
+	p.changed()
 }
 
 // dropMaking takes the row away once the provider answered: the listed one, joining, or the
@@ -2653,6 +2760,7 @@ func (p *Providers) Heard(host string, status MachineStatus) {
 	p.mu.Lock()
 	was, hadStatus := p.statuses[host]
 	p.statuses[host] = status
+	delete(p.stoppedThrough, host)
 	p.mu.Unlock()
 	// Kept on its link, for while it is stopped (#1004 FR-003). A host from before #1004
 	// says nothing, and is left as it was (FR-011).
@@ -3102,4 +3210,40 @@ func errorWords(err error) string {
 // trimSpaces is trimmingCharacters(in: .whitespaces): spaces and tabs, not new lines.
 func trimSpaces(s string) string {
 	return strings.TrimFunc(s, func(r rune) bool { return r == '\t' || unicode.Is(unicode.Zs, r) })
+}
+
+// PricedMachine is a listed workspace with a structured list price that is linked to a
+// machine (#5525): what the control plane banks as compute spend each hour.
+type PricedMachine struct {
+	Provider, Workspace, Host string
+	Price                     MachinePrice
+	Running                   bool
+}
+
+// Priced is every linked workspace whose provider's last list was good and gave it a
+// price, by host.
+func (p *Providers) Priced() []PricedMachine {
+	linked := map[string]string{}
+	for _, h := range p.records.Hosts() {
+		if link := LinkOf(&h); link != nil {
+			linked[link.Provider+"/"+link.Workspace] = h.ID
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []PricedMachine
+	for id, l := range p.listed {
+		if !l.current || l.listedAt == nil {
+			continue
+		}
+		for _, w := range l.workspaces {
+			host := linked[id+"/"+w.ID]
+			if w.Price == nil || host == "" {
+				continue
+			}
+			out = append(out, PricedMachine{Provider: id, Workspace: w.ID, Host: host, Price: *w.Price, Running: w.State == "running"})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
+	return out
 }

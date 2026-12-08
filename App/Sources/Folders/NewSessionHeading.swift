@@ -35,6 +35,14 @@ struct NewSessionHeading: View {
                     .tinted(.failure)
                     .lineLimit(1)
             }
+            // The chosen project's budget, past its warning (#5523).
+            if let budget = model.costState?.budgetNotice(project: summary.project) {
+                Label(budget.line, icon: "dollarsign.circle")
+                    .appText(.supporting)
+                    .tinted(budget.state == "reached" ? .failure : .warning)
+                    .lineLimit(2)
+                    .help(budget.words)
+            }
         }
         .multilineTextAlignment(.center)
         .chatColumn()
@@ -112,7 +120,7 @@ struct NewSessionHeading: View {
                     move(key)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paper)
             .fixedSize()
             .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
             // Asked again when the project, the machine or the runtime moves (#5375).
@@ -147,7 +155,7 @@ struct NewSessionHeading: View {
         if let text = pick?.text {
             if pick?.none != nil {
                 PaneBanner(tone: .attention, text) {
-                    Button("Add a Machine…") { requests.folderSheet = .addMachine }
+                    Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
                     Button("Choose Any") { machineOS.wrappedValue = nil }
                 }
             } else {
@@ -231,7 +239,7 @@ private extension View {
     /// A `Menu` drawn as New Session's title: no button frame, no indicator, its own size.
     func titleMenu() -> some View {
         menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.paper)
             .menuIndicator(.hidden)
             .fixedSize()
     }

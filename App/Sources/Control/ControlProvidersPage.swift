@@ -64,15 +64,15 @@ struct ControlProvidersPage: View {
         .sheet(item: $editing) { provider in EditProviderSheet(control: control, provider: provider).paperSheet() }
         .sheet(item: $reconnecting) { provider in
             DigitalOceanConnect(control: control, reconnecting: provider, cancel: { reconnecting = nil }) { _ in reconnecting = nil }
-                .padding(28).frame(width: 560).paperSheet()
+                .paperSheet()
         }
         // The same sheet as Settings ▸ Machines' Add a Machine…, at this provider (#2131).
         .sheet(item: $making) { provider in
             AddMachineSheet(control: control, start: .provider(provider.id)).paperSheet()
         }
-        .confirmationDialog(removing.map { "Remove \($0.name)?" } ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { provider in
+        .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { provider in
             Button("Remove", role: .destructive) { Task { await control.removeProvider(provider.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { provider in
@@ -87,7 +87,7 @@ struct ControlProvidersPage: View {
                 HStack(spacing: 8) {
                 // A DigitalOcean card has New Droplet and Change… below in its place (#6577).
                 if provider.capabilities.contains("create"), !OneClickMake.offers(provider) {
-                    Button("New Machine…") { making = provider }.buttonStyle(.paper)
+                    Button("New machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
                         .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
                 }
@@ -176,7 +176,7 @@ struct ControlProvidersPage: View {
             if let account = DigitalOceanConnectWords.accountLine(oauth) { parts.append(account) }
         }
         if let problem = provider.problem, !provider.current || provider.listedAt == nil, provider.oauth?.disconnected != true {
-            parts.append("Couldn’t list: \(problem)")
+            parts.append("Could not list: \(problem)")
         }
         if let at = provider.listedAt {
             parts.append("\(provider.current ? "Listed" : "Showing what it listed at") \(at.formatted(date: .omitted, time: .shortened))")
@@ -195,7 +195,7 @@ struct ControlProvidersPage: View {
         }
         // Commands written for it that give no ssh (#975); a preset's own way in is its own.
         if provider.preset == nil, !provider.workspaces.isEmpty, provider.workspaces.allSatisfy({ $0.ssh == nil }) {
-            parts.append("⚠ No ssh destination: these machines can’t join from Machines, and starting agentsd over ssh won’t work for them. Add one by hand: `user@{field}`.")
+            parts.append("⚠ No ssh destination: these machines cannot join from Machines, and starting agentsd over ssh will not work for them. Add one by hand: `user@{field}`.")
         }
         return parts.joined(separator: " · ")
     }
@@ -386,25 +386,28 @@ struct AddProviderSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).appText(.title).fontWeight(.semibold)
+        Group {
             if kind == .digitalOcean {
-                // Guided (#6074): Connect with OAuth, or a token behind a disclosure.
                 DigitalOceanConnect(control: control, back: { kind = nil }, cancel: { dismiss() }) { added in
                     if let onAdded { onAdded(added) } else { dismiss() }
                 }
-            } else if let kind {
-                form(kind)
             } else {
-                grid
+                PaperSheet(title: title) {
+                    if let kind { form(kind) } else { grid }
+                } actions: {
+                    if let kind {
+                        formActions(kind)
+                    } else {
+                        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    }
+                }
             }
         }
-        .padding(28)
-        .frame(width: 560)
+        .frame(width: Paper.SheetWidth.regular)
         .task { carrier = ProviderCarrier.start(nil, choices: control.carriers) }
     }
 
-    private var title: String { kind.map { "Add \($0.title)" } ?? "Add a Provider" }
+    private var title: String { kind.map { "Add \($0.title)" } ?? "Add a provider" }
 
     // MARK: Pick a kind
 
@@ -419,7 +422,7 @@ struct AddProviderSheet: View {
                     Section(group.rawValue) {
                         ForEach(group.kinds) { each in
                             Button { choose(each) } label: { kindRow(each) }
-                                .buttonStyle(.plain)
+                                .paperRowButton()
                                 .accessibilityLabel(each.title)
                                 .accessibilityHint(each.summary)
                         }
@@ -429,10 +432,6 @@ struct AddProviderSheet: View {
             .formStyle(.grouped)
             // All four groups at once where the screen has room; it scrolls where it has not.
             .frame(minHeight: 420, idealHeight: 760)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
         }
     }
 
@@ -450,7 +449,7 @@ struct AddProviderSheet: View {
             if each == .digitalOcean {
                 Text(DigitalOceanConnectWords.guidedChip).appText(.fine).foregroundStyle(.secondary)
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.5)))
+                    .overlay(Capsule().strokeBorder(Paper.rule))
             }
             Image(icon: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
         }
@@ -524,7 +523,7 @@ struct AddProviderSheet: View {
                         TextField("Containers", text: $containers, prompt: Text("agents-devbox, other"))
                     }
                     TextField("ssh", text: $ssh, prompt: Text("alex@127.0.0.1 -p 2222"))
-                    field("Image", help: "For New Machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
+                    field("Image", help: "For New machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
                         TextField("Image", text: $image, prompt: Text("agents-devbox:latest"))
                             .disabled(!trimmed(containers).isEmpty)
                     }
@@ -569,7 +568,7 @@ struct AddProviderSheet: View {
                 }
             case .compute:
                 Section("Access") {
-                    field("Service account key", help: "A role with compute.instances list, start and stop; New Machine… needs more (How to set up).") {
+                    field("Service account key", help: "A role with compute.instances list, start and stop; New machine… needs more (How to set up).") {
                         HStack {
                             Text(serviceAccount.isEmpty ? "None" : serviceAccount).foregroundStyle(.secondary)
                             Button("Choose Key File…") { choosingKey = true }
@@ -613,31 +612,36 @@ struct AddProviderSheet: View {
         // One foot (#6069): where the secrets go, in fine print, then Back, Cancel and Add.
         Text(ProviderCarrier.secretsFoot(control.carriers.first { $0.id == carrier }?.name))
             .appText(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        HStack {
-            Button("Back") {
-                self.kind = nil
-                problem = nil
-            }
-            .disabled(working)
-            Spacer()
-            Button("Cancel") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-            Button { add(kind) } label: {
-                if working {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text("Checking…")
-                    }
-                } else {
-                    Text("Add")
-                }
-            }
-            .keyboardShortcut(.defaultAction)
-            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || carrier == nil
-                      || (kind.hasAPI && !byCLI && token.isEmpty)
-                      || (kind == .aws && (trimmed(accessKey).isEmpty || secretKey.isEmpty || trimmed(region).isEmpty))
-                      || (kind == .compute && (serviceKey.isEmpty || trimmed(folder).isEmpty || trimmed(region).isEmpty)))
+    }
+
+    @ViewBuilder
+    private func formActions(_ kind: Kind) -> some View {
+        Button("Back") {
+            self.kind = nil
+            problem = nil
         }
+        .disabled(working)
+        .buttonStyle(.paper)
+        Spacer()
+        Button("Cancel") { dismiss() }
+            .keyboardShortcut(.cancelAction)
+            .buttonStyle(.paper)
+        Button { add(kind) } label: {
+            if working {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking…")
+                }
+            } else {
+                Text("Add")
+            }
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty || carrier == nil
+                  || (kind.hasAPI && !byCLI && token.isEmpty)
+                  || (kind == .aws && (trimmed(accessKey).isEmpty || secretKey.isEmpty || trimmed(region).isEmpty))
+                  || (kind == .compute && (serviceKey.isEmpty || trimmed(folder).isEmpty || trimmed(region).isEmpty)))
+            .buttonStyle(.paperProminent)
     }
 
     /// A Google service account's JSON key, read once: only its email is shown.
@@ -646,7 +650,7 @@ struct AddProviderSheet: View {
         defer { if opened { file.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: file),
               let email = (try? JSONValue.parse(data))?.objectValue?["client_email"]?.stringValue else {
-            problem = "That file isn’t a service account’s JSON key."
+            problem = "That file is not a service account’s JSON key."
             return
         }
         serviceKey = String(decoding: data, as: UTF8.self)
@@ -710,7 +714,7 @@ struct AddProviderSheet: View {
                         } label: {
                             Image(icon: "minus.circle")
                         }
-                        .buttonStyle(.borderless)
+                        .paperIconButton(.borderless)
                         .accessibilityLabel("Remove \(secret.name.isEmpty ? "this secret" : secret.name)")
                     }
                 }
@@ -912,8 +916,7 @@ struct EditProviderSheet: View {
         let fields = Self.fields(provider.preset)
         let moving = ProviderCarrier.moves(provider, to: carrier)
         let keep = moving ? "Give it again" : "Keep the one it has"
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Edit \(provider.name)").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "Edit \(provider.name)") {
             Form {
                 Section("Provider") {
                     TextField("Name", text: $name)
@@ -949,17 +952,15 @@ struct EditProviderSheet: View {
                  : "Leave a field empty to keep the one it has. \(ProviderCarrier.secretsFoot(to)) Its machines stay linked.")
                 .appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             SheetNote(text: problem)
-            HStack {
-                Spacer()
-                if working { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button("Save") { save() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(working)
+                .buttonStyle(.paperProminent)
         }
-        .padding(28)
-        .frame(width: 480)
+        .frame(width: Paper.SheetWidth.regular)
         .onAppear {
             name = provider.name
             carrier = ProviderCarrier.start(provider, choices: control.carriers)
@@ -976,7 +977,7 @@ struct EditProviderSheet: View {
         defer { if opened { file.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: file),
               let email = (try? JSONValue.parse(data))?.objectValue?["client_email"]?.stringValue else {
-            problem = "That file isn’t a service account’s JSON key."
+            problem = "That file is not a service account’s JSON key."
             return
         }
         values["GOOGLE_SERVICE_ACCOUNT_KEY"] = String(decoding: data, as: UTF8.self)
@@ -1041,8 +1042,7 @@ struct LinkWorkspaceSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Link \(host.name) to a Provider’s Machine").appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "Link \(host.name) to a provider’s machine") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(control.providers) { provider in
@@ -1056,6 +1056,8 @@ struct LinkWorkspaceSheet: View {
             }
             .frame(maxHeight: 280)
             Toggle("Start when used", isOn: $startWhenUsed)
+                .toggleStyle(.switch)
+                .accessibilityLabel("Start when used")
             Picker("Stop when idle", selection: $stopWhenIdle) {
                 ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
             }
@@ -1065,17 +1067,16 @@ struct LinkWorkspaceSheet: View {
                     .appText(.supporting)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                if working { ProgressView().controlSize(.small) }
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(fingerprint == nil ? "Link" : "Trust and Link") { link() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(chosen == nil || working)
-            }
+        } actions: {
+            if working { ProgressView().controlSize(.small) }
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button(fingerprint == nil ? "Link" : "Trust and Link") { link() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(chosen == nil || working)
+                .buttonStyle(.paperProminent)
         }
-        .padding(28)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
     }
 
     private func key(_ provider: DaemonAPI.ProviderSummary, _ workspace: DaemonAPI.MachineInfo) -> String {
@@ -1098,7 +1099,7 @@ struct LinkWorkspaceSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(other != nil)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .padding(.leading, 12)

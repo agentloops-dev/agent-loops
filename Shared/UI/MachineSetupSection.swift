@@ -27,19 +27,17 @@ struct MachineSetupSection<SignIn: View>: View {
     /// its name (`root`, `setup`), for editing and never runs it. The Mac window's; the Remote has
     /// none (Mac + web).
     var onOpenScript: ((String) -> Void)?
+    var foldsReady = true
     /// Under step 7, Sign in to runtimes.
     @ViewBuilder let signIn: () -> SignIn
 
     @State private var deleting = false
     @State private var showSteps = false
     @State private var requestingRetry = false
-    /// Machine scripts, a flag in work (#7154, `FeatureFlag`): a failed Root set-up shows root.log's
-    /// last lines and what to do.
-    @AppStorage(FeatureFlag.machineScripts.key, store: WindowDefaults.store) private var scriptsOn = false
 
     var body: some View {
         Section {
-            if let folded = MachineSetupWords.foldedLine(setup) {
+            if let folded = foldedLine {
                 if onRetryStep != nil {
                     DisclosureGroup(isExpanded: $showSteps) {
                         setupRows
@@ -53,14 +51,18 @@ struct MachineSetupSection<SignIn: View>: View {
                 setupRows
             }
         } header: {
-            Text(MachineSetupWords.foldedLine(setup) == nil ? "Set-up" : "Agents")
+            Text(foldedLine == nil ? "Set-up" : "Agents")
         }
-        .confirmationDialog("Delete \(row.name)?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete \(row.name)?", isPresented: $deleting) {
             Button("Delete", role: .destructive, action: onDelete)
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(MachineRowActions.deleteMessage(row, sessions: sessions))
         }
+    }
+
+    private var foldedLine: String? {
+        foldsReady ? MachineSetupWords.foldedLine(setup) : nil
     }
 
     @ViewBuilder
@@ -72,22 +74,22 @@ struct MachineSetupSection<SignIn: View>: View {
             if step.id == "signIn" { signIn() }
         }
         if let failed = MachineSetupWords.failedStep(setup) {
-            if scriptsOn, failed.id == "root" {
+            if failed.id == "root" {
                 rootFailed(failed)
             } else if onRetryStep == nil {
                 Text(failed.error ?? "\(MachineSetupWords.name(failed)) failed.")
                     .foregroundStyle(StateTint.failure.style(or: .primary))
             }
             HStack {
-                if onRetryStep == nil { Button("Try Again", action: onRetry) }
-                if scriptsOn, failed.id == "root" {
+                if onRetryStep == nil { Button("Retry", action: onRetry) }
+                if failed.id == "root" {
                     if let onRootCommand { Button("Copy Root Command…", action: onRootCommand) }
                     if let onRootLog { Button("Show Log", action: onRootLog) }
                 }
                 Button("Delete Machine…", role: .destructive) { deleting = true }
             }
             #if os(iOS)
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             #endif
         }
     }
@@ -104,7 +106,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
         Text(MachineSetupWords.rootFailedAdvice(row.name))
             .appText(.fine)
@@ -121,11 +123,7 @@ struct MachineSetupSection<SignIn: View>: View {
             stepStatus(step, now: now)
             if let onOpenScript, let script = MachineSetupWords.script(step) {
                 Button("\(script).sh") { onOpenScript(script) }
-                    #if os(macOS)
-                    .buttonStyle(.link)
-                    #else
-                    .buttonStyle(.borderless)
-                    #endif
+                    .paperLink()
                     .help("Open \(script).sh to edit it. It does not run.")
                     .accessibilityLabel("Edit \(script).sh")
             }

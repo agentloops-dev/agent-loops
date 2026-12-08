@@ -72,28 +72,36 @@ struct ControlAddServerSheet: View {
     @State private var tunnelChosen = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(updating.map { "Update \($0.name)" } ?? "Add a Machine").appText(.title).fontWeight(.semibold)
-            if updating != nil {
-                sshPage
-            } else if let joinedHost, let joined {
-                Label("\(joined) joined.", icon: "checkmark.circle.fill").appText(.reading).tinted(.vouched)
+        Group {
+            if updating == nil, let joinedHost, let joined {
                 HostFoldersPicker(host: joinedHost, hostName: joined, paths: control.suggestedPaths,
-                                   leaveTitle: "Skip") { dismiss() }
+                                  leaveTitle: "Skip") { dismiss() }
             } else {
-                Picker("How", selection: $way) {
-                    Text("Run a command").tag(Way.command)
-                    Text("Over ssh").tag(Way.ssh)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                switch way {
-                case .command: commandPage
-                case .ssh: sshPage
+                PaperSheet(title: updating.map { "Update \($0.name)" } ?? "Register a machine") {
+                    if updating != nil {
+                        sshPage
+                    } else {
+                        Picker("How", selection: $way) {
+                            Text("Run a command").tag(Way.command)
+                            Text("Over ssh").tag(Way.ssh)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        switch way {
+                        case .command: commandPage
+                        case .ssh: sshPage
+                        }
+                    }
+                } actions: {
+                    if updating != nil || way == .ssh {
+                        sshActions
+                    } else {
+                        Button(joined == nil ? "Cancel" : "Done") { dismiss() }
+                            .keyboardShortcut(joined == nil ? .cancelAction : .defaultAction)
+                    }
                 }
             }
         }
-        .padding(28)
-        .frame(width: 620)
+        .frame(width: Paper.SheetWidth.wide)
         // An update makes no join code: the host keeps its membership.
         .task { if updating == nil { await watchForJoin() } }
         .onAppear {
@@ -124,8 +132,8 @@ struct ControlAddServerSheet: View {
                 .lineLimit(4)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.background, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-                .overlay { RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Color.secondary.opacity(0.3)) }
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .overlay { RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule) }
                 // One element of its own: a label on the selectable Text overflows the stack (#1724).
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Command")
@@ -164,10 +172,6 @@ struct ControlAddServerSheet: View {
             }
         }
         SheetNote(text: control.problem)
-        HStack {
-            Spacer()
-            Button(joined == nil ? "Cancel" : "Done") { dismiss() }.buttonStyle(.paper)
-        }
     }
 
     /// Makes the code once, then watches for a host that was not there before, and goes on
@@ -258,8 +262,10 @@ struct ControlAddServerSheet: View {
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)
                     Toggle("Use an ssh tunnel", isOn: Binding(get: { tunnel }, set: { tunnel = $0; tunnelChosen = true }))
+                        .toggleStyle(.switch)
+                        .accessibilityLabel("Use an ssh tunnel")
                         .disabled(working || isDone)
-                        .help("For a machine that can’t reach this Mac: it connects through ssh instead.")
+                        .help("For a machine that cannot reach this Mac: it connects through ssh instead.")
                 }
             }
         }
@@ -278,7 +284,7 @@ struct ControlAddServerSheet: View {
         }
         if let fingerprint {
             VStack(alignment: .leading, spacing: 6) {
-                Text("This machine’s key isn’t in your known_hosts. Its key is:").appText(.supporting)
+                Text("This machine’s key is not in your known_hosts. Its key is:").appText(.supporting)
                 Text(fingerprint).appText(.code).textSelection(.enabled)
                 Text("Install only if this is the key the machine shows (ssh-keygen -lf on its host key).")
                     .appText(.supporting).foregroundStyle(.secondary)
@@ -304,16 +310,17 @@ struct ControlAddServerSheet: View {
         default:
             EmptyView()
         }
-        HStack {
-            Spacer()
-            Button(isDone ? "Done" : "Cancel") { dismiss() }.buttonStyle(.paper)
-            if !isDone {
-                Button(updating != nil ? (fingerprint == nil ? "Update" : "Trust and Update")
-                       : (fingerprint == nil ? "Install" : "Trust and Install")) { install() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working || destination.trimmingCharacters(in: .whitespaces).isEmpty || (keyPath.isEmpty && !keyOptional))
-            }
+    }
+
+    @ViewBuilder
+    private var sshActions: some View {
+        Button(isDone ? "Done" : "Cancel") { dismiss() }.buttonStyle(.paper)
+        if !isDone {
+            Button(updating != nil ? (fingerprint == nil ? "Update" : "Trust and Update")
+                   : (fingerprint == nil ? "Install" : "Trust and Install")) { install() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(working || destination.trimmingCharacters(in: .whitespaces).isEmpty || (keyPath.isEmpty && !keyOptional))
         }
     }
 

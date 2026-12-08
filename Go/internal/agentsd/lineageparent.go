@@ -132,6 +132,7 @@ func (d *Daemon) askIssueParent(j parentJob) {
 			})
 			if got.parent != (wire.LineageNode{}) {
 				d.link(issue, got.parent, lineage.RelPartOf, lineage.SourceForge)
+				d.resolveSoon(got.parent)
 			}
 			for _, child := range got.children {
 				d.link(child, issue, lineage.RelPartOf, lineage.SourceForge)

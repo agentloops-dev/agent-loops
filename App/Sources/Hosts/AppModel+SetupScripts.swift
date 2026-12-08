@@ -70,7 +70,7 @@ extension AppModel {
     func sendSetup(_ host: MachineRef, script: DaemonAPI.SetupScript) async -> String? {
         guard let hash = script.hash, let size = script.size,
               let content = try? JSONEncoder().encode(DaemonAPI.SetupScriptApproval(hash: hash, size: size)) else {
-            return "setup.sh can’t be read on \(hosts.label(.mac)) now."
+            return "setup.sh cannot be read on \(hosts.label(.mac)) now."
         }
         guard let approval = lock.signRecord(kind: "setup.script", subject: "setup", scope: "m:" + host.rawValue,
                                              seq: script.nextSeq, content: content) else {
@@ -99,7 +99,7 @@ extension AppModel {
             return .refused(error.message)
         } catch {
             // Not a wait: this Mac's daemon did not answer at all (#7547).
-            return .refused("\(hosts.label(.mac)) can’t be asked now: \(error.localizedDescription)")
+            return .refused("\(hosts.label(.mac)) cannot be asked now: \(error.localizedDescription)")
         }
     }
 
@@ -110,7 +110,7 @@ extension AppModel {
         for script in scripts {
             guard let hash = script.hash, let size = script.size,
                   let content = try? JSONEncoder().encode(DaemonAPI.SetupScriptApproval(hash: hash, size: size)) else {
-                return "\(script.file) can’t be read on \(hosts.label(.mac)) now."
+                return "\(script.file) cannot be read on \(hosts.label(.mac)) now."
             }
             guard let approval = lock.signRecord(kind: "setup.script", subject: script.name, scope: scope,
                                                  seq: script.nextSeq, content: content) else {
@@ -125,7 +125,7 @@ extension AppModel {
                     ? "\(script.file) changed again while you read it. Cancel, and look at it again."
                     : error.message
             } catch {
-                return "\(hosts.label(.mac)) can’t keep the approval now: \(error.localizedDescription)"
+                return "\(hosts.label(.mac)) cannot keep the approval now: \(error.localizedDescription)"
             }
         }
         return nil
@@ -137,10 +137,10 @@ extension AppModel {
         return carrier == .mac || isOnThisMac(carrier)
     }
 
-    /// New Machine's *Your scripts* (#7157), behind the flag, when this Mac carries the provider
+    /// New Machine's *Your scripts* (#7157), when this Mac carries the provider
     /// and so sends the scripts; nil else, and the sheet draws none.
     func newMachineScripts(_ provider: ProviderID?) -> NewMachineScripts? {
-        guard flags.isOn(.machineScripts), self.host(.mac, has: Capability.hostMachineSetup2) else { return nil }
+        guard self.host(.mac, has: Capability.hostMachineSetup2) else { return nil }
         let summary = provider.flatMap { id in machineProviders.first { $0.id == id } } ?? machineProviders.first
         guard let summary, carriedHere(summary) else { return nil }
         return NewMachineScripts(sender: hosts.label(.mac), canSign: lock.canSign,
@@ -149,7 +149,7 @@ extension AppModel {
                                      do { return .success(try await self.readSetupScripts().scripts) } catch let error as JSONRPCError {
                                          return .failure(NewMachineRefusal(error.message))
                                      } catch {
-                                         return .failure(NewMachineRefusal("\(self.hosts.label(.mac))’s scripts can’t be read now."))
+                                         return .failure(NewMachineRefusal("\(self.hosts.label(.mac))’s scripts cannot be read now."))
                                      }
                                  },
                                  approve: { [weak self] scripts in
@@ -159,11 +159,10 @@ extension AppModel {
                                  })
     }
 
-    /// A machine's failed Root set-up or Your set-up, behind the flag (#7558): a new session
+    /// A machine's failed Root set-up or Your set-up (#7558): a new session
     /// starts there all the same, with a warning, and does not wait for the set-up.
     func failedSetupScript(_ host: MachineRef) -> DaemonAPI.MachineSetupStep? {
-        guard flags.isOn(.machineScripts) else { return nil }
-        return MachineSetupWords.failedScript(hosts.controlRows[host]?.setup)
+        MachineSetupWords.failedScript(hosts.controlRows[host]?.setup)
     }
 
     /// Run Again, and Try Again of a failed Your set-up (#7155): the machine runs its copy again.
@@ -173,13 +172,13 @@ extension AppModel {
         } catch let error as JSONRPCError {
             show(problem: error.message)
         } catch {
-            show(problem: "\(hosts.label(host)) can’t be asked now: \(error.localizedDescription)")
+            show(problem: "\(hosts.label(host)) cannot be asked now: \(error.localizedDescription)")
         }
     }
 
-    /// "Your scripts" on a machine's page: behind its flag, on a machine that takes a sent script.
+    /// "Your scripts" on a machine's page: on a machine that takes a sent script.
     func showsMachineScripts(_ host: MachineRef) -> Bool {
-        flags.isOn(.machineScripts) && host != .mac && self.host(host, has: Capability.hostMachineSetup2)
+        host != .mac && self.host(host, has: Capability.hostMachineSetup2)
             && self.host(.mac, has: Capability.hostMachineSetup2)
     }
 }
@@ -187,10 +186,10 @@ extension AppModel {
 // MARK: Settings ▸ Machines ▸ Machine scripts (#7512)
 
 extension AppModel {
-    /// The Machine scripts row of Settings ▸ Machines (#7271): behind its flag, on a Mac whose host
+    /// The Machine scripts row of Settings ▸ Machines (#7271): on a Mac whose host
     /// reads the scripts.
     var showsMachineScriptsSettings: Bool {
-        flags.isOn(.machineScripts) && host(.mac, has: Capability.hostMachineSetup2)
+        host(.mac, has: Capability.hostMachineSetup2)
     }
 
     /// root.sh or setup.sh from its set-up step (#7929): opens this Mac's script for editing, as
@@ -204,7 +203,7 @@ extension AppModel {
         } catch let error as JSONRPCError {
             return error.message
         } catch {
-            return "\(sender) is offline, so its scripts can’t be read now."
+            return "\(sender) is offline, so its scripts cannot be read now."
         }
         guard let folder = scripts.folder else { return "\(sender) has no home folder for scripts." }
         if scripts.script(name)?.present != true,
@@ -232,7 +231,7 @@ extension AppModel {
         } catch CocoaError.fileWriteFileExists {
             return "\(name).sh is there already."
         } catch {
-            return "\(name).sh can’t be written: \(error.localizedDescription)"
+            return "\(name).sh cannot be written: \(error.localizedDescription)"
         }
     }
 }

@@ -91,6 +91,21 @@ func TestOlderThan(t *testing.T) {
 	}
 }
 
+func TestReleaseVersion(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]string{"0.19.1-dev.801+g58c77f9db": "0.19.1", "v0.41.0": "0.41.0", "0.1": "0.1", "dev": "dev", "": ""} {
+		if got := releaseVersion(v); got != want {
+			t.Errorf("releaseVersion(%q) = %q, want %q", v, got, want)
+		}
+	}
+	f := eligibleFacts{record: records.MachineRecord{ID: "h", Platform: "Linux", Version: "0.19.1-dev.801+g58c77f9db"}, singleUser: true,
+		usage: goodUsage(), planeVersion: "0.20.0-dev.3+gabc"}
+	reasons := eligibleReasons(f)
+	if len(reasons) != 1 || reasons[0].Text != "It runs version 0.19.1, older than this control plane (0.20.0). Update it first." {
+		t.Errorf("reasons = %+v", reasons)
+	}
+}
+
 func TestPublicAddress(t *testing.T) {
 	t.Parallel()
 	for addr, want := range map[string]bool{"203.0.113.7": true, "2001:db8::1": true, "100.64.1.2": true, "127.0.0.1": false,

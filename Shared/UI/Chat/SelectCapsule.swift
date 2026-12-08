@@ -30,10 +30,10 @@ struct SelectCapsule<Content: View>: View {
             .padding(.vertical, TouchTarget.capsuleVertical)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(name)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
@@ -81,10 +81,10 @@ struct BooleanCapsule: View {
             .padding(.vertical, TouchTarget.capsuleVertical)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(name)
         .accessibilityValue(isOn ? "on" : "off")
     }
@@ -153,7 +153,7 @@ struct SelectChoice: View {
             .background(isHovered ? AnyShapeStyle(Paper.wash) : AnyShapeStyle(.clear),
                         in: RoundedRectangle(cornerRadius: Paper.Radius.control))
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(setBy != nil)
         .onHover { isHovered = $0 && setBy == nil }
     }

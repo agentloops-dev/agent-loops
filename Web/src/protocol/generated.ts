@@ -477,6 +477,7 @@ export interface Agent {
    */
   summary?: SessionSummary;
   worksOn?: SessionWorkRef[];
+  chargeAssignment?: ChargeAssignment;
   refsRevision?: number;
   unresolvedRefs?: UnresolvedSessionRef[];
   legacyRefScope?: SessionRefScope;
@@ -606,6 +607,18 @@ export interface AgentMachinesMachine {
   reason?: string;
   /** Its public addresses, IPv4 then IPv6, from the provider's own record (#7466). */
   addresses?: string[];
+  /**
+   * How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its
+   * machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
+   */
+  setup?: MachineSetup;
+  /**
+   * Who asked the control plane for its last stop (#8712): a person's client (the window or the web
+   * page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a
+   * start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its
+   * own console), or when the control plane restarted after the stop.
+   */
+  stoppedThrough?: string;
 }
 
 export interface AgentMachinesProvider {
@@ -2316,6 +2329,77 @@ export interface BrowserWindowResult {
 }
 
 /**
+ * A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a
+ * project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop
+ * also makes machines refuse new turns of what it covers until the period ends. A turn already
+ * running finishes. Set by an admin in Console ▸ Report Policy.
+ */
+export interface Budget {
+  /**
+   * The control plane's id: scope, of and period, such as project:p1:month. One budget for each.
+   */
+  id: string;
+  scope: BudgetScope;
+  /** The project's or cost centre's id; empty for the organisation. */
+  of?: string;
+  amount: number;
+  /** ISO 4217; USD. Spend in other currencies is not counted. */
+  currency: string;
+  period: BudgetPeriod;
+  mode: BudgetMode;
+  /** The percentages at which Spend warns: 80 and 100 when absent. */
+  warnAt?: number[];
+  /**
+   * The person who answers Ask for More for it (#5528); a cost centre's holders when absent, else
+   * the admins.
+   */
+  holder?: string;
+}
+
+/** Warn only (the default) or Stop (#5522). */
+export type BudgetMode =
+  | "warn"
+  | "stop";
+
+/**
+ * A budget at a warning or reached (#5523), sent with machine/user to the machines of the people
+ * who work on what it covers, and kept in cost/state for the clients: the machine posts it once as
+ * a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen
+ * project.
+ */
+export interface BudgetNotice {
+  /** The budget's id. */
+  budget: string;
+  state: BudgetState;
+  /** How much of the budget is used, in whole percent, at most 999. */
+  percent: number;
+  /**
+   * The notice, for the person: the budget, the percent used, its amount and currency, when it
+   * starts again, and its holder.
+   */
+  words: string;
+  /** The short line New Session shows: the percent used, the amount and when it starts again. */
+  line: string;
+  /** When the period ends and the count starts again. */
+  until: WireDate;
+  /** A Stop budget that is reached: no new turn of what it covers starts until then. */
+  stopped?: boolean;
+  /** The name of the person who holds the budget, when it has one. */
+  holder?: string;
+  /** Every turn: the organisation's budget. */
+  all?: boolean;
+  /** The projects it covers that this person works on, by id. */
+  projects?: string[];
+  /** The turns in a folder of no project. */
+  noProject?: boolean;
+}
+
+/** A UTC day or a UTC calendar month. */
+export type BudgetPeriod =
+  | "day"
+  | "month";
+
+/**
  * A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the
  * day after.
  */
@@ -2332,13 +2416,16 @@ export interface BudgetRaise {
 
 /**
  * A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an
- * admin to raise it for today (UTC). One a person a day; it goes the day after.
+ * admin to raise it for today (UTC). One a person a day; it goes the day after. With budget
+ * (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget
+ * a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of
+ * spec #5519).
  */
 export interface BudgetRequest {
   id: string;
   user: string;
   userName: string;
-  /** The UTC day it asks for, YYYY-MM-DD. */
+  /** The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked. */
   day: string;
   at: WireDate;
   why?: string;
@@ -2349,6 +2436,18 @@ export interface BudgetRequest {
   dailyTokens?: number;
   decidedBy?: string;
   decidedAt?: WireDate;
+  /** The Budget's id it asks more of (#5528); absent for the person's budget a day. */
+  budget?: string;
+  /** What the budget is of: a project's, a cost centre's or the organisation's name. */
+  budgetName?: string;
+  /** The budget's currency, ISO 4217. */
+  currency?: string;
+  /** How much more the person asked for. */
+  amount?: number;
+  /** How much more the holder approved for the period, once raised. */
+  granted?: number;
+  /** When the budget's period ends: an approved amount counts until then. */
+  until?: WireDate;
 }
 
 /**
@@ -2363,6 +2462,56 @@ export type BudgetRequestState =
   | "waiting"
   | "raised"
   | "refused";
+
+/**
+ * What a budget counts: the organisation, a project, or the shares that resolve to a cost centre.
+ */
+export type BudgetScope =
+  | "org"
+  | "project"
+  | "centre";
+
+/** under: below the first warnAt; warning: at a warnAt below 100; reached: at 100% or more. */
+export type BudgetState =
+  | "under"
+  | "warning"
+  | "reached";
+
+/** A budget and what its scope spent in the period so far, in its currency (#5522). */
+export interface BudgetStatus {
+  budget: Budget;
+  /** What it is a budget of: the organisation's, a project's or a cost centre's name. */
+  name: string;
+  spent: number;
+  state: BudgetState;
+  /** When the period ends and the count starts again. */
+  until: WireDate;
+  /** A Stop budget that is reached: machines refuse new turns of what it covers until then. */
+  stopped: boolean;
+  /**
+   * How much more its holders approved for this period by Ask for More (#5528), counted on top of
+   * the budget's amount.
+   */
+  raised?: number;
+}
+
+/**
+ * A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no
+ * new turn of what it covers. A turn already running finishes.
+ */
+export interface BudgetStop {
+  /** The budget's id. */
+  budget: string;
+  /** Why a turn is refused, for the person: the budget, its amount and when it starts again. */
+  words: string;
+  until: WireDate;
+  /** Every turn: the organisation's budget. */
+  all?: boolean;
+  /** The turns in a folder of one of these projects. */
+  projects?: string[];
+  /** The turns in a folder of no project. */
+  noProject?: boolean;
+}
 
 export interface BuildOutputRemoved {
   removed: string[];
@@ -3303,6 +3452,52 @@ export interface ChannelSender {
   name?: string;
   email?: string;
   dkim?: ChannelDKIM;
+}
+
+export interface ChargeAssignment {
+  target: LineageNode;
+  at: WireDate;
+  epic?: string;
+  feature?: string;
+}
+
+/**
+ * What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's
+ * list price, split over the work that ran on it by working time, with the rest idle. Absent means
+ * ai.
+ */
+export type ChargeKind =
+  | "ai"
+  | "compute";
+
+export type ChargeMethod =
+  | "direct"
+  | "overhead"
+  | "idle"
+  | "unassigned"
+  | "other";
+
+export interface ChargeSessionRequest {
+  agentID: UUID;
+  target: LineageNode;
+}
+
+/**
+ * Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the
+ * line count limit.
+ */
+export interface ChargeWork {
+  project: string;
+  method: ChargeMethod;
+  kind?: ChargeKind;
+  /** The runtime account ID. Absent for the runtime's own sign-in. */
+  account?: string;
+  model?: string;
+  node?: LineageNode;
+  epic?: string;
+  feature?: string;
+  /** A correction that transfers spend without editing the original charge. */
+  adjustment?: boolean;
 }
 
 export interface ChartHint {
@@ -4606,6 +4801,54 @@ export interface Cost {
   currency: string;
 }
 
+/**
+ * A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the
+ * people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople
+ * lets them see the people's names too.
+ */
+export interface CostCentre {
+  /** The control plane's id: letters, digits, '-' and '_', at most 64. */
+  id: string;
+  name: string;
+  /** Finance's own id for the centre, such as P-1042. */
+  code?: string;
+  holders: string[];
+  showPeople: boolean;
+}
+
+/**
+ * What a cost centre rule matches on a share. A share takes the first that a rule matches: feature,
+ * then project, then person.
+ */
+export type CostCentreMatch =
+  | "feature"
+  | "project"
+  | "person";
+
+/**
+ * From the UTC day from on, the shares whose feature, project or person is value go to centre
+ * (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule
+ * does not move past spend. An empty centre ends an earlier rule.
+ */
+export interface CostCentreRule {
+  /** A UTC day, 2006-01-02. */
+  from: string;
+  match: CostCentreMatch;
+  /** The feature label, the project id or the person id. */
+  value: string;
+  /** A cost centre's id, or empty for no cost centre. */
+  centre: string;
+}
+
+/**
+ * reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their
+ * dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.
+ */
+export interface CostCentres {
+  centres: CostCentre[];
+  rules: CostCentreRule[];
+}
+
 export interface CostLimits {
   perAgent?: Cost;
   daily?: Cost;
@@ -4629,6 +4872,11 @@ export interface CostState {
    * today (#998).
    */
   setBy?: PolicySetBy;
+  /**
+   * The budgets at a warning or reached that cover this person's work, as the control plane last
+   * said (#5523).
+   */
+  budgets?: BudgetNotice[];
 }
 
 /**
@@ -6395,10 +6643,17 @@ export interface FolderSummary {
    */
   machine?: MachineRef;
   /**
-   * Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower
-   * number is used.
+   * The session total from the effective policy on the folder machine. A shared project total takes
+   * precedence.
    */
+  effectiveHelperTotal?: number;
+  /** The policy layer that sets effectiveHelperTotal. Absent when the default applies. */
   helperLimitsSetBy?: PolicySetBy;
+  /**
+   * The project's shared session limits once project admission is on (#8321). The total applies on
+   * every machine in the project. Changing helpers.mostNotArchived sets that total.
+   */
+  projectLimits?: ProjectAdmissionLimits;
   folder: Folder;
 }
 
@@ -8650,6 +8905,8 @@ export interface LineageResolved {
   title: string;
   state?: string;
   labels?: string[];
+  /** When the forge closed the issue or merged the pull request (#5527). */
+  closedAt?: WireDate;
   /**
    * When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure
    * rate.
@@ -9216,6 +9473,22 @@ export interface LockSignature {
   sig: Base64;
 }
 
+/**
+ * What a forge last said is left of one of its rate limits, as its server's events/poll answer
+ * carried it (#6179). The budget is the account's: it falls for every machine and tool that uses
+ * the same account.
+ */
+export interface MCPAPIBudget {
+  /** The limit's name as the forge says it (GitHub's core or graphql), or api when it says none. */
+  resource: string;
+  limit: number;
+  remaining: number;
+  /** When the forge fills it again; absent when it did not say. */
+  resetAt?: WireDate;
+  /** When the forge said it. */
+  at: WireDate;
+}
+
 export interface MCPAddAnswer {
   server?: ManagedMCPServer;
   error?: MCPCatalogError;
@@ -9422,6 +9695,11 @@ export interface MCPServer {
 }
 
 export interface MCPServerHealth {
+  /**
+   * A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it
+   * never said any.
+   */
+  budgets?: MCPAPIBudget[];
   name: string;
   transport: MCPTransportName;
   hosted: boolean;
@@ -9874,9 +10152,9 @@ export interface MachineFeatureUsage {
  * (#2929), which sends this folder's branch to another of the person's machines first, or of its
  * bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which
  * moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive,
- * facts, pack, read, moveIn and seed; the control plane sends that machine's folders/receiveState,
- * folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead,
- * agents/moveIn or folders/receiveSeed.
+ * facts, pack, read, moveIn, moveResolve and seed; the control plane sends that machine's
+ * folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts,
+ * folders/sendPack, folders/sendRead, agents/moveIn, agents/moveResolve or folders/receiveSeed.
  */
 export interface MachineFolderSend {
   host: string;
@@ -9894,6 +10172,7 @@ export interface MachineFolderSend {
   pack?: SendPackRequest;
   read?: SendReadRequest;
   moveIn?: SessionMoveIn;
+  moveResolve?: SessionMoveResolve;
   /**
    * The step is folders/receiveSeed (#7119). Needs folders.send-seed/1: an older control plane does
    * not know it.
@@ -9913,6 +10192,7 @@ export interface MachineFolderSent {
   pack?: SendPack;
   read?: SendRead;
   seed?: ReceiveSeed;
+  moveResolve?: SessionMoveResolved;
   /**
    * How many parts of one file the sender may have in flight to or from that machine (#7120). None
    * from an older control plane, and for a machine without folders.send-parts/1: one part at a
@@ -10214,6 +10494,11 @@ export interface MachineInfo {
   hostKeyRenews?: boolean;
   cost?: string;
   /**
+   * Its structured list price (#5525), beside the free-text cost: what the control plane banks as
+   * compute spend each hour. Absent when the provider gives none.
+   */
+  price?: MachinePrice;
+  /**
    * The provider stops it by itself after this many minutes with no use, as GitHub stops a
    * codespace (#4803): the machine's page says so.
    */
@@ -10432,6 +10717,19 @@ export interface MachinePolicy {
   policy?: OrgPolicy;
   signature?: PolicySignature;
   none?: boolean;
+}
+
+/**
+ * A machine's list price (#5525): amount in currency for each per, billed while it exists (also
+ * when off) or only while running. A list rate, not the invoice.
+ */
+export interface MachinePrice {
+  /** More than 0. */
+  amount: number;
+  /** ISO 4217, such as USD. */
+  currency: string;
+  per: "hour" | "month";
+  while: "exists" | "running";
 }
 
 /**
@@ -10769,6 +11067,16 @@ export interface MachineUser {
   name: string;
   labels: string[];
   capReachedUntil?: WireDate;
+  /**
+   * The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers
+   * until its until.
+   */
+  budgetStops?: BudgetStop[];
+  /**
+   * The budgets at a warning or reached that cover a project this person works on, or every turn
+   * (#5523).
+   */
+  budgetNotices?: BudgetNotice[];
   /**
    * For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one
    * is heard here, once approved here, and its matches are sent to the control plane, never run
@@ -12289,6 +12597,50 @@ export interface OrgRoutesMine {
   routes: OrgRouteMine[];
 }
 
+export interface OutputBaseline {
+  from: string;
+  through: string;
+}
+
+export interface OutputCentre {
+  id: string;
+  name: string;
+}
+
+export interface OutputCounts {
+  merged: number;
+  closed: number;
+  prCost: Record<string, number>;
+  issueCost: Record<string, number>;
+  prUnpriced: boolean;
+  issueUnpriced: boolean;
+}
+
+export interface OutputQuery {
+  scope: ReportScope;
+  month: string;
+  months: number;
+  by: "centre" | "project" | "feature" | "epic";
+  centre?: string;
+}
+
+export interface OutputReport {
+  months: OutputRow[];
+  groups: OutputRow[];
+  centres: OutputCentre[];
+  summary: OutputRow;
+  excluded: Record<string, number>;
+  excludedUnpriced: boolean;
+}
+
+export interface OutputRow {
+  key: string;
+  name: string;
+  current: OutputCounts;
+  baseline?: OutputCounts;
+  period?: OutputBaseline;
+}
+
 /**
  * Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It
  * holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
@@ -13086,10 +13438,18 @@ export interface PolicyApplyYoursResult {
 
 /**
  * policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin
- * to raise it for today.
+ * to raise it for today. With budget (#5528), a person at a project's, cost centre's or the
+ * organisation's Budget asks its holder for amount more in this period.
  */
 export interface PolicyAskForMore {
   why?: string;
+  /**
+   * The Budget's id (#5528), as a Stop refusal's rule names it after "budgets.". Absent: the
+   * person's budget a day.
+   */
+  budget?: string;
+  /** How much more, in the budget's currency (#5528). Required with budget. */
+  amount?: number;
 }
 
 /**
@@ -13176,11 +13536,14 @@ export interface PolicyFolderWithRules {
   count: number;
 }
 
-/** The ceiling over each folder's helper limits (#998, #64). */
+/** The total limit for starts by agents and automation (#8543). */
 export interface PolicyHelpers {
-  mostRunning?: number;
+  /**
+   * The total number of sessions that may be open before a start by an agent or automation is
+   * refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and
+   * folder policy accept 1 to 1000.
+   */
   mostNotArchived?: number;
-  mostQueued?: number;
 }
 
 /**
@@ -13200,6 +13563,11 @@ export interface PolicyKept {
   policy?: OrgPolicy;
   rev?: string;
   machines?: Record<string, number>;
+  /**
+   * policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and
+   * machines are absent: a holder does not read the policy.
+   */
+  request?: BudgetRequest;
 }
 
 /**
@@ -13242,12 +13610,18 @@ export interface PolicyNotices {
   antigravityTerms?: "show" | "accepted" | "refuse";
 }
 
-/** policy/raise (#998): an admin raises a person's budget for today (UTC). */
+/**
+ * policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget
+ * request's id (#5528), the budget's holder (the admins when it has none) approves amount more of
+ * that Budget for its period.
+ */
 export interface PolicyRaiseRequest {
   user: string;
   daily?: number;
   dailyTokens?: number;
   request?: string;
+  /** How much more of the request's Budget is approved for this period, in its currency (#5528). */
+  amount?: number;
 }
 
 /** A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway. */
@@ -13306,9 +13680,7 @@ export type PolicyRuleName =
   | "budgets.daily"
   | "budgets.perAgentTokens"
   | "budgets.dailyTokens"
-  | "helpers.mostRunning"
   | "helpers.mostNotArchived"
-  | "helpers.mostQueued"
   | "workflows.mostOn"
   | "noticeLimits.burst"
   | "noticeLimits.waitMinutes"
@@ -14619,10 +14991,29 @@ export type ReportPage =
   | "workflows"
   | "value";
 
-/** The organisation's budget in Reports (#1804), set by an admin in Console ▸ Report Policy. */
+/**
+ * The budgets and seat prices in Reports (#1804, #5522, #5524), set by an admin in Console ▸ Report
+ * Policy.
+ */
 export interface ReportPolicy {
-  /** A budget for a calendar month in US dollars, by "org" for the organisation. */
+  /** The period to compare with, per cost centre (#5527). Dates include both UTC days. */
+  outputBaselines?: Record<string, OutputBaseline>;
+  /**
+   * The organisation's budget for a calendar month in US dollars, by "org": the org monthly budget
+   * in budgets, for a client before #5522. When budgets is sent, this is not read.
+   */
   budgetsUSD: Record<string, number>;
+  /**
+   * The budgets (#5522): at most one for each scope, project or cost centre, and period; at most
+   * 200.
+   */
+  budgets?: Budget[];
+  /**
+   * A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price
+   * (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for
+   * each person who used the runtime that month. Absent or empty: no seat is priced.
+   */
+  seatsUSD?: Record<string, number>;
 }
 
 /**
@@ -14646,6 +15037,7 @@ export type ReportRange =
 
 /** One hour or day of one machine's folder and runtime, with its person (#1811). */
 export interface ReportRow {
+  charge?: ChargeWork;
   /** The UTC hour ("2026-10-21T15") or day ("2026-10-21"). */
   at: string;
   person: string;
@@ -14667,6 +15059,26 @@ export interface ReportRow {
   cachedWriteTokens: number;
   turns: number;
   unpricedTurns: number;
+  /**
+   * The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens
+   * and no price, priced from the model price table (Go/internal/modelprices). Spend marks it
+   * Estimated. Absent when none is.
+   */
+  estimatedCost?: Record<string, number>;
+  /** How many of turns were priced by the estimate (#5524); absent when none was. */
+  estimatedTurns?: number;
+  /**
+   * The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set
+   * for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's
+   * rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is
+   * idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends.
+   */
+  seatCost?: Record<string, number>;
+  /**
+   * The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent
+   * from an older machine.
+   */
+  limitTokens?: number;
   /** The agent, its tools and waiting on others: TimeBucket's agent + tools + others. */
   workingSeconds: number;
   /** Waiting for the person: TimeBucket's person. */
@@ -14712,6 +15124,105 @@ export interface ReportScopeOption {
 export interface ReportScopes {
   scopes: ReportScopeOption[];
   admin: boolean;
+  /**
+   * The cost centres the caller holds (#5520). A holder who is not an admin also has the
+   * organisation's scope, whose rows are the shares of those centres.
+   */
+  holderOf?: string[];
+}
+
+/**
+ * reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost
+ * centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line
+ * as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).
+ */
+export interface ReportStatement {
+  /** The calendar month, YYYY-MM (UTC). */
+  month: string;
+  scope: ReportScope;
+  /**
+   * The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the
+   * scope's spend.
+   */
+  centre?: string;
+  /** The centre's name and code as finance knows them, absent for no cost centre or all spend. */
+  centreName?: string;
+  centreCode?: string;
+  /**
+   * The month is final: past closesOn. Until then figures can still change (a seat spread, a late
+   * send, a correction).
+   */
+  closed: boolean;
+  /** The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519). */
+  closesOn: string;
+  tables: ReportStatementTable[];
+  /**
+   * The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when
+   * there is no spend.
+   */
+  csv: string;
+  /** How many lines csv has, without its header. */
+  count: number;
+  /** The FOCUS version of csv: 1.3. */
+  focusVersion: string;
+}
+
+/**
+ * What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread
+ * over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a
+ * lead), Unassigned (a person's own work with no issue), or a project and its epic (work).
+ */
+export type ReportStatementKind =
+  | "ai"
+  | "compute"
+  | "seat"
+  | "correction"
+  | "overhead"
+  | "unassigned"
+  | "work";
+
+/**
+ * One line of a statement's table (#5526): direct is the spend charged to it; shared its part of
+ * the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's
+ * statement); total the two.
+ */
+export interface ReportStatementLine {
+  key: string;
+  kind: ReportStatementKind;
+  /** As the page shows it, such as "AI: Anthropic (claude)". */
+  name: string;
+  direct: number;
+  shared: number;
+  total: number;
+  /** Part of it is priced from the model price table (#5524). */
+  estimated?: boolean;
+  /** It is a seat fee spread over use; final when the month closes. */
+  seatSpread?: boolean;
+}
+
+/**
+ * reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a
+ * member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the
+ * spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and
+ * with no centre gets all of theirs.
+ */
+export interface ReportStatementQuery {
+  /** A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept. */
+  month: string;
+  scope?: ReportScope;
+  centre?: string;
+}
+
+/**
+ * A statement's figures in one currency (#5526): lines by what was bought, then work by project and
+ * epic; each adds up to total.
+ */
+export interface ReportStatementTable {
+  /** ISO 4217. */
+  currency: string;
+  lines: ReportStatementLine[];
+  work: ReportStatementLine[];
+  total: ReportStatementLine;
 }
 
 /**
@@ -16184,6 +16695,19 @@ export interface SessionMoveIn {
   carryOn?: boolean;
 }
 
+/**
+ * Check if the target has the session. If it does not, discard the upload so a late moveIn cannot
+ * apply it.
+ */
+export interface SessionMoveResolve {
+  agentID: UUID;
+  upload: UUID;
+}
+
+export interface SessionMoveResolved {
+  arrived?: boolean;
+}
+
 /** The machine a session moved here from with move_session (#3717), and when. */
 export interface SessionMovedFrom {
   machine: string;
@@ -17314,12 +17838,42 @@ export interface SlashCommand {
   inputHint?: string;
 }
 
+export interface SpendBreakdown {
+  byProject: SpendTotal[];
+  byEpic: SpendTotal[];
+  byFeature: SpendTotal[];
+  byRuntime?: SpendTotal[];
+  csv?: string;
+  /**
+   * Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of
+   * the rule of its own day. An empty key means no cost centre. shared spreads the overhead and
+   * idle spend of no centre over the centres by their direct spend in the same period.
+   */
+  byCostCentre?: SpendTotal[];
+}
+
 /**
  * Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today
  * (UTC) reaches one. None is no cap.
  */
 export interface SpendCaps {
   dailyUSD?: number;
+}
+
+export interface SpendRequest {
+  range: ReportRange;
+  exportCSV?: boolean;
+}
+
+/** Spend by currency. An empty key means Unassigned. */
+export interface SpendTotal {
+  key: string;
+  cost: Record<string, number>;
+  /**
+   * For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the
+   * empty key's is minus what it gives, so cost plus shared adds up to the same total.
+   */
+  shared?: Record<string, number>;
 }
 
 export interface StartOptions {
@@ -17967,6 +18521,14 @@ export interface UsageBucket {
   cachedWriteTokens: number;
   turns: number;
   unpricedTurns: number;
+  /**
+   * The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens
+   * and no price, priced from the model price table (Go/internal/modelprices). Spend marks it
+   * Estimated. Absent when none is.
+   */
+  estimatedCost?: Record<string, number>;
+  /** How many of turns were priced by the estimate (#5524); absent when none was. */
+  estimatedTurns?: number;
 }
 
 export interface UsageHistory {
@@ -17984,6 +18546,7 @@ export interface UsageHistory {
  * reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.
  */
 export interface UsageReport {
+  spend?: SpendBreakdown;
   range: ReportRange;
   rows: ReportRow[];
   /** Whether the caller sees every person's machines. */
@@ -17997,11 +18560,16 @@ export interface UsageReport {
    * when there is no budget.
    */
   monthSpentUSD?: number;
+  /**
+   * The budgets of the lens (#5522): the organisation's and every cost centre's for an admin, a
+   * holder's centres', a project's own; with what each spent in its period.
+   */
+  budgets?: BudgetStatus[];
 }
 
 /**
  * usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each
- * hour on its channel 0. The control plane keeps hours 7 days and days 90.
+ * hour on its channel 0. The control plane keeps hours 7 days and days 13 months.
  */
 export interface UsageRollup {
   hours: UsageRollupPeriod[];
@@ -18024,6 +18592,7 @@ export interface UsageRollupPeriod {
 
 /** One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up. */
 export interface UsageRollupRow {
+  charge?: ChargeWork;
   runtime: string;
   /**
    * The workflow that started the agents of this row (#2019), by its id; absent for agents a person
@@ -18039,6 +18608,14 @@ export interface UsageRollupRow {
   cachedWriteTokens: number;
   turns: number;
   unpricedTurns: number;
+  /**
+   * The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens
+   * and no price, priced from the model price table (Go/internal/modelprices). Spend marks it
+   * Estimated. Absent when none is.
+   */
+  estimatedCost?: Record<string, number>;
+  /** How many of turns were priced by the estimate (#5524); absent when none was. */
+  estimatedTurns?: number;
   /** The agent, its tools and waiting on others: TimeBucket's agent + tools + others. */
   workingSeconds: number;
   /** Waiting for the person: TimeBucket's person. */
@@ -19675,9 +20252,7 @@ export interface WorkflowSummary {
    * (#5462), such as "Approved by you on Studio, 2026-11-14".
    */
   approvedFrom?: string;
-  /**
-   * Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
-   */
+  /** Sessions that would match a new broadcast now. Sent for labelled workflows. */
   broadcastReachable?: number;
   /** When the host read the broadcast status. */
   broadcastsReadAt?: WireDate;
@@ -19852,6 +20427,7 @@ export interface Methods {
   "agents/archive": { params: AgentRequest; result: Empty };
   "agents/branchFrom": { params: BranchFromRequest; result: UUID };
   "agents/cancelContinue": { params: AgentRequest; result: Agent };
+  "agents/charge": { params: ChargeSessionRequest; result: Agent };
   "agents/continueInFolder": { params: ContinueInFolderRequest; result: UUID };
   "agents/continueInNew": { params: ContinueInNewRequest; result: UUID };
   "agents/continueInNewSession": { params: ContinueInNewSessionRequest; result: UUID };
@@ -20244,17 +20820,21 @@ export interface Methods {
   "readApi/make": { params: ReadTokenMake; result: ReadTokenMade };
   "readApi/revoke": { params: ReadTokenRevoke; result: ReadAPI };
   "reports/changes": { params: ReportChangesQuery; result: ReportChanges };
+  "reports/costCentres": { params: Empty; result: CostCentres };
   "reports/deleteView": { params: ReportViewID; result: ReportViews };
   "reports/export": { params: ReportQuery; result: ReportExport };
   "reports/features": { params: Empty; result: FeatureUsage };
   "reports/featuresAll": { params: Empty; result: FeatureUsageAll };
   "reports/nodes": { params: ReportNodesQuery; result: ReportNodes };
+  "reports/output": { params: OutputQuery; result: OutputReport };
   "reports/policy": { params: Empty; result: ReportPolicy };
   "reports/problem": { params: ProblemReportRequest; result: ProblemReport };
   "reports/saveView": { params: ReportView; result: ReportViews };
   "reports/scopes": { params: Empty; result: ReportScopes };
   "reports/sendStoreSizes": { params: ClientStoreSizes; result: Empty };
+  "reports/setCostCentres": { params: CostCentres; result: CostCentres };
   "reports/setPolicy": { params: ReportPolicy; result: ReportPolicy };
+  "reports/statement": { params: ReportStatementQuery; result: ReportStatement };
   "reports/storeSizes": { params: StoreSizesQuery; result: StoreSizes };
   "reports/usage": { params: ReportQuery; result: UsageReport };
   "reports/value": { params: ReportQuery; result: ReportValue };
@@ -20382,6 +20962,7 @@ export const HostMethods = new Set<keyof Methods>([
   "agents/archive",
   "agents/branchFrom",
   "agents/cancelContinue",
+  "agents/charge",
   "agents/continueInFolder",
   "agents/continueInNew",
   "agents/continueInNewSession",
@@ -20799,7 +21380,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },
   AdoptRequest: { required: ["runtimeID", "sessionID", "cwd"], optional: [] },
-  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
+  Agent: { required: ["id", "runtimeID", "cwd", "state", "startOptions", "advertisedOptions", "availableCommands", "createdAt", "lastActivityAt"], optional: ["allowanceHandoff", "predecessorID", "logicalChildID", "replacementCount", "handoffNoticeIDs", "handoffAccepted", "handoffDispatchStarted", "revision", "title", "labels", "priority", "prioritySet", "prioritySource", "capacityWait", "runtimeSessionID", "runtimeKeepsCopy", "browserUsedAt", "isUnread", "isMuted", "reportSeenAt", "endedReason", "endedMessage", "archivedReason", "usage", "lastTurnUsage", "costToDate", "costCeiling", "tokensToDate", "tokenCeiling", "plans", "background", "additionalDirectories", "mcpServers", "queuedPrompts", "suggestedPrompts", "startedByWorkflow", "purpose", "startedByRun", "startedByAgent", "parent", "parentNotices", "chainDepth", "eventWait", "worktree", "pendingMove", "startingPoint", "startRequestID", "persona", "restartPickUps", "report", "outcomeAsked", "archiveRequest", "afterTurn", "archivedAt", "archiveWhy", "sandboxOverride", "effectiveSandbox", "pendingSandboxFailure", "desktopControlPause", "missingFolder", "listsLeftOut", "titleIsPersons", "runtimeTitle", "madeInRoot", "leadTarget", "queuedStart", "branchedFrom", "movedFrom", "fileToSee", "continueWhenBack", "runningTool", "accountID", "auto", "clientPermission", "levels", "voiceHungUpAt", "goal", "project", "summary", "worksOn", "chargeAssignment", "refsRevision", "unresolvedRefs", "legacyRefScope", "removedWorkRefs"] },
   AgentChanges: { required: ["epoch", "revision", "removed", "all"], optional: [] },
   AgentConfigEditorFile: { required: ["path", "content"], optional: [] },
   AgentConfigEditorRequest: { required: ["kind"], optional: ["folder"] },
@@ -20809,7 +21390,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentConfigFiles: { required: ["files"], optional: ["updated"] },
   AgentMachines: { required: ["providers"], optional: ["hosts"] },
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
-  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses"] },
+  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough"] },
   AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
   AgentRemovedNotification: { required: ["agentID"], optional: [] },
   AgentRequest: { required: ["agentID"], optional: [] },
@@ -20941,9 +21522,13 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BrowserWatchRequest: { required: ["width", "height"], optional: ["agent"] },
   BrowserWindowRequest: { required: ["agent", "show"], optional: [] },
   BrowserWindowResult: { required: ["shown"], optional: ["window", "pid"] },
+  Budget: { required: ["id", "scope", "amount", "currency", "period", "mode"], optional: ["of", "warnAt", "holder"] },
+  BudgetNotice: { required: ["budget", "state", "percent", "words", "line", "until"], optional: ["stopped", "holder", "all", "projects", "noProject"] },
   BudgetRaise: { required: ["user", "day", "by"], optional: ["daily", "dailyTokens", "request"] },
-  BudgetRequest: { required: ["id", "user", "userName", "day", "at", "state"], optional: ["why", "daily", "dailyTokens", "decidedBy", "decidedAt"] },
+  BudgetRequest: { required: ["id", "user", "userName", "day", "at", "state"], optional: ["why", "daily", "dailyTokens", "decidedBy", "decidedAt", "budget", "budgetName", "currency", "amount", "granted", "until"] },
   BudgetRequestList: { required: ["requests"], optional: [] },
+  BudgetStatus: { required: ["budget", "name", "spent", "state", "until", "stopped"], optional: ["raised"] },
+  BudgetStop: { required: ["budget", "words", "until"], optional: ["all", "projects", "noProject"] },
   BuildOutputRemoved: { required: ["removed", "freed"], optional: [] },
   BuildsBetween: { required: ["run", "ran"], optional: ["jobRun"] },
   BuildsChange: { required: ["workflow", "job", "slower", "at", "lastFast", "firstSlow", "medianBefore", "medianAfter", "queueBefore", "queueAfter", "score", "between", "points"], optional: ["runner", "slowedSent"] },
@@ -21018,6 +21603,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ChannelLinkRequest: { required: ["request", "channel", "identity", "expires"], optional: ["name", "email", "for", "forName"] },
   ChannelOpen: { required: ["client"], optional: ["device", "fanOut", "fanOutLock", "actor"] },
   ChannelSender: { required: ["channel", "identity"], optional: ["name", "email", "dkim"] },
+  ChargeAssignment: { required: ["target", "at"], optional: ["epic", "feature"] },
+  ChargeSessionRequest: { required: ["agentID", "target"], optional: [] },
+  ChargeWork: { required: ["project", "method"], optional: ["kind", "account", "model", "node", "epic", "feature", "adjustment"] },
   ChartHint: { required: ["mark", "x", "y"], optional: ["color", "title"] },
   ClientAnnounce: { required: ["id", "publicKey", "name", "kind"], optional: [] },
   ClientConnection: { required: ["client"], optional: [] },
@@ -21099,8 +21687,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlReceiveRequest: { required: ["move", "url", "controlKey", "key"], optional: [] },
   ControlStatus: { required: ["name", "version", "machineID"], optional: ["homeHost", "startedAt", "port", "you", "web", "restartable", "publicWeb", "publicViews", "thisMacHost", "folderDetection", "unjoinedTunnels", "capabilities", "maturity", "required", "person"] },
   Cost: { required: ["amount", "currency"], optional: [] },
+  CostCentre: { required: ["id", "name", "holders", "showPeople"], optional: ["code"] },
+  CostCentreRule: { required: ["from", "match", "value", "centre"], optional: [] },
+  CostCentres: { required: ["centres", "rules"], optional: [] },
   CostLimits: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
-  CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy"] },
+  CostState: { required: ["limits", "today", "day", "tokensToday"], optional: ["note", "organisation", "setBy", "budgets"] },
   CycleTimeBucket: { required: ["samples", "noStart"], optional: [] },
   CycleTimeHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
   CycleTimeSample: { required: ["cycle", "level", "repo"], optional: ["coding", "pr"] },
@@ -21245,7 +21836,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderPlugin: { required: ["folder", "name", "carries", "folderPath"], optional: ["awaitingApproval"] },
   FolderRemovedNotification: { required: ["folder"], optional: [] },
   FolderRequest: { required: ["folder"], optional: [] },
-  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "helperLimitsSetBy"] },
+  FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "effectiveHelperTotal", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
   FoldersListRequest: { required: ["includeArchived"], optional: [] },
@@ -21403,7 +21994,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LineagePlan: { required: ["children"], optional: [] },
   LineagePlanChild: { required: ["cost", "links"], optional: [] },
   LineagePlanRequest: { required: ["nodes"], optional: [] },
-  LineageResolved: { required: ["title"], optional: ["state", "labels", "createdAt", "deploy"] },
+  LineageResolved: { required: ["title"], optional: ["state", "labels", "closedAt", "createdAt", "deploy"] },
   LineageRuntimeCount: { required: ["runtimeID", "sessions"], optional: [] },
   LineageSessionIssue: { required: ["node"], optional: ["title"] },
   LineageSessionMatch: { required: ["agentID", "on"], optional: [] },
@@ -21445,6 +22036,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LockJoinStarted: { required: ["request", "expires"], optional: [] },
   LockRecord: { required: ["v", "person", "root", "kind", "subject", "scope", "seq", "content", "key", "sig"], optional: [] },
   LockSignature: { required: ["at", "key", "sig"], optional: ["to"] },
+  MCPAPIBudget: { required: ["resource", "limit", "remaining", "at"], optional: ["resetAt"] },
   MCPAddAnswer: { required: [], optional: ["server", "error"] },
   MCPAddByHandRequest: { required: ["verifyID", "destination"], optional: [] },
   MCPAddRequest: { required: ["previewID", "destination", "secrets", "plain", "replace"], optional: [] },
@@ -21467,7 +22059,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MCPRemoveRequest: { required: ["destination", "name"], optional: ["forgetSecret"] },
   MCPSearchAnswer: { required: ["results"], optional: ["error"] },
   MCPServer: { required: ["name", "transport"], optional: [] },
-  MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["live", "checkedAt", "lastError", "tools", "levels", "folder"] },
+  MCPServerHealth: { required: ["name", "transport", "hosted", "check"], optional: ["budgets", "live", "checkedAt", "lastError", "tools", "levels", "folder"] },
   MCPSetSecretAnswer: { required: ["set"], optional: [] },
   MCPSetSecretRequest: { required: ["name", "value"], optional: ["needsApproval"] },
   MCPSetToolLevelRequest: { required: ["destination", "name"], optional: ["tool", "level"] },
@@ -21508,8 +22100,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineEnroll: { required: [], optional: ["as", "pendingSetup"] },
   MachineEventsPage: { required: ["machine", "machineName", "page"], optional: [] },
   MachineFeatureUsage: { required: ["machine", "machineName", "usage"], optional: [] },
-  MachineFolderSend: { required: ["host"], optional: ["state", "upload", "uploadSigned", "receive", "facts", "pack", "read", "moveIn", "seed"] },
-  MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "partsAtOnce"] },
+  MachineFolderSend: { required: ["host"], optional: ["state", "upload", "uploadSigned", "receive", "facts", "pack", "read", "moveIn", "moveResolve", "seed"] },
+  MachineFolderSent: { required: [], optional: ["state", "folder", "facts", "pack", "read", "seed", "moveResolve", "partsAtOnce"] },
   MachineForgeBoards: { required: ["machine", "machineName", "boards"], optional: [] },
   MachineForgeList: { required: ["machine", "machineName", "list"], optional: [] },
   MachineGroup: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "members"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt", "next", "installCounts", "matched"] },
@@ -21537,7 +22129,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineGroupSummary: { required: ["id", "name", "provider", "providerGroup", "environment", "owner", "rev", "memberCount", "machineCount"], optional: ["install", "listedAt", "listProblem", "desired", "min", "max", "forgotten", "forgottenAt"] },
   MachineHello: { required: ["version", "platform", "machineID"], optional: ["host", "os", "arch", "name", "implementation", "capabilities", "maturity", "control", "sshPublicKey"] },
   MachineHelloAnswer: { required: [], optional: ["environment", "capabilities", "address"] },
-  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
+  MachineInfo: { required: ["id", "name", "state"], optional: ["ssh", "addresses", "tunnel", "hostKeyRenews", "cost", "price", "idleTimeoutMinutes", "host", "reason", "joining", "setupId", "notJoined", "setup"] },
   MachineInstall: { required: ["destination"], optional: ["name", "key", "trust", "tunnel", "provider", "group", "member", "workspace"] },
   MachineJoinAsk: { required: ["name", "platform", "publicKey"], optional: ["os", "arch", "version", "machineID", "person"] },
   MachineJoinDecision: { required: ["result"], optional: ["host", "controlKey", "name"] },
@@ -21554,6 +22146,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
+  MachinePrice: { required: ["amount", "currency", "per", "while"], optional: [] },
   MachineProjects: { required: ["projects"], optional: [] },
   MachineRelease: { required: ["version"], optional: [] },
   MachineRequest: { required: ["host"], optional: ["purge"] },
@@ -21579,7 +22172,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineUpdate: { required: ["host", "destination"], optional: ["key", "trust"] },
   MachineUsage: { required: ["cpuPercent", "cpuCount", "memoryUsed", "memoryTotal"], optional: ["loadPerCore", "loadPerCore5", "memoryPressure", "swapUsedPercent", "capacity"] },
   MachineUsageState: { required: ["machine", "disks"], optional: [] },
-  MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "bots"] },
+  MachineUser: { required: ["user", "kind", "name", "labels"], optional: ["capReachedUntil", "budgetStops", "budgetNotices", "bots"] },
   MachineUserSettings: { required: ["user", "settings", "secrets"], optional: ["waiting", "offersWaiting"] },
   MachineVersions: { required: ["host", "version", "deploys"], optional: ["firstSeen", "seen", "previous"] },
   MachineWorkspace: { required: ["provider", "providerName", "workspace", "workspaceName", "workspaceState", "canStart", "canStop", "startWhenUsed", "current"], optional: ["hostState", "phase", "since", "problem", "stoppedBy", "stopWhenIdleMinutes", "cost", "idleTimeoutMinutes", "startForSchedules", "tellsSchedule", "nextWorkflow", "nextWorkflowAt", "wakeAt"] },
@@ -21685,6 +22278,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   OrgRoutesApplied: { required: ["routes"], optional: [] },
   OrgRoutesLeft: { required: ["host", "name", "user", "routes"], optional: [] },
   OrgRoutesMine: { required: ["routes"], optional: [] },
+  OutputBaseline: { required: ["from", "through"], optional: [] },
+  OutputCentre: { required: ["id", "name"], optional: [] },
+  OutputCounts: { required: ["merged", "closed", "prCost", "issueCost", "prUnpriced", "issueUnpriced"], optional: [] },
+  OutputQuery: { required: ["scope", "month", "months", "by"], optional: ["centre"] },
+  OutputReport: { required: ["months", "groups", "centres", "summary", "excluded", "excludedUnpriced"], optional: [] },
+  OutputRow: { required: ["key", "name", "current"], optional: ["baseline", "period"] },
   OutsideAccount: { required: ["service"], optional: ["description", "address", "username", "plan", "monthlyCostUsd", "card", "secret", "twoFactor", "issue", "made", "edited", "lastOp", "tokenExpires", "notes", "projects", "addedBy", "askBeforeUse"] },
   OutsideAccounts: { required: ["accounts"], optional: [] },
   OwnedDocument: { required: ["ref", "path", "title"], optional: [] },
@@ -21757,7 +22356,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PluginsListRequest: { required: ["folder"], optional: [] },
   PolicyApplied: { required: ["version"], optional: [] },
   PolicyApplyYoursResult: { required: ["revision"], optional: [] },
-  PolicyAskForMore: { required: [], optional: ["why"] },
+  PolicyAskForMore: { required: [], optional: ["why", "budget", "amount"] },
   PolicyBehindMachine: { required: ["host", "name"], optional: [] },
   PolicyBudgets: { required: ["allowUnmetered", "raises"], optional: ["daily", "dailyTokens", "perAgent", "perAgentTokens"] },
   PolicyConnectorRule: { required: [], optional: ["writes", "tools"] },
@@ -21766,14 +22365,14 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   PolicyFolderRequest: { required: ["folder"], optional: [] },
   PolicyFolderState: { required: ["rules"], optional: ["pending", "invalid"] },
   PolicyFolderWithRules: { required: ["folder", "name", "count"], optional: [] },
-  PolicyHelpers: { required: [], optional: ["mostRunning", "mostNotArchived", "mostQueued"] },
+  PolicyHelpers: { required: [], optional: ["mostNotArchived"] },
   PolicyKeeper: { required: ["host", "name"], optional: [] },
-  PolicyKept: { required: [], optional: ["policy", "rev", "machines"] },
+  PolicyKept: { required: [], optional: ["policy", "rev", "machines", "request"] },
   PolicyLayerRef: { required: ["kind", "name"], optional: ["folder"] },
   PolicyMarketplaces: { required: ["allowed", "customServers"], optional: [] },
   PolicyNoticeLimits: { required: [], optional: ["burst", "waitMinutes"] },
   PolicyNotices: { required: [], optional: ["antigravityTerms"] },
-  PolicyRaiseRequest: { required: ["user"], optional: ["daily", "dailyTokens", "request"] },
+  PolicyRaiseRequest: { required: ["user"], optional: ["daily", "dailyTokens", "request", "amount"] },
   PolicyRefusal: { required: ["reason", "words"], optional: ["rule", "until", "layer", "value"] },
   PolicyRefuseMore: { required: ["request"], optional: [] },
   PolicyRuleBudgets: { required: [], optional: ["perAgent", "daily", "perAgentTokens", "dailyTokens"] },
@@ -21886,12 +22485,16 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReportNodeCost: { required: ["own", "total", "waste"], optional: [] },
   ReportNodes: { required: ["nodes", "limited", "unresolved"], optional: ["cursor"] },
   ReportNodesQuery: { required: ["kind"], optional: ["state", "repo", "label", "since", "sort", "cursor", "limit", "scope"] },
-  ReportPolicy: { required: ["budgetsUSD"], optional: [] },
+  ReportPolicy: { required: ["budgetsUSD"], optional: ["outputBaselines", "budgets", "seatsUSD"] },
   ReportQuery: { required: ["range"], optional: ["format", "scope"] },
-  ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["workflow", "counts", "project", "projectName"] },
+  ReportRow: { required: ["at", "person", "personName", "host", "hostName", "runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "seatCost", "limitTokens", "counts", "project", "projectName"] },
   ReportScope: { required: ["kind"], optional: ["project"] },
   ReportScopeOption: { required: ["scope", "name"], optional: [] },
-  ReportScopes: { required: ["scopes", "admin"], optional: [] },
+  ReportScopes: { required: ["scopes", "admin"], optional: ["holderOf"] },
+  ReportStatement: { required: ["month", "scope", "closed", "closesOn", "tables", "csv", "count", "focusVersion"], optional: ["centre", "centreName", "centreCode"] },
+  ReportStatementLine: { required: ["key", "kind", "name", "direct", "shared", "total"], optional: ["estimated", "seatSpread"] },
+  ReportStatementQuery: { required: ["month"], optional: ["scope", "centre"] },
+  ReportStatementTable: { required: ["currency", "lines", "work", "total"], optional: [] },
   ReportValue: { required: ["range", "scope", "total", "waste", "unlinked", "perMergedPR", "prsMerged", "prsClosed", "prsReverted", "failedChecks", "issues", "releases"], optional: ["loaded", "overhead", "leadTimeSeconds", "cycleTimeSeconds", "estimateError", "forecastScore", "openEpics", "delivery", "limited"] },
   ReportValueRow: { required: ["node", "total", "waste", "prsMerged", "prsClosed", "prsReverted", "failedChecks"], optional: ["leadTimeSeconds", "cycleTimeSeconds", "level"] },
   ReportView: { required: ["id", "name", "page", "scope", "range"], optional: ["by"] },
@@ -22006,6 +22609,8 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SessionEnded: { required: ["machine", "session", "starter", "how"], optional: ["predecessorID", "successorID", "runtimeID", "finalSessionID", "title"] },
   SessionLabel: { required: ["value", "owner", "addedAt"], optional: [] },
   SessionMoveIn: { required: ["upload", "folder", "from"], optional: ["carryOn"] },
+  SessionMoveResolve: { required: ["agentID", "upload"], optional: [] },
+  SessionMoveResolved: { required: [], optional: ["arrived"] },
   SessionMovedFrom: { required: ["machine", "at"], optional: [] },
   SessionNotice: { required: ["severity", "title"], optional: ["detail"] },
   SessionParent: { required: ["setAt", "setBy"], optional: ["id"] },
@@ -22124,7 +22729,10 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SkillsListAnswer: { required: ["skills"], optional: [] },
   SkillsListRequest: { required: ["destination"], optional: [] },
   SlashCommand: { required: ["name"], optional: ["description", "inputHint"] },
+  SpendBreakdown: { required: ["byProject", "byEpic", "byFeature"], optional: ["byRuntime", "csv", "byCostCentre"] },
   SpendCaps: { required: [], optional: ["dailyUSD"] },
+  SpendRequest: { required: ["range"], optional: ["exportCSV"] },
+  SpendTotal: { required: ["key", "cost"], optional: ["shared"] },
   StartOptions: { required: ["values", "extraArguments"], optional: [] },
   StartRequest: { required: ["runtimeID", "cwd", "prompt", "attachments", "startOptions", "additionalDirectories", "mcpServers", "labels"], optional: ["draftID", "worktree", "requestID", "sandbox", "priority", "persona", "levels", "purpose", "accountID", "voice", "startedFrom", "startedVia", "autoChose", "parentID", "worksOn"] },
   StartedFrom: { required: ["machine", "agent", "who"], optional: [] },
@@ -22170,12 +22778,12 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UnresolvedSessionRef: { required: ["label", "reason"], optional: [] },
   UntrustedYourPolicy: { required: ["file", "rules", "revision", "changed", "keeper", "keyID", "lines"], optional: [] },
   Usage: { required: ["used", "size", "at"], optional: ["cost"] },
-  UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: [] },
+  UsageBucket: { required: ["cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns"], optional: ["estimatedCost", "estimatedTurns"] },
   UsageHistory: { required: ["hours", "days", "now"], optional: ["timeZone"] },
-  UsageReport: { required: ["range", "rows", "admin"], optional: ["scope", "budgetUSD", "monthSpentUSD"] },
+  UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD", "budgets"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["workflow", "counts", "limitTokens", "route"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },

@@ -400,19 +400,32 @@ func TestKeychainKeepsAConnection(t *testing.T) {
 	if err != nil || !ok || got.Access != "ghu_z" || got.Login != "octocat" || !got.AccessExpiresAt.Equal(c.AccessExpiresAt) {
 		t.Fatalf("got %+v %v %v", got, ok, err)
 	}
-	// security -i cuts a long line and would keep the cut value over the old one (#6743).
+	// A connection too long for one line of security -i is kept in parts (#7098): a large
+	// Entra or Atlassian token pair.
 	long := c
-	long.Access = strings.Repeat("s", maxSecurityLine)
-	if err := k.Put(long); !errors.Is(err, ErrTooLarge) {
+	long.Access, long.Refresh = strings.Repeat("a", 6000), strings.Repeat("r", 4000)
+	must(t, k.Put(long))
+	if got, ok, err = k.Get(GitHub); err != nil || !ok || got.Access != long.Access || got.Refresh != long.Refresh {
+		t.Fatalf("the long one: %v %v", ok, err)
+	}
+	// Over the largest size, nothing is sent and the old one stays.
+	huge := c
+	huge.Access = strings.Repeat("s", MaxConnectionBytes)
+	if err := k.Put(huge); !errors.Is(err, ErrTooLarge) {
 		t.Fatal("a connection over the size was kept, or failed in another way")
 	}
-	if got, ok, err = k.Get(GitHub); err != nil || !ok || got.Access != "ghu_z" {
+	if got, ok, err = k.Get(GitHub); err != nil || !ok || got.Access != long.Access {
 		t.Fatalf("the old one: %v %v", ok, err)
+	}
+	must(t, k.Put(c))
+	if _, ok, _ := k.password(partAccount(GitHub, "a", 1)); ok {
+		t.Fatal("a part stayed after a short write")
 	}
 	if err := k.Put(Connection{Provider: "other", Access: "x"}); err == nil {
 		t.Fatal("kept a provider that the app does not know")
 	}
-	// The longest line that is sent is kept whole.
+	// The longest line that is sent as one item is kept whole.
+	long = c
 	line := len("add-generic-password -U -s  -a github -l Agents-github -w \n") + len(k.Service)
 	for long.Access = "s"; ; long.Access += "s" {
 		next := long
@@ -424,6 +437,9 @@ func TestKeychainKeepsAConnection(t *testing.T) {
 		}
 	}
 	must(t, k.Put(long))
+	if v, _, _ := k.password(GitHub); strings.HasPrefix(v, partsMark) {
+		t.Fatal("the longest line went in parts")
+	}
 	if err := k.Delete(GitHub); err != nil {
 		t.Fatal(err)
 	}

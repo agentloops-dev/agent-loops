@@ -138,6 +138,13 @@ fi
 file=$(mktemp "${TMPDIR:-/tmp}/automerge-$pr.XXXXXX")
 trap 'rm -f "$file"' EXIT
 printf '%s\n' "$msg" >"$file"
+# GitHub keeps the old squash message if auto-merge is already on.
+enabled=$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest != null') ||
+	die "could not read auto-merge state for #$pr"
+if [[ $enabled == true ]]; then
+	gh pr merge "$pr" --disable-auto >/dev/null ||
+		die "could not turn auto-merge off for #$pr"
+fi
 # The repository only allows squash merges.
 gh pr merge "$pr" --auto --squash --body-file "$file" >/dev/null ||
 	die "could not turn squash auto-merge on for #$pr"

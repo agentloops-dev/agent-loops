@@ -67,6 +67,20 @@ test("scopes (#1804): the ways to add up, a budget's words, a group view (#5278)
   assert.match(r.budgetWords(100, 250, now), /of .*250.* this month · forecast .*310.*, over budget$/);
 });
 
+test("Spend: a budget of the lens, Warn only or Stop (#5522)", () => {
+  const now = new Date(Date.UTC(2026, 9, 11, 0, 0, 0));
+  const until = (Date.UTC(2026, 10, 1) - Date.UTC(2001, 0, 1)) / 1000;
+  const budget = { id: "centre:plat:month", scope: "centre", of: "plat", amount: 4000, currency: "USD", period: "month", mode: "warn" };
+  const under = { budget, name: "Platform", spent: 1000, state: "under", until, stopped: false };
+  assert.match(r.budgetStatusWords(under, now), /^Platform · .*1,000.* of .*4,000.* this month · forecast .*3,100.* · Warn only$/);
+  assert.equal(r.budgetModeWords({ ...under, spent: 3300, state: "warning" }), "Warn only · 82% used");
+  const stopped = { ...under, budget: { ...budget, mode: "stop" }, spent: 4100, state: "reached", stopped: true };
+  assert.equal(r.budgetModeWords(stopped), "Stop · New turns stopped until 1 November");
+  assert.doesNotMatch(r.budgetStatusWords(stopped, now), /forecast/);
+  const day = { ...stopped, budget: { ...stopped.budget, period: "day" } };
+  assert.match(r.budgetStatusWords(day, now), / today · Stop · New turns stopped until 00:00 UTC$/);
+});
+
 test("each scope is named on the pane (#2071)", () => {
   assert.equal(r.scopeNote({ kind: "me" }), "Your machines.");
   assert.equal(r.scopeNote({ kind: "org" }), "Everyone’s machines.");
@@ -207,4 +221,41 @@ test("Cost's Tokens tab orders and says tokens, not cost (#6884)", async () => {
   assert.equal(r.share(t, t.groups[0]), 1);
   assert.equal(r.share(t, t.groups[1]), 0.01);
   assert.ok(!r.line(t.groups[0], "tokens").includes("$"));
+});
+
+// #5524: a priced figure says its basis; "At least" only when some turns still have no price.
+test("a group's line marks Estimated, Seat spread and Not priced", () => {
+  const rows = [
+    row({ runtime: "codex", cost: { USD: 2 }, estimatedCost: { USD: 2 }, estimatedTurns: 3, turns: 3 }),
+    row({ runtime: "cursor", cost: { USD: 1 }, seatCost: { USD: 1 }, turns: 2, unpricedTurns: 2 }),
+    row({ runtime: "claude", cost: { USD: 4 }, turns: 1 }),
+  ];
+  const t = r.reportTotals(rows, "runtime");
+  const by = Object.fromEntries(t.groups.map((g) => [g.id, g]));
+  assert.match(r.line(by.codex), /Estimated$/);
+  assert.doesNotMatch(r.line(by.codex), /At least/);
+  assert.match(r.line(by.cursor), /^At least .*Seat spread · Not priced \(2 turns\)$/);
+  assert.deepEqual(r.basisMarks(by.claude), []);
+  assert.doesNotMatch(r.line(by.claude, "tokens"), /Estimated|Seat/);
+  const note = r.basisNote(t.total);
+  assert.match(note, /^Estimated is from a model price table/);
+  assert.match(note, /Seat spread/);
+  assert.match(note, /Not priced/);
+  assert.equal(r.basisNote(r.reportTotals([row({ cost: { USD: 1 } })], "runtime").total), "");
+});
+
+// #5525: total spend is AI plus Compute, a machine's hours at its provider's list price.
+test("a group's line splits its cost into AI and Compute", () => {
+  const compute = (usd, method = "direct") => row({ runtime: "", cost: { USD: usd }, charge: { project: "p", method, kind: "compute" } });
+  const t = r.reportTotals([row({ cost: { USD: 3 } }), compute(1.5), compute(0.5, "idle")], "person");
+  assert.equal(t.total.compute.USD, 2);
+  assert.match(r.line(t.total), /^\$5\.00 · AI \$3\.00 · Compute \$2\.00 · /);
+  assert.doesNotMatch(r.line(t.total, "tokens"), /Compute/);
+  assert.match(r.basisNote(t.total), /provider’s list price/);
+  const byRuntime = r.reportTotals([row({ cost: { USD: 3 } }), compute(1.5)], "runtime");
+  assert.deepEqual(byRuntime.groups.map((g) => g.name), ["claude", "Compute"]);
+  // With no machine priced, the line is as before.
+  const none = r.reportTotals([row({ cost: { USD: 3 } })], "person");
+  assert.deepEqual(r.kindParts(none.total), []);
+  assert.equal(r.basisNote(none.total), "");
 });

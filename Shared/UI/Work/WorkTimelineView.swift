@@ -352,6 +352,7 @@ struct WorkTimelinePane: View {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: state.reading) { state.asked += 1 }
             }
+            .paperToolbarBackground()
             #else
             ToolbarItemGroup(placement: .topBarTrailing) { navigationMenus }
             #endif
@@ -460,10 +461,11 @@ struct WorkTimelinePane: View {
             // The epics on hold too (#7335), in grey, below the rest of their band; a labelled switch (#8020).
             Toggle(WorkPlan.onHoldWords, isOn: $state.held)
                 .toggleStyle(.switch)
+                .accessibilityLabel(WorkPlan.onHoldWords)
                 .controlSize(.small)
                 .help(WorkTimeline.heldToggleHelp)
             Button("Now") { goToNow() }
-                .buttonStyle(.bordered)
+                .buttonStyle(.paper)
                 .help("Back to now")
         }
     }
@@ -719,7 +721,7 @@ struct WorkTimelinePane: View {
                         Button { open(line) } label: {
                             epicRow(row, colour: Drawing.colour(line, night: night), working: line.working > 0)
                         }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         .accessibilityLabel(WorkTimeline.spoken([line], now: now).first?.words ?? line.title)
                         .accessibilityHint("Opens the epic")
                         .workWindowMenu(place(line))
@@ -987,8 +989,10 @@ private struct Drawing {
     /// One breath of a working block's glow and one turn of its ◐, in seconds (#4265).
     static let pulsePeriod = 1.6
 
-    /// The system colours for the features; the last, grey, for an epic with none.
-    static let palette: [Color] = [.blue, .purple, .pink, Color.orange, Color.green, .teal, .indigo, .mint, .brown, .cyan, Color.red, .gray]
+    /// The features' colours, from the tokens (#8618); the last, grey, for an epic with none.
+    static let palette: [Color] = [Paper.timelineBlue, Paper.timelinePurple, Paper.timelinePink, Paper.timelineOrange,
+                                   Paper.timelineGreen, Paper.timelineTeal, Paper.timelineIndigo, Paper.timelineMint,
+                                   Paper.timelineBrown, Paper.timelineCyan, Paper.timelineRed, Paper.timelineGrey]
     /// Each colour, as the light appearance draws it, darkened until white text on it has 4.5:1 (#5506).
     static let fills: [Color] = palette.map { colour in
         var rgb: [Double] = [0, 0, 0]

@@ -312,7 +312,7 @@ struct LivePage: View {
         } label: {
             text.contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(!actions.canEdit)
     }
 
@@ -340,7 +340,7 @@ struct LivePage: View {
                 }
                 Button("Keep mine") { page.keepMine() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.paper)
             .controlSize(.small)
         }
         .padding(8)

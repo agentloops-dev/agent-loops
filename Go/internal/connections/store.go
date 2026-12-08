@@ -82,7 +82,8 @@ const (
 	// MaxConnectionBytes is the largest connection, as JSON.
 	MaxConnectionBytes = 64 << 10
 	// maxSecurityLine is the longest line `security -i` reads. It cuts a longer one, and keeps
-	// the cut value over the old item, so a longer one is never sent.
+	// the cut value over the old item, so a longer one is never sent: a larger connection goes
+	// in parts (#7098).
 	maxSecurityLine = 4095
 )
 
@@ -291,6 +292,7 @@ func (f *File) Delete(provider string) error {
 // Service. The items are made, read and deleted by /usr/bin/security for this host alone, so
 // macOS asks nobody (an item made by another program would make it ask, #1035). The secret
 // goes to security on its stdin (`security -i`), never in its arguments, where ps shows it.
+// A connection too long for one line of security -i is kept in parts (#7098, partsMark).
 type Keychain struct {
 	Service string
 	// Security is the security tool; /usr/bin/security when empty.
@@ -332,14 +334,20 @@ func (k *Keychain) Get(provider string) (Connection, bool, error) {
 }
 
 func (k *Keychain) get(provider string) (Connection, bool, error) {
-	out, code, err := k.run("", "find-generic-password", "-s", k.Service, "-a", provider, "-w")
-	if code == keychainNotFound {
+	it, err := k.read(provider)
+	if err != nil {
+		return Connection{}, false, err
+	}
+	value := it.value
+	switch {
+	case it.parts > 0:
+		if value, err = k.readParts(provider, it.slot, it.parts); err != nil {
+			return Connection{}, false, err
+		}
+	case value == "":
 		return Connection{}, false, nil
 	}
-	if err != nil {
-		return Connection{}, false, ErrUnreadable
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(out)))
+	raw, err := base64.StdEncoding.DecodeString(value)
 	var c Connection
 	if err != nil || json.Unmarshal(raw, &c) != nil {
 		return Connection{}, false, ErrUnreadable
@@ -359,23 +367,159 @@ func (k *Keychain) Put(c Connection) error {
 	if err != nil {
 		return err
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	// base64 has no space or quote, so the line needs no quoting in security's own shell.
-	line := fmt.Sprintf("add-generic-password -U -s %s -a %s -l %s -w %s\n",
-		k.Service, c.Provider, "Agents-"+c.Provider, base64.StdEncoding.EncodeToString(b))
-	if len(line) > maxSecurityLine {
+	if len(b) > MaxConnectionBytes {
 		return ErrTooLarge
 	}
-	if _, _, err := k.run(line, "-i"); err != nil {
-		return errors.New("the Keychain did not keep the connection")
+	value := base64.StdEncoding.EncodeToString(b)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	kept, _ := k.read(c.Provider) // the parts in use now, if any
+	if line := k.addLine(c.Provider, c.Provider, value); len(line) <= maxSecurityLine {
+		// It fits in one item, as an older build keeps it and reads it.
+		if err := k.add(line); err != nil {
+			return err
+		}
+	} else {
+		// Too long for one line (#7098): the parts go in the slot not in use, and are read back
+		// whole before the provider's item names them. Until then the old item and its parts stay.
+		slot := partSlots[0]
+		if kept.slot == slot {
+			slot = partSlots[1]
+		}
+		var lines strings.Builder
+		n := 0
+		for rest := value; rest != ""; n++ {
+			part := rest[:min(len(rest), partChars)]
+			rest = rest[len(part):]
+			lines.WriteString(k.addLine(c.Provider, partAccount(c.Provider, slot, n+1), part))
+		}
+		if err := k.add(lines.String()); err != nil {
+			return err
+		}
+		if got, err := k.readParts(c.Provider, slot, n); err != nil || got != value {
+			k.deleteParts(c.Provider, slot, n)
+			return errors.New("the Keychain did not keep the connection")
+		}
+		if err := k.add(k.addLine(c.Provider, c.Provider, fmt.Sprintf("%s.%s.%d", partsMark, slot, n))); err != nil {
+			return err
+		}
 	}
 	// security -i goes on after a failed command: read it back to be sure.
 	got, ok, err := k.get(c.Provider)
 	if err != nil || !ok || got.Access != c.Access || got.Refresh != c.Refresh || got.SignInAgain != c.SignInAgain {
 		return errors.New("the Keychain did not keep the connection")
 	}
+	// The parts no longer named go, also ones an earlier write left.
+	now, _ := k.read(c.Provider)
+	for _, slot := range partSlots {
+		if slot != now.slot {
+			k.deleteParts(c.Provider, slot, 0)
+		}
+	}
 	return nil
+}
+
+// A connection whose line is longer than security -i reads is kept in parts (#7098): items
+// <provider>.<slot>.1, .2, … each with a piece of the base64, and the provider's own item says
+// "parts.<slot>.<count>". A write fills the slot not in use and then names it, so a write that
+// stops halfway leaves the old connection whole. An older build reads such an item as
+// unreadable ("parts." is not base64), never as another connection.
+const (
+	partsMark = "parts"
+	// partChars is the base64 in one part: its line, with the service and account, stays far
+	// under maxSecurityLine.
+	partChars = 3072
+	// maxParts bounds a read: MaxConnectionBytes as base64, in parts.
+	maxParts = (MaxConnectionBytes*4/3)/partChars + 2
+)
+
+var partSlots = [2]string{"a", "b"}
+
+func partAccount(provider, slot string, i int) string {
+	return fmt.Sprintf("%s.%s.%d", provider, slot, i)
+}
+
+// addLine is one add-generic-password line for security -i. base64 and plain words have no
+// space or quote, so the line needs no quoting in security's own shell.
+func (k *Keychain) addLine(provider, account, value string) string {
+	return fmt.Sprintf("add-generic-password -U -s %s -a %s -l %s -w %s\n",
+		k.Service, account, "Agents-"+provider, value)
+}
+
+// add sends lines to security -i. A line over maxSecurityLine is never sent: security cuts it,
+// and would keep the cut value over the old item.
+func (k *Keychain) add(lines string) error {
+	for line := range strings.Lines(lines) {
+		if len(line) > maxSecurityLine {
+			return ErrTooLarge
+		}
+	}
+	if _, _, err := k.run(lines, "-i"); err != nil {
+		return errors.New("the Keychain did not keep the connection")
+	}
+	return nil
+}
+
+// kept is what the provider's item holds: a connection's base64, or the slot and count of
+// its parts.
+type kept struct {
+	value string
+	slot  string
+	parts int
+}
+
+// password is one item's value; ok is false when there is none.
+func (k *Keychain) password(account string) (string, bool, error) {
+	out, code, err := k.run("", "find-generic-password", "-s", k.Service, "-a", account, "-w")
+	if code == keychainNotFound {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, ErrUnreadable
+	}
+	return strings.TrimSpace(string(out)), true, nil
+}
+
+// read is the provider's item; a zero kept when there is none.
+func (k *Keychain) read(provider string) (kept, error) {
+	v, ok, err := k.password(provider)
+	if err != nil || !ok {
+		return kept{}, err
+	}
+	mark, rest, found := strings.Cut(v, ".")
+	if !found || mark != partsMark {
+		return kept{value: v}, nil
+	}
+	slot, count, _ := strings.Cut(rest, ".")
+	var n int
+	if _, err := fmt.Sscanf(count, "%d", &n); err != nil || n < 1 || n > maxParts || !slices.Contains(partSlots[:], slot) {
+		return kept{}, ErrUnreadable
+	}
+	return kept{slot: slot, parts: n}, nil
+}
+
+// readParts is a slot's n parts, joined.
+func (k *Keychain) readParts(provider, slot string, n int) (string, error) {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		v, ok, err := k.password(partAccount(provider, slot, i))
+		if err != nil || !ok {
+			return "", ErrUnreadable
+		}
+		b.WriteString(v)
+	}
+	return b.String(), nil
+}
+
+// deleteParts deletes a slot's parts 1 to n, also past one that is not there; with n 0, from
+// the first until one is not there (a write that stopped leaves its first parts only).
+func (k *Keychain) deleteParts(provider, slot string, n int) {
+	for i := 1; i <= max(n, maxParts); i++ {
+		_, _, err := k.run("", "delete-generic-password", "-s", k.Service, "-a", partAccount(provider, slot, i))
+		if err != nil && i > n {
+			return
+		}
+	}
 }
 
 func (k *Keychain) Delete(provider string) error {
@@ -384,6 +528,9 @@ func (k *Keychain) Delete(provider string) error {
 	_, code, err := k.run("", "delete-generic-password", "-s", k.Service, "-a", provider)
 	if err != nil && code != keychainNotFound {
 		return errors.New("the Keychain did not delete the connection")
+	}
+	for _, slot := range partSlots {
+		k.deleteParts(provider, slot, 0)
 	}
 	return nil
 }

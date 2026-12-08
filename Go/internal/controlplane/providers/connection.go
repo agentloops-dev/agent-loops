@@ -55,7 +55,9 @@ type CallTiming struct {
 var StandardCalls = CallTiming{Quick: 30 * time.Second, Long: 600 * time.Second}
 
 // Contracts is ProviderConnection.contracts: the contract versions this control plane reads.
-var Contracts = []int{1}
+// Contract 2 adds a workspace's optional structured price (#5525); a contract 1 list may
+// carry it too, and an older control plane leaves it out.
+var Contracts = []int{1, 2}
 
 // Connection is ProviderConnection: one provider's MCP server, reached as its record says,
 // the command provider, a server the control plane runs, or one at an address. It checks

@@ -2,9 +2,9 @@ package agentsd
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -14,9 +14,9 @@ import (
 // specs/5897-autopilot/model/validate-trace.sh replays the rows against the model.
 //
 // A lane that Autopilot starts counts against the limits (#8110, the model's CountsOwnLanes
-// = TRUE): with the default running limit of 3, the fourth run starts nothing.
+// = TRUE): with the default total of 5, the sixth run starts nothing. Nothing limits how
+// many run (#8542).
 func TestAutopilotLaneLimitTrace(t *testing.T) {
-	flaky.UnderLoad(t, "#8181")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -24,8 +24,7 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 	folder := agentsFolder(t, d)
 	d.SettingsDir = t.TempDir()
 
-	running, notArchived, _ := d.helperLimitsIn(folder)
-	notArchived = min(running, notArchived) // the loop stops at the first limit that is full
+	notArchived := d.helperTotalIn(folder)
 	runs := int(notArchived) + 1
 	gh.mu.Lock()
 	for n := 0; n < runs; n++ {
@@ -56,6 +55,25 @@ func TestAutopilotLaneLimitTrace(t *testing.T) {
 				run, len(lanes), counted, refused, wantLanes)
 		}
 	}
+
+	// A lane that ends its turn keeps its place: only the total of sessions not archived
+	// refuses (#8542, #8543). Under the old running limit, a lane that ended its turn freed a
+	// place, so run 4 saw no refusal under load (#8181). Wait for that state, then ask again.
+	waitFor(t, "a lane ended its turn", func() bool {
+		for _, a := range d.Store.AgentsIn(folder) {
+			if a.State != wire.AgentStateStarting && a.State != wire.AgentStateRunning {
+				return true
+			}
+		}
+		return false
+	})
+	if why := d.helperLimitRefusal(folder); !strings.Contains(why, "helpers.mostNotArchived") {
+		t.Fatalf("after a lane ended its turn, refusal %q; want the total's", why)
+	}
+	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)
+	if got := len(d.Store.AgentsIn(folder)); got != int(notArchived) {
+		t.Fatalf("after a lane ended its turn: %d lanes, want %d", got, notArchived)
+	}
 }
 
 func autopilotRows(t *testing.T, d *Daemon, folder string) []wire.AutopilotRow {
@@ -85,9 +103,9 @@ func TestAutopilotStartRechecksLimit(t *testing.T) {
 		t.Fatalf("the folder starts with room, got %q", why)
 	}
 	// Another starter takes every place between the check and the start.
-	running, notArchived, _ := d.helperLimitsIn(folder)
+	notArchived := d.helperTotalIn(folder)
 	d.queueMu.Lock()
-	d.reservedHelpers = map[string]int{limitScope(folder): int(min(running, notArchived))}
+	d.reservedHelpers = map[string]int{limitScope(folder): int(notArchived)}
 	d.queueMu.Unlock()
 
 	before := len(d.Store.AgentsIn(folder))

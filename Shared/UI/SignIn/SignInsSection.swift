@@ -40,7 +40,7 @@ struct SignInsSection: View {
                     Spacer()
                     if SignInProviderName.isOutside(signIn.provider), signIn.account != nil {
                         Button("Remove…", role: .destructive) { removing = signIn }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.paper)
                     }
                 }
             }
@@ -56,9 +56,9 @@ struct SignInsSection: View {
         .sheet(item: $adding) { adding in
             AddSignInSheet(adding: adding, add: { answer in await add(answer) })
         }
-        .confirmationDialog(removing.map(SignInWords.removeTitle) ?? "",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { signIn in
+        .heldAlert(removing.map(SignInWords.removeTitle) ?? "",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                   presenting: removing) { signIn in
             Button("Remove", role: .destructive) { Task { await remove(signIn) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
@@ -105,7 +105,7 @@ struct SignInsSection: View {
 
     /// Nil once added; else why not.
     private func add(_ answer: ControlSignIn.Answer) async -> String? {
-        guard let control else { return "The control plane can’t be reached." }
+        guard let control else { return "The control plane cannot be reached." }
         do {
             // Told as control/peopleChanged: the list loads then.
             switch answer {
@@ -161,16 +161,12 @@ private struct AddSignInSheet: View {
             }
         }
         #else
-        VStack(alignment: .leading, spacing: 14) {
-            Text(Self.title).appText(.title)
+        PaperSheet(title: Self.title) {
             content
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
         }
-        .padding(20)
-        .frame(minWidth: 320)
+        .frame(width: Paper.SheetWidth.narrow)
         #endif
     }
 

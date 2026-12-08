@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -148,7 +149,7 @@ func (d *Daemon) recoverLeftWorking() []leftAgent {
 // daemon (when the last host did not), and puts it on the list to pick up when it may be.
 func (d *Daemon) recoverStopLeftAgent(l leftAgent) {
 	a := l.a
-	if l.was == wire.AgentStateWaitingOnUser {
+	if l.was == wire.AgentStateWaitingOnUser && !waitedOnEvent(&a) {
 		d.record(a.ID, runtimeNote(questionWentUnanswered))
 	}
 	d.record(a.ID, runtimeNote("This agent was working when the daemon stopped, so it stopped too."))
@@ -199,14 +200,66 @@ func (d *Daemon) resumingNow() []wire.UUID {
 	return out
 }
 
-func wordsAboutTheRestart(was wire.AgentState) string {
-	switch was {
-	case wire.AgentStateStarting:
+// waitedOnEvent is whether the agent was waiting on an event or a lease's line (#8436):
+// its wait is open, or ended over the restart (a deadline that passed while the app was
+// down) with the prompt that says so still queued. Such a session asked nothing, whatever
+// its state said.
+func waitedOnEvent(a *wire.Agent) bool {
+	w := a.EventWait
+	if w == nil {
+		return false
+	}
+	if w.Ending == nil {
+		return true
+	}
+	for _, p := range a.QueuedPrompts {
+		if w.ResumePromptID != nil && p.ID == *w.ResumePromptID {
+			return true
+		}
+	}
+	return false
+}
+
+// wordsAboutTheRestart is what a picked-up agent is told first. a is the agent now, after
+// resumeEventWaits: a wait open over the restart is still there.
+func wordsAboutTheRestart(was wire.AgentState, a *wire.Agent) string {
+	if was == wire.AgentStateStarting {
 		return "(The app restarted before this conversation had begun, so nothing you were asked has reached you until now. There is no history above this — start the work from here.)"
-	case wire.AgentStateWaitingOnUser:
+	}
+	if a != nil && waitedOnEvent(a) {
+		return wordsAboutTheRestartInAWait(a.EventWait)
+	}
+	if was == wire.AgentStateWaitingOnUser {
 		return "(The app restarted while you were waiting for an answer, so the turn you were in the middle of was cut off and the question you had asked went with it. Everything above is still yours. Ask it again if you still need it; otherwise carry on from where you left off, checking what you had actually finished rather than assuming the last thing you tried worked.)"
 	}
 	return "(The app restarted while you were working, so the turn you were in the middle of was cut off. Everything above is still yours. Carry on from where you left off, checking what you had actually finished rather than assuming the last thing you tried worked.)"
+}
+
+// wordsAboutTheRestartInAWait is the restart's words for an agent that was waiting on an
+// event or a lease (#8436): it asked no question; it is told if what it waits on was caught
+// up after the restart, and to check the state and wait again when it needs to.
+func wordsAboutTheRestartInAWait(w *wire.EventWait) string {
+	words := "(The app restarted while you were waiting for " + waitLabel(w) + ", so the turn you were in the middle of was cut off. You had asked no question, so there is nothing to ask again."
+	var names, missing []string
+	for _, p := range w.Patterns {
+		names = append(names, p.Name)
+		if !caughtUpAfterRestart(p.Name) {
+			missing = append(missing, p.Name)
+		}
+	}
+	switch {
+	case len(names) == 0:
+	case len(missing) == 0:
+		words += " What you wait on was caught up after the restart: " + strings.Join(names, ", ") + "."
+	default:
+		words += " Events while the app was down may be missing: " + strings.Join(missing, ", ") + "."
+	}
+	if w.Ending == nil {
+		words += " The wait is still open: you are started again when it happens."
+	} else {
+		words += " The wait has ended: the next message says how."
+	}
+	return words + " Check the state of what you were waiting for now (for example the branch, the PR or the lease) and wait again with wait_for_event if you still need to; otherwise carry on from where you left off.)"
 }
 
 // PickUpAfterRestart picks the interrupted agents back up, once the host serves: every one
@@ -298,7 +351,7 @@ func (d *Daemon) pickUp(id wire.UUID) {
 	l := d.live(id)
 	if was == wire.AgentStateStarting && len(a.QueuedPrompts) > 0 {
 		l.kick()
-	} else if err := d.enqueue(id, wire.QueuedPrompt{ID: store.NewUUID(), Text: wordsAboutTheRestart(was), QueuedAt: now(),
+	} else if err := d.enqueue(id, wire.QueuedPrompt{ID: store.NewUUID(), Text: wordsAboutTheRestart(was, a), QueuedAt: now(),
 		From: wire.PromptOriginPerson}, true); err != nil {
 		d.record(id, runtimeNote("Could not pick this agent back up: "+err.Error()+" Send it a message to pick it up yourself."))
 		return

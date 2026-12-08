@@ -348,7 +348,7 @@ func toolsBrief(browser, screen, bot, github bool) string {
 			"A secret with Ask before use is refused: use the tool that puts it where it goes for you.",
 		"- list_machines, then start_session with machine (or machine auto, to let the control plane pick as New Session's Auto does, and os darwin, linux or windows when the work needs that OS): work on another of my machines. bring_back " +
 			"brings its branch back here. move_session moves a session there with its unpushed work. " +
-			"start_machine, stop_machine, make_machine and delete_machine control the machines. " +
+			"start_machine, stop_machine, make_machine and delete_machine control the machines; retry_machine_setup runs a failed set-up step again. " +
 			"list_machines and make_machine give a made machine's public addresses, for ssh with the Dragon Rider key.",
 	}
 	if github {
@@ -483,8 +483,17 @@ func grokRules() string {
 	}
 	return "These tools are fully specified. Call one with use_tool, setting tool_name to the " +
 		"name given and tool_input to its arguments. Do not call search_tool for these names. " +
-		"Tools from any other server still need a search.\n\n" + strings.Join(cards, "\n\n")
+		"Tools from any other server still need a search.\n\n" + strings.Join(cards, "\n\n") +
+		"\n\n" + grokFileRule
 }
+
+// grokFileRule tells Grok once where its file reader reads (#7828). Over ACP, read_file goes
+// to the app's file reader, which serves only the agent's folder and ~/.agents/memory
+// (#6034), so a read of a SKILL.md in ~/.grok/skills or ~/.grok/bundled was refused, again
+// in each session. Grok's skill tool loads a skill by its name from its own copy.
+const grokFileRule = "Files: read_file reads only this folder and ~/.agents/memory. It refuses every " +
+	"other path, also the skills in ~/.grok. To use a skill, call the skill tool with the skill's " +
+	"name. Do not use read_file on a SKILL.md outside this folder. Do not read a refused path again."
 
 // toolFields is one line per argument, required ones first, objects and arrays of objects
 // one level further, as deep as any of these schemas go.

@@ -13,15 +13,17 @@ struct SessionListView: View {
 
     @State private var sessions: [RuntimeSession] = []
     @State private var isLoading = true
+    @State private var problem: String?
     @State private var deleting: RuntimeSession?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Conversations in \(cwd.lastPathComponent)")
-                .appText(.reading).fontWeight(.semibold)
-
+        PaperSheet(title: "Sessions in \(cwd.lastPathComponent)") {
             if isLoading {
-                Text("Asking \(name)…").appText(.supporting).foregroundStyle(.secondary)
+                WorkPlaceholderRows(count: 3)
+            } else if let problem {
+                SheetNote(text: problem, reservesSpace: false)
+                Button("Retry") { Task { await load() } }
+                    .buttonStyle(.paper)
             } else if sessions.isEmpty {
                 Text("\(name) is holding nothing here.")
                     .appText(.supporting)
@@ -38,24 +40,18 @@ struct SessionListView: View {
                 .frame(maxHeight: 320)
             }
 
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Done") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.defaultAction)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Done") { dismiss() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(20)
-        .frame(width: 520)
-        .task {
-            sessions = await model.runtimeSessions(runtimeID: runtimeID, cwd: cwd)
-            isLoading = false
-        }
-        .confirmationDialog("Delete this conversation?", isPresented: .init(
-            get: { deleting != nil },
-            set: { if !$0 { deleting = nil } })) {
+        .frame(width: Paper.SheetWidth.regular)
+        .task { await load() }
+        .heldAlert("Delete this session?", isPresented: .init(
+   get: { deleting != nil },
+   set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) {
                 guard let session = deleting else { return }
                 Task {
@@ -64,8 +60,20 @@ struct SessionListView: View {
                     deleting = nil
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes it from \(name) as well as from here. It cannot be undone.")
+        }
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            sessions = try await model.runtimeSessions(runtimeID: runtimeID, cwd: cwd)
+            problem = nil
+        } catch {
+            if !Task.isCancelled { problem = model.describe(error) }
         }
     }
 
@@ -105,9 +113,10 @@ struct SessionListView: View {
             } label: {
                 Image(icon: "trash")
             }
-            .buttonStyle(.plain)
+            .paperIconButton()
             .foregroundStyle(.secondary)
-            .help("Delete this conversation from \(name)")
+            .help("Delete this session from \(name)")
+            .accessibilityLabel("Delete this session from \(name)")
         }
         .padding(.vertical, 10)
     }

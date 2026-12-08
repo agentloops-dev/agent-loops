@@ -10,8 +10,8 @@ const row = (rule) => p.rows.find((r) => r.rule === rule);
 
 test("every rule of the spec has a row in one of the five sections", () => {
   assert.deepEqual(new Set(p.rows.map((r) => r.rule)), new Set(["permissionMode", "permissionRequests", "sandbox",
-    "budgets.perAgent", "budgets.daily", "budgets.perAgentTokens", "budgets.dailyTokens", "helpers.mostRunning",
-    "helpers.mostQueued", "helpers.mostNotArchived", "workflows.mostOn", "noticeLimits.burst", "noticeLimits.waitMinutes", "archiveMyChats",
+    "budgets.perAgent", "budgets.daily", "budgets.perAgentTokens", "budgets.dailyTokens",
+    "helpers.mostNotArchived", "workflows.mostOn", "noticeLimits.burst", "noticeLimits.waitMinutes", "archiveMyChats",
     "runtimes", "marketplaces.allowed", "marketplaces.customServers", "environment", "connectorTools"]));
   assert.deepEqual(p.sections.map((s) => p.sectionTitles[s]), ["Permissions", "Money", "Work at once", "Your attention", "Tools"]);
 });
@@ -30,7 +30,7 @@ test("a cap dims only the looser values", () => {
   assert.ok(!p.isLooser(mode, "approveForMe", "approveForMe"));
   assert.ok(!p.isLooser(mode, "plan", "approveForMe"));
   assert.ok(!p.isLooser(mode, "bypassPermissions", undefined));
-  assert.ok(p.isLooser(row("helpers.mostRunning"), 5, 3));
+  assert.ok(p.isLooser(row("helpers.mostNotArchived"), 5, 3));
   assert.ok(p.isLooser(row("noticeLimits.waitMinutes"), 5, 10));
   assert.ok(!p.isLooser(row("noticeLimits.waitMinutes"), 30, 10));
   assert.ok(p.isLooser(row("budgets.daily"), { amount: 50, currency: "USD" }, { amount: 40, currency: "USD" }));
@@ -153,4 +153,36 @@ test("the stop card offers Ask for More at the organisation's budget", () => {
   assert.equal(p.askedWords({ ...r, state: "refused", decidedBy: "Alex" }), "Refused for today by Alex.");
   assert.match(p.askRefusal({ code: -32601 }), /cannot take the request yet/);
   assert.equal(p.askRefusal({ code: -32602 }), undefined);
+});
+
+test("a folder's helper rule shows the project's limit once the project shares them (#8321)", () => {
+  const limits = { working: 3, total: 40, pending: 20 };
+  assert.equal(p.projectValue(limits, "helpers.mostNotArchived"), 40);
+  assert.equal(p.projectValue(limits, "workflows.mostOn"), undefined);
+  assert.equal(p.projectValue(undefined, "helpers.mostNotArchived"), undefined);
+});
+
+// #5528: at a Stop budget the card asks its holder for an amount more; the budget is the refusal's rule.
+test("the stop card asks a budget's holder for an amount more", () => {
+  const stop = { reason: "budget", rule: "budgets.project:p1:month", words: "w" };
+  assert.equal(p.budgetOf(stop), "project:p1:month");
+  assert.equal(p.canAskForMore(stop), true);
+  assert.equal(p.budgetOf({ reason: "budget", rule: "budgets.daily", words: "w" }), undefined);
+  assert.equal(p.budgetOf({ reason: "budget", rule: "budgets", words: "w" }), undefined);
+  assert.equal(p.budgetOf({ reason: "policy", rule: "budgets.org:month", words: "w" }), undefined);
+  assert.equal(p.typedAmount(" $1,500 "), 1500);
+  assert.equal(p.typedAmount("0"), undefined);
+  assert.equal(p.typedAmount(""), undefined);
+  assert.equal(p.typedAmount("lots"), undefined);
+  const r = { id: "r", user: "u", userName: "Sam", day: "2026-12-05", at: 1, state: "waiting", budget: "centre:platform:day",
+    budgetName: "Platform", currency: "USD", amount: 10 };
+  assert.match(p.askedWords(r), /^Asked for \$10(\.00)? more of Platform's budget\. Its holder answers on the web\.$/);
+  assert.match(p.askedWords({ ...r, state: "raised", granted: 8, decidedBy: "Bea" }), /^\$8(\.00)? more approved by Bea\. Send again to go on\.$/);
+  assert.equal(p.askedWords({ ...r, state: "refused", decidedBy: "Bea" }), "Refused by Bea.");
+});
+
+test("a Stop budget's rule is called Budget on the card (#5528)", () => {
+  assert.equal(p.stopRuleTitle("budgets.org:day"), "Budget");
+  assert.equal(p.stopRuleTitle("budgets.project:p1:month"), "Budget");
+  assert.equal(p.stopRuleTitle("budgets.daily"), "Per day");
 });

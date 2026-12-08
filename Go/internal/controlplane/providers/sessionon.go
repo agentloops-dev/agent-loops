@@ -213,13 +213,17 @@ func (p *Providers) sendFolder(fromName, agent string, params json.RawMessage, c
 		method, step, steps = MethodAgentsMoveIn, in, steps+1
 		p.log(fmt.Sprintf("workspace: agent %s on %s moves a session to %s, in %s", agent, fromName, name, in.Folder))
 	}
+	if request.MoveResolve != nil {
+		out.MoveResolve = &wire.SessionMoveResolved{}
+		method, step, answer, steps = wire.CallAgentsMoveResolve.Name, request.MoveResolve, out.MoveResolve, steps+1
+	}
 	if request.Seed != nil {
 		// The machine gets the commits from the folder's origin itself (#7119).
 		out.Seed = &wire.ReceiveSeed{}
 		method, step, answer, steps = MethodReceiveSeed, request.Seed, out.Seed, steps+1
 	}
 	if steps != 1 {
-		return nil, invalid("Give exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn and seed.")
+		return nil, invalid("Give exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn, moveResolve and seed.")
 	}
 	if !p.router.Online(host) {
 		return nil, fail(CodeHostOffline, "%s is offline.", name)

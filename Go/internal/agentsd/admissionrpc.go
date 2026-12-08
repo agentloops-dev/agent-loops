@@ -138,17 +138,19 @@ func (d *Daemon) projectPendingStarts(r wire.ProjectPendingStartsRequest) (wire.
 
 func (d *Daemon) cancelAdmissionStart(id wire.UUID, folder string) error {
 	d.admission.mu.Lock()
-	defer d.admission.mu.Unlock()
 	start := d.findAdmissionStart(id)
 	if start == nil {
+		d.admission.mu.Unlock()
 		return noSuchAgent()
 	}
 	startFolder := store.FolderPath(start.Request.Cwd)
 	scope := d.admissionScope(startFolder)
 	if folder != "" && d.admissionScope(folder).key != scope.key {
+		d.admission.mu.Unlock()
 		return noSuchAgent()
 	}
 	if a := d.Store.Agent(id); a != nil && !legacyPendingStart(a) {
+		d.admission.mu.Unlock()
 		return &Error{Code: wire.FailureNotAllowed, Message: "The session has already started."}
 	}
 	if _, err := d.admissionCall(scope, sessionadmission.Request{Operation: sessionadmission.Cancel,
@@ -157,15 +159,20 @@ func (d *Daemon) cancelAdmissionStart(id wire.UUID, folder string) error {
 		// No answer from the control plane: the start is cancelled here at once, and the
 		// ledger is told when the link is back (#8344), so Stop and Archive never stick.
 		if err := d.keepAdmissionCancel(id); err != nil {
+			d.admission.mu.Unlock()
 			return err
 		}
 	} else if err != nil {
+		d.admission.mu.Unlock()
 		return err
 	} else if err := os.Remove(d.admissionStartPath(id)); err != nil {
+		d.admission.mu.Unlock()
 		return err
 	}
+	d.admission.mu.Unlock()
 	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: id})
 	// A wait on the start ends with it: the session will never run (#8080).
-	d.goAfterTurn("close waits", func() { d.closeWaits(start.ID, wire.WaitEndingHow{Gone: &struct{}{}}) })
+	// Close synchronously so a wait recorded just before cancel is never missed under load (#8791).
+	d.closeWaits(start.ID, wire.WaitEndingHow{Gone: &struct{}{}})
 	return nil
 }

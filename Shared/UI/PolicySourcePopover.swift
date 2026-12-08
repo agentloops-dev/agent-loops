@@ -37,7 +37,7 @@ struct PolicySourcePopover: View {
                     }
                 }
                 .padding(8)
-                .background(decides ? Paper.accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .background(decides ? Paper.selection : .clear, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
                 .accessibilityElement(children: .combine)
             }
             if rule.decides == nil {

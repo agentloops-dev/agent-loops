@@ -1,3 +1,5 @@
+import { openBudgetAsk, requestForBudget } from "../model/policyAsks";
+import { askedWords, askBudgetHelp, askForMoreTitle } from "../model/policyLayers";
 import { Strip } from "./Strip";
 import { go } from "../route";
 import type { Agent, CostState, PolicySetBy, SandboxChoice } from "../protocol/generated";
@@ -5,7 +7,7 @@ import { line } from "../model/orgPolicy";
 import { optionLabel } from "./OrgPolicyLine";
 import { fixedSandbox, sandboxChoiceWords, sandboxChoices, sandboxExplanation, sandboxRefusedBy, sandboxState, sandboxStateWords, sandboxWhy } from "../model/sandbox";
 import { followsSettings } from "../model/levels";
-import { costIsUnmeasured, dayTokenLimitReached, isAtMoneyLimit, isAtTokenLimit, tokenFigure } from "../model/limits";
+import { budgetStopping, costIsUnmeasured, dayTokenLimitReached, isAtMoneyLimit, isAtTokenLimit, tokenFigure } from "../model/limits";
 import { priced } from "../model/runtimes";
 
 // The limit strip's words, the window's and the Remote's too (CostLimitWords).
@@ -19,11 +21,16 @@ export const costLimitWords = {
   daySpending: "The day's spending limit has been reached",
   waits: "Anything you send waits until you allow more.",
   dayDetail: "What you send goes when the day rolls over",
+  budgetStopped: "A budget stops new turns",
 };
 
-/** Whether the agent, or the day, is at its limit. */
+/** Whether the agent, or the day, is at its limit, or a Stop budget refuses its next turn (#5523). */
 export function costLimitApplies(agent: Agent | undefined, costs: CostState | undefined): boolean {
   if (!agent || agent.state === "archived") return false;
+  return dayOrAgentAtLimit(agent, costs) || !!budgetStopping(costs, agent.project);
+}
+
+function dayOrAgentAtLimit(agent: Agent, costs: CostState | undefined): boolean {
   const limits = costs?.limits;
   return isAtMoneyLimit(agent, limits) || isAtTokenLimit(agent, limits) || dayTokenLimitReached(costs)
     || (!!limits?.daily && (costs?.today?.[limits.daily.currency] ?? 0) >= limits.daily.amount);
@@ -33,6 +40,14 @@ export function costLimitApplies(agent: Agent | undefined, costs: CostState | un
  *  the top so that every "the agent cannot go on" is in one place (Alex, 2026-11-12). Orange, a warning. */
 export function CostLimitStrip({ agent, costs, goOn }: { agent: Agent; costs: CostState | undefined; goOn: () => void }) {
   if (!costLimitApplies(agent, costs)) return null;
+  const budget = budgetStopping(costs, agent.project);
+  if (budget && !dayOrAgentAtLimit(agent, costs)) {
+    const target = { budget: budget.budget, until: budget.until, words: budget.words };
+    const request = requestForBudget(target);
+    return <Strip tone="warning" name="budget-stop" icon="coins" line={costLimitWords.budgetStopped}
+      detail={request ? askedWords(request) : budget.words}
+      primary={request ? null : { label: askForMoreTitle, title: askBudgetHelp, run: () => (openBudgetAsk.value = target) }} />;
+  }
   const limits = costs?.limits;
   const atMoney = isAtMoneyLimit(agent, limits);
   const atAgentLimit = atMoney || isAtTokenLimit(agent, limits);

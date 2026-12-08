@@ -27,6 +27,7 @@ import AppKit
 ///     reading       .title3       15     .body         17
 ///     supporting    .body         13     .subheadline  15
 ///     fine          .subheadline  11     .footnote     13
+///     label         .callout semi 12     .footnote semi 13
 ///     code          .body    mono 13     .subheadline mono 15
 ///
 /// Paper v2 sets `title`, `reading`, `supporting` and `fine` in Atkinson Hyperlegible
@@ -56,6 +57,10 @@ enum TextStep {
     /// is `reading` with a weight (`SectionHeading`), not this step.
     case fine
 
+    /// The size of `fine`, semibold (#8719): a group header in a list, a card's state line.
+    /// Sentence case, never upper case. It carries its own weight, so no `.fontWeight`.
+    case label
+
     /// Code, diffs, command names and file paths. Drawn at `supporting`'s size rather
     /// than `reading`'s, because monospace runs visually larger than the prose around
     /// it and matching the number makes it look bigger.
@@ -68,6 +73,7 @@ enum TextStep {
         case .reading: return .paperText(.title3)
         case .supporting: return .paperText(.body)
         case .fine: return .paperText(.subheadline)
+        case .label: return .paperText(.callout).weight(.semibold)
         case .code: return .paperMono(.body)
         }
         #else
@@ -76,6 +82,7 @@ enum TextStep {
         case .reading: return .paperText(.body)
         case .supporting: return .paperText(.subheadline)
         case .fine: return .paperText(.footnote)
+        case .label: return .paperText(.footnote).weight(.semibold)
         case .code: return .paperMono(.subheadline)
         }
         #endif
@@ -215,6 +222,7 @@ extension TextStep {
         case .reading: return .paper(.title3)
         case .supporting: return .paper(.body)
         case .fine: return .paper(.subheadline)
+        case .label: return .paper(.callout)
         case .code: return .paperMono(.body)
         }
     }
@@ -432,7 +440,7 @@ extension TextStep {
         case .title: .title1
         case .reading: .body
         case .supporting, .code: .subheadline
-        case .fine: .footnote
+        case .fine, .label: .footnote
         }
     }
 

@@ -286,8 +286,8 @@ public enum BotWords {
     /// Settings ▸ Control plane ▸ Bots (#2132), a pane of its own next to People.
     public static let title = "Bots"
     public static let empty = "No bots yet. A bot runs workflows as its own user, in one group, with a daily cap."
-    public static let make = "Make a Bot…"
-    public static let addMachine = "Add a Machine…"
+    public static let make = "New bot…"
+    public static let addMachine = "Add a machine…"
     public static let setCap = "Group and Cap…"
 
     /// "$50 a day", or "No cap".

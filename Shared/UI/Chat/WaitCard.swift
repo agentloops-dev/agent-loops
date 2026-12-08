@@ -90,8 +90,9 @@ struct WaitCard: View {
                 }
             }
         }
-        .confirmationDialog("End this wait?", isPresented: $confirmingEnd, titleVisibility: .visible) {
+        .heldAlert("End this wait?", isPresented: $confirmingEnd) {
             Button(Self.endWait, role: .destructive) { end() }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Nothing will start the agent again for it. Carry On starts it now instead.")
         }
@@ -132,8 +133,9 @@ struct WaitCard: View {
                 }
             }
         }
-        .confirmationDialog("End this wait?", isPresented: $confirmingEnd, titleVisibility: .visible) {
+        .heldAlert("End this wait?", isPresented: $confirmingEnd) {
             Button(Self.endWait, role: .destructive) { end() }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("Nothing will start the agent again for it. Carry On starts it now instead.")
         }

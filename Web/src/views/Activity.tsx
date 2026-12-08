@@ -242,10 +242,10 @@ export function availabilityWords(availability: RuntimeAvailability): string {
 
 /** The runtime's own row. A runtime that cannot start says why, also when an allowance row would say Available. */
 function runtimeRowLine(status: RuntimeStatus, allowance: { unusable?: string; state: AllowanceState } | undefined,
-  short: (line: string, state: AllowanceState, out: boolean) => string, isAllowanceOut: boolean): string {
+  short: (line: string, state: AllowanceState, out: boolean) => string, isAllowanceOut: boolean, now: Date): string {
   if (allowance?.unusable) return `Not usable: ${allowance.unusable}`;
   if (!("available" in status.availability)) return unavailableReason(status) ?? availabilityWords(status.availability);
-  return allowance ? short(allowanceLine(allowance.state), allowance.state, isAllowanceOut) : availabilityWords(status.availability);
+  return allowance ? short(allowanceLine(allowance.state, now), allowance.state, isAllowanceOut) : availabilityWords(status.availability);
 }
 
 const onlineHosts = (store: Store): ControlMachine[] => store.hosts.value.filter((h) => hostAnswers(h.state));
@@ -293,7 +293,7 @@ function SetupRuntimeRows({ store, runtime: { status, home: hostID, machines }, 
   return <Fragment>
     <li class={isAllowanceOut || isOut(status) ? "out" : ""}>
       <p class={status.setBy ? "set-by-org" : undefined}><span class="strong">{status.runtime.name}</span>{" "}
-        <span class="quiet small">{runtimeRowLine(status, allowance, short, isAllowanceOut)}{status.outdated ? " · an update is out" : ""}</span></p>
+        <span class="quiet small">{runtimeRowLine(status, allowance, short, isAllowanceOut, now)}{status.outdated ? " · an update is out" : ""}</span></p>
       {allowance && !allowance.unusable && bar(allowance.state)}
       {/* A runtime the organisation does not allow here: shown, with why (#998). */}
       <OrgPolicyLine mark={status.setBy} />
@@ -321,7 +321,7 @@ function SetupRuntimeRows({ store, runtime: { status, home: hostID, machines }, 
       return <li key={row.credentialKey} class={`setup-account${out ? " out" : ""}`}>
         <p><span class="strong">{rowTitle(row, status.runtime.name)}</span>{" "}
           <span class="quiet small">{row.unusable ? `Not usable: ${row.unusable}`
-            : org ? orgAllowanceLine(row.state, row.tokensToday, now, runtimeTime, allowanceLine) : short(allowanceLine(row.state), row.state, out)}</span></p>
+            : org ? orgAllowanceLine(row.state, row.tokensToday, now, runtimeTime, (s) => allowanceLine(s, now)) : short(allowanceLine(row.state, now), row.state, out)}</span></p>
         {/* Where it is from, never a key or an address (FR-023, FR-026). */}
         {org && <p class="quiet small">{fromOrganisation}</p>}
         {account?.signedInAs !== undefined && <p class="quiet small">{accountState(account)}</p>}

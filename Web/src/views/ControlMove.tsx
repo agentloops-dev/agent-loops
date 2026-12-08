@@ -45,17 +45,28 @@ export function ControlMoveSection({ store, machine }: { store: Store; machine: 
   const [readAt, setReadAt] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
+  const move = moveTo(machine.id);
+  const failed = move?.phase === "failed";
+  /** Reads the checks; the last answer stays under a read that failed. The answer, or null. */
+  const check = (live: () => boolean = () => true): Promise<ControlEligible | null> => {
+    setChecking(true);
+    return store.link.call("control/eligible", { machine: machine.id }).then(
+      (a) => { if (live()) { setAnswer(a); setFailure(null); setReadAt(Date.now()); } return a; },
+      (error) => { if (live()) setFailure(failedWords(error)); return null; },
+    ).finally(() => { if (live()) setChecking(false); });
+  };
+  // Read again when a move to it fails, so Try Again… is off while a reason holds (#7398).
   useEffect(() => {
     let gone = false;
-    setChecking(true);
-    store.link.call("control/eligible", { machine: machine.id }).then(
-      (a) => { if (!gone) { setAnswer(a); setFailure(null); setReadAt(Date.now()); } },
-      (error) => { if (!gone) setFailure(failedWords(error)); },
-    ).finally(() => { if (!gone) setChecking(false); });
+    void check(() => !gone);
     return () => { gone = true; };
-  }, [store, machine.id]);
+  }, [store, machine.id, failed]);
+  /** Try Again…: the checks first; the confirmation only when they pass. */
+  const tryAgain = async () => {
+    const a = await check();
+    if (a?.ok && runningMove() === null) setAsking(true);
+  };
 
-  const move = moveTo(machine.id);
   const heard = move ? movesHeardAt.value : readAt;
   const another = runningMove();
   const ok = answer?.ok === true && another === null;
@@ -72,9 +83,10 @@ export function ControlMoveSection({ store, machine }: { store: Store; machine: 
           <MoveSteps move={move} />
           {!running(move) && <p class={move.phase === "failed" ? "failure" : "vouched"}>{moveLine(move)}</p>}
           {forwardingLine(move) && <p class="quiet small">{forwardingLine(move)}</p>}
-          {move.phase === "failed" && (
-            <p><button type="button" disabled={another !== null} title={`Check ${machine.name} again, then move the control plane to it`}
-              onClick={() => setAsking(true)}>{words.tryAgain}</button></p>
+          {failed && (
+            <p><button type="button" disabled={another !== null || checking || answer?.ok === false}
+              title={answer?.ok === false ? `${machine.name} can’t take the control plane now` : `Check ${machine.name} again, then move the control plane to it`}
+              onClick={() => void tryAgain()}>{words.tryAgain}</button></p>
           )}
         </>
       ) : (
@@ -148,10 +160,10 @@ export function ControlMoveStrip({ store }: { store: Store }) {
   const busy = running(move);
   const heard = movesHeardAt.value;
   return (
-    <Strip tone={move.phase === "failed" ? "warning" : "neutral"} name="control-move-strip" busy={busy}
+    <Strip tone={move.phase === "failed" ? "failure" : "neutral"} name="control-move-strip" busy={busy}
       line={moveLine(move)} detail={forwardingLine(move)}
       accessory={busy && heard !== null ? <LastUpdate at={heard} /> : null}
-      primary={{ label: "Show Machine", title: "Its page, with the move's steps", run: () => go({ nav: "machines", section: `machine-${move.to}` }) }}
+      primary={{ label: "Show Machine", title: "Its page, with the move’s steps", run: () => go({ nav: "machines", section: `machine-${move.to}` }) }}
       second={busy ? null : { label: "Close", title: "Hide this until the next move", run: () => closeMove(move) }} />
   );
 }

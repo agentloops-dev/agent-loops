@@ -401,7 +401,7 @@ public enum WorkLook {
     }
 
     public static let clearFilters = "Clear filters"
-    public static let tryAgain = "Try again"
+    public static let tryAgain = "Retry"
     /// A page drawn from this device's copy (#4930) while its machine is asked again; the web page says the same.
     public static let fromDevice = "From this device. Reading it again."
 

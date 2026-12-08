@@ -92,6 +92,19 @@ public enum NeedID: Hashable, Sendable, Codable {
         token?.hasPrefix("notice:disk:") ?? false
     }
 
+    /// The budget and period named by a reached notice (#8676).
+    public static func reachedBudget(fromToken token: String?) -> (id: String, until: Date)? {
+        let prefix = "notice:budget:"
+        guard let token, token.hasPrefix(prefix) else { return nil }
+        let parts = token.dropFirst(prefix.count).split(separator: "#", maxSplits: 1)
+        let state = "reached@"
+        guard parts.count == 2, parts[1].hasPrefix(state),
+              let until = try? Date.ISO8601FormatStyle().parse(String(parts[1].dropFirst(state.count))) else {
+            return nil
+        }
+        return (String(parts[0]), until)
+    }
+
     /// The folder a guarded change's token names (#531), for a banner opened with no
     /// session behind it: its page is where the question is. Standardised as a folder's
     /// folder is, so `folder(_:)` finds it (#1367): a folder with a trailing slash is not

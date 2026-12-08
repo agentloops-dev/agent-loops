@@ -55,7 +55,7 @@ struct CommitTrailersSection: View {
                         HStack(spacing: 4) {
                             if let openFolder {
                                 Button(folder.name) { openFolder(folder.folder) }
-                                    .buttonStyle(.borderless)
+                                    .paperLink()
                             } else {
                                 Text(folder.name)
                             }
@@ -97,6 +97,9 @@ private struct CommitTrailerRow: View {
                 Toggle(trailer.key, isOn: Binding(get: { isOn }, set: { set($0) }))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    #if os(macOS)
+                    .accessibilityLabel(trailer.key)
+                    #endif
                     .disabled(!editable || capped)
                     // A disabled switch kept its old drawing when a cap above changed its value:
                     // a new one for each value and cap draws the one in force.
@@ -124,11 +127,11 @@ private struct CommitTrailerRow: View {
                 Text(failure).appText(.fine).tinted(.failure)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(CommitTrailerWords.tryAgain) { set(!isOn) }
-                    .buttonStyle(.borderless).appText(.fine)
+                    .paperLink().appText(.fine)
                     .disabled(!editable)
             }
             Button(PolicyLayersWords.whereFrom) { showsSource = true }
-                .buttonStyle(.borderless)
+                .paperLink()
                 .appText(.fine)
                 .disabled(rule == nil)
                 .popover(isPresented: $showsSource) {

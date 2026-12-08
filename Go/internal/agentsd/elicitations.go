@@ -37,6 +37,10 @@ type pendingElicitation struct {
 	// late is what an answer to a form left open does instead of the prompt formAnsweredWords
 	// makes (personSaysYes, #4261): it is given askQuestionNote's words.
 	late func(note string)
+	// shown is set once showForm has said the form to every client; withdrawn is a complete
+	// that found the form before then (#6832), which showForm carries out after it says it,
+	// so no client hears the form taken down before it hears the form. Both under live.mu.
+	shown, withdrawn bool
 }
 
 type elicitationReply struct {
@@ -149,7 +153,6 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 		d.holdFormRequest(r.ID)
 		opened = &c
 	}
-	early := req.ElicitationID != nil && l.takeCompletedEarly(*req.ElicitationID)
 	l.mu.Unlock()
 	if opened != nil {
 		d.requestOpened(*opened)
@@ -157,8 +160,13 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 	Broadcast(d, wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: &req})
 	d.raiseAgentEvent("agent.asked_form", l.id, "is asking for a form to be filled in.", nil)
 	d.reconsider()
+	l.mu.Lock()
+	pe.shown = true
+	// The runtime took it down before it was held, or while it was being said (#6832): down
+	// now, after every client heard it, as if the complete came after.
+	early := pe.withdrawn || req.ElicitationID != nil && l.takeCompletedEarly(*req.ElicitationID)
+	l.mu.Unlock()
 	if early {
-		// The runtime took it down before it was held (#6832): down now, as if it came after.
 		l.ElicitationComplete(*req.ElicitationID)
 	}
 	return pe
@@ -245,12 +253,18 @@ func (d *Daemon) formDown(agentID, requestID wire.UUID) {
 func (l *live) ElicitationComplete(elicitationID string) {
 	l.mu.Lock()
 	var ids []wire.UUID
+	found := false
 	for id, pe := range l.elicitations {
 		if pe.req.ElicitationID != nil && *pe.req.ElicitationID == elicitationID {
+			found = true
+			if !pe.shown {
+				pe.withdrawn = true // showForm takes it down once it has said it (#6832)
+				continue
+			}
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) == 0 {
+	if !found {
 		// Not held yet (#6832): the complete passed its create, which showForm finishes.
 		if len(l.completedEarly) == completedEarlyMost {
 			l.completedEarly = l.completedEarly[1:]

@@ -40,7 +40,7 @@ struct FolderSettingsSheet: View {
     @Environment(WindowRequests.self) private var requests
     @Binding var ask: FolderSettingsAsk?
 
-    static let size = CGSize(width: 720, height: 460)
+    static let size = CGSize(width: Paper.SheetWidth.wide, height: 460)
 
     private var summary: DaemonAPI.FolderSummary? { ask.flatMap { model.work.folder($0.folder) } }
     private var chosen: FolderSettingsPane { ask?.pane ?? .general }
@@ -49,10 +49,10 @@ struct FolderSettingsSheet: View {
     private var panes: [FolderSettingsPane] { FolderSettingsPane.allCases }
 
     var body: some View {
-        HStack(spacing: 0) {
-            rail
-            Divider()
-            VStack(spacing: 0) {
+        PaperSheet(title: "Folder settings") {
+            HStack(spacing: 0) {
+                rail
+                Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let summary {
@@ -69,17 +69,14 @@ struct FolderSettingsSheet: View {
                     .padding(24)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                HStack {
-                    Button(ProjectSettingsWords.menuItem) { openProjectSettings() }
-                        .buttonStyle(.paper)
-                        .disabled(summary == nil)
-                    Spacer()
-                    Button("Done") { ask = nil }
-                        .buttonStyle(.paperProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-                .padding(16)
             }
+        } actions: {
+            Button(ProjectSettingsWords.menuItem) { openProjectSettings() }
+                .buttonStyle(.paper)
+                .disabled(summary == nil)
+            Button("Done") { ask = nil }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
         }
         .frame(minWidth: Self.size.width, idealWidth: Self.size.width, maxWidth: .infinity,
                minHeight: Self.size.height, idealHeight: Self.size.height, maxHeight: .infinity)
@@ -108,7 +105,7 @@ struct FolderSettingsSheet: View {
                     HStack(spacing: 8) {
                         Image(icon: each.symbol)
                             .frame(width: 20)
-                            .foregroundStyle(chosen == each ? AnyShapeStyle(Paper.ground) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(each.title).lineLimit(1)
                         Spacer()
@@ -159,6 +156,12 @@ private struct FolderGeneralPane: View {
                         await model.setProject(id, for: summary.key)
                     }
                 }
+                settingsRow(HelperLimitWords.helpers) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(HelperLimitWords.helpersNow(summary)).monospacedDigit()
+                        settingsNote(HelperLimitWords.source(summary))
+                    }
+                }
                 settingsRow("Spent") { spent }
             }
             .appText(.supporting)
@@ -201,12 +204,12 @@ private struct FolderDiskSpacePane: View {
             SettingsPaneTitle(title: FolderSettingsPane.diskSpace.title)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
                 settingsRow("Low disk space") {
-                    diskLine(\.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
+                    diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
                 }
                 settingsRow("Critical disk space") {
                     VStack(alignment: .leading, spacing: 6) {
-                        diskLine(\.criticalPercent, default: DiskThresholds.defaultCriticalPercent,
-                                 choices: DiskThresholds.criticalChoices)
+                        diskLine("Critical disk space", \.criticalPercent,
+                                 default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
                         settingsNote("When free space on the disk holding this folder or its worktrees falls below "
                                      + "these, as a percent of the disk, the machine's row and page say so and "
                                      + "machine.disk_low is raised for agents and workflows. Saved in .agents/folder.json.")
@@ -219,12 +222,13 @@ private struct FolderDiskSpacePane: View {
 
     /// One disk space line (#195) as a menu of percents, its default marked and choosing it
     /// putting the folder back to the default. A percent set by hand is offered too.
-    private func diskLine(_ key: WritableKeyPath<DiskThresholds, Int?>, default standard: Int,
+    private func diskLine(_ title: String, _ key: WritableKeyPath<DiskThresholds, Int?>, default standard: Int,
                           choices: [Int]) -> some View {
         let kept = summary.folder.diskSpace ?? DiskThresholds()
         let current = kept[keyPath: key] ?? standard
         let offered = Set(choices + [current]).sorted()
-        return Picker("", selection: Binding(get: { current }, set: { chosen in
+        // Titled for VoiceOver; the settings row shows the same words beside it.
+        return Picker(title, selection: Binding(get: { current }, set: { chosen in
             var lines = kept
             lines[keyPath: key] = chosen == standard ? nil : chosen
             Task { await model.setDiskSpace(lines, for: summary.key) }

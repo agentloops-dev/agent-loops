@@ -167,11 +167,11 @@ enum PlaneMoveWanted {
                 line(move.answers, "It answers"),
                 line(move.trusted, "Its certificate is publicly trusted", note: "So no pin is needed, and it renews itself."),
                 line(move.holdsKey, "It holds this control plane's key"),
-                line(move.empty, "It's empty, and waiting for this one"),
+                line(move.empty, "It is empty, and waiting for this one"),
             ], checked: move.checked, busy: move.checking, problem: move.problem)
         case .told:
             return .init(kind: .move, step: .told, title: title,
-                         lead: "Everything that's paired now knows \(move.address) as well as this Mac.", address: move.address,
+                         lead: "Everything that is paired now knows \(move.address) as well as this Mac.", address: move.address,
                          members: members(move.status, learnsFrom: "this Mac"), knowing: knowing(move.status), problem: move.problem)
         case .moving:
             let name = URL(string: move.address)?.host ?? move.address
@@ -195,13 +195,13 @@ enum PlaneMoveWanted {
                              line(back.reachable, "\(back.placeName) answers, and holds this control plane's key"),
                              line(back.ready, "This Mac's copy is ready, empty, waiting for it",
                                   note: back.aside.map { "The store from before the move is kept in Agents Control as \($0)." }),
-                             .init(label: "Away from home, iPhone and iPad can't reach this Mac directly", state: .warning,
-                                   note: "\(back.placeName) had a public address; this Mac doesn't. On your network they connect as before. Away, they can't reach it."),
+                             .init(label: "Away from home, iPhone and iPad cannot reach this Mac directly", state: .warning,
+                                   note: "\(back.placeName) had a public address; this Mac does not. On your network they connect as before. Away, they cannot reach it."),
                          ], otherKey: back.otherKey, checked: back.checked, busy: back.checking, problem: back.problem)
         case .told:
             let here = URL(string: host.controlURL)?.host ?? "this Mac"
             return .init(kind: .return, step: .told, title: title,
-                         lead: "Everything that's paired now knows \(here) as well as \(back.placeName).", address: back.place,
+                         lead: "Everything that is paired now knows \(here) as well as \(back.placeName).", address: back.place,
                          members: members(back.status, learnsFrom: back.placeName), knowing: knowing(back.status), problem: back.problem)
         case .moving:
             return .init(kind: .return, step: .moving, title: "Moving back to this Mac…", address: back.place, lines: [

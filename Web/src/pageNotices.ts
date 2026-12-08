@@ -13,6 +13,7 @@ import type { AttentionNotification } from "./protocol/generated";
 import type { Store } from "./model/store";
 import type { Link } from "./wire/link";
 import { go } from "./route";
+import { budgetNotices, reachedBudget } from "./model/policyAsks";
 import { focusedEntry } from "./model/focus";
 
 type Permission = "default" | "granted" | "denied" | "unsupported";
@@ -195,6 +196,19 @@ export function startPageNotices(store: Store): void {
     const change = params as AttentionNotification;
     if (!("notice" in change.needID)) return;
     const line = change.needID.notice;
+    const budget = reachedBudget(line);
+    if (budget && change.need?.kind === "notice" && change.to && "mac" in change.to) {
+      if (change.alert && document.visibilityState === "visible" && document.hasFocus()) {
+        const { h2, h3 } = change.need.headline;
+        budgetNotices.value = { ...budgetNotices.value, [line]: { ...budget, title: h2, words: h3 } };
+      }
+      return;
+    }
+    if (budgetNotices.value[line]) {
+      const next = { ...budgetNotices.value };
+      delete next[line];
+      budgetNotices.value = next;
+    }
     // Over, or gone elsewhere: taken back.
     if (!change.need || !change.to || !("mac" in change.to)) {
       posted.get(line)?.close();

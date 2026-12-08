@@ -93,9 +93,11 @@ dialog.sheet:has(.account-details) { width: min(600px, calc(100vw - 32px)); max-
 /* Raise for Today's amount (#3262): a short field with its unit before it. */
 .request-actions label.amount { display: inline-flex; align-items: center; gap: 4px; }
 .request-actions label.amount input { width: 7em; }
-.report-policy { display: flex; flex-direction: column; gap: 4px; max-width: 436px; }
+.report-policy { display: flex; flex-direction: column; gap: 4px; max-width: 640px; }
 .report-policy .budget-field { display: inline-flex; gap: 4px; align-items: center; }
 .report-policy .budget-field input { width: 7em; text-align: right; }
+.report-policy .budget-rows { display: flex; flex-direction: column; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.report-policy .budget-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .report-policy .sheet-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 
 .artifact-policy, .artifact-policy form, .artifact-hold { display: flex; flex-direction: column; gap: 8px; }

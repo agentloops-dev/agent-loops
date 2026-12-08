@@ -8,17 +8,16 @@ enum HelperLimitWords {
     static let workAtOnce = "Work at Once"
     static let sessions = "Sessions"
 
-    static let helpers = "Helpers"
-    /// Running, queued and total, from the policy (#4377). The web page's is `helpersNow` in
-    /// `Web/src/model/projectSettings.ts`.
-    static func helpersNow(_ limits: (running: Int, notArchived: Int, queued: Int)) -> String {
-        "\(limits.running) running, \(limits.queued) queued, \(limits.notArchived) in total"
+    static let helpers = "Session limit"
+    static func helpersNow(_ summary: DaemonAPI.FolderSummary) -> String {
+        summary.sessionLimit.map { "\($0) in total" } ?? "Total unavailable"
     }
-    static let helpersNote = "Set in Settings ▸ Agents ▸ Policy, or for this project in Policy. "
-        + "Running counts sessions in a turn: one that waits for an event holds no place, and runs again "
-        + "when it wakes. A start past running waits in the queue; a start past queued or total is refused. "
-        + "They count across all the project's folders, on every machine. A lead doesn't count; "
-        + "the sessions it starts do."
+
+    static func source(_ summary: DaemonAPI.FolderSummary) -> String {
+        if summary.projectLimits != nil { return ProjectCapacityWords.projectSource }
+        if let mark = summary.helperLimitsSetBy { return "\(mark.title)." }
+        return summary.folder.helperLimits?.notArchived == nil ? "Default limit." : "Set by this folder."
+    }
 
     static let allowance = "Allowance spent"
     static let allowanceSwitch = "Helpers continue when the allowance is back"
@@ -62,6 +61,7 @@ struct HelperLimitSwitch: View {
         }))
         .toggleStyle(.switch)
         #if os(macOS)
+        .accessibilityLabel(title)
         .controlSize(.small)
         #endif
         .disabled(disabled)

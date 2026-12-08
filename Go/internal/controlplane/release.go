@@ -2,17 +2,15 @@ package controlplane
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // sendRelease is machine/release, at each join of a machine that says host.update/1 (#2178):
-// the release this control plane names is its own version, so a Mac's or a Linux machine's
-// host updates itself to what the organisation runs (#5788). A development build names nothing.
+// it names the same host release as /v1/releases/VERSION.
 func (s *Service) sendRelease(host string) {
-	version := s.cfg.Version
-	if version == "" || strings.ContainsAny(version, "-+") {
+	version := s.releases.version
+	if version == "" {
 		return
 	}
 	h := s.records.Host(host)

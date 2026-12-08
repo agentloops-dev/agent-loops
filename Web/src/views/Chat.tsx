@@ -11,7 +11,7 @@ import { openTurnsHeld, rememberOpen, type Store } from "../model/store";
 import { backgroundAge, backgroundEnded, backgroundNoun, isRunning, subagentNoSteps, subagentStatus } from "../model/background";
 import { display, isPersonsAsk, isWorking, raisableStop, type ChatTurn, type Item } from "../model/turns";
 import { fromWireDate, toWireDate } from "../protocol/dates";
-import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, FileMentionDTO, FindMatch, FindResult, TranscriptEntry, TurnSummary, UUID } from "../protocol/generated";
+import type { Agent, AppViewCall, BackgroundItem, ClientPermissionSettings, FileMentionDTO, FindMatch, FindResult, TranscriptEntry, UUID } from "../protocol/generated";
 import { go, openTakeOver, replace, route } from "../route";
 import { useWaitingCards, type WaitingCard } from "./Cards";
 import { OfflineStrip } from "./OfflineStrip";
@@ -33,7 +33,7 @@ import { ContextMeter, costLimitApplies, CostLimitStrip, SandboxCapsule } from "
 import { branchFromPrompt, RenameInput, SessionButtons, SessionMenu } from "./SessionMenu";
 import { Beacon } from "./SessionRow";
 import { drawable } from "../model/options";
-import { quietLine } from "../model/activity";
+import { lastActivity, quietLine } from "../model/activity";
 import { cardTitle, carryOnHelp, carryOnPrompt, openBlock } from "../model/block";
 import { sentPrompts } from "../model/promptHistory";
 import { sessionPrompts } from "../model/sessionPrompts";
@@ -236,7 +236,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
       noteChart: (file) => store.noteChartHint(host, file.path, file.chart),
       readFile: (path) => store.readFile(host, session, path),
       // Ask for More at the organisation's budget (#3262): on the control plane, not the host.
-      askForMore: () => store.link.call("policy/askForMore", {}),
+      askForMore: (ask) => store.link.call("policy/askForMore", ask),
       // Undo These Changes on a turn's card (#3437): never on an archived session, nor on a host too old to undo.
       undoTurn: agent && agent.state !== "archived" && store.has(host, Capability.changesUndo1)
         ? (turn, confirmed) => store.link.call("changes/undoTurn", { agentID: session as UUID, turn: turn as UUID, ...(confirmed ? { confirmed } : {}) }, host)
@@ -774,7 +774,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
         {agent && <NowFoot live={drives} parts={nowParts} head={nowHead} detail={nowDetail} />}
         {/* The quiet line takes the Now card's place, never sits under it (#5033). */}
         {agent && !comingBack && !working && !nowParts.length && !nowHead && !nowDetail && (
-          <QuietLine since={lastEntryAt(store.entries.value, store.turns.value) ?? fromWireDate(agent.lastActivityAt)}
+          <QuietLine since={lastActivity(agent)}
             startedAt={fromWireDate(agent.createdAt)} />
         )}
       </div>
@@ -794,7 +794,7 @@ export function Chat({ store, host, session, down: linkDown }: { store: Store; h
           disabled={(down && !keeps) || !agent || refusedHere !== null}
           stop={agent && hasTurnInFlight(agent) ? () => void store.perform(host, agent.id, "agents/stop") : undefined}
           acting={agent && store.onItsWay.value[agent.id]}
-          queues={willQueue(agent)} suggestion={agent?.suggestedPrompts?.[0]}
+          queues={willQueue(agent, store.permissionsFor(host, session), store.elicitationsFor(host, session))} suggestion={agent?.suggestedPrompts?.[0]}
           carryOn={agent ? carryOnStop(agent) : undefined}
           recipient={store.recipient(host)}
           capabilities={agent ? store.account(host, agent.runtimeID)?.promptCapabilities : undefined}
@@ -1169,13 +1169,6 @@ function BackgroundRows({ store, host, agent, disabled, steps }: {
       ))}
     </ul>
   );
-}
-
-/** When the conversation last did anything: its last entry, or the last stored turn's (AgentsModel.lastEntryAt). */
-function lastEntryAt(entries: readonly TranscriptEntry[], turns: readonly TurnSummary[]): Date | null {
-  const turn = turns[turns.length - 1];
-  const at = entries[entries.length - 1]?.at ?? turn?.outcome?.[turn.outcome.length - 1]?.at ?? turn?.ask?.at;
-  return at === undefined ? null : fromWireDate(at);
 }
 
 /** How long the chat has been quiet and how old it is, at its foot (QuietLine, #1564). Nothing under five minutes; read again on the minute. */

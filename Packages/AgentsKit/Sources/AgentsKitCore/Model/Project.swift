@@ -225,7 +225,7 @@ public enum ProjectWords {
         }
         return "Couldn’t read the projects. The control plane can’t be reached."
     }
-    public static let tryAgain = "Try Again"
+    public static let tryAgain = "Retry"
     public static let noControlPlane = "Connect to a control plane to choose a project."
     /// The name Remove from Project… gives a folder's own project (#3448): its own name, or
     /// with " 2", " 3", … when a project here has it, as the control plane names one it

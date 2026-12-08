@@ -142,11 +142,11 @@ struct BringingBackRow: View {
                 Spacer(minLength: 4)
                 if bringBack.state.problem != nil, bringBack.request != nil {
                     Button("Retry") { Task { await model.retryBringBack(bringBack) } }
-                        .buttonStyle(.link)
+                        .buttonStyle(.paper)
                         .appText(.fine)
                 }
                 Button { model.putAwayBringBack(bringBack) } label: { Image(icon: "xmark") }
-                    .buttonStyle(.plain)
+                    .paperIconButton()
                     .foregroundStyle(.secondary)
                     .help("Put away")
                     .accessibilityLabel("Put away")
@@ -207,9 +207,7 @@ struct BringBackSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Bring back \(name) from \(label)")
-                .appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: "Bring back \(name) from \(label)") {
             LabeledContent("Folder on \(label)") {
                 TextField("~/\(name)", text: $source)
                     .textFieldStyle(.roundedBorder)
@@ -221,19 +219,16 @@ struct BringBackSheet: View {
             if let there { form(there) }
             // The sheet's note (#4737): it failed, or it is under way.
             SheetNote(tone: problem == nil ? .neutral : .failure, text: problem ?? progress)
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                Button("Bring Back") { Task { await bringBack() } }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!canBringBack)
-            }
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
+            Button("Bring Back") { Task { await bringBack() } }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canBringBack)
         }
-        .padding(20)
-        .frame(width: 460)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await load() }
     }
 
@@ -246,7 +241,7 @@ struct BringBackSheet: View {
                                          set: { if $0 { chosen.insert(branch) } else { chosen.remove(branch) } })) {
                         Text(branch == there.current ? "\(branch) (checked out on \(label))" : branch)
                     }
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(.switch)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -256,7 +251,8 @@ struct BringBackSheet: View {
             .appText(.fine).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         Toggle("Include uncommitted changes from \(label)", isOn: $includeChanges)
-            .toggleStyle(.checkbox)
+            .toggleStyle(.switch)
+            .accessibilityLabel("Include uncommitted changes from \(label)")
             .disabled(!changesCanCome)
         Text(changesLine(there))
             .appText(.fine).foregroundStyle(.secondary)

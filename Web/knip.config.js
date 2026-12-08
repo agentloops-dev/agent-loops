@@ -19,8 +19,8 @@ export default {
   $schema: "https://unpkg.com/knip@6.45.1/schema.json",
   // The bundles that build.mjs makes (esbuild's API, which Knip does not read), and the tests
   // and walks, which reach the source by load() (above).
-  entry: ["src/main.tsx", "src/sandbox/proxy.ts", "src/sw.ts", "test/**/*.{mjs,ts}"],
-  project: ["src/**/*.{ts,tsx}", "test/**/*.{mjs,ts}"],
+  entry: ["src/main.tsx", "dev/gallery.tsx", "dev/index.mjs", "src/sandbox/proxy.ts", "src/sw.ts", "test/**/*.{mjs,ts}"],
+  project: ["src/**/*.{ts,tsx}", "dev/**/*.{ts,tsx,mjs}", "test/**/*.{mjs,ts}"],
   compilers: { mjs: loads },
   // An export that its own file uses is live code: only the word `export` is spare, as Go's
   // deadcode reports no exported function that its package calls (#6334).
@@ -43,5 +43,5 @@ export default {
     "lucide",
   ],
   // macOS's image tool: the walks scale their screenshots with it.
-  ignoreBinaries: ["sips"],
+  ignoreBinaries: ["sips", "docker"],
 };

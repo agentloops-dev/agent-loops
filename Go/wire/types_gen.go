@@ -390,6 +390,8 @@ type Agent struct {
 
 	WorksOn []SessionWorkRef `json:"worksOn,omitzero"`
 
+	ChargeAssignment *ChargeAssignment `json:"chargeAssignment,omitzero"`
+
 	RefsRevision *int64 `json:"refsRevision,omitzero"`
 
 	UnresolvedRefs []UnresolvedSessionRef `json:"unresolvedRefs,omitzero"`
@@ -536,6 +538,12 @@ type AgentMachinesMachine struct {
 
 	// Its public addresses, IPv4 then IPv6, from the provider's own record (#7466).
 	Addresses []string `json:"addresses,omitzero"`
+
+	// How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
+	Setup *MachineSetup `json:"setup,omitzero"`
+
+	// Who asked the control plane for its last stop (#8712): a person's client (the window or the web page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its own console), or when the control plane restarted after the stop.
+	StoppedThrough *string `json:"stoppedThrough,omitzero"`
 }
 
 type AgentMachinesProvider struct {
@@ -2502,6 +2510,79 @@ type BrowserWindowResult struct {
 	Pid *int64 `json:"pid,omitzero"`
 }
 
+// A budget (#5522, spec #5519): an amount a day or a calendar month (UTC) for the organisation, a project or a cost centre, in one currency. Warn only draws it on Spend at warnAt percent; Stop also makes machines refuse new turns of what it covers until the period ends. A turn already running finishes. Set by an admin in Console ▸ Report Policy.
+type Budget struct {
+	// The control plane's id: scope, of and period, such as project:p1:month. One budget for each.
+	ID string `json:"id"`
+
+	Scope BudgetScope `json:"scope"`
+
+	// The project's or cost centre's id; empty for the organisation.
+	Of *string `json:"of,omitzero"`
+
+	Amount float64 `json:"amount"`
+
+	// ISO 4217; USD. Spend in other currencies is not counted.
+	Currency string `json:"currency"`
+
+	Period BudgetPeriod `json:"period"`
+
+	Mode BudgetMode `json:"mode"`
+
+	// The percentages at which Spend warns: 80 and 100 when absent.
+	WarnAt []int64 `json:"warnAt,omitzero"`
+
+	// The person who answers Ask for More for it (#5528); a cost centre's holders when absent, else the admins.
+	Holder *string `json:"holder,omitzero"`
+}
+
+// Warn only (the default) or Stop (#5522).
+type BudgetMode string
+
+const BudgetModeWarn BudgetMode = "warn"
+const BudgetModeStop BudgetMode = "stop"
+
+// A budget at a warning or reached (#5523), sent with machine/user to the machines of the people who work on what it covers, and kept in cost/state for the clients: the machine posts it once as a notice, the prompt bar says it when it stops a turn, and New Session says it for the chosen project.
+type BudgetNotice struct {
+	// The budget's id.
+	Budget string `json:"budget"`
+
+	State BudgetState `json:"state"`
+
+	// How much of the budget is used, in whole percent, at most 999.
+	Percent int64 `json:"percent"`
+
+	// The notice, for the person: the budget, the percent used, its amount and currency, when it starts again, and its holder.
+	Words string `json:"words"`
+
+	// The short line New Session shows: the percent used, the amount and when it starts again.
+	Line string `json:"line"`
+
+	// When the period ends and the count starts again.
+	Until Date `json:"until"`
+
+	// A Stop budget that is reached: no new turn of what it covers starts until then.
+	Stopped *bool `json:"stopped,omitzero"`
+
+	// The name of the person who holds the budget, when it has one.
+	Holder *string `json:"holder,omitzero"`
+
+	// Every turn: the organisation's budget.
+	All *bool `json:"all,omitzero"`
+
+	// The projects it covers that this person works on, by id.
+	Projects []string `json:"projects,omitzero"`
+
+	// The turns in a folder of no project.
+	NoProject *bool `json:"noProject,omitzero"`
+}
+
+// A UTC day or a UTC calendar month.
+type BudgetPeriod string
+
+const BudgetPeriodDay BudgetPeriod = "day"
+const BudgetPeriodMonth BudgetPeriod = "month"
+
 // A budget raised for one person for one UTC day (#998, FR-019), kept in the policy and swept the day after.
 type BudgetRaise struct {
 	User string `json:"user"`
@@ -2519,7 +2600,7 @@ type BudgetRaise struct {
 	Request *string `json:"request,omitzero"`
 }
 
-// A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after.
+// A person's Ask for More (#3262, spec 998 FR-019): at their organisation's budget, they ask an admin to raise it for today (UTC). One a person a day; it goes the day after. With budget (#5528), it asks a Budget's holder for amount more in the budget's period; one a person a budget a day, kept until the period ends, and a raised one counts in the budget (the BudgetChange of spec #5519).
 type BudgetRequest struct {
 	ID string `json:"id"`
 
@@ -2527,7 +2608,7 @@ type BudgetRequest struct {
 
 	UserName string `json:"userName"`
 
-	// The UTC day it asks for, YYYY-MM-DD.
+	// The UTC day it asks for, YYYY-MM-DD; with budget, the day it was asked.
 	Day string `json:"day"`
 
 	At Date `json:"at"`
@@ -2545,6 +2626,24 @@ type BudgetRequest struct {
 	DecidedBy *string `json:"decidedBy,omitzero"`
 
 	DecidedAt *Date `json:"decidedAt,omitzero"`
+
+	// The Budget's id it asks more of (#5528); absent for the person's budget a day.
+	Budget *string `json:"budget,omitzero"`
+
+	// What the budget is of: a project's, a cost centre's or the organisation's name.
+	BudgetName *string `json:"budgetName,omitzero"`
+
+	// The budget's currency, ISO 4217.
+	Currency *string `json:"currency,omitzero"`
+
+	// How much more the person asked for.
+	Amount *float64 `json:"amount,omitzero"`
+
+	// How much more the holder approved for the period, once raised.
+	Granted *float64 `json:"granted,omitzero"`
+
+	// When the budget's period ends: an approved amount counts until then.
+	Until *Date `json:"until,omitzero"`
 }
 
 // policy/requests (#3262): to an admin, today's Ask for More requests waiting; to anyone, their own of today.
@@ -2557,6 +2656,61 @@ type BudgetRequestState string
 const BudgetRequestStateWaiting BudgetRequestState = "waiting"
 const BudgetRequestStateRaised BudgetRequestState = "raised"
 const BudgetRequestStateRefused BudgetRequestState = "refused"
+
+// What a budget counts: the organisation, a project, or the shares that resolve to a cost centre.
+type BudgetScope string
+
+const BudgetScopeOrg BudgetScope = "org"
+const BudgetScopeProject BudgetScope = "project"
+const BudgetScopeCentre BudgetScope = "centre"
+
+// under: below the first warnAt; warning: at a warnAt below 100; reached: at 100% or more.
+type BudgetState string
+
+const BudgetStateUnder BudgetState = "under"
+const BudgetStateWarning BudgetState = "warning"
+const BudgetStateReached BudgetState = "reached"
+
+// A budget and what its scope spent in the period so far, in its currency (#5522).
+type BudgetStatus struct {
+	Budget Budget `json:"budget"`
+
+	// What it is a budget of: the organisation's, a project's or a cost centre's name.
+	Name string `json:"name"`
+
+	Spent float64 `json:"spent"`
+
+	State BudgetState `json:"state"`
+
+	// When the period ends and the count starts again.
+	Until Date `json:"until"`
+
+	// A Stop budget that is reached: machines refuse new turns of what it covers until then.
+	Stopped bool `json:"stopped"`
+
+	// How much more its holders approved for this period by Ask for More (#5528), counted on top of the budget's amount.
+	Raised *float64 `json:"raised,omitzero"`
+}
+
+// A Stop budget that is reached (#5522), sent with machine/user: until when this machine starts no new turn of what it covers. A turn already running finishes.
+type BudgetStop struct {
+	// The budget's id.
+	Budget string `json:"budget"`
+
+	// Why a turn is refused, for the person: the budget, its amount and when it starts again.
+	Words string `json:"words"`
+
+	Until Date `json:"until"`
+
+	// Every turn: the organisation's budget.
+	All *bool `json:"all,omitzero"`
+
+	// The turns in a folder of one of these projects.
+	Projects []string `json:"projects,omitzero"`
+
+	// The turns in a folder of no project.
+	NoProject *bool `json:"noProject,omitzero"`
+}
 
 type BuildOutputRemoved struct {
 	Removed []string `json:"removed"`
@@ -3579,6 +3733,59 @@ type ChannelSender struct {
 	Email *string `json:"email,omitzero"`
 
 	Dkim *ChannelDKIM `json:"dkim,omitzero"`
+}
+
+type ChargeAssignment struct {
+	Target LineageNode `json:"target"`
+
+	At Date `json:"at"`
+
+	Epic *string `json:"epic,omitzero"`
+
+	Feature *string `json:"feature,omitzero"`
+}
+
+// What was bought (#5525): ai is a runtime's turns; compute is a machine's hour at its provider's list price, split over the work that ran on it by working time, with the rest idle. Absent means ai.
+type ChargeKind string
+
+const ChargeKindAi ChargeKind = "ai"
+const ChargeKindCompute ChargeKind = "compute"
+
+type ChargeMethod string
+
+const ChargeMethodDirect ChargeMethod = "direct"
+const ChargeMethodOverhead ChargeMethod = "overhead"
+const ChargeMethodIdle ChargeMethod = "idle"
+const ChargeMethodUnassigned ChargeMethod = "unassigned"
+const ChargeMethodOther ChargeMethod = "other"
+
+type ChargeSessionRequest struct {
+	AgentID UUID `json:"agentID"`
+
+	Target LineageNode `json:"target"`
+}
+
+// Work at the time spend was banked. An empty project means Unassigned. Other holds spend above the line count limit.
+type ChargeWork struct {
+	Project string `json:"project"`
+
+	Method ChargeMethod `json:"method"`
+
+	Kind *ChargeKind `json:"kind,omitzero"`
+
+	// The runtime account ID. Absent for the runtime's own sign-in.
+	Account *string `json:"account,omitzero"`
+
+	Model *string `json:"model,omitzero"`
+
+	Node *LineageNode `json:"node,omitzero"`
+
+	Epic *string `json:"epic,omitzero"`
+
+	Feature *string `json:"feature,omitzero"`
+
+	// A correction that transfers spend without editing the original charge.
+	Adjustment *bool `json:"adjustment,omitzero"`
 }
 
 type ChartHint struct {
@@ -4863,6 +5070,49 @@ type Cost struct {
 	Currency string `json:"currency"`
 }
 
+// A cost centre (#5520, spec #5519): finance's place for spend, named by an admin. holders are the people (person ids) who see the shares that resolve to it in the organisation's lens; showPeople lets them see the people's names too.
+type CostCentre struct {
+	// The control plane's id: letters, digits, '-' and '_', at most 64.
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	// Finance's own id for the centre, such as P-1042.
+	Code *string `json:"code,omitzero"`
+
+	Holders []string `json:"holders"`
+
+	ShowPeople bool `json:"showPeople"`
+}
+
+// What a cost centre rule matches on a share. A share takes the first that a rule matches: feature, then project, then person.
+type CostCentreMatch string
+
+const CostCentreMatchFeature CostCentreMatch = "feature"
+const CostCentreMatchProject CostCentreMatch = "project"
+const CostCentreMatchPerson CostCentreMatch = "person"
+
+// From the UTC day from on, the shares whose feature, project or person is value go to centre (#5520). Rules apply when spend is read: a share takes the rule of its own day, so a later rule does not move past spend. An empty centre ends an earlier rule.
+type CostCentreRule struct {
+	// A UTC day, 2006-01-02.
+	From string `json:"from"`
+
+	Match CostCentreMatch `json:"match"`
+
+	// The feature label, the project id or the person id.
+	Value string `json:"value"`
+
+	// A cost centre's id, or empty for no cost centre.
+	Centre string `json:"centre"`
+}
+
+// reports/costCentres and reports/setCostCentres (#5520): the organisation's cost centres and their dated rules, set as a whole by an admin. At most 200 centres and 2,000 rules.
+type CostCentres struct {
+	Centres []CostCentre `json:"centres"`
+
+	Rules []CostCentreRule `json:"rules"`
+}
+
 type CostLimits struct {
 	PerAgent *Cost `json:"perAgent,omitzero"`
 
@@ -4889,6 +5139,9 @@ type CostState struct {
 
 	// Set when the organisation's budgets cap this person's own limits, or this person is at a budget today (#998).
 	SetBy *PolicySetBy `json:"setBy,omitzero"`
+
+	// The budgets at a warning or reached that cover this person's work, as the control plane last said (#5523).
+	Budgets []BudgetNotice `json:"budgets,omitzero"`
 }
 
 // The landings in one hour or one day for cycle time (#6648): their samples, and how many merged PRs in it had no recorded start and so cannot be drawn.
@@ -6828,8 +7081,14 @@ type FolderSummary struct {
 	// The machine the folder is on, as the control plane names it (#3276). Absent on a machine that has joined no control plane: the folder is on this one.
 	Machine *MachineRef `json:"machine,omitzero"`
 
-	// Set when the organisation's policy caps this folder's helper limits (#998, #64): the lower number is used.
+	// The session total from the effective policy on the folder machine. A shared project total takes precedence.
+	EffectiveHelperTotal *int64 `json:"effectiveHelperTotal,omitzero"`
+
+	// The policy layer that sets effectiveHelperTotal. Absent when the default applies.
 	HelperLimitsSetBy *PolicySetBy `json:"helperLimitsSetBy,omitzero"`
+
+	// The project's shared session limits once project admission is on (#8321). The total applies on every machine in the project. Changing helpers.mostNotArchived sets that total.
+	ProjectLimits *ProjectAdmissionLimits `json:"projectLimits,omitzero"`
 
 	Folder Folder `json:"folder"`
 }
@@ -8969,6 +9228,9 @@ type LineageResolved struct {
 
 	Labels []string `json:"labels,omitzero"`
 
+	// When the forge closed the issue or merged the pull request (#5527).
+	ClosedAt *Date `json:"closedAt,omitzero"`
+
 	// When the forge says the issue or PR was made (#4552): a bug's filing, for the change failure rate.
 	CreatedAt *Date `json:"createdAt,omitzero"`
 
@@ -9468,6 +9730,22 @@ type LockSignature struct {
 	Sig Data `json:"sig"`
 }
 
+// What a forge last said is left of one of its rate limits, as its server's events/poll answer carried it (#6179). The budget is the account's: it falls for every machine and tool that uses the same account.
+type MCPAPIBudget struct {
+	// The limit's name as the forge says it (GitHub's core or graphql), or api when it says none.
+	Resource string `json:"resource"`
+
+	Limit int64 `json:"limit"`
+
+	Remaining int64 `json:"remaining"`
+
+	// When the forge fills it again; absent when it did not say.
+	ResetAt *Date `json:"resetAt,omitzero"`
+
+	// When the forge said it.
+	At Date `json:"at"`
+}
+
 type MCPAddAnswer struct {
 	Server *ManagedMCPServer `json:"server,omitzero"`
 
@@ -9822,6 +10100,9 @@ type MCPServer struct {
 }
 
 type MCPServerHealth struct {
+	// A forge server's rate limits, newest from its last events/poll answer (#6179); absent when it never said any.
+	Budgets []MCPAPIBudget `json:"budgets,omitzero"`
+
 	Name string `json:"name"`
 
 	Transport MCPTransportName `json:"transport"`
@@ -10368,7 +10649,7 @@ type MachineFeatureUsage struct {
 	Usage FeatureUsage `json:"usage"`
 }
 
-// machines/sendFolder, through machine/machines: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines first, or of its bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn and seed; the control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn or folders/receiveSeed.
+// machines/sendFolder, through machine/machines: one step of an agent's start_session with send (#2929), which sends this folder's branch to another of the person's machines first, or of its bring_back (#2947), which brings a branch back from there, or of its move_session (#3717), which moves a session there with its branch. Exactly one of state, upload, uploadSigned, receive, facts, pack, read, moveIn, moveResolve and seed; the control plane sends that machine's folders/receiveState, folders/receiveUpload, folders/receive, folders/sendFacts, folders/sendPack, folders/sendRead, agents/moveIn, agents/moveResolve or folders/receiveSeed.
 type MachineFolderSend struct {
 	Host string `json:"host"`
 
@@ -10389,6 +10670,8 @@ type MachineFolderSend struct {
 
 	MoveIn *SessionMoveIn `json:"moveIn,omitzero"`
 
+	MoveResolve *SessionMoveResolve `json:"moveResolve,omitzero"`
+
 	// The step is folders/receiveSeed (#7119). Needs folders.send-seed/1: an older control plane does not know it.
 	Seed *ReceiveSeedRequest `json:"seed,omitzero"`
 }
@@ -10406,6 +10689,8 @@ type MachineFolderSent struct {
 	Read *SendRead `json:"read,omitzero"`
 
 	Seed *ReceiveSeed `json:"seed,omitzero"`
+
+	MoveResolve *SessionMoveResolved `json:"moveResolve,omitzero"`
 
 	// How many parts of one file the sender may have in flight to or from that machine (#7120). None from an older control plane, and for a machine without folders.send-parts/1: one part at a time.
 	PartsAtOnce *int64 `json:"partsAtOnce,omitzero"`
@@ -10766,6 +11051,9 @@ type MachineInfo struct {
 
 	Cost *string `json:"cost,omitzero"`
 
+	// Its structured list price (#5525), beside the free-text cost: what the control plane banks as compute spend each hour. Absent when the provider gives none.
+	Price *MachinePrice `json:"price,omitzero"`
+
 	// The provider stops it by itself after this many minutes with no use, as GitHub stops a codespace (#4803): the machine's page says so.
 	IdleTimeoutMinutes *int64 `json:"idleTimeoutMinutes,omitzero"`
 
@@ -10990,6 +11278,19 @@ type MachinePolicy struct {
 	Signature *PolicySignature `json:"signature,omitzero"`
 
 	None *bool `json:"none,omitzero"`
+}
+
+// A machine's list price (#5525): amount in currency for each per, billed while it exists (also when off) or only while running. A list rate, not the invoice.
+type MachinePrice struct {
+	// More than 0.
+	Amount float64 `json:"amount"`
+
+	// ISO 4217, such as USD.
+	Currency string `json:"currency"`
+
+	Per string `json:"per"`
+
+	While string `json:"while"`
 }
 
 // projects/joined's answer and machine/projects (#2669): the projects that this machine's folders name, with their slots, all of them each time.
@@ -11307,6 +11608,12 @@ type MachineUser struct {
 	Labels []string `json:"labels"`
 
 	CapReachedUntil *Date `json:"capReachedUntil,omitzero"`
+
+	// The Stop budgets that are reached (#5522): this machine starts no new turn of what each covers until its until.
+	BudgetStops []BudgetStop `json:"budgetStops,omitzero"`
+
+	// The budgets at a warning or reached that cover a project this person works on, or every turn (#5523).
+	BudgetNotices []BudgetNotice `json:"budgetNotices,omitzero"`
 
 	// For a person: the names of the bots in their groups (#2027). A runs-on: workflow that names one is heard here, once approved here, and its matches are sent to the control plane, never run here.
 	Bots []string `json:"bots,omitzero"`
@@ -12863,6 +13170,70 @@ type OrgRoutesMine struct {
 	Routes []OrgRouteMine `json:"routes"`
 }
 
+type OutputBaseline struct {
+	From string `json:"from"`
+
+	Through string `json:"through"`
+}
+
+type OutputCentre struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+}
+
+type OutputCounts struct {
+	Merged int64 `json:"merged"`
+
+	Closed int64 `json:"closed"`
+
+	PrCost map[string]float64 `json:"prCost"`
+
+	IssueCost map[string]float64 `json:"issueCost"`
+
+	PrUnpriced bool `json:"prUnpriced"`
+
+	IssueUnpriced bool `json:"issueUnpriced"`
+}
+
+type OutputQuery struct {
+	Scope ReportScope `json:"scope"`
+
+	Month string `json:"month"`
+
+	Months int64 `json:"months"`
+
+	By string `json:"by"`
+
+	Centre *string `json:"centre,omitzero"`
+}
+
+type OutputReport struct {
+	Months []OutputRow `json:"months"`
+
+	Groups []OutputRow `json:"groups"`
+
+	Centres []OutputCentre `json:"centres"`
+
+	Summary OutputRow `json:"summary"`
+
+	Excluded map[string]float64 `json:"excluded"`
+
+	ExcludedUnpriced bool `json:"excludedUnpriced"`
+}
+
+type OutputRow struct {
+	Key string `json:"key"`
+
+	Name string `json:"name"`
+
+	Current OutputCounts `json:"current"`
+
+	Baseline *OutputCounts `json:"baseline,omitzero"`
+
+	Period *OutputBaseline `json:"period,omitzero"`
+}
+
 // Status ▸ Accounts (#3967): one outside account of the person's (gitlab.com, AWS, Slack…). It holds no secret: card and secret are the names of secrets in Status ▸ Secrets, or where one is.
 type OutsideAccount struct {
 	// The service, as its address: gitlab.com, aws.amazon.com.
@@ -13765,9 +14136,15 @@ type PolicyApplyYoursResult struct {
 	Revision int64 `json:"revision"`
 }
 
-// policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today.
+// policy/askForMore (#3262, spec 998 FR-019): a person at their organisation's budget asks an admin to raise it for today. With budget (#5528), a person at a project's, cost centre's or the organisation's Budget asks its holder for amount more in this period.
 type PolicyAskForMore struct {
 	Why *string `json:"why,omitzero"`
+
+	// The Budget's id (#5528), as a Stop refusal's rule names it after "budgets.". Absent: the person's budget a day.
+	Budget *string `json:"budget,omitzero"`
+
+	// How much more, in the budget's currency (#5528). Required with budget.
+	Amount *float64 `json:"amount,omitzero"`
 }
 
 // A machine of the person's that does not say host.policy-layers/1 (#2957, EffectivePolicy.behind, Edge Cases "A machine of an older version").
@@ -13839,13 +14216,10 @@ type PolicyFolderWithRules struct {
 	Count int64 `json:"count"`
 }
 
-// The ceiling over each folder's helper limits (#998, #64).
+// The total limit for starts by agents and automation (#8543).
 type PolicyHelpers struct {
-	MostRunning *int64 `json:"mostRunning,omitzero"`
-
+	// The total number of sessions that may be open before a start by an agent or automation is refused. Organisation policy accepts 0 to 1000. Zero refuses every such start. Personal and folder policy accept 1 to 1000.
 	MostNotArchived *int64 `json:"mostNotArchived,omitzero"`
-
-	MostQueued *int64 `json:"mostQueued,omitzero"`
 }
 
 // Which machine signs your layer (#2957, research R4): the Mac's host, or the first machine of yours that saved one, when you have no Mac.
@@ -13862,6 +14236,9 @@ type PolicyKept struct {
 	Rev *string `json:"rev,omitzero"`
 
 	Machines map[string]int64 `json:"machines,omitzero"`
+
+	// policy/raise of a budget's Ask for More (#5528): the request as answered. policy, rev and machines are absent: a holder does not read the policy.
+	Request *BudgetRequest `json:"request,omitzero"`
 }
 
 // Which layer sets or decides a rule (#2957, data-model.md "PolicyLayerRef"): the organisation, the person ("You"), or a folder.
@@ -13895,7 +14272,7 @@ type PolicyNotices struct {
 	AntigravityTerms *string `json:"antigravityTerms,omitzero"`
 }
 
-// policy/raise (#998): an admin raises a person's budget for today (UTC).
+// policy/raise (#998): an admin raises a person's budget for today (UTC). With amount and a budget request's id (#5528), the budget's holder (the admins when it has none) approves amount more of that Budget for its period.
 type PolicyRaiseRequest struct {
 	User string `json:"user"`
 
@@ -13904,6 +14281,9 @@ type PolicyRaiseRequest struct {
 	DailyTokens *int64 `json:"dailyTokens,omitzero"`
 
 	Request *string `json:"request,omitzero"`
+
+	// How much more of the request's Budget is approved for this period, in its currency (#5528).
+	Amount *float64 `json:"amount,omitzero"`
 }
 
 // A way a runtime reaches the model (#999): the person's own sign-in, an org key, or a gateway.
@@ -13963,9 +14343,7 @@ const PolicyRuleNameBudgetsPerAgent PolicyRuleName = "budgets.perAgent"
 const PolicyRuleNameBudgetsDaily PolicyRuleName = "budgets.daily"
 const PolicyRuleNameBudgetsPerAgentTokens PolicyRuleName = "budgets.perAgentTokens"
 const PolicyRuleNameBudgetsDailyTokens PolicyRuleName = "budgets.dailyTokens"
-const PolicyRuleNameHelpersMostRunning PolicyRuleName = "helpers.mostRunning"
 const PolicyRuleNameHelpersMostNotArchived PolicyRuleName = "helpers.mostNotArchived"
-const PolicyRuleNameHelpersMostQueued PolicyRuleName = "helpers.mostQueued"
 const PolicyRuleNameWorkflowsMostOn PolicyRuleName = "workflows.mostOn"
 const PolicyRuleNameNoticeLimitsBurst PolicyRuleName = "noticeLimits.burst"
 const PolicyRuleNameNoticeLimitsWaitMinutes PolicyRuleName = "noticeLimits.waitMinutes"
@@ -15286,10 +15664,19 @@ const ReportPageAdoption ReportPage = "adoption"
 const ReportPageWorkflows ReportPage = "workflows"
 const ReportPageValue ReportPage = "value"
 
-// The organisation's budget in Reports (#1804), set by an admin in Console ▸ Report Policy.
+// The budgets and seat prices in Reports (#1804, #5522, #5524), set by an admin in Console ▸ Report Policy.
 type ReportPolicy struct {
-	// A budget for a calendar month in US dollars, by "org" for the organisation.
+	// The period to compare with, per cost centre (#5527). Dates include both UTC days.
+	OutputBaselines map[string]OutputBaseline `json:"outputBaselines,omitzero"`
+
+	// The organisation's budget for a calendar month in US dollars, by "org": the org monthly budget in budgets, for a client before #5522. When budgets is sent, this is not read.
 	BudgetsUSD map[string]float64 `json:"budgetsUSD"`
+
+	// The budgets (#5522): at most one for each scope, project or cost centre, and period; at most 200.
+	Budgets []Budget `json:"budgets,omitzero"`
+
+	// A seat price a month in US dollars, by runtime id (#5524), for a runtime that reports no price (Cursor, Antigravity, Grok) or a flat plan. Reports spread it over the days of each month, for each person who used the runtime that month. Absent or empty: no seat is priced.
+	SeatsUSD map[string]float64 `json:"seatsUSD,omitzero"`
 }
 
 // reports/usage and reports/export (#1811). With no scope, an admin sees every person and a member their own machines; a scope (#1804) is one the caller may see (reports/scopes).
@@ -15313,6 +15700,8 @@ const ReportRangeThreeMonths ReportRange = "threeMonths"
 
 // One hour or day of one machine's folder and runtime, with its person (#1811).
 type ReportRow struct {
+	Charge *ChargeWork `json:"charge,omitzero"`
+
 	// The UTC hour ("2026-10-21T15") or day ("2026-10-21").
 	At string `json:"at"`
 
@@ -15345,6 +15734,18 @@ type ReportRow struct {
 	Turns int64 `json:"turns"`
 
 	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is.
+	EstimatedCost map[string]float64 `json:"estimatedCost,omitzero"`
+
+	// How many of turns were priced by the estimate (#5524); absent when none was.
+	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
+
+	// The part of cost that is a seat's fee (#5524), by currency: the seat price a month an admin set for the runtime (ReportPolicy.seatsUSD), spread over the days, and in a day over the person's rows of the runtime by limitTokens (turns when none). A row of only this, with no folder, is idle: a day of the month with no use. Spend marks it Seat spread; final when the month ends.
+	SeatCost map[string]float64 `json:"seatCost,omitzero"`
+
+	// The row's tokens as its machine counts them for a limit (UsageRollupRow.limitTokens); absent from an older machine.
+	LimitTokens *int64 `json:"limitTokens,omitzero"`
 
 	// The agent, its tools and waiting on others: TimeBucket's agent + tools + others.
 	WorkingSeconds float64 `json:"workingSeconds"`
@@ -15391,6 +15792,97 @@ type ReportScopes struct {
 	Scopes []ReportScopeOption `json:"scopes"`
 
 	Admin bool `json:"admin"`
+
+	// The cost centres the caller holds (#5520). A holder who is not an admin also has the organisation's scope, whose rows are the shares of those centres.
+	HolderOf []string `json:"holderOf,omitzero"`
+}
+
+// reports/statement's answer (#5526): one calendar month (UTC) of a scope's spend, or of one cost centre's, for finance. tables add it up, one table a currency (no conversion); csv is every line as a FOCUS 1.3 Cost and Usage dataset. It is made when asked and not kept (Principle 7).
+type ReportStatement struct {
+	// The calendar month, YYYY-MM (UTC).
+	Month string `json:"month"`
+
+	Scope ReportScope `json:"scope"`
+
+	// The cost centre the statement is of, as asked; empty for no cost centre. Absent for all the scope's spend.
+	Centre *string `json:"centre,omitzero"`
+
+	// The centre's name and code as finance knows them, absent for no cost centre or all spend.
+	CentreName *string `json:"centreName,omitzero"`
+
+	CentreCode *string `json:"centreCode,omitzero"`
+
+	// The month is final: past closesOn. Until then figures can still change (a seat spread, a late send, a correction).
+	Closed bool `json:"closed"`
+
+	// The UTC day the month becomes final, YYYY-MM-DD: the 5th day after it (spec #5519).
+	ClosesOn string `json:"closesOn"`
+
+	Tables []ReportStatementTable `json:"tables"`
+
+	// The lines as FOCUS 1.3 CSV, one a charge line or its part of shared cost; the header only when there is no spend.
+	Csv string `json:"csv"`
+
+	// How many lines csv has, without its header.
+	Count int64 `json:"count"`
+
+	// The FOCUS version of csv: 1.3.
+	FocusVersion string `json:"focusVersion"`
+}
+
+// What a statement line adds up (#5526): AI turns of a provider, machine hours, a seat fee spread over use, corrections (ChargeClass Correction), overhead (no issue, started by a workflow or a lead), Unassigned (a person's own work with no issue), or a project and its epic (work).
+type ReportStatementKind string
+
+const ReportStatementKindAi ReportStatementKind = "ai"
+const ReportStatementKindCompute ReportStatementKind = "compute"
+const ReportStatementKindSeat ReportStatementKind = "seat"
+const ReportStatementKindCorrection ReportStatementKind = "correction"
+const ReportStatementKindOverhead ReportStatementKind = "overhead"
+const ReportStatementKindUnassigned ReportStatementKind = "unassigned"
+const ReportStatementKindWork ReportStatementKind = "work"
+
+// One line of a statement's table (#5526): direct is the spend charged to it; shared its part of the overhead and idle spend with no cost centre, spread by direct spend (only in a cost centre's statement); total the two.
+type ReportStatementLine struct {
+	Key string `json:"key"`
+
+	Kind ReportStatementKind `json:"kind"`
+
+	// As the page shows it, such as "AI: Anthropic (claude)".
+	Name string `json:"name"`
+
+	Direct float64 `json:"direct"`
+
+	Shared float64 `json:"shared"`
+
+	Total float64 `json:"total"`
+
+	// Part of it is priced from the model price table (#5524).
+	Estimated *bool `json:"estimated,omitzero"`
+
+	// It is a seat fee spread over use; final when the month closes.
+	SeatSpread *bool `json:"seatSpread,omitzero"`
+}
+
+// reports/statement (#5526). With no scope, as reports/usage: an admin's is the organisation, a member's Me. centre is only for the organisation's scope: a cost centre's id, or empty for the spend of no cost centre; a holder who is not an admin may ask only for a centre they hold, and with no centre gets all of theirs.
+type ReportStatementQuery struct {
+	// A calendar month, YYYY-MM (UTC), of the last 13: older records are not kept.
+	Month string `json:"month"`
+
+	Scope *ReportScope `json:"scope,omitzero"`
+
+	Centre *string `json:"centre,omitzero"`
+}
+
+// A statement's figures in one currency (#5526): lines by what was bought, then work by project and epic; each adds up to total.
+type ReportStatementTable struct {
+	// ISO 4217.
+	Currency string `json:"currency"`
+
+	Lines []ReportStatementLine `json:"lines"`
+
+	Work []ReportStatementLine `json:"work"`
+
+	Total ReportStatementLine `json:"total"`
 }
 
 // reports/value (#2351): what the work in a scope cost and what it delivered, from the lineage nodes that the scope's machines send (#2350). A node is in the range when it last changed in it, with its whole cost. total is the work on issues, PRs and releases (a release session's own, #4524); waste is the PRs closed without a merge and merged reverts; unlinked is the turns with no issue or PR. perMergedPR is total by the PRs merged, by currency. leadTimeSeconds is the median of the issues' lead times. issues and releases (#3023) are the most costly first, at most 100 each; limited says there are more.
@@ -16975,6 +17467,17 @@ type SessionMoveIn struct {
 	CarryOn *bool `json:"carryOn,omitzero"`
 }
 
+// Check if the target has the session. If it does not, discard the upload so a late moveIn cannot apply it.
+type SessionMoveResolve struct {
+	AgentID UUID `json:"agentID"`
+
+	Upload UUID `json:"upload"`
+}
+
+type SessionMoveResolved struct {
+	Arrived *bool `json:"arrived,omitzero"`
+}
+
 // The machine a session moved here from with move_session (#3717), and when.
 type SessionMovedFrom struct {
 	Machine string `json:"machine"`
@@ -18154,9 +18657,40 @@ type SlashCommand struct {
 	InputHint *string `json:"inputHint,omitzero"`
 }
 
+type SpendBreakdown struct {
+	ByProject []SpendTotal `json:"byProject"`
+
+	ByEpic []SpendTotal `json:"byEpic"`
+
+	ByFeature []SpendTotal `json:"byFeature"`
+
+	ByRuntime []SpendTotal `json:"byRuntime,omitzero"`
+
+	Csv *string `json:"csv,omitzero"`
+
+	// Spend by cost centre id (#5520), from the control plane only. Each share takes the centre of the rule of its own day. An empty key means no cost centre. shared spreads the overhead and idle spend of no centre over the centres by their direct spend in the same period.
+	ByCostCentre []SpendTotal `json:"byCostCentre,omitzero"`
+}
+
 // Spend caps (#1761, spec 736 FR-033): a bot or a group stops starting work once its spend today (UTC) reaches one. None is no cap.
 type SpendCaps struct {
 	DailyUSD *float64 `json:"dailyUSD,omitzero"`
+}
+
+type SpendRequest struct {
+	Range ReportRange `json:"range"`
+
+	ExportCSV *bool `json:"exportCSV,omitzero"`
+}
+
+// Spend by currency. An empty key means Unassigned.
+type SpendTotal struct {
+	Key string `json:"key"`
+
+	Cost map[string]float64 `json:"cost"`
+
+	// For byCostCentre only: the share of spread cost by currency. A centre's is what it takes; the empty key's is minus what it gives, so cost plus shared adds up to the same total.
+	Shared map[string]float64 `json:"shared,omitzero"`
 }
 
 type StartOptions struct {
@@ -19061,6 +19595,12 @@ type UsageBucket struct {
 	Turns int64 `json:"turns"`
 
 	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is.
+	EstimatedCost map[string]float64 `json:"estimatedCost,omitzero"`
+
+	// How many of turns were priced by the estimate (#5524); absent when none was.
+	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
 }
 
 type UsageHistory struct {
@@ -19076,6 +19616,8 @@ type UsageHistory struct {
 
 // reports/usage's answer (#1811): rows oldest first, by the hour for D and by the day otherwise.
 type UsageReport struct {
+	Spend *SpendBreakdown `json:"spend,omitzero"`
+
 	Range ReportRange `json:"range"`
 
 	Rows []ReportRow `json:"rows"`
@@ -19091,9 +19633,12 @@ type UsageReport struct {
 
 	// What the scope spent this calendar month (UTC), in US dollars, beside budgetUSD (#2057); absent when there is no budget.
 	MonthSpentUSD *float64 `json:"monthSpentUSD,omitzero"`
+
+	// The budgets of the lens (#5522): the organisation's and every cost centre's for an admin, a holder's centres', a project's own; with what each spent in its period.
+	Budgets []BudgetStatus `json:"budgets,omitzero"`
 }
 
-// usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 90.
+// usage/rollup (#1811): a machine's hours and days that changed since it last sent them, sent each hour on its channel 0. The control plane keeps hours 7 days and days 13 months.
 type UsageRollup struct {
 	Hours []UsageRollupPeriod `json:"hours"`
 
@@ -19112,6 +19657,8 @@ type UsageRollupPeriod struct {
 
 // One folder and runtime's usage in an hour or a day (#1811), as a machine adds it up.
 type UsageRollupRow struct {
+	Charge *ChargeWork `json:"charge,omitzero"`
+
 	Runtime string `json:"runtime"`
 
 	// The workflow that started the agents of this row (#2019), by its id; absent for agents a person or another agent started.
@@ -19133,6 +19680,12 @@ type UsageRollupRow struct {
 	Turns int64 `json:"turns"`
 
 	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The part of cost that is an estimate (#5524), by currency: turns whose runtime reported tokens and no price, priced from the model price table (Go/internal/modelprices). Spend marks it Estimated. Absent when none is.
+	EstimatedCost map[string]float64 `json:"estimatedCost,omitzero"`
+
+	// How many of turns were priced by the estimate (#5524); absent when none was.
+	EstimatedTurns *int64 `json:"estimatedTurns,omitzero"`
 
 	// The agent, its tools and waiting on others: TimeBucket's agent + tools + others.
 	WorkingSeconds float64 `json:"workingSeconds"`
@@ -20831,7 +21384,7 @@ type WorkflowSummary struct {
 	// Where this machine's approval came from when it is another machine's of the same person (#5462), such as "Approved by you on Studio, 2026-11-14".
 	ApprovedFrom *string `json:"approvedFrom,omitzero"`
 
-	// Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+	// Sessions that would match a new broadcast now. Sent for labelled workflows.
 	BroadcastReachable *int64 `json:"broadcastReachable,omitzero"`
 
 	// When the host read the broadcast status.

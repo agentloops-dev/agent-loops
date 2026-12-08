@@ -7,9 +7,9 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// Start now (#5156): the person starts a queued session past the running limit, never past
+// Start now (#5156): the person starts a queued session past the machine's hold, never past
 // the total, and the rest of the queue keeps its order and waits.
-func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
+func TestStartNowGoesPastTheHoldButNotTheTotal(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -18,7 +18,7 @@ func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
 	d.SettingsDir = t.TempDir()
 	dir := folder(t, c, 1)
 	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/",
-		"rules": map[string]any{"helpers": map[string]any{"mostRunning": 1, "mostNotArchived": 2}}})
+		"rules": map[string]any{"helpers": map[string]any{"mostNotArchived": 3}}})
 	title := "Lead"
 	level := wire.PermissionLevelApproveForMe
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = &title; a.Levels = &wire.Levels{Permission: &level} })
@@ -30,6 +30,7 @@ func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
 	}
 	first := helperID(text)
 	waitFor(t, "the first working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })
+	holdHelperStarts(d, true)
 	var queued []wire.UUID
 	for i, prompt := range []string{"second", "third"} {
 		text, isErr = m.tool(4+i, "start_session", map[string]any{"prompt": prompt})
@@ -38,7 +39,7 @@ func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
 		}
 		queued = append(queued, helperID(text))
 	}
-	// The third, past the queue's oldest: running goes to 2 of 1.
+	// The third, past the queue's oldest and the hold.
 	c.call(t, 10, "agents/startNow", map[string]any{"agentID": queued[1]})
 	waitFor(t, "the third out of the queue", func() bool { return d.Store.Agent(queued[1]).State != wire.AgentStateQueued })
 	if a := d.Store.Agent(queued[1]); a.State == wire.AgentStateStopped {
@@ -47,9 +48,9 @@ func TestStartNowGoesPastTheRunningLimitButNotTheTotal(t *testing.T) {
 	if a := d.Store.Agent(queued[0]); a.State != wire.AgentStateQueued {
 		t.Fatalf("the second left the queue too: %s", a.State)
 	}
-	// Two of two not archived: the second may not go past the total.
+	// Three of three not archived, the lead too (#8784): the second may not go past the total.
 	e := c.callError(t, 11, "agents/startNow", map[string]any{"agentID": queued[0]})
-	if e == nil || e.Code != wire.FailureNotAllowed || !strings.Contains(e.Message, "2 of 2 sessions not archived") {
+	if e == nil || e.Code != wire.FailureNotAllowed || !strings.Contains(e.Message, "3 of 3 sessions not archived") {
 		t.Fatalf("%+v", e)
 	}
 	if a := d.Store.Agent(queued[0]); a.State != wire.AgentStateQueued {

@@ -38,19 +38,11 @@ struct MachineRuntimesSection: View {
                 }
             }
             Button("Every runtime, your accounts and allowances, in Status") { model.showRuntimes() }
-                .buttonStyle(.link)
+                .paperLink()
                 .appText(.supporting)
         } header: {
             Text("Runtimes")
                 .help("What agents can start on here")
-        }
-        .task(id: host) {
-            if host == .mac { await model.refreshRuntimes() } else { await model.refreshServerRuntimes(host) }
-            // The row's grey line said a runtime here needs a sign-in: Sign In… opens (#4698).
-            if case .signIn = model.need(of: host),
-               let first = model.runtimes(on: host).first(where: { model.offersServerSignIn($0, on: host) }) {
-                signInOnServer(first.runtime)
-            }
         }
         .sheet(isPresented: Binding(get: { signingIn != nil }, set: { if !$0 { signingIn = nil } })) {
             if let signingIn {

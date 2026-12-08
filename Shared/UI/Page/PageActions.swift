@@ -84,6 +84,6 @@ extension EnvironmentValues {
 extension DaemonAPI.FileCompletions {
     /// The words for a completion request that failed, in the place of the host's reason (#1688).
     static func failure(_ error: any Error) -> String {
-        "Couldn't ask for completions: \((error as? JSONRPCError)?.message ?? error.localizedDescription)"
+        "Could not ask for completions: \((error as? JSONRPCError)?.message ?? error.localizedDescription)"
     }
 }

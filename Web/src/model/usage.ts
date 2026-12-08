@@ -25,6 +25,8 @@ export interface UsageChart {
   average: number;
   cachedReadTokens: number;
   unpricedTurns: number;
+  /** The part of the total from the model price table (#5524), in the chart's currency; 0 on Tokens. */
+  estimated: number;
   otherCurrencies: string[];
 }
 
@@ -148,6 +150,10 @@ function add(into: UsageBucket, b: UsageBucket): void {
   into.cachedWriteTokens += b.cachedWriteTokens;
   into.turns += b.turns;
   into.unpricedTurns += b.unpricedTurns;
+  if (b.estimatedCost) {
+    into.estimatedCost ??= {};
+    for (const [currency, amount] of Object.entries(b.estimatedCost)) into.estimatedCost[currency] = (into.estimatedCost[currency] ?? 0) + amount;
+  }
 }
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -215,6 +221,7 @@ export function usageChart(history: UsageHistory, range: UsageRange, metric: Usa
     average: range === "D" ? total : total / Math.max(1, daysWithData.size),
     cachedReadTokens: merged.cachedReadTokens,
     unpricedTurns: merged.unpricedTurns,
+    estimated: metric === "cost" && currency ? merged.estimatedCost?.[currency] ?? 0 : 0,
     otherCurrencies: metric === "cost" ? currencies.slice(1).map(([c]) => c).sort() : [],
   };
 }

@@ -38,6 +38,7 @@ import { NavBar, PageView, SectionPage } from "./Nav";
 import { Overview } from "./Overview";
 import { navPages } from "../model/nav";
 import { sectionOf } from "../route";
+import { ReachedBudgetNotices } from "./chat/PolicyStopCard";
 import { OrgPolicyStrip } from "./OrgPolicyLine";
 import { ControlMoveStrip } from "./ControlMove";
 import { ControlCapacityStrip } from "./ControlPlane";
@@ -93,6 +94,7 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
       {/* The page's banners, under its toolbar (docs/reference/design-system.md, "Messages"). */}
       {down && <Banner session={session} store={store} />}
       <OrgPolicyStrip store={store} />
+      <ReachedBudgetNotices />
       {/* The control plane moving to another machine, or just moved, for an admin (#6614). */}
       <ControlMoveStrip store={store} />
       {/* A copy of the control plane near or at capacity, for an admin (#6592). */}

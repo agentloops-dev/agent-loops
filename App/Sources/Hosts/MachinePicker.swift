@@ -54,21 +54,17 @@ struct MachinePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).appText(.reading).fontWeight(.semibold).padding([.horizontal, .top], 16).padding(.bottom, 4)
+        PaperSheet(title: title) {
             MachinePickerList(label: title, value: nil, keep: keep) { picked in
                 if let picked { onPick(picked) }
                 dismiss()
             }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(12)
+        } actions: {
+            Button("Cancel", role: .cancel) { dismiss() }
+                .buttonStyle(.paper)
+                .keyboardShortcut(.cancelAction)
         }
-        .frame(width: 340, height: 440)
+        .frame(width: Paper.SheetWidth.narrow, height: 440)
     }
 }
 
@@ -86,7 +82,7 @@ extension MachinePickerAsk {
 
     static func bringBack(_ sources: [MachineRef], then pick: @escaping (MachineRef) -> Void) -> Self {
         let allowed = Set(sources)
-        return MachinePickerAsk(title: "Bring Back from a Machine", keep: { allowed.contains($0.id) }, onPick: pick)
+        return MachinePickerAsk(title: "Bring back from a machine", keep: { allowed.contains($0.id) }, onPick: pick)
     }
 }
 
@@ -195,7 +191,7 @@ struct MachinePickerList: View {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(any.disabled)
         .accessibilityAddTraits(value == nil ? .isSelected : [])
     }
@@ -214,14 +210,14 @@ struct MachinePickerList: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityAddTraits(machine.id == value ? .isSelected : [])
             Button {
                 MachinePickerChoice.togglePin(WindowDefaults.store, machine.id, pinned: &pinned, problem: &problem)
             } label: {
                 MachinePickerPin(isPinned: isPinned)
             }
-            .buttonStyle(.plain)
+            .paperIconButton()
             .help(isPinned ? MachinePickerChoice.unpinWords(name) : MachinePickerChoice.pinWords(name))
             .accessibilityLabel(isPinned ? MachinePickerChoice.unpinWords(name) : MachinePickerChoice.pinWords(name))
         }
@@ -265,7 +261,7 @@ struct MachinePickerList: View {
         } catch let error as JSONRPCError {
             if mine == serial { problem = HostProblem.controlRefusal(error) }
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial { problem = "The control plane cannot be reached." }
         }
     }
 }

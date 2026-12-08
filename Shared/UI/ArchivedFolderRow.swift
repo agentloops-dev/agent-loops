@@ -30,10 +30,8 @@ struct ArchivedFolderRow: View {
             Button("Unarchive") {
                 Task { await unarchive() }
             }
-            #if os(macOS)
-            .buttonStyle(.link)
-            #else
-            .buttonStyle(.borderless)
+            .paperLink()
+            #if os(iOS)
             .tint(Paper.accent)
             #endif
             .appText(.fine)

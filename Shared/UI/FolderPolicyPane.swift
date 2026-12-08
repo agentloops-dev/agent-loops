@@ -74,10 +74,14 @@ struct FolderPolicyPane: View {
                 ForEach(PolicyLayersWords.Section.allCases, id: \.self) { section in
                     Section {
                         ForEach(PolicyLayersWords.rows(in: section)) { row in
+                            // A helper rule the project decides (#8321) shows the project's limit,
+                            // which a change here sets.
+                            let project = PolicyLayersWords.projectValue(summary.projectLimits, rule: row.rule)
                             PolicyRuleRow(row: row, rule: effective.rules.first { $0.rule == row.rule },
-                                          yours: PolicyLayersWords.value(layer.rules, row.rule),
+                                          yours: project.map { .int($0) } ?? PolicyLayersWords.value(layer.rules, row.rule),
                                           editable: !isSaving && !offline && host != nil,
-                                          yourValue: yourWords(row)) { value in
+                                          yourValue: yourWords(row),
+                                          projectLine: project == nil ? nil : PolicyLayersWords.projectLine) { value in
                                 Task { await save(row.rule, value) }
                             }
                         }

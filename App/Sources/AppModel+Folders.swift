@@ -14,6 +14,36 @@ extension AppModel {
 
     var selectedFolderSummary: DaemonAPI.FolderSummary? { work.folder(selectedFolderKey) }
 
+    /// `key`'s project's folders, the one on this Mac first, in the sidebar's order (#8883). A
+    /// view that reads it draws again only for a change in that project, not in every folder.
+    func projectGroup(_ key: ProjectWindowKey) -> SidebarProjects.Group? {
+        projectGroups.cell(key).group
+    }
+
+    /// The folder `key`, archived or not (#8883). A view that reads it draws again only for a
+    /// change in that folder, where `liveFolders` draws it again for every folder's.
+    func observedFolder(_ key: FolderKey?) -> DaemonAPI.FolderSummary? {
+        guard let key else { return nil }
+        return projectGroups.cell(key).summary
+    }
+
+    /// Groups the folders again each time they or the servers change: once for every window.
+    /// Called once, at the model's start.
+    func keepProjectGroups() {
+        guard !projectGroupsKept else { return }
+        projectGroupsKept = true
+        groupProjects()
+    }
+
+    private func groupProjects() {
+        let (folders, servers) = withObservationTracking {
+            (work.folders, hosts.servers)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.groupProjects() }
+        }
+        projectGroups.update(folders: folders, servers: servers)
+    }
+
     /// A folder's agents in one group, newest first.
     func agents(in key: FolderKey?, group: AgentGroup) -> [Agent] {
         work.agents(in: key, group: group)

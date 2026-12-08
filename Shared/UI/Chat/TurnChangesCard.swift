@@ -44,8 +44,8 @@ struct TurnChangesCard: View {
         })
         .frame(maxWidth: ObjectCard<EmptyView, EmptyView>.width, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .confirmationDialog(TurnChangesWords.confirmTitle, isPresented: Binding(
-            get: { !asking.isEmpty }, set: { if !$0 { asking = [] } }), titleVisibility: .visible) {
+        .heldAlert(TurnChangesWords.confirmTitle, isPresented: Binding(
+   get: { !asking.isEmpty }, set: { if !$0 { asking = [] } })) {
             Button(TurnChangesWords.confirmUndo, role: .destructive) {
                 guard let undo = actions.undoTurn else { return }
                 Task { await run(undo, confirmed: true) }

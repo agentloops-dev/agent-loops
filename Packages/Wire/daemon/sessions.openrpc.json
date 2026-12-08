@@ -293,6 +293,30 @@
       }
     },
     {
+      "name": "agents/charge",
+      "x-capability": "agents.charge/1",
+      "tags": [
+        { "name": "web" }
+      ],
+      "description": "Charge an Unassigned session to an open issue, epic or feature.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/sessions.schema.json#/definitions/ChargeSessionRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/sessions.schema.json#/definitions/Agent"
+        }
+      }
+    },
+    {
       "name": "agents/continueInFolder",
       "x-capability": "agents/1",
       "tags": [
@@ -803,6 +827,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/core.schema.json#/definitions/Empty"
+        }
+      }
+    },
+    {
+      "name": "agents/moveResolve",
+      "x-capability": "sessions.move-resolve/1",
+      "description": "Resolve an uncertain session move. Check for the session and discard its upload in the same step so a late moveIn cannot restore it.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/SessionMoveResolve"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/SessionMoveResolved"
         }
       }
     },
@@ -2744,6 +2789,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/reports.schema.json#/definitions/UsageHistory"
+        }
+      }
+    },
+    {
+      "name": "usage/spend",
+      "x-capability": "usage-spend/1",
+      "description": "Spend by project, epic and feature on this machine. Day uses UTC hours. Longer ranges use UTC days.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/reports.schema.json#/definitions/SpendRequest"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/SpendBreakdown"
         }
       }
     },

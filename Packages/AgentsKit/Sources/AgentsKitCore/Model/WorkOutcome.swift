@@ -52,7 +52,7 @@ public enum WorkOutcome: String, Codable, Hashable, Sendable, CaseIterable {
         switch self {
         case .done: return "Complete"
         case .nothingToDo: return "Nothing to do"
-        case .needsAnswer: return "Waiting on your answer"
+        case .needsAnswer: return "Needs you"
         case .waiting: return "Waiting"
         }
     }

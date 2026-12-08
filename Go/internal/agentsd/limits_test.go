@@ -13,6 +13,8 @@ import (
 // Ports LimitRecognitionTests and the pool's refusals: a refusal's words say spent, credit
 // gone or rate limited; spent and gone take the runtime out of the pool and stop the agent.
 
+const openCodeFreeUsageRefusal = "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models."
+
 func TestALimitInWords(t *testing.T) {
 	t.Parallel()
 
@@ -36,10 +38,18 @@ func TestALimitInWords(t *testing.T) {
 		{"grok", nil, "", "\n  Error: Usage balance exhausted\n", limitSpent},
 		// A provider error that carries a code is the real refusal (#7714).
 		{"grok", c(-32603), "API error (status 402 Payment Required): Grok Build usage balance exhausted", "", limitSpent},
+		{"grok", c(-32603), "Internal error: API error (status 402 Payment Required): Grok Build usage balance exhausted", "", limitSpent},
 		// A longer reply that quotes the sentence stays available (#7714).
 		{"grok", nil, "", "The October log was API error (status 402 Payment Required): Grok Build usage balance exhausted", limitNone},
 		{"grok", nil, "", "usage balance exhausted", limitNone},
 		{"opencode", nil, "", "Free usage limit reached. Free models work in OpenCode (https://opencode.ai)", limitSpent},
+		{"opencode", c(-32603), "Internal error: " + openCodeFreeUsageRefusal, "", limitSpent},
+		{"opencode", c(-32603), "Internal error: AI_APICallError: " + openCodeFreeUsageRefusal, "", limitSpent},
+		{"opencode", nil, "", openCodeFreeUsageRefusal, limitSpent},
+		{"opencode", nil, "", "Internal error: " + openCodeFreeUsageRefusal, limitSpent},
+		{"opencode", nil, "", "AI_APICallError: " + openCodeFreeUsageRefusal, limitSpent},
+		{"opencode", nil, "", "The log said: Internal error: " + openCodeFreeUsageRefusal, limitNone},
+		{"opencode", nil, "", "Internal error: The log said: " + openCodeFreeUsageRefusal, limitNone},
 		{"claude", nil, "", "You've hit your limit, says the doc I read.", limitNone},
 		{"antigravity", nil, "", "Resource has been exhausted (e.g. check quota).", limitRateLimited},
 	} {

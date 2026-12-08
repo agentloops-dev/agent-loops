@@ -1,8 +1,8 @@
-# Publishes Agent Loops on GitHub when a version tag is pushed (#669, #4225): `git tag v0.2.0 &&
+# Publishes Dragon Rider on GitHub when a version tag is pushed (#669, #4225): `git tag v0.2.0 &&
 # git push origin v0.2.0` makes the release at releases/latest.
 #
 # The release carries:
-#   Agent-Loops-<version>.dmg              contains Dragon Rider.app, notarized and stapled
+#   Dragon-Rider-<version>.dmg             contains Dragon Rider.app, notarized and stapled
 #   Agent-Loops-<version>.zip              the same app as Agent Loops.app for current updaters
 #   Agents-<version>.zip                   the same app as Agents.app, and
 #   Agents-Host-<version>.zip              as Agents Host.app, for the self-update of an Agents
@@ -426,7 +426,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" *.dmg *.zip *.tar.gz SHA256SUMS SHA256SUMS.sig --clobber
           else
-            gh release create "$TAG" *.dmg *.zip *.tar.gz SHA256SUMS SHA256SUMS.sig --title "Agent Loops ${TAG#v}" \
+            gh release create "$TAG" *.dmg *.zip *.tar.gz SHA256SUMS SHA256SUMS.sig --title "Dragon Rider ${TAG#v}" \
               "${notes[@]}" --verify-tag
           fi
 
@@ -448,7 +448,7 @@ jobs:
             gh release upload "$TAG" *.dmg *.zip *.tar.gz SHA256SUMS SHA256SUMS.sig --clobber --repo "$PUBLIC_REPO"
           else
             gh release create "$TAG" *.dmg *.zip *.tar.gz SHA256SUMS SHA256SUMS.sig --repo "$PUBLIC_REPO" \
-              --title "Agent Loops ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+              --title "Dragon Rider ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
 
   # The Remote on TestFlight (#914). It needs nothing from the other jobs, and a

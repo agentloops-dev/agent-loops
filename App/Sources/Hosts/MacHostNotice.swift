@@ -65,10 +65,10 @@ enum MacHostNotice: Equatable {
 
     var title: String {
         switch self {
-        case .notRunning: "This Mac isn’t running as a machine"
-        case .notJoined: "This Mac hasn’t joined"
-        case .notAnswering: "This Mac isn’t answering"
-        case .uplinkFailing: "This Mac can’t reach the control plane"
+        case .notRunning: "This Mac is not running as a machine"
+        case .notJoined: "This Mac has not joined"
+        case .notAnswering: "This Mac is not answering"
+        case .uplinkFailing: "This Mac cannot reach the control plane"
         case .windowLost: "This window lost its connection to this Mac"
         case .wasAsleep: "This Mac was asleep"
         }
@@ -80,18 +80,18 @@ enum MacHostNotice: Equatable {
             "Settings ▸ Machines ▸ This Mac says why, Repair there starts it again, and Copy Diagnostics there is what to send with a report."
         case .notJoined(let problem):
             if let problem, !problem.isEmpty {
-                "It’s running, and it has no membership. \(Self.sentence(problem)) Press Try Again in Settings ▸ Machines ▸ This Mac."
+                "It is running, and it has no membership. \(Self.sentence(problem)) Press Retry in Settings ▸ Machines ▸ This Mac."
             } else {
-                "It’s running, and it still needs to join. Press Try Again in Settings ▸ Machines ▸ This Mac."
+                "It is running, and it still needs to join. Press Retry in Settings ▸ Machines ▸ This Mac."
             }
         case .notAnswering:
-            "What’s listed is what it last said. The window is trying again by itself."
+            "What is listed is what it last said. The window is trying again by itself."
         case .uplinkFailing(let problem):
-            "It’s running, and its link to the control plane keeps failing. \(Self.sentence(problem)) It’s trying again by itself; Help ▸ Diagnostics says more."
+            "It is running, and its link to the control plane keeps failing. \(Self.sentence(problem)) It is trying again by itself; Help ▸ Diagnostics says more."
         case .windowLost:
-            "This Mac and the control plane are both up. What’s listed is what the window last heard, and it’s reconnecting by itself."
+            "This Mac and the control plane are both up. What is listed is what the window last heard, and it is reconnecting by itself."
         case .wasAsleep(let woke):
-            "It woke at \(Self.time(woke)), and the window is reconnecting by itself. What’s listed is what the window last heard."
+            "It woke at \(Self.time(woke)), and the window is reconnecting by itself. What is listed is what the window last heard."
         }
     }
 
@@ -99,17 +99,17 @@ enum MacHostNotice: Equatable {
     var action: String {
         switch self {
         case .notRunning:
-            "This Mac isn’t running as a machine, so that didn’t happen. Settings ▸ Machines ▸ This Mac says why."
+            "This Mac is not running as a machine, so that did not happen. Settings ▸ Machines ▸ This Mac says why."
         case .notJoined:
-            "This Mac hasn’t joined the control plane, so that didn’t happen. Press Try Again in Settings ▸ Machines ▸ This Mac."
+            "This Mac has not joined the control plane, so that did not happen. Press Retry in Settings ▸ Machines ▸ This Mac."
         case .notAnswering:
-            "This Mac isn’t answering, so that didn’t happen. The window is trying again by itself; Try Again tries now."
+            "This Mac is not answering, so that did not happen. The window is trying again by itself; Retry tries now."
         case .uplinkFailing:
-            "This Mac can’t reach the control plane, so that didn’t happen. It’s trying again by itself; Try Again tries now."
+            "This Mac cannot reach the control plane, so that did not happen. It is trying again by itself; Retry tries now."
         case .windowLost:
-            "This window lost its connection to this Mac, so that didn’t happen. It’s reconnecting by itself; Try Again tries now."
+            "This window lost its connection to this Mac, so that did not happen. It is reconnecting by itself; Retry tries now."
         case .wasAsleep:
-            "This Mac was asleep, and the window is still reconnecting, so that didn’t happen. Try Again tries now."
+            "This Mac was asleep, and the window is still reconnecting, so that did not happen. Retry tries now."
         }
     }
 
@@ -117,13 +117,13 @@ enum MacHostNotice: Equatable {
     func strip(since: String?) -> String {
         switch self {
         case .notRunning:
-            "This Mac isn’t running as a machine\(Self.since(since)). Settings ▸ Machines ▸ This Mac says why. Nothing here can change until it is."
+            "This Mac is not running as a machine\(Self.since(since)). Settings ▸ Machines ▸ This Mac says why. Nothing here can change until it is."
         case .notJoined:
-            "This Mac hasn’t joined the control plane\(Self.since(since)). Press Try Again in Settings ▸ Machines ▸ This Mac. Nothing here can change until it has."
+            "This Mac has not joined the control plane\(Self.since(since)). Press Retry in Settings ▸ Machines ▸ This Mac. Nothing here can change until it has."
         case .notAnswering:
             OfflineWords.line(host: .mac, name: "This Mac", since: since)
         case .uplinkFailing(let problem):
-            "This Mac is up and can’t reach the control plane\(Self.since(since)). \(Self.sentence(problem)) It’s trying again by itself."
+            "This Mac is up and cannot reach the control plane\(Self.since(since)). \(Self.sentence(problem)) It is trying again by itself."
         case .windowLost:
             "This window lost its connection to this Mac\(Self.since(since)). This Mac is up, and the window is reconnecting by itself."
         case .wasAsleep(let woke):

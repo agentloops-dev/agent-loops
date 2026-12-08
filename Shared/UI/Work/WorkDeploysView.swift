@@ -86,6 +86,7 @@ struct WorkDeploysPane: View {
             ToolbarItem(placement: .primaryAction) {
                 WorkRefreshButton(running: state.reading) { state.asked += 1 }
             }
+            .paperToolbarBackground()
         }
         .workTask(id: state.asked) { await state.load(model: model) }
         // Read again every minute, so a deploy that lands shows while the page is open.
@@ -273,7 +274,7 @@ private struct WorkDeployCard: View {
         let words = WorkDeploys.versionWords(live.deploy.version)
         if let release = live.release {
             Button(words) { model.showWork(WorkPlace(kind: .release, ref: release)) }
-                .buttonStyle(.plain)
+                .paperLink()
                 .appText(.reading)
                 .fontWeight(.semibold)
                 .help("Open the release’s page")

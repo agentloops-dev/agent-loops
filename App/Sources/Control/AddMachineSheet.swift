@@ -74,24 +74,21 @@ struct AddMachineSheet: View {
     private var chosenMaker: ProviderID? { picked.flatMap { id in makers.first { $0.id == id }?.id } ?? makers.first?.id }
 
     private var choose: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(Words.title).appText(.title).fontWeight(.semibold)
+        PaperSheet(title: "Add a machine") {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(AddMachine.Way.allCases) { each in
                     wayRow(each)
                 }
             }
             if way == .provider { providerPart }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(Words.next) { next() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(way == .provider && (!control.providersHere || chosenMaker == nil))
-            }
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+            Button(Words.next) { next() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(way == .provider && (!control.providersHere || chosenMaker == nil))
+                .buttonStyle(.paperProminent)
         }
-        .padding(28)
-        .frame(width: 560)
+        .frame(width: Paper.SheetWidth.regular)
         .task { await control.listMachinesAgain() }
     }
 
@@ -111,7 +108,7 @@ struct AddMachineSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityAddTraits(way == each ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -135,7 +132,7 @@ struct AddMachineSheet: View {
                 }
                 .fixedSize()
                 if control.isAdmin {
-                    Button(Words.addProvider) { step = .addProvider }.buttonStyle(.link)
+                    Button(Words.addProvider) { step = .addProvider }.paperLink()
                 }
             }
             existing

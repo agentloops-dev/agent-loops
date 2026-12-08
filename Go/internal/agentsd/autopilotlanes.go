@@ -69,7 +69,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 		return
 	}
 	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
-	room := autopilotRoom{limit: d.helperLimitRefusal(folder) != "", capacity: d.capacityLevel(),
+	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
 		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
 	if !room.mainRed {
 		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
@@ -240,13 +240,13 @@ func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtime string) 
 			folders[strings.ToLower(m.MachineName)] = m.Folders[0]
 		}
 	}
-	own := strings.ToLower(d.ownName())
+	own, shown := strings.ToLower(d.ownName()), strings.ToLower(d.serverName())
 	pick := ""
 	if linux {
 		if machines, err := d.agentWorkspaces(""); err == nil {
 			for _, h := range machines.Hosts {
 				name := strings.ToLower(h.Name)
-				if name != own && h.State == "online" && folders[name] != "" && h.Platform != nil &&
+				if name != own && name != shown && h.State == "online" && folders[name] != "" && h.Platform != nil &&
 					strings.Contains(strings.ToLower(*h.Platform), "linux") &&
 					(h.Capacity == nil || *h.Capacity == wire.CapacityLevelOk) {
 					pick = h.Name

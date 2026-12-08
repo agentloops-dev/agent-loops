@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -280,8 +279,10 @@ func TestALostPartEndsTheSend(t *testing.T) {
 	}
 }
 
+// A host that stops ends the parts in flight: its wait for its jobs does not wait for them.
+// The check is that the send has ended when Shutdown returns, not how long Shutdown took: its
+// other steps take what a loaded machine gives them (#7436).
 func TestAHostThatStopsWaitsForNoPart(t *testing.T) {
-	flaky.UnderLoad(t, "#7436")
 	t.Parallel()
 	here, there := partsMachines(t)
 	held := make(chan struct{}, sendPartsAtOnce)
@@ -302,13 +303,19 @@ func TestAHostThatStopsWaitsForNoPart(t *testing.T) {
 	})
 	<-held
 	<-held
-	began := time.Now()
 	here.Shutdown()
-	if err := <-ended; err == nil || !strings.Contains(err.Error(), "stopped before the send was done") {
-		t.Fatal(err)
+	// The send is a job of the host, so Shutdown waits for it, up to jobLimit. A part that
+	// held the send past the host's end would leave it running when Shutdown returns.
+	select {
+	case err := <-ended:
+		if err == nil || !strings.Contains(err.Error(), "stopped before the send was done") {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatalf("the send still runs after Shutdown: %v", here.liveJobs())
 	}
-	if took := time.Since(began); took > 5*time.Second || link.flying != 0 {
-		t.Fatalf("it took %s, and %d parts are in flight", took, link.flying)
+	if link.flying != 0 {
+		t.Fatalf("%d parts are in flight", link.flying)
 	}
 }
 

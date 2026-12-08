@@ -231,23 +231,6 @@ func (d *Daemon) signInCardWords(runtimeID string, step wire.RuntimeSignInStep, 
 	return msg, mode
 }
 
-// serverName is this machine's name as the clients show it: its entry in the person's lock,
-// which they approved, else its host name, as it told the control plane when it joined.
-// Not ownName, which is the control plane's.
-func (d *Daemon) serverName() string {
-	if state, _ := d.heldLock(); state != nil {
-		if me := d.ownHostID(); me != "" {
-			for _, m := range state.Members(wire.LockEntryKindAddMachine) {
-				if m.ID == me && m.Name != "" {
-					return m.Name
-				}
-			}
-		}
-	}
-	name, _ := os.Hostname()
-	return name
-}
-
 // holdsForSignIn says whether the agent's turn waits for a sign-in on this server (#7609).
 // A server with no sign-in of its own for Claude, Codex or Grok starts the agent
 // all the same: its words stay in its queue, the first sign-in card shows on every client,

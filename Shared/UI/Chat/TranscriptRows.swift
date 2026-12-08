@@ -140,7 +140,7 @@ struct TurnView: View, Equatable {
                 if detail.showsSteps, stepCount != 0 {
                     if waiting, fetchFailed {
                         RecordLine(detail: "These steps did not load.",
-                                   action: StripButton(title: "Try Again") { Task { await fetch() } })
+                                   action: StripButton(title: "Retry") { Task { await fetch() } })
                     } else if waiting {
                         ProgressView().controlSize(.small)
                     } else {
@@ -299,7 +299,7 @@ private struct LiveLine: View {
 
     var body: some View {
         if case .toolRun(_, let calls) = item, let call = calls.last {
-            RecordLine(detail: call.turnLine, oneLine: true)
+            RecordLine(detail: call.transcriptWords(call.turnLine), tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
         } else {
             StepRow(item: item)
         }
@@ -407,7 +407,7 @@ private struct EntryRow: View {
 
         case .toolCall(let call), .toolCallUpdate(let call):
             // Reached only when something splits a run; a run is drawn by ToolRunRow.
-            RecordLine(detail: call.line, oneLine: true)
+            RecordLine(detail: call.transcriptWords(call.line), tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
 
         case .planUpdated(let plan):
             // One line that opens to the steps (#5033): the plan as it is now is in the top card.
@@ -795,6 +795,14 @@ private struct ToolRunRow: View {
     }
 }
 
+private extension ToolCall {
+    var transcriptFailed: Bool { status == "failed" }
+
+    func transcriptWords(_ words: String) -> String {
+        transcriptFailed ? "Failed · \(words)" : words
+    }
+}
+
 /// One tool call: the line the runtime wrote for a person to read, and nothing else
 /// until it is asked for.
 ///
@@ -816,14 +824,14 @@ private struct ToolCallLine: View {
 
     var body: some View {
         if let onClick {
-            RecordLine(detail: words, oneLine: true,
+            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
                        onClick: onClick, clickHelp: "Show the whole run")
         } else if hasDetail {
-            RecordLine(detail: words, oneLine: true,
+            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
                        openHelp: ("Show the argument and the return", "Hide the argument and the return"),
                        isFocused: isFocused) { detail }
         } else {
-            RecordLine(detail: words, oneLine: true)
+            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
         }
     }
 
@@ -833,7 +841,7 @@ private struct ToolCallLine: View {
     /// sentences, one line each. A title with no description behind it is usually a command
     /// line or a path, and a path that wraps to three lines is three lines of a run that
     /// reads as one call per line; the whole of it is a click away in the detail.
-    private var words: String { (lineText ?? call.line) + runsOn }
+    private var words: String { call.transcriptWords(lineText ?? call.line) + runsOn }
 
     /// " · running in the background", while what this call started still runs (057).
     /// The call itself came back at once; without this it reads as done.
@@ -1088,8 +1096,13 @@ private struct StateLine: View {
         RecordLine(head: text, tone: isFailure ? .failure : .plain)
     }
 
+    /// A crash, and a cost or allowance limit that stopped the work: the design system says a
+    /// limit that stopped the work is a failure (#8618).
     private var isFailure: Bool {
-        reason == .processDied || reason == .daemonGone
+        switch reason {
+        case .processDied, .daemonGone, .allowanceSpent, .costLimit: true
+        default: false
+        }
     }
 
     private var text: String {
@@ -1097,7 +1110,7 @@ private struct StateLine: View {
         case .running: return "Working"
         case .starting: return AgentState.startingLabel
         case .queued: return HelperLimit.queuedLabel(position: nil)
-        case .waitingOnUser: return "Waiting on you"
+        case .waitingOnUser: return "Needs you"
         // Never "Complete": that word is now reserved for an agent that said `done`
         // itself, and a turn handing itself back says nothing about the work (FR-012).
         case .finished: return "Finished"

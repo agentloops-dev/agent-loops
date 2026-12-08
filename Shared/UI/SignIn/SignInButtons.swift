@@ -52,7 +52,7 @@ struct SignInButtons: View {
                         Button { emailShown = true } label: {
                             Label(SignInWords.useEmail, icon: "envelope").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.paper)
                         .controlSize(.large)
                         .disabled(busy != nil)
                     }
@@ -79,7 +79,7 @@ struct SignInButtons: View {
                     Button { Task { await google(row) } } label: {
                         Label(SignInWords.button("google"), icon: "g.circle").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     .controlSize(.large)
                     .disabled(busy != nil || row.clientID == nil)
                 case "github":
@@ -87,7 +87,7 @@ struct SignInButtons: View {
                         Label(SignInWords.button("github"), icon: "chevron.left.forwardslash.chevron.right")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.paper)
                     .controlSize(.large)
                     .disabled(busy != nil || row.clientID == nil)
                 default:

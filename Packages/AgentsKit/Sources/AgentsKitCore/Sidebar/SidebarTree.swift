@@ -71,7 +71,7 @@ public enum SidebarTree {
     /// the top, and each parent's own children. `starter` says who started a session the
     /// list does not hold, so a chain is followed through one listed elsewhere.
     ///
-    /// With `followsParent` (the flag `session-parents`, #7539), a session with a `parent`
+    /// With `followsParent` (the Mac, #7539, #8900), a session with a `parent`
     /// sits under that lead when the list holds it, and at the top otherwise or when its
     /// parent says so (spec 7535): the starter is ignored for it. Without it, the tree is the
     /// starter's only, as the Remote and the web draw it until the port (#7540).

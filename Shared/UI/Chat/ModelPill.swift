@@ -50,11 +50,11 @@ struct ModelPill: View {
             .contentShape(Capsule())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .paperRowButton()
         .menuIndicator(.hidden)
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(options.map(\.name).joined(separator: ", "))
     }
 

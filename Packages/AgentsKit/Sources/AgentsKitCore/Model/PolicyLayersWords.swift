@@ -86,7 +86,7 @@ public enum PolicyLayersWords {
         switch action {
         case .changeYours: "Change in \(groupTitle) ▸ \(title)"
         case .changeFolder: "Change in Project Settings ▸ \(title)"
-        case .openSpending: "Open Spending"
+        case .openSpending: "Open Cost"
         case .seeOrganisation: "See \(organisationTitle)"
         }
     }
@@ -101,12 +101,46 @@ public enum PolicyLayersWords {
         refusal.reason == "budget" && stopAction(refusal) == .openSpending
     }
 
-    /// Sends Ask for More on the control plane; with none, it cannot be reached.
-    public static func askForMore(on control: DaemonClient?) async throws -> DaemonAPI.BudgetRequest {
+    /// Sends Ask for More on the control plane; with none, it cannot be reached. With a budget
+    /// (#5528), it asks that budget's holder for `amount` more, with the person's reason.
+    public static func askForMore(on control: DaemonClient?, _ ask: DaemonAPI.PolicyAskForMore = .init()) async throws -> DaemonAPI.BudgetRequest {
         guard let control else { throw URLError(.notConnectedToInternet) }
-        return try await control.call(DaemonAPI.Method.policyAskForMore, DaemonAPI.PolicyAskForMore(),
-                                      returning: DaemonAPI.BudgetRequest.self)
+        return try await control.call(DaemonAPI.Method.policyAskForMore, ask, returning: DaemonAPI.BudgetRequest.self)
     }
+
+    // MARK: Ask for More of a budget (#5528)
+
+    /// The budget a Stop refusal names (#5522): its rule is "budgets." and the budget's id, such
+    /// as `budgets.project:p1:month`. Nil for a person's budget a day (`budgets.daily`).
+    public static func budgetOf(_ refusal: DaemonAPI.PolicyRefusal) -> String? {
+        guard refusal.reason == "budget", let rule = refusal.rule, rule.hasPrefix("budgets.") else { return nil }
+        let id = String(rule.dropFirst("budgets.".count))
+        return id.contains(":") ? id : nil
+    }
+
+    public static let askBudgetHelp = "Ask the budget's holder for more this period. They answer on the web."
+    public static let amountTitle = "How much more"
+    public static let amountPrompt = "Amount, in the budget's currency"
+    public static let reasonTitle = "Why"
+    public static let reasonPrompt = "What the extra is for"
+
+    /// The amount typed, when it is more than 0.
+    public static func amount(_ text: String) -> Double? {
+        let typed = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "$"))
+        guard let value = Double(typed), value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    /// An amount in its currency: $500, or 38.20 EUR.
+    public static func money(_ amount: Double, _ currency: String?) -> String {
+        let currency = currency ?? "USD"
+        let text = amount.rounded() == amount ? amount.formatted(.number.precision(.fractionLength(0)))
+            : amount.formatted(.number.precision(.fractionLength(2)))
+        return currency == "USD" ? "$" + text : text + " " + currency
+    }
+
+
 
     /// Why Ask for More did not go: the control plane's words, or that it is older than the ask.
     public static func askRefusal(_ error: any Error) -> String {
@@ -119,6 +153,17 @@ public enum PolicyLayersWords {
     /// The card's line once asked, by where the request stands.
     public static func asked(_ request: DaemonAPI.BudgetRequest) -> String {
         let by = request.decidedBy.map { " by \($0)" } ?? ""
+        if request.budget != nil {
+            let asked = request.amount.map { money($0, request.currency) + " more" } ?? "more"
+            let of = request.budgetName.map { " of \($0)'s budget" } ?? ""
+            switch request.state {
+            case .waiting: return "Asked for \(asked)\(of). Its holder answers on the web."
+            case .raised:
+                let granted = request.granted.map { money($0, request.currency) } ?? "More"
+                return "\(granted) more approved\(by). Send again to go on."
+            case .refused: return "Refused\(by)."
+            }
+        }
         switch request.state {
         case .waiting: return "Asked. An admin can raise today's budget."
         case .raised:
@@ -131,7 +176,8 @@ public enum PolicyLayersWords {
     /// A rule's name on the card: the row's title, or "Budget" for the organisation's whole
     /// budget across machines.
     public static func ruleTitle(_ rule: String) -> String {
-        if rule == "budgets" { return "Budget" }
+        // Or a Stop budget by its id (#5528): budgets.project:p1:month.
+        if rule == "budgets" || rule.hasPrefix("budgets.") && rule.contains(":") { return "Budget" }
         return rows.first { $0.rule == rule }?.title ?? rule
     }
 
@@ -166,6 +212,20 @@ public enum PolicyLayersWords {
 
     /// A folder row's Not set: the person's value applies. "Same as yours (Ask)".
     public static func sameAsYours(_ yours: String) -> String { "\(sameAsYours) (\(yours))" }
+
+    /// The project's shared limit for a folder's helper rule, once its project admission is on
+    /// (#8321): it applies, not the rule's own value, and a change to the rule sets it. Nil for
+    /// any other rule, or before.
+    public static func projectValue(_ limits: DaemonAPI.ProjectAdmissionLimits?, rule: String) -> Int? {
+        guard let limits else { return nil }
+        switch rule {
+        case "helpers.mostNotArchived": return limits.total
+        default: return nil
+        }
+    }
+    /// Under a helper rule that the project decides (#8321).
+    public static let projectLine = "Set by the project. A change here applies on every machine in the project."
+
 
     /// A folder value looser than yours is kept in the file and capped (US3 scenario 6).
     public static func folderIsCapped(_ rule: DaemonAPI.EffectiveRule) -> Bool {
@@ -221,12 +281,8 @@ public enum PolicyLayersWords {
         Row(rule: "budgets.perAgentTokens", title: "Tokens per agent", section: .money, kind: .tokens, unset: "No limit"),
         Row(rule: "budgets.daily", title: "Per day", section: .money, kind: .money, unset: "No limit"),
         Row(rule: "budgets.dailyTokens", title: "Tokens per day", section: .money, kind: .tokens, unset: "No limit"),
-        Row(rule: "helpers.mostRunning", title: "Helpers running in each project", section: .workAtOnce,
-            kind: .count(Array(1...10), higherIsTighter: false), unset: "3"),
-        Row(rule: "helpers.mostQueued", title: "Helpers queued in each project", section: .workAtOnce,
-            kind: .count(Array(1...20), higherIsTighter: false), unset: "5"),
-        Row(rule: "helpers.mostNotArchived", title: "Helpers in total in each project", section: .workAtOnce,
-            kind: .count(Array(1...20), higherIsTighter: false), unset: "5"),
+        Row(rule: "helpers.mostNotArchived", title: "Session limit in each project", section: .workAtOnce,
+            kind: .count([], higherIsTighter: false), unset: "5"),
         Row(rule: "workflows.mostOn", title: "Workflows turned on in each folder", section: .workAtOnce,
             kind: .count(Array(1...100), higherIsTighter: false), unset: "20"),
         Row(rule: "noticeLimits.burst", title: "Notices in a burst", section: .attention,
@@ -350,9 +406,7 @@ public enum PolicyLayersWords {
         case "budgets.daily": rules.budgets?.daily.map(money)
         case "budgets.perAgentTokens": rules.budgets?.perAgentTokens.map { .int($0) }
         case "budgets.dailyTokens": rules.budgets?.dailyTokens.map { .int($0) }
-        case "helpers.mostRunning": rules.helpers?.mostRunning.map { .int($0) }
         case "helpers.mostNotArchived": rules.helpers?.mostNotArchived.map { .int($0) }
-        case "helpers.mostQueued": rules.helpers?.mostQueued.map { .int($0) }
         case "workflows.mostOn": rules.workflows?.mostOn.map { .int($0) }
         case "noticeLimits.burst": rules.noticeLimits?.burst.map { .int($0) }
         case "noticeLimits.waitMinutes": rules.noticeLimits?.waitMinutes.map { .int($0) }
@@ -380,9 +434,7 @@ public enum PolicyLayersWords {
         case "budgets.daily": budgets.daily = value.flatMap(cost)
         case "budgets.perAgentTokens": budgets.perAgentTokens = value?.intValue
         case "budgets.dailyTokens": budgets.dailyTokens = value?.intValue
-        case "helpers.mostRunning": helpers.mostRunning = value?.intValue
         case "helpers.mostNotArchived": helpers.mostNotArchived = value?.intValue
-        case "helpers.mostQueued": helpers.mostQueued = value?.intValue
         case "workflows.mostOn": r.workflows = value?.intValue.map { DaemonAPI.PolicyWorkflows(mostOn: $0) }
         case "noticeLimits.burst": notices.burst = value?.intValue
         case "noticeLimits.waitMinutes": notices.waitMinutes = value?.intValue

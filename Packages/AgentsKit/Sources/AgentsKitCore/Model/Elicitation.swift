@@ -117,6 +117,13 @@ public struct ElicitationRequest: Codable, Hashable, Sendable, Identifiable {
         self.handOff = handOff
     }
 
+    /// Whether the person's message closes it (the host's dismissQuestions, #7853): an
+    /// agent's question form. A secret, a hand-off and a link stay open.
+    public var closesOnMessage: Bool {
+        guard secret == nil, handOff == nil, case .form = mode else { return false }
+        return true
+    }
+
     /// Read a request off the wire. Nil when we cannot draw it, which is a decline
     /// rather than a half-answer.
     public init?(wire: JSONValue?, agentID: UUID) {

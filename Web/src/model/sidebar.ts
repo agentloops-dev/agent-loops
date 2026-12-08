@@ -19,7 +19,7 @@ export type SmartRow = "pinned" | "needsYou" | "forReview" | "working" | "unread
 export const smartRows: readonly SmartRow[] = ["pinned", "needsYou", "forReview", "working", "unread"];
 
 export const smartTitles: Record<SmartRow, string> = {
-  pinned: "Pinned", needsYou: "Needs You", forReview: "For Review", working: "Working", unread: "Unread",
+  pinned: "Pinned", needsYou: "Needs you", forReview: "For Review", working: "Working", unread: "Unread",
 };
 
 /** Every group, on: as each browser starts until one is turned off (#846). */

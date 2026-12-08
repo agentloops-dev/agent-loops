@@ -158,7 +158,7 @@ public actor LocalCopy: CacheStore {
     /// One with nothing to draw is not kept: a machine let go of lists nothing (#6789).
     public func keep(_ machine: Machine, readAt at: Date? = nil) {
         if machine.agents.isEmpty, machine.folders.isEmpty {
-            return drop(at: machines.appendingPathComponent(Self.fileName(Self.machineRef(machine.host))))
+            return dropMachine(machine.host)
         }
         var machine = machine
         // The live ones whole, and the archived ones newest first, at most a page of them.
@@ -177,6 +177,11 @@ public actor LocalCopy: CacheStore {
             write(Record(ref: ref, value: machine, at: at), to: url)
         }
         trim()
+    }
+
+    /// Drops one machine and the chats of its sessions.
+    public func dropMachine(_ host: MachineRef) {
+        drop(at: machines.appendingPathComponent(Self.fileName(Self.machineRef(host))))
     }
 
     /// Drops each machine that is none of `hosts`, with the chats of its sessions (#6789).

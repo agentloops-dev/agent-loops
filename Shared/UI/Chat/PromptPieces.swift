@@ -26,7 +26,8 @@ enum PromptWords {
     }
 
     /// Whether what is typed now will wait rather than go.
-    static func willQueue(_ agent: Agent) -> Bool { AgentsModel.willQueue(agent) }
+    /// An agent held only by a question the message closes takes it now (#7853).
+    @MainActor static func willQueue(_ agent: Agent, in work: AgentsModel) -> Bool { work.promptWillQueue(agent) }
 
     /// While the host checks out the owned documents of a prompt (#7995).
     static func preparing(_ names: [String]) -> String {
@@ -85,9 +86,11 @@ struct CostLimitStrip: View {
     let goOn: () -> Void
     var raise: (() -> Void)?
 
-    /// Whether the agent, or the day, is at its limit.
+    /// Whether the agent, or the day, is at its limit, or a Stop budget refuses its next turn
+    /// (#5523).
     static func isShown(agent: Agent, limits: CostLimits, costState: DaemonAPI.CostState?) -> Bool {
         agent.isAtCostLimit(under: limits) || costState?.dayLimitReached == true
+            || costState?.budgetStopping(project: agent.project) != nil
     }
 
     var body: some View {
@@ -107,6 +110,16 @@ struct CostLimitStrip: View {
                       ? CostLimitWords.dayTokens : CostLimitWords.daySpending,
                   detail: CostLimitWords.dayDetail(raisesHere: raise != nil),
                   primary: raiseButton)
+        } else if let budget = costState?.budgetStopping(project: agent.project) {
+            let target = BudgetAskTarget(budget: budget.budget, until: budget.until, words: budget.words)
+            let asks = PolicyStopAsks.shared
+            let request = asks.request(for: target)
+            PaneBanner(tone: .failure, symbol: "dollarsign.circle", line: CostLimitWords.budgetStopped,
+                       detail: request.map(PolicyLayersWords.asked) ?? budget.words,
+                       primary: request == nil ? StripButton(title: PolicyLayersWords.askForMore,
+                                                               help: PolicyLayersWords.askBudgetHelp) {
+                           asks.openBudget = target
+                       } : nil)
         }
     }
 }
@@ -119,6 +132,8 @@ enum CostLimitWords {
     static let raiseHelp = "Opens Settings ▸ Agents ▸ Policy, where the limits are."
     static let dayTokens = "The day's token limit has been reached"
     static let daySpending = "The day's spending limit has been reached"
+    /// A Stop budget refuses a new turn (#5523); its words say which, and who holds it.
+    static let budgetStopped = "A budget stops new turns"
     /// Where a client with no limits page of its own says they are changed.
     static let raiseOnTheMac = "Change the limit in Settings on your Mac."
 
@@ -165,7 +180,7 @@ struct OptionsNote: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 if let retry {
-                    Button("Try again", action: retry)
+                    Button("Retry", action: retry)
                         .buttonStyle(.paper)
                         .appText(.fine)
                 }

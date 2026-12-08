@@ -7,37 +7,37 @@ extension HostProblem {
     func sentence(name: String, label: String) -> String {
         switch self {
         case .unknownHost:
-            "ssh can’t find a host called “\(name)”. Check the name or your ~/.ssh/config."
+            "ssh cannot find a host called “\(name)”. Check the name or your ~/.ssh/config."
         case .loginRefused:
             "\(label) refused the login. Is your key added to ssh-agent?"
         case .keyLocked:
             "Your key needs its passphrase. Run ssh-add in Terminal, then try again."
         case .hostKeyChanged:
-            "\(label)’s host key has changed since you last connected. Agent Loops won’t connect until you check it."
+            "\(label)’s host key has changed since you last connected. Dragon Rider will not connect until you check it."
         case .hostKeyUnknown:
-            "\(label)’s host key isn’t in your known_hosts. Add the server again to see its key and trust it."
+            "\(label)’s host key is not in your known_hosts. Add the server again to see its key and trust it."
         case .unsupportedSystem(let system, let architecture):
-            "\(label) is \(system == "Darwin" ? "macOS" : system) on \(architecture). Agent Loops servers need Linux on x86-64 or ARM64."
+            "\(label) is \(system == "Darwin" ? "macOS" : system) on \(architecture). Dragon Rider servers need Linux on x86-64 or ARM64."
         case .noStreamLocalForwarding:
-            "\(label) doesn’t allow forwarding a socket over ssh (AllowStreamLocalForwarding), which Agent Loops needs."
+            "\(label) does not allow forwarding a socket over ssh (AllowStreamLocalForwarding), which Dragon Rider needs."
         case .diskFull:
-            "There isn’t room on \(label) to set up Agent Loops."
+            "There is not room on \(label) to set up Dragon Rider."
         case .serverNewer:
-            "\(label) runs a newer Agent Loops. Update this app."
+            "\(label) runs a newer Dragon Rider. Update this app."
         case .installFailed(let detail):
             detail.isEmpty ? "Setting up \(label) failed." : "Setting up \(label) failed: \(detail)"
         case .timedOut:
-            "\(label) didn’t answer. Check it is on and reachable, then try again."
+            "\(label) did not answer. Check it is on and reachable, then try again."
         case .offline:
             "\(label) is offline"
         case .noDownloader:
             "\(label) has neither curl nor wget to download Claude."
         case .noInternet:
-            "\(label) can’t reach the internet to download Claude."
+            "\(label) cannot reach the internet to download Claude."
         case .unsupportedLibc(let libc):
-            "Claude can’t be installed on \(label): it uses \(libc). Install Claude there yourself to use it."
+            "Claude cannot be installed on \(label): it uses \(libc). Install Claude there yourself to use it."
         case .toolsetChecksum:
-            "The download on \(label) didn’t match its checksum, so nothing was installed."
+            "The download on \(label) did not match its checksum, so nothing was installed."
         case .toolsetInstallFailed(let detail):
             detail.isEmpty ? "Installing Claude on \(label) failed." : "Installing Claude on \(label) failed: \(detail)"
         case .diskFullForTools(let needed, let free):
@@ -54,9 +54,9 @@ extension HostProblem {
     /// (#1118), still works from here.
     static func controlPlaneUnreachable(name: String, address: String, thisMacDirect: Bool = false) -> String {
         if thisMacDirect {
-            return "Can’t reach the control plane on \(name) (\(address)). This Mac’s agents still work here; other machines’ agents are still working there."
+            return "Cannot reach the control plane on \(name) (\(address)). This Mac’s agents still work here; other machines’ agents are still working there."
         }
-        return "Can’t reach the control plane on \(name) (\(address)). Your agents are still working there."
+        return "Cannot reach the control plane on \(name) (\(address)). Your agents are still working there."
     }
 
     /// What Settings ▸ Control plane says when the control plane refused a change (058,
@@ -68,7 +68,7 @@ extension HostProblem {
         case DaemonAPI.Failure.changedElsewhere:
             "Someone changed that from another window at the same moment, so nothing was changed. This shows it as it is now."
         case DaemonAPI.Failure.storeUnavailable:
-            "The control plane can’t reach where it keeps its records, so nothing was changed. Agents that are running carry on."
+            "The control plane cannot reach where it keeps its records, so nothing was changed. Agents that are running carry on."
         default:
             OlderPeer.controlRefusal(error)
         }

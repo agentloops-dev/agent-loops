@@ -142,7 +142,7 @@ gets `-32074`. When only one person is left, they work again.
   (`files/1` and `files/2`) until the old one is removed. When no other method names the old
   number, the document declares it in `x-declared-capabilities`, as `attention/1` is.
 
-CI's `go` job runs `scripts/wire.sh compat` when `Packages/Wire` changes. It compares each
+CI's `go-tasks` job (in the `go` check) runs `scripts/wire.sh compat` when `Packages/Wire` changes. It compares each
 method's params with the last release tag, and fails when they changed in one of these ways
 with the same `x-capability`. The failure names the method, the change and the number to raise
 to (`providers/1` → `providers/2`).
@@ -154,7 +154,7 @@ to (`providers/1` → `providers/2`).
 The required set is the only window of versions that work together: it moves only when an old
 capability number is removed.
 
-CI's `go` job (`scripts/skew-test.sh`, #1767) checks this on every change to the Go code. It joins
+CI's `go-tasks` job (`scripts/skew-test.sh`, #1767) checks this on every change to the Go code. It joins
 the last release's `agentsd` to the new control plane, which must not call it out of date
 unless the required set moved, and pairs the new client with the last release's control plane,
 which must answer it. It also lists what the clients hide for the older host.

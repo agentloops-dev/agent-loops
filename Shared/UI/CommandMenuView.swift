@@ -38,7 +38,7 @@ struct CommandMenuView: View {
         let found = found
         ZStack(alignment: .top) {
             // A click anywhere else closes it, as a menu would.
-            Color.black.opacity(0.08)
+            Color.black.opacity(0.08) // design-token-ignore colour-opacity: the scrim token, mixed to the strength it needs
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { dismiss() }
@@ -97,7 +97,7 @@ struct CommandMenuView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(found.enumerated()), id: \.element.id) { index, item in
                         Button { choose(item) } label: { row(item, isSelected: index == selected) }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .id(item.id)
                     }
                 }
@@ -144,8 +144,7 @@ struct CommandMenuView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .background(isSelected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .background { if isSelected { PaperSelectionRow(inset: 0) } }
         .accessibilityElement(children: .combine)
         .accessibilityHint(item.kind.word)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

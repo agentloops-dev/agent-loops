@@ -64,7 +64,7 @@ func TestOTLPSendsTodaysFiguresByRuntime(t *testing.T) {
 	owner := p.host("OWNERS-MAC")
 	_, admin := p.client("Owner's window")
 	sendUsage(t, p, owner.member.Host,
-		wire.UsageRollupRow{Folder: "secret-folder", Runtime: "claude", Cost: map[string]float64{"USD": 2}, InputTokens: 100, Turns: 2,
+		wire.UsageRollupRow{Folder: "secret-folder", Runtime: "claude", Cost: map[string]float64{"USD": 2}, InputTokens: 100, CachedReadTokens: 40, Turns: 2,
 			WorkingSeconds: 60, Counts: &wire.ReportCounts{Sessions: 3, FailedSessions: 1, PrsMerged: 1}},
 		wire.UsageRollupRow{Folder: "site", Runtime: "codex", Cost: map[string]float64{"USD": 1}, InputTokens: 50, Turns: 1})
 
@@ -92,6 +92,19 @@ func TestOTLPSendsTodaysFiguresByRuntime(t *testing.T) {
 	// The claude cost point: 2 USD.
 	if !strings.Contains(text, `{"asDouble":2,"attributes":[{"key":"currency","value":{"stringValue":"USD"}},{"key":"runtime","value":{"stringValue":"claude"}}]`) {
 		t.Fatalf("%s", text)
+	}
+
+	// The same tokens with the GenAI names (#5556): a histogram of turns and tokens by provider
+	// and token type, with the pinned conventions' schema.
+	for _, want := range []string{`"name":"gen_ai.client.token.usage"`, `"schemaUrl":"https://opentelemetry.io/schemas/1.41.0"`,
+		`{"attributes":[{"key":"gen_ai.operation.name","value":{"stringValue":"invoke_agent"}},` +
+			`{"key":"gen_ai.provider.name","value":{"stringValue":"anthropic"}},{"key":"gen_ai.token.type","value":{"stringValue":"cache_read"}},` +
+			`{"key":"runtime","value":{"stringValue":"claude"}}],"bucketCounts":["2"],"count":"2","explicitBounds":[],`,
+		`{"key":"gen_ai.provider.name","value":{"stringValue":"openai"}},{"key":"gen_ai.token.type","value":{"stringValue":"input"}}`,
+		`"sum":100`, `"sum":40`, `"sum":50`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("no %s in %s", want, text)
+		}
 	}
 
 	// The page sees where it sends, with no query, and the last send; then a failure.

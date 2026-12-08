@@ -80,7 +80,7 @@ func TestLineageForecastOfAMilestone(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	issue := wire.LineageNode{Kind: "issue", Ref: "github:issue:alexec/agents#11"}
 	open := "open"
 	d.workMu.Lock()

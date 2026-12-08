@@ -44,6 +44,10 @@ struct SignInPane: View {
                                 Text(why)
                             }
                         }
+                        #if os(macOS)
+                        .toggleStyle(.switch)
+                        .accessibilityLabel(SignInProviderName.title(row.provider))
+                        #endif
                         .disabled(!row.available || isSaving)
                     }
                 } footer: {
@@ -99,7 +103,7 @@ struct SignInPane: View {
     @discardableResult
     private func load() async -> Bool {
         guard let control else {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
             return true
         }
         do {

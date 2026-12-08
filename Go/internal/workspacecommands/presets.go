@@ -313,9 +313,13 @@ func digitalOceanAPI(o map[string]any) (Config, error) {
 		Request: &Request{Method: "GET", Headers: headers,
 			URL: base + "/v2/droplets?per_page=200&tag_name=" + url.QueryEscape(tag)},
 		Shape: Shape{Items: "droplets", Fields: map[string]string{"id": "id", "name": "name", "state": "status",
-			"ip": "networks.v4[type=public].ip_address", "ip6": "networks.v6[type=public].ip_address"}},
+			"ip": "networks.v4[type=public].ip_address", "ip6": "networks.v6[type=public].ip_address",
+			"priceHourly": "size.price_hourly"}},
+		// A droplet is billed by the hour while it exists, also when off (#5525). The list
+		// rate, not the invoice: caps, discounts and other charges are not in it.
 		Commands: Commands{StartRequest: action("power_on"), StopRequest: action("power_off"),
-			SSH: ptr(user + "@${ip}"), Tunnel: tunnel},
+			SSH: ptr(user + "@${ip}"), Tunnel: tunnel,
+			Price: &Price{Amount: "priceHourly", Currency: "USD", Per: "hour", While: "exists"}},
 	}, digitalOceanStates, Making{
 		CreateRequest: &Request{Method: "POST", URL: base + "/v2/droplets", Headers: headers, Body: body},
 		DeleteRequest: &Request{Method: "DELETE", URL: base + "/v2/droplets/${id}", Headers: headers},

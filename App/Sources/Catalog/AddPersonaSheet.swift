@@ -36,8 +36,8 @@ struct MarketplacePersonasSection: View {
         .sheet(item: Binding(get: { updating.map(UpdateTarget.init) }, set: { updating = $0?.name })) { target in
             UpdatePersonaSheet(id: target.name, destination: place.destination, onUpdated: { Task { await reload() } })
         }
-        .confirmationDialog("Move \(removing?.id ?? "persona").md to the Trash?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .heldAlert("Move \(removing?.id ?? "persona").md to the Trash?",
+                   isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Move to Trash", role: .destructive) {
                 guard let persona = removing else { return }
                 Task {
@@ -49,10 +49,11 @@ struct MarketplacePersonasSection: View {
                     }
                 }
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(place == .you
-                 ? "New sessions can't pick it after that. You can take it back out of the Trash."
-                 : "New sessions in this folder can't pick it after that. The removal shows in the folder's changes, uncommitted.")
+                 ? "New sessions cannot pick it after that. You can take it back out of the Trash."
+                 : "New sessions in this folder cannot pick it after that. The removal shows in the folder's changes, uncommitted.")
         }
     }
 
@@ -136,10 +137,8 @@ struct AddPersonaSheet: View {
     }
 
     private var searchPane: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        PaperSheet(title: "Add a persona") {
             HStack(spacing: 10) {
-                Text("Add a persona").appText(.title)
-                Spacer()
                 MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
                 Text(destination == .personal ? "Adds to ~/.agents" : "Adds to this folder")
                     .appText(.fine).foregroundStyle(.secondary)
@@ -163,14 +162,11 @@ struct AddPersonaSheet: View {
                     ForEach(results) { result in resultRow(result) }
                 }
             }
-            HStack {
-                Text("Personas are personas/<id>.md in a GitHub marketplace's repository. Choose one to read it before adding.")
-                    .appText(.fine).foregroundStyle(.secondary)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-            }
+            Text("Personas are personas/<id>.md in a GitHub marketplace's repository. Choose one to read it before adding.")
+                .appText(.fine).foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
-        .padding(18)
         .task { await loadMarketplaces() }
         .task(id: SearchKey(query: query, marketplace: marketplace?.id)) {
             try? await Task.sleep(for: .milliseconds(300))
@@ -251,13 +247,8 @@ struct PersonaPreviewView: View {
     @State private var confirmingReplace = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button("‹ Results", action: back).buttonStyle(.link)
-                Text(preview.persona.name).appText(.title).lineLimit(1)
-                Spacer(minLength: 12)
-            }
-            .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+        PaperSheet(title: preview.persona.name) {
+            Button("‹ Results", action: back).paperLink()
             HStack(alignment: .top, spacing: 14) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -269,23 +260,17 @@ struct PersonaPreviewView: View {
                 .frame(width: 300, alignment: .topLeading)
                 PersonaFileReader(path: preview.path, text: preview.markdown)
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 12)
             .frame(maxHeight: .infinity)
-            Divider()
-            HStack(spacing: 8) {
-                Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
-                    .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                addButton
-            }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(Paper.wash)
+            Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
+                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            addButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .confirmationDialog("Replace \(preview.persona.id)?", isPresented: $confirmingReplace) {
+        .heldAlert("Replace \(preview.persona.id)?", isPresented: $confirmingReplace) {
             Button("Replace") { Task { await add(replace: true) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The copy there now goes to the Trash.")
         }
@@ -295,11 +280,11 @@ struct PersonaPreviewView: View {
     private var notes: some View {
         if let failure { PersonaNote(text: CatalogErrorWords.sentence(failure), attention: true) }
         if let problem = preview.persona.problem {
-            PersonaNote(text: "Its front matter can't be read (\(problem)), so it can't be added.", attention: true)
+            PersonaNote(text: "Its front matter cannot be read (\(problem)), so it cannot be added.", attention: true)
         }
         switch preview.destinationState {
         case .unmanaged(let path):
-            PersonaNote(text: "You already have a persona called \(preview.persona.id) in \(SharedFiles.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it, so the app won't replace it.",
+            PersonaNote(text: "You already have a persona called \(preview.persona.id) in \(SharedFiles.tilde(URL(filePath: path).deletingLastPathComponent().path)). You made it, so the app will not replace it.",
                         attention: true)
         case .managedOther(let source):
             PersonaNote(text: "A persona of this name from \(source) is there already. Adding this one replaces it.", attention: false)
@@ -361,13 +346,8 @@ struct UpdatePersonaSheet: View {
         Group {
             if let answer {
                 updatePane(answer)
-            } else if let error {
-                VStack(spacing: 0) {
-                    CatalogProblemView(error: error, retry: { Task { await load() } })
-                    HStack { Spacer(); Button("Close") { dismiss() }.buttonStyle(.paper) }.padding(18)
-                }
             } else {
-                ProgressView("Fetching \(id)…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                CatalogUpdateStatusSheet(name: id, error: error) { await load() }
             }
         }
         .frame(width: AddSkillSheet.size.width, height: AddSkillSheet.size.height)
@@ -376,21 +356,19 @@ struct UpdatePersonaSheet: View {
     }
 
     private func updatePane(_ answer: DaemonAPI.PersonaUpdatePreviewAnswer) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Update \(id)").appText(.title).lineLimit(1)
-                .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+        PaperSheet(title: "Update \(id)") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(answer.changes, id: \.key) { change in
                         PersonaNote(text: Self.warning(change), attention: true)
                     }
                     if answer.edited {
-                        PersonaNote(text: "You've edited this persona since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
+                        PersonaNote(text: "You have edited this persona since it was added. Updating replaces your edits; the copy with them goes to the Trash.",
                                     attention: true)
                     }
                     if let error { PersonaNote(text: CatalogErrorWords.sentence(error), attention: true) }
                     if let problem = answer.preview.persona.problem {
-                        PersonaNote(text: "The new file's front matter can't be read (\(problem)), so it can't be taken.", attention: true)
+                        PersonaNote(text: "The new file's front matter cannot be read (\(problem)), so it cannot be taken.", attention: true)
                     }
                     if answer.installed == answer.preview.markdown {
                         Text("The file is the same; only the commit moves on.").appText(.supporting)
@@ -404,24 +382,20 @@ struct UpdatePersonaSheet: View {
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
-            HStack(spacing: 8) {
-                Text("From github.com/\(answer.preview.result.source) at \(answer.preview.commit.prefix(7)).")
-                    .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
-                Button("Update") {
-                    if answer.edited { confirmingLoss = true } else { Task { await update(answer) } }
-                }
-                .buttonStyle(.paperProminent)
-                .disabled(updating || answer.preview.persona.problem != nil)
-                .keyboardShortcut(.defaultAction)
+            Text("From github.com/\(answer.preview.result.source) at \(answer.preview.commit.prefix(7)).")
+                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } actions: {
+            Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
+            Button("Update") {
+                if answer.edited { confirmingLoss = true } else { Task { await update(answer) } }
             }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(Paper.wash)
+            .buttonStyle(.paperProminent)
+            .disabled(updating || answer.preview.persona.problem != nil)
+            .keyboardShortcut(.defaultAction)
         }
-        .confirmationDialog("Your edits to \(id) will be lost", isPresented: $confirmingLoss) {
+        .heldAlert("Your edits to \(id) will be lost", isPresented: $confirmingLoss) {
             Button("Update anyway", role: .destructive) { Task { await update(answer) } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The file there was changed since it was added. Updating puts it in the Trash and takes the new one.")
         }

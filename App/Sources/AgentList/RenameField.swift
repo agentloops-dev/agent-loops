@@ -55,6 +55,26 @@ struct RenameField: View {
     }
 }
 
+/// A toolbar's Pin button (#586): the session in Pinned, at the top of the sidebar, or out of it.
+/// The main window's and a session's own window's; on when the session is pinned (#8866).
+struct PinButton: View {
+    @Environment(AppModel.self) private var model
+    let agent: Agent
+
+    var body: some View {
+        let pinned = model.isPinned(agent)
+        Button {
+            Task { await model.setPinned(agent, !pinned) }
+        } label: {
+            Label(pinned ? "Unpin" : "Pin", toolbarIcon: pinned ? "pin.slash" : "pin")
+        }
+        .disabled(agent.state == .archived)
+        .help(pinned ? "Take this session out of Pinned in the sidebar"
+                     : "Keep this session in Pinned, at the top of the sidebar")
+        .paperToolbarButton(isOn: pinned)
+    }
+}
+
 /// A toolbar's Rename button, with the title's field in a popover under it (#751): the
 /// main window's, a folder's own window's and a session's own window's, each with its
 /// own place, so Session ▸ Rename… opens it in the window in front (#1452).
@@ -73,6 +93,7 @@ struct RenameButton: View {
         }
         .disabled(agent.state == .archived)
         .help("Give this session a title of your own, which the runtime's no longer replaces")
+        .paperToolbarButton()
         .popover(isPresented: Binding(
             get: { model.renaming == renaming },
             set: { if !$0, model.renaming == renaming { model.renaming = nil } }),

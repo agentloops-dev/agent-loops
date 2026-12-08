@@ -224,6 +224,7 @@ fi
 # The build is tagged as deploy/compose.hosted.yaml names it, so compose runs this image, not
 # the release's from ghcr.io (#3124). A tag has no "+" (Docker's rule), so .env gets the tag.
 version=${AGENTS_VERSION:-$("$root/scripts/version.sh")}
+release_version=$(host_release)
 tag=${version//+/-}
 say "== the image, built here: $image:$tag"
 run docker build --platform linux/amd64 --build-arg "VERSION=$version" \
@@ -238,7 +239,8 @@ cp "$root/deploy/compose.hosted.yaml" "$root/deploy/Caddyfile.hosted" "$stage/de
 : >"$stage/deploy/secrets/gcp-service-account"
 # The settings, secrets too, go only into the VM's deploy/.env (mode 600), never to a log.
 {
-	printf '%s=%s\n' AGENTS_CONTROL_KMS "gcpkms://$kms" AGENTS_VERSION "$tag"
+	printf '%s=%s\n' AGENTS_CONTROL_KMS "gcpkms://$kms" AGENTS_VERSION "$tag" \
+		AGENTS_CONTROL_RELEASE_VERSION "$release_version"
 	for v in AGENTS_HOSTED_DOMAIN AGENTS_HOSTED_ACCOUNTS_DOMAIN AGENTS_HOSTED_GITHUB_SECRET ACME_EMAIL \
 		AGENTS_HOSTED_GITHUB_CLIENT_ID AGENTS_HOSTED_APPLE_SERVICES_ID AGENTS_HOSTED_APPLE_TEAM_ID \
 		AGENTS_HOSTED_APPLE_KEY_ID AGENTS_HOSTED_APPLE_KEY AGENTS_HOSTED_GOOGLE_CLIENT_ID AGENTS_HOSTED_GOOGLE_SECRET \

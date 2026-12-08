@@ -106,6 +106,11 @@ turn. When the resource comes free, the event starts the agent again with the le
 in its hands. If you have sent it something in the meantime, the event's message waits until
 that turn is over.
 
+An agent that calls `wait_for_event` on `lease.granted` itself must name its own session ID
+in `where.agent`. A wait that names only a resource is refused before it starts: it would
+also wake when the resource goes to another session, which still cannot use it (#8927).
+Workflow triggers on `lease.granted` do not need `agent`.
+
 The wait shows as the wait card at the end of the agent's chat: "Waiting for build · held by
 “Fix login” until 14:12 · 2nd in line". **End Wait** on the card, or `cancel_wait`, takes
 the agent out of the line. If the agent waits for something else instead, it keeps its place,

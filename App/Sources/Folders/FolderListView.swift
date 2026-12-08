@@ -106,97 +106,9 @@ struct FolderListView: View {
 
     var body: some View {
         List(selection: $picked) {
-            // A machine asking to join as this person (#994): above everything, as it
-            // waits on an answer and its code lasts ten minutes.
-            let joining = model.people.open()
-            if !joining.isEmpty {
-                Section {
-                    ForEach(joining) { request in
-                        JoinRequestCard(request: request, you: model.people.you?.id,
-                                        isAnswering: model.people.answering.contains(request.request),
-                                        answer: { approve in Task { await model.answerJoin(request, approve: approve) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A bot stopped at its cap (#2073), for an admin, beside the machines.
-            if model.people.list?.admin == true, !model.people.capped.isEmpty {
-                Section {
-                    ForEach(model.people.capped, id: \.user) { reached in
-                        CapReachedCard(reached: reached, control: model.controlRequests, people: model.people)
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A channel identity asking to act as this person (#1762), beside the machines.
-            let linking = model.people.openLinks()
-            if !linking.isEmpty {
-                Section {
-                    ForEach(linking) { request in
-                        ChannelLinkCard(request: request, people: model.people.linkPeople,
-                                        isAnswering: model.people.answering.contains(request.request),
-                                        answer: { approve, to in Task { await model.answerLink(request, approve: approve, to: to) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A secret an agent saved on a machine of the person's, until it is theirs (#5308).
-            if !model.userScope.offers.isEmpty {
-                Section {
-                    ForEach(model.userScope.offers) { offer in
-                        SecretOfferCard(offer: offer, isAnswering: model.userScope.offerAnswers.isAnswering(offer),
-                                        failure: model.userScope.offerAnswers.failure(offer),
-                                        choose: { use in Task { await model.chooseSecretOffer(offer, useTheAgents: use) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // A new client that signed in with GitHub as this person (#995), beside them.
-            let signingIn = model.signIn.open()
-            if !signingIn.isEmpty {
-                Section {
-                    ForEach(signingIn) { request in
-                        SignInRequestCard(request: request, isAnswering: model.signIn.answering.contains(request.request),
-                                          answer: { approve, code in Task { await model.answerSignIn(request, approve: approve, code: code) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
-            // This window, not in the person's machine lock yet, and the clients asking to join it (#3490).
-            if model.lock.showsThisDevice || model.lock.recoveryCard != .none || !model.lock.open().isEmpty {
-                Section {
-                    if model.lock.showsThisDevice {
-                        ThisDeviceLockCard(place: model.lock.place, isBusy: model.lock.recoveryBusy,
-                                           askAgain: { Task { await model.askLockAgain() } },
-                                           useRecovery: { await model.useLockRecovery($0) },
-                                           startNewLock: { Task { await model.startNewLock() } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                    if model.lock.recoveryCard != .none {
-                        RecoveryKeyCard(card: model.lock.recoveryCard, isBusy: model.lock.recoveryBusy,
-                                        make: { Task { await model.makeLockRecovery() } },
-                                        dismiss: { model.dismissLockRecovery() })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                    ForEach(model.lock.open()) { request in
-                        LockJoinCard(request: request, step: model.lock.step(request),
-                                     isAnswering: model.lock.answering.contains(request.request),
-                                     failure: model.lock.failures[request.request],
-                                     compare: { Task { await model.compareLock(request) } },
-                                     approve: { Task { await model.approveLock(request) } },
-                                     deny: { Task { await model.denyLock(request) } })
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                    }
-                }
-            }
+            // The machine and account cards: join, cap reached, channel link, secret offer,
+            // sign-in, machine lock (#994, #2073, #1762, #5308, #995, #3490).
+            AccountCards()
             // An achievement just earned (#984): once, until closed or opened.
             if let achievement = model.achievementCard {
                 Section {
@@ -211,26 +123,21 @@ struct FolderListView: View {
             // Work (#3119): a row per list (#4004), as the web's Work section has them; an item's
             // page keeps its list's row picked. New Session is the first row of each folder's
             // Sessions (#5267), so the rows with no header went: Docs and Messages are Work's first.
-            // With Work's flag off (#6572) the rows left have no header, and no list is read ahead.
-            if model.flags.isOn(.work) {
-                Section(isExpanded: $showsWorkLists) {
-                    // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
-                    workListRow(.goals)
-                    workPages
-                    ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
-                        workListRow(kind)
-                    }
-                    // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
-                    // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
-                    .task(id: model.firstListDrawn ? model.workSource : nil) {
-                        guard model.firstListDrawn else { return }
-                        await model.prefetchWork()
-                    }
-                } header: {
-                    Text("Work").appText(.supporting)
+            Section(isExpanded: $showsWorkLists) {
+                // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
+                workListRow(.goals)
+                workPages
+                ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
+                    workListRow(kind)
                 }
-            } else {
-                Section { workPages }
+                // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
+                // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
+                .task(id: model.firstListDrawn ? model.workSource : nil) {
+                    guard model.firstListDrawn else { return }
+                    await model.prefetchWork()
+                }
+            } header: {
+                Text("Work").appText(.supporting)
             }
 
             // The pages about all the work, a group like a folder's, above the smart
@@ -346,7 +253,7 @@ struct FolderListView: View {
                 // A host had more matches than its page: the next page, on asking (#176).
                 if !searched.isEmpty, model.searchHasMore {
                     Button("More matches…") { Task { await model.searchMore() } }
-                        .buttonStyle(.plain)
+                        .paperLink()
                         .appText(.fine)
                         .foregroundStyle(.secondary)
                 }
@@ -426,10 +333,10 @@ struct FolderListView: View {
             await model.searchSessions(words)
         }
         .searchFocused($searchFocused)
-        .confirmationDialog(DeletionWords.folderConfirmTitle(deletingFolder.map(label) ?? ""),
-                            isPresented: Binding(get: { deletingFolder != nil },
-                                                 set: { if !$0 { deletingFolder = nil } }),
-                            presenting: deletingFolder) { summary in
+        .heldAlert(DeletionWords.folderConfirmTitle(deletingFolder.map(label) ?? ""),
+                   isPresented: Binding(get: { deletingFolder != nil },
+                                        set: { if !$0 { deletingFolder = nil } }),
+                   presenting: deletingFolder) { summary in
             Button("Delete", role: .destructive) {
                 Task {
                     if case .failure(let refusal) = await model.deleteFolder(summary.key) {
@@ -541,7 +448,7 @@ struct FolderListView: View {
         }
     }
 
-    /// The rows above Work's lists: the Dashboard and Docs each with its flag on (#6572), and Messages.
+    /// The rows above Work's lists: the Dashboard with its flag on (#6572), Docs and Messages.
     private func workListRow(_ kind: WorkList.Kind) -> some View {
         HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
             .help(kind.sidebarHelp)
@@ -565,14 +472,12 @@ struct FolderListView: View {
                     Button("Open in New Window") { openWindow(id: DashboardWindowScene.id) }
                 }
         }
-        if model.flags.isOn(.docs) {
-            // Docs (#3321): the folders' docs and the docs connectors'.
-            HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
-                .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
-                .activityIcon("doc.text")
-                .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
-                .contextMenu { docsWindowButton }
-        }
+        // Docs (#3321): the folders' docs and the docs connectors'.
+        HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
+            .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
+            .activityIcon("doc.text")
+            .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
+            .contextMenu { docsWindowButton }
         // Messages (#4344): the messaging connectors' conversations. Under it in grey, the
         // unread count and what the last message woke (#4934).
         MessagesRow()
@@ -747,6 +652,9 @@ struct FolderFold: View {
     var others: [DaemonAPI.FolderSummary] = []
     /// The group's name when it is a project's: the project's name.
     var groupLabel: String? = nil
+    /// The folder a project's window drafts a new session in (#8736): its "New session" row
+    /// is at the top until the prompt is sent.
+    var draft: DaemonAPI.FolderSummary? = nil
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -765,6 +673,9 @@ struct FolderFold: View {
                 set: { folds.set(key, open: $0) })) {
                 // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
                 // A session starts from New in the window's toolbar (#7903), ⌘N or the menu.
+                if let draft {
+                    DraftSessionRow(folder: draft, place: others.isEmpty ? nil : SidebarOrder.label(draft) { model.hosts.label($0) })
+                }
                 // The folder's pinned pages (#159), before its sessions. Not while
                 // searching: the search is for sessions.
                 if fold.showsPinnedPages {
@@ -788,7 +699,7 @@ struct FolderFold: View {
                         .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
                 }
                 // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn) : [],
+                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: true) : [],
                                        in: .sessions)) { row in
                     // A session on another machine of the project says which (#3278).
                     SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
@@ -799,7 +710,7 @@ struct FolderFold: View {
                 // search holds Sessions.
                 ForEach(fold.issueGroups) { group in
                     IssueGroupHeading(title: group.title, count: group.sessions.count)
-                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .sessions)) { row in
+                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
                         SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
                                           tree: row.item, folds: folds, isNested: true)
                     }
@@ -812,7 +723,7 @@ struct FolderFold: View {
                     // match is one click away as it was.
                     searchMatches(fold)
                 } else {
-                    if summary.project != nil, model.artifactFeaturesOn {
+                    if summary.project != nil {
                         FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
                     }
                     // Its connectors (#753), under every group even with none yet (#1422):
@@ -869,7 +780,7 @@ struct FolderFold: View {
             // No tag: the row is not something to open (#375). The folder's
             // `.folder` item is its New session row.
             // A double-click opens the folder in a window of its own (#1089).
-            .simultaneousGesture(TapGesture(count: 2).onEnded { openWindow(id: FolderWindowScene.id, value: key) })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { model.openWindow(forFolder: key, opening: openWindow) })
     }
 
     /// A server's folder says which server (Alex, #145): no heading for each host, so
@@ -895,10 +806,35 @@ struct FolderFold: View {
         }
         if fold.archived.count > shown.count {
             Button("Show all \(fold.archived.count)", action: showAllMatches)
-                .buttonStyle(.plain)
+                .paperLink()
                 .appText(.fine)
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// The new session a project's window drafts (#8736): "New session" at the top of the list,
+/// and the folder it starts in when the project has more than one, until the prompt is sent.
+private struct DraftSessionRow: View {
+    let folder: DaemonAPI.FolderSummary
+    /// The folder's name, when the project has others.
+    let place: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("New session").lineLimit(1)
+            if let place {
+                Text(place).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .activityIcon("square.and.pencil")
+        .appText(.supporting)
+        .padding(.vertical, 2)
+        .listRowInsets(.vertical, 2)
+        .sidebarInk(.folder(folder.key))
+        .tag(SidebarItem.folder(folder.key))
+        .help(place.map { "A new session in \($0), until you send it" } ?? "A new session, until you send it")
     }
 }
 
@@ -915,7 +851,7 @@ private struct IssueGroupHeading: View {
         }
         .appText(.fine)
         .foregroundStyle(.secondary)
-        .padding(.leading, 22)
+        .padding(.leading, Paper.SidebarRow.indent)
         .padding(.top, 2)
         .help(title)
         // One label, over children it ignores: one stacked on a child's crashes AppKit.
@@ -952,7 +888,7 @@ struct SessionSidebarRow: View {
 
     /// Its lead and its starter, when the lead is not the session that started it (#7539).
     private var parentHelp: String? {
-        guard model.sessionParentsOn, let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
+        guard let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
         return SessionParents.help(lead: SessionParents.title(lead),
                                    starter: agent.startedByAgent.flatMap { model.work.agent($0) }.map(SessionParents.title))
     }
@@ -965,7 +901,7 @@ struct SessionSidebarRow: View {
         }
             .padding(.leading, isNested ? 22 : 0)
             .padding(.vertical, 2)
-            // Onto a lead, and a lead taking a drop (#7539, flag session-parents).
+            // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
             .listRowInsets(.vertical, 2)
             .sidebarInk(.session(agent.id))
@@ -1017,7 +953,7 @@ struct SessionSidebarRow: View {
                     SwipeAction("Archive", systemImage: "archivebox") {
                         await model.archive(agent.id, andLeave: true)
                     }
-                    .tint(.gray)
+                    .tint(Paper.edge)
                 }
             }
     }
@@ -1052,7 +988,7 @@ private struct DropboxDrop: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .background(isTargeted || note != nil ? Paper.accent.opacity(0.18) : .clear, in: .rect(cornerRadius: Paper.Radius.code))
+            .background(isTargeted || note != nil ? Paper.selection : .clear, in: .rect(cornerRadius: Paper.Radius.code))
             .dropDestination(for: URL.self) { urls, _ in
                 let isFolder: (URL) -> Bool = {
                     $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
@@ -1099,10 +1035,10 @@ private struct FolderMenu: View {
 
     var body: some View {
         // The folder alone, in a window of its own (#1089); its key is the Window menu's.
-        Button("Open in New Window") { openWindow(id: FolderWindowScene.id, value: summary.key) }
+        Button("Open in New Window") { model.openWindow(forFolder: summary.key, opening: openWindow) }
             .keyboardShortcut("o", modifiers: [.command, .option])
         Divider()
-        Button("New Session") {
+        Button("New session") {
             model.showFolder(summary.key)
             requests.focusPrompt()
         }
@@ -1208,15 +1144,15 @@ private struct NewMachineItems: View {
         let providers = model.machineProviders
         if providers.count > 1 {
             let chosen = providers.first { $0.default == true } ?? providers[0]
-            Button("New Machine (\(chosen.name))…") { model.newMachine() }
-            Menu("New Machine on") {
+            Button("New machine (\(chosen.name))…") { model.newMachine() }
+            Menu("New machine on") {
                 ForEach(providers) { provider in
                     Toggle(provider.name, isOn: Binding(get: { provider.id == chosen.id },
                                                         set: { _ in model.newMachine(on: provider.id) }))
                 }
             }
         } else {
-            Button("New Machine…") { model.newMachine() }
+            Button("New machine…") { model.newMachine() }
         }
     }
 }
@@ -1254,7 +1190,7 @@ struct NewItemsMenu: View {
 
     var body: some View {
         Menu {
-            Button("New Session") { newSession() }
+            Button("New session") { newSession() }
                 .disabled(model.newSessionFolder == nil)
             // Meeting mode (#7585), under New Session, behind its flag.
             if meetingModeOn {
@@ -1275,8 +1211,8 @@ struct NewItemsMenu: View {
         } primaryAction: {
             newSession()
         }
-        .help("New Session (⌘N). The arrow has "
-              + (meetingModeOn ? "New Meeting…, " : "") + "New App… and New Machine…")
+        .help("New session (⌘N). The arrow has "
+              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }
@@ -1317,9 +1253,7 @@ private struct SidebarFoot: View {
             // A file this Mac keeps that could not be read (#205): why paired devices or
             // folders may have gone from view, and that what they held is kept.
             ForEach(model.storeNotes, id: \.self) { note in
-                Label(note, icon: "exclamationmark.triangle")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
+                PaneBanner(tone: .failure, note)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
@@ -1340,19 +1274,14 @@ private struct EmptyFolderList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.macRuntimesAvailable.isEmpty {
-                Text("No agent runtime found")
-                    .appText(.reading).fontWeight(.semibold)
-                Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ContentUnavailableView("No agent runtime found", icon: SettingsPane.runtimes.symbol,
+                                       description: Text("Dragon Rider runs the coding CLIs on this Mac. Install one here, or from its own page."))
                 ForEach(model.runtimes) { status in
                     RuntimeMissingLine(status: status)
                 }
             } else {
-                Text("No folders yet")
-                    .appText(.reading).fontWeight(.semibold)
-                Text("Pick a folder and say what you want done.")
-                    .foregroundStyle(.secondary)
+                ContentUnavailableView("No folders yet", icon: "folder",
+                                       description: Text("Pick a folder and say what you want done."))
                 HStack {
                     Button("Add Folder…") { isChoosingFolder = true }
                         .buttonStyle(.paperProminent)
@@ -1554,7 +1483,7 @@ private struct MacHostDownNotice: View {
         // off this said nothing (the walk on 2026-10-01 saw "Not connected to the daemon.
         // Tr…"): the banner's words wrap.
         PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, notice.title, detail: notice.detail) {
-            Button("Try Again") { model.tryMacHostAgain() }
+            Button("Retry") { model.tryMacHostAgain() }
         }
         .padding(.vertical, 8)
     }

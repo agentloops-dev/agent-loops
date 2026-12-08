@@ -17,7 +17,6 @@ func TestAQueuedAutoSessionPicksItsRuntimeWhenItStarts(t *testing.T) {
 	defer d.Shutdown()
 	d.SettingsDir = t.TempDir()
 	dir := folder(t, c, 1)
-	c.call(t, 2, "policy/setFolder", map[string]any{"folder": "file://" + dir + "/", "rules": map[string]any{"helpers": map[string]any{"mostRunning": 1}}})
 	title := "Lead"
 	level := wire.PermissionLevelApproveForMe
 	lead := seeded(t, d, dir, func(a *wire.Agent) { a.Title = &title; a.Levels = &wire.Levels{Permission: &level} })
@@ -29,6 +28,7 @@ func TestAQueuedAutoSessionPicksItsRuntimeWhenItStarts(t *testing.T) {
 	}
 	first := helperID(text)
 	waitFor(t, "the first working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })
+	holdHelperStarts(d, true)
 	text, isErr = m.tool(4, "start_session", map[string]any{"prompt": "Write it", "runtime": "auto"})
 	if isErr || !strings.HasPrefix(text, "Queued ") {
 		t.Fatal(text)
@@ -44,9 +44,12 @@ func TestAQueuedAutoSessionPicksItsRuntimeWhenItStarts(t *testing.T) {
 	if text, _ := m.tool(5, "stop_session", map[string]any{"id": string(first)}); !strings.HasPrefix(text, "Stopped ") {
 		t.Fatal(text)
 	}
+	holdHelperStarts(d, false)
+	d.startFromQueue(dir)
 	waitFor(t, "the second out of the queue", func() bool {
 		s := d.Store.Agent(second).State
-		return s != wire.AgentStateQueued && s != wire.AgentStateStarting
+		// Running from the take of its words, a moment before they are in the transcript (#8161).
+		return s != wire.AgentStateQueued && s != wire.AgentStateStarting && (s != wire.AgentStateRunning || len(userMessages(d, second)) > 0)
 	})
 	a := d.Store.Agent(second)
 	if a.State == wire.AgentStateStopped || a.Auto == nil || a.RuntimeID == autoRuntimeID {

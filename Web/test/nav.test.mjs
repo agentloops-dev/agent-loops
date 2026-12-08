@@ -210,30 +210,17 @@ test("the Accounts page has its own address, and one account's (#5258)", async (
     { nav: "status", section: "accounts", item: id });
 });
 
-test("a page whose feature flag is off is in no list and opens by no address, and is back with no reload (#6572)", async () => {
+test("Work's pages need no flag: every one is in the list and opens by its address (#8902)", async () => {
   const f = await load("test/nav-entry.ts");
   const titles = () => f.pagesShown("work", true).map((p) => p.title);
   f.preferencesSaid({});
-  assert.deepEqual(titles(), ["Messages"]);
-  assert.equal(f.sectionTitle("work"), "Messages");
-  assert.equal(f.openPage("work", "issue", true).id, "messages");
-  assert.equal(f.sectionOf({ nav: "work", section: "pr", item: "github:a/b#1" }), "overview");
-  assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "overview");
-  assert.equal(f.sectionOf({ nav: "work", section: "messages" }), "work");
-  assert.equal(f.sectionOf({ nav: "work" }), "work");
-  assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Messages" }]);
-  assert.deepEqual(f.searchFound("work", true, [], []).map((x) => x.title), ["Workflows", "Workflows", "Team Workflows"]);
-  assert.equal(f.openPage("reports", "stores", true).id, "spend", "Store sizes is behind its flag (#6907)");
-  f.preferencesSaid({ "flag:store-sizes": true });
-  assert.equal(f.openPage("reports", "stores", false).id, "stores");
-  f.preferencesSaid({ "flag:docs": true });
-  assert.deepEqual(titles(), ["Docs", "Messages"]);
-  assert.equal(f.sectionTitle("work"), "Docs and Messages");
-  assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
-  f.preferencesSaid({ "flag:work": true });
-  assert.deepEqual(titles(), ["Goals", "Messages", "Issues", "Lanes", "Timeline", "Next", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
+  assert.deepEqual(titles(), ["Goals", "Docs", "Messages", "Issues", "Lanes", "Timeline", "Next", "Autopilot activity", "Pull requests", "Releases", "Deploys"]);
   assert.equal(f.sectionTitle("work"), "Work");
-  assert.equal(f.sectionOf({ nav: "work", section: "pr" }), "work");
+  assert.equal(f.sectionOf({ nav: "work", section: "pr", item: "github:a/b#1" }), "work");
+  assert.equal(f.sectionOf({ nav: "work", section: "docs" }), "work");
+  assert.equal(f.sectionOf({ nav: "work" }), "work");
+  assert.deepEqual(f.pageCrumbs("work", "Messages"), [{ title: "Work", to: { nav: "work" } }, { title: "Messages" }]);
+  assert.equal(f.openPage("reports", "stores", true).id, "stores", "Store sizes has no flag (#8901)");
   assert.equal(f.openPage("work", undefined, true).id, "issue");
   assert.equal(f.openPage("work", "goals", true).draw.kind, "goals");
   assert.equal(f.openPage("work", "lanes", true).draw.kind, "lanes");

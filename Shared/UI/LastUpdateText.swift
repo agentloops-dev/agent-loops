@@ -49,3 +49,21 @@ struct LastUpdateSchedule: TimelineSchedule {
         }
     }
 }
+
+/// A read that a part of a pane sends up to the pane's header (#8616), so a page with a header
+/// says "Last update" once, at the header's trailing end, for all of its parts: the oldest read.
+struct LastUpdateRead: PreferenceKey {
+    static let defaultValue: Date? = nil
+
+    static func reduce(value: inout Date?, nextValue: () -> Date?) {
+        guard let next = nextValue() else { return }
+        value = value.map { min($0, next) } ?? next
+    }
+}
+
+extension View {
+    /// Sends `read` up to the pane's header, which draws the line (`LastUpdateRead`).
+    func lastUpdateRead(_ read: Date?) -> some View {
+        preference(key: LastUpdateRead.self, value: read)
+    }
+}

@@ -17,32 +17,49 @@ import SwiftUI
 struct MachineWorktreesSections: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
-    @State private var loading = false
+    @State private var loading = true
+    @State private var problem: String?
 
     var body: some View {
         let groups = model.work.worktreesForCleanup(on: host)
         Section {
             LabeledContent {
                 Button("Refresh") {
-                    loading = true
-                    Task {
-                        await model.loadWorktrees(on: host)
-                        loading = false
-                    }
+                    Task { await load() }
                 }
                 .disabled(loading)
                 .help("List the worktrees again")
             } label: {
                 Text(WorktreeTally(groups).pageLine)
             }
+            if let problem {
+                PaneBanner(tone: .failure, "Could not read worktrees.", detail: problem) {
+                    Button("Retry") { Task { await load() } }
+                        .disabled(loading)
+                }
+            } else if loading, groups.isEmpty {
+                WorkPlaceholderRows(count: 3)
+            }
             ForEach(groups) { group in
                 WorktreesGroup(group: group, host: host)
             }
         } header: {
-            Text("Worktrees")
-                .help(WorktreeTally.intro)
+            // How old the list is, at the trailing end of the section's header (#5139, #8616).
+            HStack {
+                Text("Worktrees")
+                    .help(WorktreeTally.intro)
+                Spacer(minLength: 8)
+                if let readAt = model.work.worktreesReadAt[host] { LastUpdateText(read: readAt) }
+            }
         }
-        .task(id: host) { await model.loadWorktrees(on: host) }
+        .task(id: host) { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
+        let problem = await model.loadWorktrees(on: host)
+        if !Task.isCancelled { self.problem = problem }
     }
 }
 

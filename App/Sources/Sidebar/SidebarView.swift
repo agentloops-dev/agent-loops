@@ -27,11 +27,11 @@ struct SidebarView: View {
     var body: some View {
         HStack(spacing: 0) {
             ResizeHandle(windowWidth: windowWidth)
-            // Capped here as well as when it opens: a width chosen when the inspector
-            // shared the whole window is too much for the chat's column alone, and the
-            // conversation keeps its minimum whatever was stored.
+            // Held inside the room's limits here as well as when it opens and is dragged:
+            // the window narrows and widens under a width kept, and the session and the
+            // inspector each keep their third whatever was stored (#8903).
             content
-                .frame(width: min(frame.width, SidebarFrame.maximumWidth(inWindowOf: windowWidth)))
+                .frame(width: SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth))
         }
         .background(Paper.ground)
     }
@@ -172,20 +172,8 @@ struct SidebarView: View {
 /// What the sidebar says when there is no agent to show. Not five blank panes (FR-007).
 private struct NoAgent: View {
     var body: some View {
-        VStack(spacing: 8) {
-            // Deliberately not the sidebar glyph: that one means the control in the
-            // toolbar, and repeating it here reads as a button that does nothing.
-            Image(icon: "square.dashed")
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text("No agent chosen")
-                .appText(.reading).fontWeight(.semibold)
-            Text("Start an agent, or pick one from the list, and its folder, a shell in that folder, and what it hands over all appear here.")
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView("No session selected", icon: "square.dashed",
+                               description: Text("Select a session to see its files, shell and artifacts."))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -214,14 +202,15 @@ private struct ResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
-                        let start = widthWhenDragBegan ?? frame.width
+                        let start = widthWhenDragBegan
+                            ?? SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth)
                         widthWhenDragBegan = start
                         frame.setWidth(start - value.translation.width,
                                        inWindowOf: windowWidth)
                     }
                     .onEnded { _ in widthWhenDragBegan = nil }
             )
-            .accessibilityLabel("Resize the sidebar")
+            .accessibilityLabel("Resize the inspector")
     }
 }
 
@@ -247,7 +236,8 @@ struct SidebarToggle: View {
         }
         .disabled(!fits && !frame.isOpen)
         .help(fits
-              ? (frame.isOpen ? "Close the sidebar" : "Show the agent's files, a shell, a browser and what has been exchanged")
-              : "The window is too narrow to show the sidebar and the conversation at once. Make it wider.")
+              ? (frame.isOpen ? "Hide inspector" : "Show inspector")
+              : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
+        .paperToolbarButton(isOn: frame.isOpen)
     }
 }

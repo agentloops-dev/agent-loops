@@ -42,7 +42,7 @@ struct SmartFold: View {
                     }
                 }
                 // Each under the session that started it when this group lists that too (#835).
-                ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .smart(row))) { item in
+                ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
                     SessionSidebarRow(agent: item.item.agent, place: place(of: item.item.agent),
                                       tree: item.item, folds: folds)
                 }
@@ -174,6 +174,9 @@ private struct RequestListRow: View {
             RequestRowLabel(request: request, place: place)
                 .help(request.line(asker: nil))
                 .modifier(SecretUseAnswers(request: request))
+                // No session to open, so no tag: VoiceOver answers it with the menu's
+                // actions, which a pointer reaches by its menu and swipes (#8620).
+                .accessibilityActions { SecretUseMenu(request: request) }
                 .contextMenu {
                     SecretUseMenu(request: request)
                     Divider()
@@ -193,12 +196,12 @@ private struct LaterRows: View {
 
     var body: some View {
         if !requests.isEmpty {
-            HStack(spacing: 6) {
+            HStack(spacing: Paper.SidebarRow.gap) {
                 Image(icon: "chevron.right")
                     .imageScale(.small)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .foregroundStyle(.secondary)
-                    .frame(width: 16)
+                    .frame(width: Paper.SidebarRow.mark)
                 Text("Later")
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
@@ -349,7 +352,7 @@ private struct ReviewPullListRow: View {
             .onTapGesture(perform: open)
             .swipeActions(edge: .trailing) {
                 SwipeAction("Dismiss", systemImage: "xmark") { await dismissNow() }
-                    .tint(.gray)
+                    .tint(Paper.edge)
             }
             .contextMenu {
                 Button("Open Pull Request", action: open)
@@ -367,9 +370,9 @@ private struct ReviewPullListRow: View {
         await model.dismissReview(pull, in: folder)
     }
 
-    /// Opens its Work page, else (also with Work off, #6572) its forge page, and draws it read from then on (#3464).
+    /// Opens its Work page, else its forge page, and draws it read from then on (#3464).
     private func open() {
-        if model.flags.isOn(.work), let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
+        if let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
         Task { await model.openReview(pull, in: folder) }
     }
 }
@@ -471,10 +474,10 @@ struct FolderPageRow: View {
     var count: Int?
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Paper.SidebarRow.gap) {
             Image(icon: systemImage)
                 .sidebarMark(warns ? StateTint.failure.style(or: .primary) : AnyShapeStyle(Paper.accent))
-                .frame(width: 16)
+                .frame(width: Paper.SidebarRow.mark)
                 .accessibilityHidden(true)
             // White, as every row's title is (#587); nothing at its end, which is only
             // a session's. The Connectors row has its count after the title, as a
@@ -512,10 +515,10 @@ private struct ActivityIcon: ViewModifier {
     var tint: StateTint = .failure
 
     func body(content: Content) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Paper.SidebarRow.gap) {
             Image(icon: systemImage)
                 .sidebarMark(warns ? tint.style(or: .primary) : AnyShapeStyle(Paper.accent))
-                .frame(width: 16)
+                .frame(width: Paper.SidebarRow.mark)
                 .accessibilityHidden(true)
             content
         }

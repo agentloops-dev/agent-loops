@@ -118,7 +118,7 @@ extension ProjectArtifactViewer {
 
     private func artifactLink(_ title: String, node: DaemonAPI.LineageNode) -> some View {
         Button(title) { linkedNode = node }
-            .buttonStyle(.link)
+            .paperLink()
             .disabled(linkedNode != nil || restoring)
     }
 

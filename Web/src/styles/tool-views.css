@@ -29,6 +29,7 @@ button.plain:hover { opacity: 1; }
   border-radius: var(--radius-card); font-size: var(--type-supporting); color: var(--paper-ink); min-width: 0; }
 .strip-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; color: var(--paper-secondary); }
 .strip.tone-warning .strip-glyph { color: var(--tint-warning); }
+.strip.tone-failure .strip-glyph { color: var(--tint-failure); }
 .strip-glyph.spinner { width: 12px; height: 12px; border: 2px solid var(--paper-rule); border-top-color: var(--paper-secondary); border-radius: var(--radius-round); animation: spin 0.8s linear infinite; }
 .strip-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip-words .quiet { color: var(--paper-secondary); }

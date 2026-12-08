@@ -53,6 +53,9 @@ struct AgentRow: View {
     /// times a row (#135).
     private var agent: Agent { model.work.agent(given.id) ?? given }
 
+    /// The dimmed row's state in words, for VoiceOver (#8620).
+    static let lastKnown = "last known, its machine is not answering"
+
     var body: some View {
         rowContent
             // Last known, not current: its host is not answering (037), or the control
@@ -63,7 +66,7 @@ struct AgentRow: View {
                 await model.loadLeadProgress(agent)
             }
             .sheet(isPresented: $movingToMachine) { MoveToMachineSheet(agent: agent).paperSheet() }
-            .confirmationDialog(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
+            .heldAlert(DeletionWords.confirmTitle(agent.title), isPresented: $deleting) {
                 Button("Delete", role: .destructive) {
                     Task {
                         if case .failure(let refusal) = await model.delete(agent.id) { cannotDelete = refusal.message }
@@ -79,7 +82,7 @@ struct AgentRow: View {
     @ViewBuilder
     private var rowContent: some View {
         // In the sidebar, the icon column every row there has (#495): 16 wide, 6 to the title.
-        HStack(alignment: .top, spacing: isCompact ? 6 : 12) {
+        HStack(alignment: .top, spacing: isCompact ? Paper.SidebarRow.gap : 12) {
             if isCompact, agent.state == .archived {
                 Image(icon: "archivebox")
                     .glyph(size: 13)
@@ -110,7 +113,7 @@ struct AgentRow: View {
                        placeWait: agent.isWaitingForPlace ? agent.capacityWait : nil,
                        tool: RunningToolWords.tool(agent),
                        waitKind: WaitKind.of(agent))
-                .frame(width: isCompact ? 16 : nil)
+                .frame(width: isCompact ? Paper.SidebarRow.mark : nil)
                 .padding(.top, 1)
             }
 
@@ -137,8 +140,11 @@ struct AgentRow: View {
                             .fontWeight(agent.drawsUnread ? .semibold : .regular)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                            // Its real level in the tree (#7980): the indent stops at three.
-                            .accessibilityValue([agent.drawsUnread ? "unread" : nil, tree?.spokenLevel]
+                            // Its real level in the tree (#7980): the indent stops at three. The
+                            // row's dimming for an unreachable host (#8620) is said in words too.
+                            .accessibilityValue([agent.drawsUnread ? "unread" : nil,
+                                                 model.hostUnreachable(agent.host) ? Self.lastKnown : nil,
+                                                 tree?.spokenLevel]
                                 .compactMap(\.self).joined(separator: ", "))
                         if let place {
                             Text(place)
@@ -206,6 +212,9 @@ struct AgentRow: View {
                     }
                 }
 
+                if agent.showsUnassignedCharge {
+                    Text("Unassigned").appText(.fine).foregroundStyle(.secondary)
+                }
                 // The agent's own account of its last turn, and nothing else. This line
                 // used to be whichever of five things was true — a plan step, the
                 // report, "Waiting for your answer", why it stopped — with the runtime
@@ -356,12 +365,12 @@ struct AgentRow: View {
                     .padding(.top, 1)
             } else {
                 // When it last did anything, as the page's row has it (#341).
-                ActivityTime(date: agent.lastActivityAt)
+                ActivityTime(date: ActivityWords.lastActivity(of: agent))
                     .padding(.top, 1)
             }
         }
         // A child one indent a level in, under its parent's mark (#835, #3553).
-        .padding(.leading, CGFloat(tree?.indent ?? 0) * 22)
+        .padding(.leading, CGFloat(tree?.indent ?? 0) * Paper.SidebarRow.indent)
         .fixedSize(horizontal: false, vertical: true)
         .contextMenu {
             // Beside the main window or on another screen (#826).
@@ -431,6 +440,9 @@ struct AgentRow: View {
                 Button("Branch") { Task { await model.fork(agent.id) } }
                 // Under a lead (#7539): the sheet with every placement, and the top at once.
                 // The issues and pull requests it works on (#7938, flag session-refs).
+                if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
+                    Button("Charge to…") { model.chargingSession = agent.id }
+                }
                 if model.canEditRefs(agent) {
                     Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
                 }
@@ -518,7 +530,7 @@ private struct FoldCount: View {
             .foregroundStyle(Paper.secondary)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         // "Started" only for the rows it started: a lead holds moved ones too (#7980).
         .help(tree.foldHelp)
         // One element with one label: a label over the Text's own crashes AppKit.

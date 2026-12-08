@@ -160,6 +160,7 @@ final class AppModel {
     var agents: [Agent] { work.agents }
     var folders: [DaemonAPI.FolderSummary] { work.folders }
     var permissions: [PermissionRequest] { work.permissions }
+    private(set) var permissionAnswerProblems: [UUID: String] = [:]
     var elicitations: [ElicitationRequest] { work.elicitations }
     var entries: [TranscriptEntry] { work.entries }
     var filesToShow: [UUID: ShownFile] { work.filesToShow }
@@ -618,8 +619,6 @@ final class AppModel {
 
     /// Open Docs at a place: the list, or a doc's page.
     func showDocs(_ place: DocsPlace = DocsPlace()) {
-        // Docs is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.docs) else { return showDashboard() }
         if place.ref != nil, docsHistory.current == nil { docsHistory.go(DocsPlace()) }
         if place != docsHistory.current { docsHistory.go(place) }
         showsDocs = true
@@ -633,8 +632,6 @@ final class AppModel {
 
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace) {
-        // Work is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.work) else { return showDashboard() }
         // The list Work opens on is no place yet: a page opened from it puts it first, so Back finds it (#3257).
         if place.fromList, workHistory.current == nil { workHistory.go(WorkPlace(kind: place.kind)) }
         if place != workHistory.current { workHistory.go(place) }
@@ -809,7 +806,7 @@ final class AppModel {
             if folderPage == .archivedSessions { return .archivedSessions(key) }
             if folderPage == .archivedWorkflows { return .archivedWorkflows(key) }
             if folderPage == .mcpServers { return .folderMCPServers(key) }
-            if folderPage == .artifacts, artifactFeaturesOn { return .projectArtifacts(key) }
+            if folderPage == .artifacts { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
             return composing ? .folder(key) : homeItem
@@ -844,7 +841,7 @@ final class AppModel {
             case .archivedWorkflows(let key):
                 showFolderPage(.archivedWorkflows, of: key)
             case .projectArtifacts(let key):
-                if artifactFeaturesOn { showFolderPage(.artifacts, of: key) }
+                showFolderPage(.artifacts, of: key)
             case .folderMCPServers(let key):
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
@@ -922,11 +919,6 @@ final class AppModel {
     /// The home page's row: the Dashboard's, or with its flag off (#6572) the Achievements page's,
     /// which the window opened to before #5696.
     var homeItem: SidebarItem { flags.isOn(.dashboard) ? .dashboard : .achievements }
-
-    /// A feature was turned off while its page was open: the home page in its place (#6572).
-    func leaveHiddenPages() {
-        if (showsWork && !flags.isOn(.work)) || (showsDocs && !flags.isOn(.docs)) { showDashboard() }
-    }
 
     /// The Dashboard (#5534), the home page (#5696): each work item on this Mac with its sessions,
     /// its pull request and checks, and what waits on the person answered in place. Every page,
@@ -1118,12 +1110,52 @@ final class AppModel {
     @ObservationIgnored var popoutInFront: UUID?
     /// The folders open in windows of their own (#1089), each with what it shows.
     var folderWindows: [FolderKey: FolderWindowState] = [:]
+    /// The projects open in windows of their own (#8729, `project-windows`), each with what it shows.
+    var projectWindows: [ProjectWindowKey: FolderWindowState] = [:]
     /// The folder whose window's prompt the draft is for, while one is (#1089): there is
     /// one draft, and it follows the window last composing in.
     var composingWindow: FolderKey?
     /// Brings a folder's window forward, or opens it: the scene's own action, handed
     /// over by the first window to draw, for what is not a view (a notification).
     @ObservationIgnored var openFolderWindow: ((FolderKey) -> Void)?
+    /// Brings a project's window forward, or opens it (#8735): as `openFolderWindow`, by project.
+    @ObservationIgnored var openProjectWindow: ((ProjectWindowKey) -> Void)?
+    /// Opens File ▸ Open Project…'s window (#8734), for the Dock's menu.
+    @ObservationIgnored var openOpenProject: (() -> Void)?
+    /// What a project's window picks when it opens (#8735): a notification clicked while
+    /// the window was closed, waiting for the window's state.
+    @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
+    /// The project window last in front (#8735): where a machine's or an account's
+    /// notification opens, and what a Dock click with no window opens again (#8733). Kept
+    /// for the next start-up.
+    @ObservationIgnored var lastProjectWindow: ProjectWindowKey? = WindowDefaults.store
+        .string(forKey: AppModel.lastProjectWindowKey).flatMap(ProjectWindowKey.init(stored:)) {
+        didSet {
+            guard lastProjectWindow != oldValue else { return }
+            // store-bounds: not a store: one fixed key, a project's key
+            WindowDefaults.store.set(lastProjectWindow?.stored, forKey: Self.lastProjectWindowKey)
+        }
+    }
+    static let lastProjectWindowKey = "lastProjectWindow"
+    /// Whether the connection is kept by the model rather than by the main window (#8733):
+    /// with `project-windows` on, every window can close and the app stays connected.
+    @ObservationIgnored private var connectionKept = false
+    /// Whether the model keeps the Dock's badge and face (#8734), and the face it showed last.
+    @ObservationIgnored var dockTileKept = false
+    @ObservationIgnored var dockMood: IconMood?
+    /// The sidebar's groups, made once for each change of the folders, and each window's own
+    /// observed group or folder (#8883). Kept current by `keepProjectGroups()`.
+    @ObservationIgnored let projectGroups = ProjectGroups()
+    @ObservationIgnored var projectGroupsKept = false
+
+    /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
+    func keepConnected() {
+        guard !connectionKept else { return }
+        connectionKept = true
+        // The Dock's badge and face too, with no main window to keep them (#8734).
+        keepDockTile()
+        Task { await stayConnected() }
+    }
 
     func scrollToEnd() { scrollToEndToken += 1 }
 
@@ -1303,7 +1335,7 @@ final class AppModel {
     /// Deliberately not kept with the rest of the form: a worktree is decided per
     /// agent, so it goes back to the folder after every start (FR-004).
     var draftWorktree: WorktreeChoice?
-    /// The lead New Session puts the session under (#7539, flag `session-parents`); nil for none.
+    /// The lead New Session puts the session under (#7539); nil for none.
     var draftParentID: UUID?
     /// What the draft folder's repository has, for the Worktree chooser. Not a
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
@@ -1414,6 +1446,8 @@ final class AppModel {
         notifier.open = { [weak self] agentID, line in
             // A notice's line (#2860): gone to and lit once its chat has settled.
             if let line { self?.focusEntry(line) }
+            // In its project's window, also when that window is closed (#8735).
+            if self?.showInProjectWindow(agentID) == true { return }
             // In its folder's own window when one is open (#1089, Alex).
             if self?.showInFolderWindow(agentID) == true { return }
             // Its own folder first, because picking a folder empties the selection:
@@ -1421,9 +1455,26 @@ final class AppModel {
             // sidebar and a page that disagree about where you are.
             self?.openAgent(agentID)
         }
-        notifier.openFolder = { [weak self] folder in self?.openFolder(FolderKey(host: .mac, folder: folder)) }
+        notifier.openFolder = { [weak self] folder in
+            let key = FolderKey(host: .mac, folder: folder)
+            if self?.showInProjectWindow(folder: key) == true { return }
+            self?.openFolder(key)
+        }
         // The window hears only this Mac's host, so a machine's notice is this Mac's.
-        notifier.openMachine = { [weak self] in self?.machinePage = .mac }
+        notifier.openMachine = { [weak self] in
+            // In the last-used project window (#8735).
+            if self?.showInLastProjectWindow(.machine(.mac)) == true { return }
+            self?.machinePage = .mac
+        }
+        notifier.openBudget = { [weak self] target in
+            var target = target
+            // Over the last-used project window (#8735), else over the main window.
+            if let key = self?.lastProjectWindow, self?.showInLastProjectWindow(nil) == true {
+                target.window = key.stored
+            }
+            PolicyStopAsks.shared.openBudget = target
+        }
+        notifier.banner = { [weak self] need, token in self?.projectBanner(for: need, token: token) }
         notifier.answer = { [weak self] token, quick, typed in await self?.answerFromBanner(token, quick, typed: typed) }
         meetings.model = self
         #if DEBUG
@@ -1432,12 +1483,21 @@ final class AppModel {
         WalkMeeting.client = { [weak self] in self?.macClient }
         WalkMeeting.desk = meetings
         WalkNotify.also = { [weak self] method, params in
+            // A click on a banner (#8735): {"agent": id} or {"machine": true}, as the
+            // notification centre hands it over.
+            if method == "walk/banner", let click = try? params?.decode(WalkBannerClick.self) {
+                if let agent = click.agent { self?.notifier.open(agent, nil) }
+                if click.machine == true { self?.notifier.openMachine() }
+                return true
+            }
             guard method == DaemonAPI.Notification.moveChanged,
                   let change = try? params?.decode(DaemonAPI.MoveNotification.self) else { return false }
             self?.moveChanged(change)
             return true
         }
         #endif
+        // Once for every window, from the start, not from a view's body (#8883).
+        keepProjectGroups()
     }
     /// Every host the control plane has besides this Mac's, each with a client of its own
     /// over `controlLink` (058, US3): what `HostSet` is for servers reached by ssh from
@@ -1447,6 +1507,8 @@ final class AppModel {
     @ObservationIgnored var controlRequests: DaemonClient?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
+    /// The projects opened last on this Mac (#8732): File ▸ Open Recent and Open Project's Recent.
+    let recentProjects = RecentProjects(defaults: WindowDefaults.store)
     /// The connections that ended, which turn the Connectors rows red (#3407).
     let endedConnections = EndedConnections()
     /// People (#994): the machines waiting for this person's approval, fed from the watch.
@@ -2281,9 +2343,9 @@ final class AppModel {
     }
 
     /// Settings ▸ Browser (#3535): this Mac's browser, its sites with sign-ins and its
-    /// download. Nil from a daemon too old to know the method.
-    func browserState() async -> BrowserState? {
-        try? await macClient.call(DaemonAPI.Method.browserState, DaemonAPI.Empty(), returning: BrowserState.self)
+    /// download.
+    func browserState() async throws -> BrowserState {
+        try await macClient.call(DaemonAPI.Method.browserState, DaemonAPI.Empty(), returning: BrowserState.self)
     }
 
     /// Clear one site's sign-ins in this Mac's browser, or every site's with nil (#3535).
@@ -2298,8 +2360,12 @@ final class AppModel {
 
     /// Status ▸ Secrets (#3548): this Mac's secrets for one session only. Nil from a daemon
     /// too old to know the method.
-    func sessionSecrets() async -> SessionSecrets? {
-        try? await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+    func sessionSecrets() async throws -> SessionSecrets? {
+        do {
+            return try await macClient.call(DaemonAPI.Method.secretsSessionList, DaemonAPI.Empty(), returning: SessionSecrets.self)
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        }
     }
 
     /// Keep a secret for one session on this Mac (#3548): the list after, or why not.
@@ -2320,7 +2386,7 @@ final class AppModel {
             _ = try await macClient.call(DaemonAPI.Method.secretsSetNeedsApproval,
                                          SecretNeedsApprovalRequest(name: secret.name, agentID: secret.agentID, needsApproval: on),
                                          returning: DaemonAPI.Empty.self)
-            return .success(await sessionSecrets())
+            return .success(try await sessionSecrets())
         } catch {
             return .failure(error)
         }
@@ -2410,10 +2476,18 @@ final class AppModel {
 
     /// Every MCP server on a host and how each is doing (#753). A daemon too old to know
     /// the method leaves it to the hosted servers alone.
-    func refreshMCPHealth(_ host: MachineRef = .mac) async {
-        guard let snapshot = try? await client(for: host).call(DaemonAPI.Method.mcpHealth, Optional<String>.none,
-                                                               returning: DaemonAPI.MCPHealthSnapshot.self) else { return }
-        work.replaceMCPHealth(snapshot, from: host)
+    @discardableResult
+    func refreshMCPHealth(_ host: MachineRef = .mac) async -> String? {
+        do {
+            let snapshot = try await client(for: host).call(DaemonAPI.Method.mcpHealth, Optional<String>.none,
+                                                            returning: DaemonAPI.MCPHealthSnapshot.self)
+            if !Task.isCancelled { work.replaceMCPHealth(snapshot, from: host) }
+            return nil
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
+        }
     }
 
     /// Check Now on the person's own servers (no folder) or a folder's (#753).
@@ -2437,6 +2511,18 @@ final class AppModel {
             }
         }
         return histories.isEmpty ? nil : .merged(histories)
+    }
+
+    func usageSpend(_ range: DaemonAPI.ReportRange, exportCSV: Bool? = nil) async -> [DaemonAPI.SpendBreakdown] {
+        let request = DaemonAPI.SpendRequest(range: range, exportCSV: exportCSV)
+        var reports: [DaemonAPI.SpendBreakdown] = []
+        for host in chartHosts {
+            if let report = try? await client(for: host).call(DaemonAPI.Method.usageSpend, request,
+                                                               returning: DaemonAPI.SpendBreakdown.self) {
+                reports.append(report)
+            }
+        }
+        return reports
     }
 
     /// Where the time of running chats went (#852), for the Time page, from every host as
@@ -2499,43 +2585,50 @@ final class AppModel {
         serverDisks[host] = state
     }
 
-    /// The newest page of events and who is waiting (042), narrowed by `filter`, or as
-    /// the page last narrowed it. A daemon too old to know the method leaves the list
-    /// empty, and the Events page says there is nothing yet.
-    func refreshEvents(_ filter: EventFilter? = nil) async {
+    /// The newest local page and the control plane's events, narrowed by the page's filter.
+    @discardableResult
+    func refreshEvents(_ filter: EventFilter? = nil) async -> (local: String?, bus: String?) {
         let filter = filter ?? work.eventsFilter
         work.eventsFilter = filter
-        async let bus: Void = refreshBusLog(filter)
-        if let page = try? await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
-                                                returning: DaemonAPI.EventsPage.self) {
+        async let bus = refreshBusLog(filter)
+        let local: String?
+        do {
+            let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
+                                                returning: DaemonAPI.EventsPage.self)
             work.takeEvents(page, for: filter)
+            local = nil
+        } catch {
+            local = Task.isCancelled ? nil : describe(error)
         }
-        await bus
+        return (local, await bus)
     }
 
-    /// The newest page of the person's bus log (#4732): every machine's events, for the rows
-    /// this Mac's log does not have. None with no control plane, or one too old for it.
-    func refreshBusLog(_ filter: EventFilter? = nil) async {
-        let filter = filter ?? work.eventsFilter
-        guard let control = controlRequests,
-              let page = try? await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(),
-                                                 returning: DaemonAPI.BusLogPage.self) else { return }
-        work.takeBusLog(page, for: filter)
+    /// The control plane adds events from other machines, when it supports the bus log.
+    func refreshBusLog(_ filter: EventFilter, before: String? = nil) async -> String? {
+        guard let control = controlRequests else { return nil }
+        do {
+            let page = try await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: before),
+                                              returning: DaemonAPI.BusLogPage.self)
+            work.takeBusLog(page, for: filter, appending: before != nil)
+            return nil
+        } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
+        }
     }
 
-    /// The page before the oldest event the window has, for scrolling back.
-    func loadOlderEvents() async {
-        let filter = work.eventsFilter
-        if let next = work.busNext, let control = controlRequests,
-           let page = try? await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: next),
-                                              returning: DaemonAPI.BusLogPage.self) {
-            work.takeBusLog(page, for: filter, appending: true)
+    /// The page before the oldest local event the window has.
+    func loadOlderEvents(filter: EventFilter) async -> String? {
+        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return nil }
+        do {
+            let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(before: oldest, filter),
+                                                returning: DaemonAPI.EventsPage.self)
+            work.takeEvents(page, for: filter, appending: true)
+            return nil
+        } catch {
+            return Task.isCancelled ? nil : describe(error)
         }
-        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return }
-        guard let page = try? await macClient.call(DaemonAPI.Method.eventsList,
-                                                DaemonAPI.EventsListRequest(before: oldest, filter),
-                                                returning: DaemonAPI.EventsPage.self) else { return }
-        work.takeEvents(page, for: filter, appending: true)
     }
 
     /// The person cancelling an agent's wait (042 FR-013), on the agent's own host: a
@@ -3770,7 +3863,9 @@ final class AppModel {
 
         case DaemonAPI.Notification.runtimeAccountChanged:
             guard let account = try? params?.decode(RuntimeAccount.self) else { return }
-            accounts[account.runtimeID] = account
+            // Set only when it changed: every New Session bar reads it, and each start says it
+            // again (#8883).
+            if accounts[account.runtimeID] != account { accounts[account.runtimeID] = account }
             if account.state == .ready { signInsPutAway.remove(account.runtimeID) }
 
         case DaemonAPI.Notification.signInNeeded:
@@ -3907,7 +4002,7 @@ final class AppModel {
     /// control plane, which keeps it. What was kept, or nil with `problem` saying why not.
     func keepThroughControl(_ host: MachineRef, _ method: String, _ params: some Encodable) async -> DaemonAPI.KeptRequest? {
         guard let controlRequests, let params = try? JSONValue.encoding(params) else {
-            problem = "Not sent — the control plane can’t be reached."
+            problem = "Not sent — the control plane cannot be reached."
             return nil
         }
         // Signed by this Mac, so a host that holds the lock takes it when it connects (#3492).
@@ -3922,7 +4017,7 @@ final class AppModel {
             problem = error.message
             return nil
         } catch {
-            problem = "Not sent — the control plane can’t be reached."
+            problem = "Not sent — the control plane cannot be reached."
             return nil
         }
     }
@@ -3963,7 +4058,7 @@ final class AppModel {
         } catch let error as JSONRPCError {
             problem = HostProblem.controlRefusal(error)
         } catch {
-            problem = "The control plane can’t be reached."
+            problem = "The control plane cannot be reached."
         }
     }
 
@@ -4029,17 +4124,24 @@ final class AppModel {
                 }
             }
         }
-        // A host removed from the control plane leaves the window too: its folders and
-        // agents are no longer anybody's to show here (FR-014; they carry on where they are).
-        for id in controlHosts.keys where !others.contains(where: { $0.id == id }) {
-            await controlHosts.removeValue(forKey: id)?.disconnect()
-            work.replaceFolders([], from: id)
-            work.replaceAgents([], from: id)
-            pruneFolderDefaults(of: id, listed: [])
+        let complete = page?.next == nil
+        if complete {
+            let current = Set(others.map(\.id))
+            for id in Set(controlHosts.keys).subtracting(current) {
+                await forgetControlHost(id)
+            }
         }
-        localCopy?.listed(machines: listed.map(\.id))
-        // One page of more removes no pin (#8396): a removal note drops it (`heardHostChange`).
-        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id), complete: page?.next == nil)
+        localCopy?.listed(machines: listed.map(\.id), complete: complete)
+        MachinePins.keep(WindowDefaults.store, listed: listed.map(\.id), complete: complete)
+    }
+
+    /// A machine removed from the control plane leaves the window too (FR-014).
+    func forgetControlHost(_ id: MachineRef) async {
+        guard id != .mac else { return }
+        await controlHosts.removeValue(forKey: id)?.disconnect()
+        work.replaceFolders([], from: id)
+        work.replaceAgents([], from: id)
+        pruneFolderDefaults(of: id, listed: [])
     }
 
     /// A client for one of the control plane's hosts, connected: first directly over its
@@ -4254,12 +4356,14 @@ final class AppModel {
         async let achievements: Void = refreshAchievements()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
-        async let events: Void = refreshEvents()
+        async let events = refreshEvents()
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let auto: Void = refreshAuto()
+        await display
+        await meetings.refresh()
         _ = await (runtimes, accounts, cost, retention, clientPermissions, sandbox, policy, person, runtimeStates, wake,
-                   storeNotes, achievements, leases, hostedMCP, events, modes, display, auto)
+                   storeNotes, achievements, leases, hostedMCP, events, modes, auto)
     }
 
     func refreshEverything() async {
@@ -4294,23 +4398,30 @@ final class AppModel {
         async let multiplier: Void = refreshMultiplier()
         async let leases: Void = refreshLeases()
         async let hostedMCP: Void = refreshHostedMCP()
-        async let mcpHealth: Void = refreshMCPHealth()
+        async let mcpHealth = refreshMCPHealth()
         async let disk: Void = refreshDisk()
         async let capacity: Void = refreshCapacity(.mac)
-        async let events: Void = refreshEvents()
+        async let events = refreshEvents()
         async let modes: Void = refreshModes()
         async let display: Void = refreshDisplayPreferences()
         async let transcript: Void = loadTranscript()
         async let popped: Void = loadPoppedTranscripts()
         async let auto: Void = refreshAuto()
-        async let meetingsList: Void = meetings.refresh()
-        _ = await (meetingsList, popped, runtimes, accounts, workflows, pinned, requests, permissions,
+        await display
+        await meetings.refresh()
+        _ = await (popped, runtimes, accounts, workflows, pinned, requests, permissions,
                    elicitations, attention, resuming, cost, retention, clientPermissions, cloning, bringing, moving, wake, leases, events, modes,
                    transcript, runtimeStates, sandbox, person, disk, capacity, storeNotes, hostedMCP, mcpHealth, achievements, multiplier,
-                   display, auto)
+                   auto)
     }
 
     #if DEBUG
+    /// The walk's banner click (#8735).
+    private struct WalkBannerClick: Decodable {
+        var agent: UUID?
+        var machine: Bool?
+    }
+
     /// `-open-agent <id>` opens that agent as a banner tapped at launch does: asked at
     /// once, before the lists, and opened once they arrive (#1055). A way to put a screen
     /// in front of a test that no accessibility action reaches, such as a link inside an
@@ -4574,7 +4685,7 @@ final class AppModel {
                                               DaemonAPI.MCPSignInRequest(target: target, client: client),
                                               returning: DaemonAPI.MCPSignInAnswer.self)
         } catch {
-            return .init(error: "The sign-in couldn't start: the app could not reach its machine.")
+            return .init(error: "The sign-in could not start: the app could not reach its machine.")
         }
     }
 
@@ -4599,7 +4710,7 @@ final class AppModel {
             return try await macClient.call(DaemonAPI.Method.mcpSignOut, DaemonAPI.MCPSignOutRequest(target: target),
                                          returning: DaemonAPI.MCPSignOutAnswer.self).error
         } catch {
-            return "It couldn't be signed out: the app could not reach its machine."
+            return "It could not be signed out: the app could not reach its machine."
         }
     }
 
@@ -5489,6 +5600,7 @@ final class AppModel {
     var movingUnderLead: UUID?
     /// The session whose Edit Work Refs sheet is open (#7938).
     var editingRefs: UUID?
+    var chargingSession: UUID?
     /// What a drop where the pointer is would do, or why not, while a row is dragged (#7539).
     var parentDropTip: ParentDropTip?
 
@@ -5604,22 +5716,30 @@ final class AppModel {
     /// One `sendID` for every try, so the retry through a fresh connection is the same
     /// answer and not a second one (#86).
     @discardableResult
-    func answer(_ request: PermissionRequest, optionID: String) async -> Bool {
+    func answer(_ request: PermissionRequest, optionID: String, inlineFailure: Bool = false) async -> Bool {
+        let pending = Set(work.permissions.map(\.id))
+        permissionAnswerProblems = permissionAnswerProblems.filter { pending.contains($0.key) && $0.key != request.id }
+        var failure: String?
+        let report: ((String) -> Void)? = inlineFailure ? { failure = $0 } : nil
         // The card goes at once, and comes back if the answer did not go (#4786).
-        await work.answering(request) { await sendAnswer(request, optionID: optionID) }
+        let sent = await work.answering(request) { await sendAnswer(request, optionID: optionID, report: report) }
+        if !sent, work.permissions.contains(where: { $0.id == request.id }) {
+            permissionAnswerProblems[request.id] = failure
+        }
+        return sent
     }
 
-    private func sendAnswer(_ request: PermissionRequest, optionID: String) async -> Bool {
+    private func sendAnswer(_ request: PermissionRequest, optionID: String, report: ((String) -> Void)?) async -> Bool {
         let host = work.agent(request.agentID)?.host ?? .mac
         let sendID = UUID()
         if host != .mac {
-            return await sendToServer(host) { client in
+            return await sendToServer(host, report: report) { client in
                 try await client.call(DaemonAPI.Method.permissionsAnswer,
                                       DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID,
                                                               sendID: sendID))
             }
         }
-        return await attempt {
+        return await attempt(report: report) {
             try await self.client(forAgent: request.agentID).call(DaemonAPI.Method.permissionsAnswer,
                                        DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID,
                                                                sendID: sendID))

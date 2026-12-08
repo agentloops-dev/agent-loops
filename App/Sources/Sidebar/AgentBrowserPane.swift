@@ -87,7 +87,7 @@ struct AgentBrowserPane: View {
             } label: {
                 Text(browser.state.holderTitle ?? "Another session").truncationMode(.middle)
             }
-            .buttonStyle(.link)
+            .paperLink()
             .help("Go to this session")
             Text("is using the browser")
                 .foregroundStyle(.secondary)
@@ -103,15 +103,15 @@ struct AgentBrowserPane: View {
     private var bar: some View {
         HStack(spacing: 6) {
             Button { Task { await browser.navigate(.back) } } label: { Image(icon: "chevron.left") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!running)
                 .help("Back")
             Button { Task { await browser.navigate(.forward) } } label: { Image(icon: "chevron.right") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!running)
                 .help("Forward")
             Button { Task { await browser.navigate(.reload) } } label: { Image(icon: "arrow.clockwise") }
-                .buttonStyle(.borderless)
+                .paperIconButton(.borderless)
                 .disabled(!running)
                 .help("Reload")
             TextField("Address", text: $typed)
@@ -156,10 +156,10 @@ struct AgentBrowserPane: View {
         case .starting:
             Waiting(words: browser.state.detail ?? "Starting the browser")
         case .failed:
-            Note(symbol: "exclamationmark.triangle", title: "The browser didn't start",
+            Note(symbol: "exclamationmark.triangle", title: "The browser did not start",
                  words: browser.state.detail ?? "Try the address again.")
         case .stopped:
-            Note(symbol: "cursorarrow.rays", title: "The browser isn't running",
+            Note(symbol: "cursorarrow.rays", title: "The browser is not running",
                  words: "When an agent opens a page on this machine, you see it here and can use it. To open one yourself, type an address above.")
         }
     }
@@ -193,18 +193,8 @@ private struct Note: View {
     let words: String
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(icon: symbol)
-                .appText(.title)
-                .foregroundStyle(.tertiary)
-            Text(title)
-                .appText(.reading).fontWeight(.semibold)
-            Text(words)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(24)
+        ContentUnavailableView(title, icon: symbol,
+                               description: Text(words))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Paper.ground)
     }

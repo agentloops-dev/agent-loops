@@ -14,7 +14,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -123,7 +122,6 @@ func TestNoPolicyChangesNothing(t *testing.T) {
 // T015, US6: the policy is kept on disk, 0600; a forged, missing, older or edited copy
 // starts no work; a newer one and the same one signed again are taken (SC-005).
 func TestThePolicyFileIsKeptAndChecked(t *testing.T) {
-	flaky.UnderLoad(t, "#7426")
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -257,7 +255,7 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 		"sandbox":        "required",
 		"runtimes":       map[string]any{"claude": map[string]any{"models": []string{"claude-sonnet-*"}}, "codex": map[string]any{}},
 		"marketplaces":   map[string]any{"allowed": []string{"provided:github-mcp"}, "customServers": "refuse"},
-		"helpers":        map[string]any{"mostRunning": 1, "mostNotArchived": 2},
+		"helpers":        map[string]any{"mostNotArchived": 2},
 		"environment":    map[string]any{"passThrough": []string{"AWS_*"}},
 	}
 	d.Told(wire.NotifyMachinePolicy.Name, k.signed(t, 1, rules))
@@ -341,8 +339,8 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 		{"mcp/add-by-hand: custom servers refused", "marketplaces.customServers", func() *Error {
 			return call("mcp/add-by-hand", map[string]any{"verifyID": store.NewUUID(), "destination": map[string]any{"kind": "personal"}})
 		}},
-		{"folders/setHelperLimits: above the cap", "helpers.mostRunning", func() *Error {
-			return asError(d.helperLimitsRefusal(wire.HelperLimits{Running: new(int64(3))}))
+		{"folders/setHelperLimits: above the cap", "helpers.mostNotArchived", func() *Error {
+			return asError(d.helperLimitsRefusal(wire.HelperLimits{NotArchived: new(int64(3))}))
 		}},
 	}
 	for _, r := range rows {
@@ -390,8 +388,8 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 	}
 
 	// Helpers: the folder's limits are capped.
-	if running, notArchived, _ := d.helperLimitsIn(dir); running != 1 || notArchived != 2 {
-		t.Fatalf("%d %d", running, notArchived)
+	if notArchived := d.helperTotalIn(dir); notArchived != 2 {
+		t.Fatal(notArchived)
 	}
 
 	var pass wire.PassThroughState
@@ -426,8 +424,8 @@ func TestEveryRuleAtEveryPath(t *testing.T) {
 	if choice, _ := d.resolveSandbox("claude", nil, nil); choice != wire.SandboxChoiceOff {
 		t.Fatalf("the person's sandbox default did not come back: %s", choice)
 	}
-	if running, _, _ := d.helperLimitsIn(dir); running != defaultHelpersRunning {
-		t.Fatal(running)
+	if total := d.helperTotalIn(dir); total != defaultHelpersNotArchived {
+		t.Fatal(total)
 	}
 	if strings.Contains(string(d.markOptions("claude", opts)[0].Options), "setBy") {
 		t.Fatal("still marked")
@@ -957,9 +955,9 @@ func TestSetYoursRefusesInvalidRules(t *testing.T) {
 
 	d, c := start(t, t.TempDir())
 	d.SettingsDir = t.TempDir()
-	tooMany := int64(99)
+	tooMany := int64(1001)
 	e := c.callError(t, 1, "policy/setYours", wire.SetYourPolicyRequest{
-		Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostRunning: &tooMany}}, Revision: 0,
+		Rules: wire.PolicyRules{Helpers: &wire.PolicyHelpers{MostNotArchived: &tooMany}}, Revision: 0,
 	})
 	if e == nil || e.Code != CodeInvalidParams {
 		t.Fatalf("%+v, wanted invalidParams", e)
@@ -1028,4 +1026,49 @@ func policyStops(d *Daemon, id wire.UUID) []wire.PolicyRefusal {
 		}
 	}
 	return out
+}
+
+// #5522: a Stop budget that the control plane says is reached refuses a new turn in a folder of
+// a project it covers, until its period ends; a folder of another project starts.
+func TestBudgetStopsRefuseNewTurns(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	k := newControlKeys(t)
+	d, c := joined(t, t.TempDir(), k)
+	shop, docs := t.TempDir(), t.TempDir()
+	for dir, project := range map[string]string{shop: "p-shop", docs: "p-docs"} {
+		must(t, os.MkdirAll(filepath.Join(dir, ".agents"), 0o750))
+		must(t, os.WriteFile(filepath.Join(dir, ".agents", "folder.json"), []byte(`{"project":"`+project+`"}`), 0o600))
+	}
+	until := wire.DateOf(time.Now().Add(time.Hour))
+	words := "The project Shop has used today's budget of $5, so no new turn starts. It starts again at 00:00 UTC."
+	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
+		BudgetStops: []wire.BudgetStop{{Budget: "project:p-shop:day", Words: words, Until: until, Projects: []string{"p-shop"}}}}))
+	e := c.callError(t, 1, "agents/start", startParams(shop, "claude", nil))
+	refused(t, e, "budget", "budgets.project:p-shop:day")
+	if !strings.Contains(e.Message, words) {
+		t.Fatal(e.Message)
+	}
+	if err := d.budgetStopRefusal(docs); err != nil {
+		t.Fatal(err)
+	}
+	// It names the organisation's layer, so the chat draws a Stopped by a policy card with Ask
+	// for More (#5528), not a plain line.
+	if r, ok := d.budgetStopRefusal(shop).(*Error).Data.(wire.PolicyRefusal); !ok || r.Layer == nil || r.Layer.Kind != "organisation" {
+		t.Fatalf("%+v", r)
+	}
+	// The organisation's: every folder. One whose period ended: none.
+	yes := true
+	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
+		BudgetStops: []wire.BudgetStop{{Budget: "org:month", Words: "x", Until: until, All: &yes}}}))
+	if d.budgetStopRefusal(docs) == nil || d.budgetStopRefusal(t.TempDir()) == nil {
+		t.Fatal("the organisation's Stop budget let a turn start")
+	}
+	ended := wire.DateOf(time.Now().Add(-time.Minute))
+	d.toldHostUser(mustJSON(wire.MachineUser{User: "sam", Kind: "person", Name: "Sam", Labels: []string{},
+		BudgetStops: []wire.BudgetStop{{Budget: "org:month", Words: "x", Until: ended, All: &yes}}}))
+	if err := d.budgetStopRefusal(docs); err != nil {
+		t.Fatal(err)
+	}
 }

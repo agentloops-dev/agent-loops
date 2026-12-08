@@ -16,6 +16,7 @@ extension MessageTone {
         switch self {
         case .neutral: .none
         case .attention: .attention
+        case .warning: .warning
         case .failure: .failure
         case .success: .vouched
         }
@@ -26,6 +27,7 @@ extension MessageTone {
         switch self {
         case .neutral: Paper.rule
         case .attention: Paper.lineAttention
+        case .warning: Paper.lineWarning
         case .failure: Paper.lineFailure
         case .success: Paper.lineVouched
         }
@@ -49,8 +51,13 @@ struct MessageIcon: View {
 
 /// A condition of a pane or a page (offline, stale, a read that failed, a limit that is
 /// reached, a folder that has gone), across the top of the pane it is about, inset, under the
-/// toolbar. Never over the content. The person cannot close it: it goes when the condition
-/// ends. At most two actions, as buttons.
+/// toolbar. Never over the content. It goes when the condition ends. At most two actions, as
+/// buttons.
+///
+/// The sharpened look (flag `paper-sharpened`, #8585, #8724): level 0, `raised`, a `rule`
+/// round it and the 3 pt state edge, which is the `rule` for info. Its kinds are the tones
+/// (failure, warning, needs you as the only yellow, info, success) and busy (a spinner, with
+/// Stop as its action). Only info can be closed: `closes(_:)` gives it its ×.
 struct PaneBanner<Words: View, Actions: View>: View {
     let tone: MessageTone
     var symbol: String?
@@ -60,6 +67,33 @@ struct PaneBanner<Words: View, Actions: View>: View {
     let announcement: String
     @ViewBuilder let words: () -> Words
     @ViewBuilder let actions: () -> Actions
+    /// The ×, which only an info banner has, in the sharpened look.
+    private var close: (() -> Void)?
+
+    private var sharpened = PaperSharpened()
+
+    init(tone: MessageTone, symbol: String? = nil, busy: Bool = false, announcement: String,
+         @ViewBuilder words: @escaping () -> Words, @ViewBuilder actions: @escaping () -> Actions) {
+        self.tone = tone
+        self.symbol = symbol
+        self.busy = busy
+        self.announcement = announcement
+        self.words = words
+        self.actions = actions
+    }
+
+    /// An info banner the person can close (#8585), in the sharpened look. A banner of any
+    /// other tone or a busy one keeps no ×: it goes when its condition ends.
+    func closes(_ action: @escaping () -> Void) -> Self {
+        var closing = self
+        closing.close = action
+        return closing
+    }
+
+    private var closeShown: Bool { sharpened.isOn && tone == .neutral && !busy && close != nil }
+
+    /// The 3 pt state edge: the tone's tint; in the sharpened look, the `rule` for info.
+    private var edge: Color? { tone.tint.color ?? (sharpened.isOn ? Paper.rule : nil) }
 
     var body: some View {
         // Pick a layout without changing state during the chat's top inset layout (#5189).
@@ -68,11 +102,13 @@ struct PaneBanner<Words: View, Actions: View>: View {
                 icon
                 text.frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) { actions() }.fixedSize()
+                closeButton
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     icon
                     text.frame(maxWidth: .infinity, alignment: .leading)
+                    closeButton
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { actions() }.fixedSize()
@@ -83,11 +119,12 @@ struct PaneBanner<Words: View, Actions: View>: View {
         .buttonStyle(.paper)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .padding(.leading, tone.tint.color == nil ? 0 : 3)
+        .padding(.leading, edge == nil ? 0 : 3)
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(tone.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card)
+            .strokeBorder(sharpened.isOn ? Paper.rule : tone.line, lineWidth: 1))
         // The tone's 3px edge follows the corners, as on the Ask card and the web's banner (#5669).
-        .paperEdge(tone.tint.color, cornerRadius: Paper.Radius.card)
+        .paperEdge(edge, cornerRadius: Paper.Radius.card)
         .accessibilityElement(children: .contain)
         .onAppear { AccessibilityNotification.Announcement(announcement).post() }
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -96,8 +133,23 @@ struct PaneBanner<Words: View, Actions: View>: View {
     @ViewBuilder private var icon: some View {
         if busy {
             ProgressView().controlSize(.small)
+        } else if sharpened.isOn {
+            // Icon 16 in its tint (#8585).
+            MessageIcon(tone: tone, symbol: symbol).glyph(size: 16)
         } else {
             MessageIcon(tone: tone, symbol: symbol)
+        }
+    }
+
+    @ViewBuilder private var closeButton: some View {
+        if closeShown, let close {
+            Button(action: close) {
+                Image(icon: "xmark")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(Paper.secondary)
+            .helpTag("Close")
+            .accessibilityLabel("Close")
         }
     }
 
@@ -125,13 +177,21 @@ extension PaneBanner where Words == PaneBannerWords, Actions == EmptyView {
     }
 }
 
-/// A banner's words: its line, and a detail under it.
+/// A banner's words: its line, and a detail under it. In the sharpened look the line is a
+/// bold head (what happened) over a `secondary` detail (why, Last update) (#8585).
 struct PaneBannerWords: View {
     let line: String
     let detail: String?
 
+    private var sharpened = PaperSharpened()
+
+    init(line: String, detail: String?) {
+        self.line = line
+        self.detail = detail
+    }
+
     var body: some View {
-        Text(line)
+        Text(line).fontWeight(sharpened.isOn ? .semibold : nil)
         if let detail, !detail.isEmpty {
             Text(detail).appText(.fine).foregroundStyle(Paper.secondary)
         }
@@ -254,7 +314,7 @@ struct Toast<Actions: View>: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
-                .help("Close")
+                .helpTag("Close")
                 .accessibilityLabel("Close")
                 #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44)

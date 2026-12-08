@@ -91,7 +91,7 @@ struct TurnActivityContentTests {
     }
 
     @Test func aQuestionNeedsYou() throws {
-        #expect(try endedNeedingYou(.needsAnswer).line == "Waiting on your answer: The rest is yours.")
+        #expect(try endedNeedingYou(.needsAnswer).line == "Needs you: The rest is yours.")
     }
 
 
@@ -100,7 +100,7 @@ struct TurnActivityContentTests {
     }
 
     @Test func aQuestionInTheReportNeedsYou() throws {
-        #expect(try endedNeedingYou(.needsAnswer).line == "Waiting on your answer: The rest is yours.")
+        #expect(try endedNeedingYou(.needsAnswer).line == "Needs you: The rest is yours.")
     }
 
     @Test func aPushedNeedsYouSaysToOpenTheApp() throws {

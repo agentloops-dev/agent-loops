@@ -17,8 +17,8 @@ how every agent in the app works.
 
 ## Before you start
 
-- A Mac with Dragon Rider installed or an installer you already have.
-  If you need an installer, see [Set up Dragon Rider on this Mac](../how-to/set-up-on-this-mac.md).
+- A Mac with Dragon Rider installed. To install it, see
+  [Set up Dragon Rider on this Mac](../how-to/set-up-on-this-mac.md).
 - One coding agent signed in on this Mac. This tutorial uses **Claude Code**, signed in
   with `claude` and `/login` in Terminal. The app talks to Claude through a small adapter:
   it runs it with your own Node if you have one, and otherwise installs its own copy in

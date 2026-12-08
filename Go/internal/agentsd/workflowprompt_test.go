@@ -66,7 +66,10 @@ func TestAQueuedRunSaysWhyItStarted(t *testing.T) {
 	var s wire.WorkflowSummary
 	mustUnmarshal(t, c.call(t, 2, "workflows/run", map[string]any{"folder": folder, "workflowID": "slow"}), &s)
 	first := s.LastOutcome.Ran.AgentID
-	waitFor(t, "it working", func() bool { return d.Store.Agent(first).State == wire.AgentStateRunning })
+	// Running from the take of its words, a moment before they are in the transcript (#8161).
+	waitFor(t, "it working", func() bool {
+		return d.Store.Agent(first).State == wire.AgentStateRunning && len(userMessages(d, first)) > 0
+	})
 	if u := userMessages(d, first); len(u) != 1 || !strings.HasPrefix(u[0], "(You were started by the workflow \"Slow\" because the person ran it by hand, with Run now.)\n\n") {
 		t.Fatalf("%q", u)
 	}

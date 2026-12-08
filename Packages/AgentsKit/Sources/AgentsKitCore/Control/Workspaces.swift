@@ -135,6 +135,15 @@ public extension DaemonAPI.Failure {
 }
 
 public extension DaemonAPI {
+    /// A machine's list price (#5525): `amount` in `currency` each `per` (hour or month),
+    /// billed while it `exists` (also when off) or only while `running`.
+    struct MachinePrice: Codable, Sendable, Hashable {
+        public var amount: Double
+        public var currency: String
+        public var per: String
+        public var `while`: String
+    }
+
     /// One workspace, as its provider last listed it (contracts/provider-contract.md).
     struct MachineInfo: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -148,6 +157,9 @@ public extension DaemonAPI {
         /// Its ssh host key is made again at each start (#1701).
         public var hostKeyRenews: Bool?
         public var cost: String?
+        /// Its structured list price (#5525), beside the free-text cost: what the control
+        /// plane banks as compute spend each hour.
+        public var price: MachinePrice?
         /// The provider stops it by itself after this many minutes with no use, as GitHub
         /// stops a codespace (#4803).
         public var idleTimeoutMinutes: Int?

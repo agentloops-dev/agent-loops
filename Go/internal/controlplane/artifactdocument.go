@@ -23,11 +23,7 @@ func (m *Methods) artifactDocument(ctx context.Context, host string, params json
 	if m.records.Host(host) == nil || person == "" || m.s.suspended(person) {
 		return nil, fail(notPermitted, "Only a joined machine can capture a document.")
 	}
-	enabled, err := m.artifactFeaturesEnabled(ctx, person)
-	if err != nil {
-		return nil, err
-	}
-	if err := m.artifactBrowseAccess(ctx, ask.Topic, person, enabled); err != nil {
+	if err := m.artifactBrowseAccess(ctx, ask.Topic, person); err != nil {
 		return nil, err
 	}
 	folders, err := m.s.joinedFolders(ctx)

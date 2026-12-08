@@ -61,6 +61,9 @@ struct RemoteApp: App {
                 // The scene's toast (#4737): a failure, or Undo after Archive (#1534), above
                 // the prompt bar.
                 .modifier(RemoteToasts())
+                .modifier(BudgetAskPresentation { [model] ask in
+                    try await PolicyLayersWords.askForMore(on: model.controlPlane, ask)
+                })
                 .modifier(MoveToMachineAsk())
                 .modifier(RuntimeSignInAsk())
                 .modifier(ProjectSettingsAsk())
@@ -272,10 +275,6 @@ struct RemoteView: View {
                 compactColumn = .sidebar
             }
         }
-        // Work turned off while one of its pages is open: nothing picked in its place (#6572).
-        .onChange(of: model.flags.on) {
-            if !model.flags.isOn(.work), case .work? = model.openActivity { model.sidebarItem = nil }
-        }
         .onChange(of: compactColumn) { _, column in
             if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
         }
@@ -453,8 +452,20 @@ struct RemoteView: View {
         case .achievements: RemoteAchievementsPage().paperGround()
         case .velocity: RemoteVelocityPage().paperGround()
         case .cycletime: RemoteCycleTimePage().paperGround()
+        case .spending:
+            ScrollView {
+                UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.work.costStateReadAt,
+                                   loadSpend: { await model.usageSpend($0) },
+                                   projectName: { model.projectNames.name(of: $0) ?? $0 })
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+            .staleBanner()
+            .paperGround()
+            .navigationTitle("Cost")
+            .toolbarTitleDisplayMode(.inline)
         case .work: WorkView(model: model).staleBanner().paperGround()
-        // Cost, Tokens, Time and connectors are Mac + web (#2798): nothing opens them here.
+        // Tokens, Time and connectors are Mac + web (#2798): nothing opens them here.
         default: NothingPickedPage()
         }
     }

@@ -27,10 +27,10 @@ struct PageChip: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(on ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear), in: Capsule())
-            .paperRaised(in: Capsule())
+            .paperPill()
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityLabel("\(title), \(count)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -85,7 +85,7 @@ struct PageSearchField: View {
                 #endif
             if !text.isEmpty {
                 Button { text = "" } label: { Image(icon: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
+                    .paperIconButton(.inField)
                     .accessibilityLabel(clearLabel)
             }
         }

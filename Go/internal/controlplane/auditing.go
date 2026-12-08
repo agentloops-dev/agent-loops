@@ -56,7 +56,7 @@ func (s *Service) audited(from Caller, host, method string, params json.RawMessa
 		go s.noteStarted(person, host, params)
 	}
 	action, ok := audit.Action(method, host != "")
-	if !ok || host == "" && (orgRoutesSelfAudited[method] || orgSelfAudited[method]) {
+	if !ok || host == "" && (orgRoutesSelfAudited[method] || orgSelfAudited[method] || policySelfAudited[method]) {
 		return
 	}
 	s.auditWriter.Add(audit.Pending{Method: method, Action: action, Host: host, Who: func() (wire.AuditActor, *string) {

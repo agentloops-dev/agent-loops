@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var columns = NavigationSplitViewVisibility.all
     /// Meeting mode (#7585): a meeting's session has the Transcript | Chat switch.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
+    /// One window per project (#8728): this window is Welcome to Dragon Rider then (#8733).
+    @AppStorage(FeatureFlag.projectWindows.key, store: WindowDefaults.store) private var projectWindowsOn = false
 
     /// Put the file the selected agent asked about in front of the user.
     ///
@@ -95,8 +97,6 @@ struct ContentView: View {
             }
         }
         .paperGround()
-        // What the chat does not need is how wide the sidebar opens (`SidebarFrame.open`).
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.paneWidth = $0 }
         // Its toggle is in the detail's toolbar.
     }
 
@@ -134,14 +134,7 @@ struct ContentView: View {
         } else if let kind = model.statusSecretsPage {
             StatusSecretsView(kind: kind).id(kind).paperGround()
         } else if let host = model.machinePage {
-            // A page of its own per machine, so one machine's readings never show on another's.
-            if model.runsControlPlane(host),
-               ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
-                // A machine that only runs the control plane has its level and figures (#6591).
-                ControlPlanePage(host: host).id(host).paperGround()
-            } else {
-                MachinePage(host: host).id(host).paperGround()
-            }
+            MachineDestination(host: host)
         } else if model.showsMachines {
             MachinesListPage().paperGround()
         } else if model.costTab != nil {
@@ -267,11 +260,16 @@ struct ContentView: View {
         ToolbarItemGroup(placement: .navigation) {
             Button { model.goBack() } label: { Image(toolbarIcon: "chevron.left") }
                 .disabled(!model.canGoBack)
-                .help("Back")
+                .help("Back (⌘[)")
+                .accessibilityLabel("Back")
+                .paperToolbarButton()
             Button { model.goForward() } label: { Image(toolbarIcon: "chevron.right") }
                 .disabled(!model.canGoForward)
-                .help("Forward")
+                .help("Forward (⌘])")
+                .accessibilityLabel("Forward")
+                .paperToolbarButton()
         }
+        .paperToolbarBackground()
         // A meeting's Transcript | Chat (#7585, gate 2): the transcript, or the session's own
         // chat with the gap prompts and the agent's turns.
         if meetingModeOn, let agent = chatAgent, model.meetings.meeting(for: agent.id) != nil {
@@ -292,15 +290,7 @@ struct ContentView: View {
         // is most often done with. Archive leaves the chat, as ⌥⌘⌫ does.
         if let agent = chatAgent {
             ToolbarItemGroup {
-                let pinned = model.isPinned(agent)
-                Button {
-                    Task { await model.setPinned(agent, !pinned) }
-                } label: {
-                    Label(pinned ? "Unpin" : "Pin", toolbarIcon: pinned ? "pin.slash" : "pin")
-                }
-                .disabled(agent.state == .archived)
-                .help(pinned ? "Take this session out of Pinned in the sidebar"
-                             : "Keep this session in Pinned, at the top of the sidebar")
+                PinButton(agent: agent)
                 // The title, edited where the window shows it (#751).
                 RenameButton(agent: agent, place: .mainWindow)
                 // The person's prompts, to go to one or branch from it (#1658). The Mac's
@@ -311,6 +301,7 @@ struct ContentView: View {
                     Label("Prompts", toolbarIcon: "list.number")
                 }
                 .help("Show the prompts in this session (⇧⌘P)")
+                .paperToolbarButton()
                 if agent.state == .archived {
                     Button {
                         Task { await model.unarchive(agent.id) }
@@ -318,6 +309,7 @@ struct ContentView: View {
                         Label("Unarchive", toolbarIcon: "tray.and.arrow.up")
                     }
                     .help("Unarchive this session (⌥⌘⌫)")
+                    .paperToolbarButton()
                 } else {
                     Button {
                         Task { await model.archive(agent.id, andLeave: true) }
@@ -325,13 +317,16 @@ struct ContentView: View {
                         Label("Archive", toolbarIcon: "archivebox")
                     }
                     .help("Archive this session and leave it (⌥⌘⌫)")
+                    .paperToolbarButton()
                 }
             }
+            .paperToolbarBackground()
         }
         if showsChat {
             ToolbarItem {
                 SidebarToggle()
             }
+            .paperToolbarBackground()
         }
     }
 
@@ -383,6 +378,10 @@ struct ContentView: View {
                 // After Submit: the plan page, with the first-build session's chat, until
                 // Open Agents (#5053, spec 5048 section 5).
                 FirstBuildPlanView()
+            } else if projectWindowsOn {
+                // One window per project (#8728): this window is Welcome to Dragon Rider, the
+                // no-project window (#8733). A project's sessions are in its own window.
+                WelcomeView(requests: requests)
             } else {
                 // Two columns (#145): the one sidebar, then what is being read, with the
                 // inspector beside a chat.
@@ -418,6 +417,9 @@ struct ContentView: View {
         }
         // No part of the window, the sidebar's foot or a page that does not scroll, can
         // make the window taller than the person made it, or than the screen (#5739).
+        .modifier(BudgetAskPresentation { [model] ask in
+            try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
+        })
         .windowFloor(height: 420)
         // A label's chip, in a row or the chat, filters the sidebar by it (#3898), and
         // shows the sidebar if it was hidden.
@@ -445,13 +447,15 @@ struct ContentView: View {
             model.open(fileURL, on: model.selectedFolderHost)
             return .handled
         })
-        .task { await model.stayConnected() }
+        // With project windows on, the model keeps it: the main window is Welcome to Dragon
+        // Rider then, which closes when a project window opens (#8733).
+        .task { if projectWindowsOn { model.keepConnected() } else { await model.stayConnected() } }
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {
             BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
             AgentsAppDelegate.model = model
-            model.openFolderWindow = { [openWindow] in openWindow(id: FolderWindowScene.id, value: $0) }
+            model.keepWindowOpeners(openWindow)
         }
         // An agent asking to be looked at is the one thing that opens this column by
         // itself. Here rather than in the sidebar, because the sidebar may be shut,
@@ -461,7 +465,6 @@ struct ContentView: View {
         .opensMeetingPane(for: chatAgent?.id, in: frame)
         // Each page the window comes to goes on its history (#5784).
         .onChange(of: model.pagePlace, initial: true) { model.notePagePlace() }
-        .onChange(of: model.flags.on) { model.leaveHiddenPages() }
         // The person became an admin (#7364): read
         // the control plane's capacity now, not at the next connect. The first value is false
         // until the people load, so the connect's own read is not done twice at launch.
@@ -507,6 +510,19 @@ struct ContentView: View {
                 SessionRefsSheet(agent: agent).paperSheet()
             }
         }
+        .sheet(isPresented: Binding(get: { model.chargingSession != nil },
+                                    set: { if !$0 { model.chargingSession = nil } })) {
+            if let id = model.chargingSession, let agent = model.work.agent(id) {
+                ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
+                    try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
+                                              on: agent.host)
+                } choose: { target, _ in
+                    let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
+                    _ = try await model.client(forAgent: id).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
+                }
+                .paperSheet()
+            }
+        }
         // An agent that needs its runtime signed in gets the sign-in, not an error.
         .sheet(isPresented: Binding(get: { model.signInRuntimeID != nil },
                                     set: { if !$0 { model.putAwaySignIn() } })) {
@@ -515,14 +531,32 @@ struct ContentView: View {
                     .paperSheet()
             }
         }
-        // How many sessions need a person, on the Dock — Needs attention and Blocked.
+        // How many sessions need a person, on the Dock — Needs attention and Blocked. With
+        // project windows on, the model keeps it, as this window can close (#8734).
         .onChange(of: model.needsPersonCount, initial: true) { _, count in
-            NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+            if !projectWindowsOn { NSApp.dockTile.badgeLabel = ProjectMenus.badge(count) }
         }
         // Show agent status on the Dock tile (#1317), always (#2156). Set only when
         // the mood changes; the image changes with no animation.
         .onChange(of: model.iconMood, initial: true) { _, mood in
-            DockMood.show(mood)
+            if !projectWindowsOn { DockMood.show(mood) }
+        }
+    }
+}
+
+/// A machine's page (#3682), in the main window or a project's (#8735): a page of its own
+/// per machine, so one machine's readings never show on another's.
+struct MachineDestination: View {
+    @Environment(AppModel.self) private var model
+    let host: MachineRef
+
+    var body: some View {
+        if model.runsControlPlane(host),
+           ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+            // A machine that only runs the control plane has its level and figures (#6591).
+            ControlPlanePage(host: host).id(host).paperGround()
+        } else {
+            MachinePage(host: host).id(host).paperGround()
         }
     }
 }

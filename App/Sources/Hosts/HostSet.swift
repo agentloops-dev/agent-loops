@@ -49,11 +49,11 @@ final class HostSet {
 
     /// What an action aimed at this Mac's own things says when the control plane lists no
     /// host on this Mac (#1503): there is none to ask, which is not one that does not answer.
-    static let noMacHostProblem = "This Mac is not one of your machines, so that didn’t happen. This Mac’s runtimes and settings are kept only when it is one. To add it, choose Connect to Another… in Settings ▸ Control plane, which joins this Mac and this window together."
+    static let noMacHostProblem = "This Mac is not one of your machines, so that did not happen. This Mac’s runtimes and settings are kept only when it is one. To add it, choose Connect to Another… in Settings ▸ Control plane, which joins this Mac and this window together."
 
     /// Why a button aimed at `id` does nothing now, in a tooltip's few words.
     func offlineHelp(_ id: MachineRef) -> String {
-        id == .mac ? "This Mac isn’t answering" : "\(label(id)) is offline"
+        id == .mac ? "This Mac is not answering" : "\(label(id)) is offline"
     }
 
     func label(_ id: MachineRef) -> String {

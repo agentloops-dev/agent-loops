@@ -27,13 +27,19 @@ func blockedCalls(t *testing.T) *hostCalls {
 	return c
 }
 
-// 100 builds/sync calls of 5 MB for one repository hold one call's bytes, not 500 MB (#8201).
+// 20 builds/sync calls of 2 MB for one repository hold one call's bytes, not 40 MB (#8201).
+// 40 MB is more than twice hostCallBytes, so without coalescing the lane refuses a call. It
+// was 100 calls of 5 MB: take parses each call's params, and 500 MB of JSON under -race took
+// minutes on a loaded CI runner and held its go:test shard near its time limit (#8801).
 func TestBuildsSyncCallsOfOneRepositoryCoalesceInTheLane(t *testing.T) {
 	c := blockedCalls(t)
-	pad := strings.Repeat("x", 5<<20)
+	const calls, size = 20, 2 << 20
+	if calls*size < 2*hostCallBytes {
+		t.Fatalf("%d calls of %d bytes do not pass the %d-byte limit twice", calls, size, hostCallBytes)
+	}
+	params := json.RawMessage(`{"repo":"github.com/a/b","pad":"` + strings.Repeat("x", size) + `"}`)
 	superseded := 0
-	for i := range 100 {
-		params := json.RawMessage(fmt.Sprintf(`{"repo":"github.com/a/b","pad":%q}`, pad))
+	for i := range calls {
 		ok, older := c.take(hostCall{id: json.RawMessage(fmt.Sprint(i)), method: "builds/sync", params: params})
 		if !ok {
 			t.Fatalf("call %d refused", i)
@@ -42,10 +48,10 @@ func TestBuildsSyncCallsOfOneRepositoryCoalesceInTheLane(t *testing.T) {
 			superseded++
 		}
 	}
-	if superseded < 97 {
-		t.Errorf("%d replaced, want at least 97 (the first may already run)", superseded)
+	if superseded < calls-3 {
+		t.Errorf("%d replaced, want at least %d (the first may already run)", superseded, calls-3)
 	}
-	if got := c.waiting.Load(); got > 6<<20 {
+	if got := c.waiting.Load(); got > size+1<<20 {
 		t.Errorf("%d bytes wait, want one call's", got)
 	}
 }

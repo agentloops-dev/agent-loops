@@ -32,8 +32,7 @@ struct ConnectAnotherSheet: View {
     @State private var signingIn = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(Words.title).appText(.reading).fontWeight(.semibold)
+        PaperSheet(title: Words.title) {
             switch step {
             case .choose: choose
             case .code: codeStep
@@ -45,27 +44,24 @@ struct ConnectAnotherSheet: View {
                 }
             }
             SheetNote(text: problem)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(isWorking)
-                switch step {
-                case .code:
-                    Button("Next") { next() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                case .confirm(let code):
-                    Button("Connect") { connect(code) }
-                        .buttonStyle(.paperProminent)
-                        .keyboardShortcut(.defaultAction)
-                case .choose, .working:
-                    EmptyView()
-                }
+        } actions: {
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .disabled(isWorking)
+            switch step {
+            case .code:
+                Button("Next") { next() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            case .confirm(let code):
+                Button("Connect") { connect(code) }
+                    .buttonStyle(.paperProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .choose, .working:
+                EmptyView()
             }
         }
-        .padding(24)
-        .frame(width: 520)
+        .frame(width: Paper.SheetWidth.regular)
         .interactiveDismissDisabled(isWorking)
     }
 
@@ -183,8 +179,9 @@ struct ControlPlaneMoveButton: View {
                         .buttonStyle(.paper)
                         .disabled(goingBack)
                 }
-                .confirmationDialog(Words.backTitle, isPresented: $askingBack) {
+                .heldAlert(Words.backTitle, isPresented: $askingBack) {
                     Button(Words.useThisMacOnly) { goBack(host, firstOpen) }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
                     Text(Words.back(control.status?.name ?? control.whereItIs))
                 }

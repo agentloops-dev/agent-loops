@@ -177,11 +177,6 @@ public final class AgentsModel {
     /// The prompts the person sent in the page, oldest first: what Up and Down in the
     /// prompt bar give back (#1551).
     public var sentPrompts: [String] { PromptHistory.sent(turns: turns, entries: entries) }
-    /// When the conversation last did anything: its last entry, or the last stored turn's
-    /// when the page holds none. The foot of the chat says it once it is quiet (#1564).
-    public var lastEntryAt: Date? {
-        entries.last?.at ?? turns.last.flatMap { $0.outcome?.last?.at ?? $0.ask?.at }
-    }
     @ObservationIgnored private var display = TranscriptDisplayBuilder()
     /// Everything exchanged in the page, newest first: `Artifact.all(in: entries)`,
     /// folded as each entry lands and moved only when one brings something (#929).
@@ -416,6 +411,8 @@ public final class AgentsModel {
     /// Every folder's worktrees on each host (#790), for each machine's page, as last
     /// asked: a list, not kept up by the host, so asked again when the page is shown.
     public private(set) var worktrees: [MachineRef: [DaemonAPI.FolderWorktrees]] = [:]
+    /// When each host's worktrees were last listed (#8616): its page says how old the list is.
+    public private(set) var worktreesReadAt: [MachineRef: Date] = [:]
     /// Each worktree's size as `worktrees/sized` last said, by host and root, newer than
     /// any list: a chooser or a page already drawn fills in from here.
     public private(set) var worktreeSizes: [MachineRef: [URL: DaemonAPI.WorktreeSize]] = [:]
@@ -1409,6 +1406,7 @@ public final class AgentsModel {
     /// kept apart, and win: `size(of:on:)`.
     public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac) {
         worktrees[host] = listed
+        worktreesReadAt[host] = Date()
         // What the list now says is as new as anything heard before it.
         worktreeSizes[host] = nil
     }
@@ -1929,6 +1927,24 @@ public final class AgentsModel {
     /// Whether what is sent now waits for the turn to end rather than go: the prompt bar's rule.
     public nonisolated static func willQueue(_ agent: Agent) -> Bool {
         agent.state.hasTurnInFlight || agent.state == .queued || !agent.queuedPrompts.isEmpty
+    }
+
+    /// The same rule with the agent's cards (#7853): an agent held only by a question that
+    /// the person's message closes takes the message now, as the answer, so it does not wait.
+    /// A permission still holds the turn, and its prompt waits.
+    public nonisolated static func willQueue(_ agent: Agent, permissions: [PermissionRequest],
+                                             elicitations: [ElicitationRequest]) -> Bool {
+        if agent.state == .waitingOnUser, agent.queuedPrompts.isEmpty,
+           !permissions.contains(where: { $0.agentID == agent.id }),
+           elicitations.contains(where: { $0.agentID == agent.id && $0.closesOnMessage }) {
+            return false
+        }
+        return willQueue(agent)
+    }
+
+    /// `willQueue(_:permissions:elicitations:)` with the cards this model holds.
+    public func promptWillQueue(_ agent: Agent) -> Bool {
+        Self.willQueue(agent, permissions: permissions, elicitations: elicitations)
     }
 
     /// An entry landed in the chat: the person's prompt with the same words is the one on

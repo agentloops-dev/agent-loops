@@ -72,10 +72,13 @@ export function leadLine(lead: WorkLead, machine: string | undefined, chat: Agen
 /** "Could not start the lead. <why>" */
 export const failedWords = (problem: string) => `Could not start the lead. ${problem}`;
 
-/** A member row's issue lead state, when it has no link: "No issue lead", or "Queued" while it waits. */
-export function memberLeadWords(lead: WorkLead | undefined): string {
-  if (!lead || lead.state === "ended") return noLeadWords("issue");
-  return waits(lead) ? "Queued · Waiting for a place" : openWords("issue");
+/** A member row's issue lead (#8106, #8448): the Open button only where this page can open the chat (`opens`), and
+ *  words beside it or in its place: "No issue lead", "Queued · Waiting for a place", or the card's line, "Session on
+ *  Mac Studio" or "Session on another machine", when the lead's chat is not on this page. */
+export function memberLead(lead: WorkLead | undefined, opens: boolean, machine: string | undefined): { open: boolean; words?: string } {
+  if (!lead || lead.state === "ended") return { open: false, words: noLeadWords("issue") };
+  if (waits(lead)) return { open: opens, words: leadLine(lead, machine, undefined) };
+  return opens ? { open: true } : { open: false, words: leadLine(lead, machine, undefined) };
 }
 
 /** "Last update 2 minutes ago", and "Refreshing · " before it while a read is out. */

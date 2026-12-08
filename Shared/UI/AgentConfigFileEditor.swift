@@ -120,8 +120,9 @@ struct AgentConfigFileEditor: View {
         .onChange(of: open.wrappedValue) { openAsked() }
         .onChange(of: dirty, initial: true) { _, now in unsaved.wrappedValue = now }
         .onDisappear { unsaved.wrappedValue = false }
-        .confirmationDialog("Delete this file?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete this file?", isPresented: $deleting) {
             Button("Delete File", role: .destructive) { Task { await remove() } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("The selected file will be removed from \(location).")
         }
@@ -210,10 +211,10 @@ extension View {
     /// "Discard unsaved changes?" while `leaving` holds a way out: Discard Changes takes it,
     /// Keep Editing and Escape stay.
     func discardUnsavedQuestion(_ leaving: Binding<UnsavedLeave?>) -> some View {
-        confirmationDialog(AgentConfigEditorWords.discardQuestion,
-                           isPresented: Binding(get: { leaving.wrappedValue != nil },
-                                                set: { if !$0 { leaving.wrappedValue = nil } }),
-                           titleVisibility: .visible, presenting: leaving.wrappedValue) { leave in
+        heldAlert(AgentConfigEditorWords.discardQuestion,
+                  isPresented: Binding(get: { leaving.wrappedValue != nil },
+                                       set: { if !$0 { leaving.wrappedValue = nil } }),
+                  presenting: leaving.wrappedValue) { leave in
             Button(AgentConfigEditorWords.discard, role: .destructive) { leave.go() }
             Button(AgentConfigEditorWords.keepEditing, role: .cancel) {}
         } message: { _ in
@@ -411,8 +412,9 @@ private struct AgentConfigFileScreen: View {
             }
         }
         .discardUnsavedQuestion($leaving)
-        .confirmationDialog("Delete this file?", isPresented: $deleting, titleVisibility: .visible) {
+        .heldAlert("Delete this file?", isPresented: $deleting) {
             Button("Delete File", role: .destructive) { Task { await remove() } }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text("\(path) will be removed from \(location).")
         }

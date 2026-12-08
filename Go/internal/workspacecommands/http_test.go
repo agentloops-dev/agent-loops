@@ -116,7 +116,8 @@ func fakeDigitalOcean(t *testing.T) (*fakeAPI, string) {
 				"networks": map[string]any{"v4": []any{
 					map[string]any{"ip_address": "10.0.0.5", "type": "private"},
 					map[string]any{"ip_address": "203.0.113.7", "type": "public"}},
-					"v6": []any{map[string]any{"ip_address": "2001:db8::7", "type": "public"}}}})
+					"v6": []any{map[string]any{"ip_address": "2001:db8::7", "type": "public"}}},
+				"size": map[string]any{"slug": "s-2vcpu-4gb", "price_monthly": json.Number("24"), "price_hourly": json.Number("0.03571")}})
 		}
 		return map[string]any{"droplets": droplets, "meta": map[string]any{"total": len(droplets)}}
 	}

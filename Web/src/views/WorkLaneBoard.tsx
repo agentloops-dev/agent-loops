@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { describe } from "../model/errors";
 import { flagOn } from "../model/featureFlags";
 import {
-  emptyLaneWords, type LaneMember, leadsFlag, leftMembers, leftWords, memberLeadWords, updateWords, waits,
+  emptyLaneWords, type LaneMember, leadsFlag, leftMembers, leftWords, memberLead, updateWords,
 } from "../model/leadTargets";
 import { Capability } from "../protocol/capabilities.generated";
 import { route, routeHash } from "../route";
-import { WorkLeadCard, OpenLead } from "./WorkLeadCard";
+import { leadMachine, leadOpens, OpenLead, WorkLeadCard } from "./WorkLeadCard";
 import { type PlanningEdit, WorkPlanningPage } from "./WorkPlanningPage";
 import type { Store } from "../model/store";
 import type { WorkLaneColumn, WorkLaneIssue, WorkLeadAnswer } from "../protocol/generated";
@@ -147,14 +147,16 @@ function LaneLead({ lane, edit }: { lane: LaneItem; edit: PlanningEdit }) {
   );
 }
 
-/** A member's issue lead (#8106): Open issue lead, Open queued session while it waits, or No issue lead. */
+/** A member's issue lead (#8106): Open issue lead, Open queued session while it waits, or No issue lead. A lead whose
+ *  chat this page does not have shows the card's line, "Session on <machine>", and no button (#8448). */
 function MemberLead({ store, issue }: { store: Store; issue: WorkLaneIssue }) {
   const lead = issue.lead;
+  const live = lead && lead.state !== "ended" ? lead : undefined;
+  const row = memberLead(lead, live ? leadOpens(store, live) : false, live && leadMachine(store, live));
   return (
     <div class="work-planning-session small">
-      {lead && lead.state !== "ended" ? <OpenLead store={store} kind="issue" lead={lead} link />
-        : <span>{memberLeadWords(lead)}</span>}
-      {lead && waits(lead) && <span class="quiet">{memberLeadWords(lead)}</span>}
+      {live && row.open && <OpenLead store={store} kind="issue" lead={live} link />}
+      {row.words && <span class={row.open ? "quiet" : undefined}>{row.words}</span>}
     </div>
   );
 }

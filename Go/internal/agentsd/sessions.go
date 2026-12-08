@@ -831,12 +831,11 @@ func (d *Daemon) messageSessionCheckTarget(caller wire.UUID, target *wire.Agent,
 		starter := d.holderName(*target.StartedByAgent)
 		return "", true, refusedMessage(name + " was started by " + starter + ", and a session started by another session takes messages only from it. Send this to " + starter + ".")
 	}
-	if err := d.refuseToRun(target); err != nil {
-		msg := err.Error()
-		if e, ok := err.(*Error); ok {
-			msg = e.Message
+	for _, refusal := range []func(*wire.Agent) error{d.refuseToRun, d.movingRefusal} {
+		if err := refusal(target); err != nil {
+			_, msg := errMessage(err)
+			return "", true, refusedMessage(msg)
 		}
-		return "", true, refusedMessage(msg)
 	}
 	return "", false, nil
 }

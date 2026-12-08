@@ -32,6 +32,11 @@ struct EventsView: View {
     @State private var provider: String?
     @State private var type: String?
     @State private var topic: String?
+    @State private var localProblem: String?
+    @State private var busProblem: String?
+    @State private var olderProblems: [String] = []
+    @State private var readingOlder = false
+    @State private var retryCount = 0
 
     private var filter: EventFilter {
         EventFilter(scope: scope, groups: groups, provider: provider, type: type, topic: topic)
@@ -95,6 +100,23 @@ struct EventsView: View {
         }
     }
 
+    private struct ReadKey: Equatable {
+        let filter: EventFilter
+        let retryCount: Int
+    }
+
+    private func loadOlder(_ asked: EventFilter) async {
+        guard !readingOlder else { return }
+        readingOlder = true
+        defer { readingOlder = false }
+        let next = model.work.busNext
+        let bus = if let next { await model.refreshBusLog(asked, before: next) } else { nil as String? }
+        guard asked == filter else { return }
+        let local = await model.loadOlderEvents(filter: asked)
+        guard asked == filter else { return }
+        olderProblems = [local, bus].compactMap { $0 }
+    }
+
     private var events: some View {
         let shown = self.shown
         return HStack(spacing: 0) {
@@ -112,11 +134,26 @@ struct EventsView: View {
                         }
                         filters
                             .padding(.top, 20)
-                        if shown.events.isEmpty {
-                            Text(model.work.eventsLoaded ? emptyWords : "Loading…")
-                                .appText(.supporting)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 20)
+                        let failures = Set([localProblem, busProblem].compactMap { $0 } + olderProblems).sorted()
+                        if !failures.isEmpty {
+                            PaneBanner(tone: .failure, "Could not read events.", detail: failures.joined(separator: "\n")) {
+                                Button("Retry") {
+                                    if localProblem != nil || busProblem != nil {
+                                        retryCount += 1
+                                    } else {
+                                        Task { await loadOlder(filter) }
+                                    }
+                                }
+                                .disabled(readingOlder)
+                            }
+                            .padding(.top, 20)
+                        }
+                        if shown.events.isEmpty, failures.isEmpty {
+                            if model.work.eventsLoaded {
+                                ContentUnavailableView(emptyWords, icon: "clock")
+                            } else {
+                                WorkPlaceholderRows().padding(.top, 20)
+                            }
                         }
                         ForEach(shown.days, id: \.day) { day in
                             Text(EventDay.heading(for: day.day).uppercased())
@@ -136,8 +173,9 @@ struct EventsView: View {
                             }
                         }
                         if model.work.moreEventsAnywhere {
-                            Button("Show older") { Task { await model.loadOlderEvents() } }
-                                .buttonStyle(.plain)
+                            Button("Show more") { Task { await loadOlder(filter) } }
+                                .disabled(readingOlder)
+                                .paperLink()
                                 .appText(.fine)
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 20)
@@ -159,11 +197,11 @@ struct EventsView: View {
                         Button("\(newCount) new") {
                             withAnimation(ResponseMotion.response) { proxy.scrollTo(Self.top, anchor: .top) }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.paper)
                         .appText(.fine)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .paperRaised(in: Capsule())
+                        .paperRaised(in: Capsule()) // design-token-ignore pill-shadow: It floats over the list.
                         .padding(.top, 8)
                     }
                 }
@@ -176,15 +214,23 @@ struct EventsView: View {
                     .frame(width: 300)
             }
         }
-        .task(id: filter) {
-            await model.refreshEvents(filter)
+        .task(id: ReadKey(filter: filter, retryCount: retryCount)) {
+            let asked = filter
+            localProblem = nil
+            busProblem = nil
+            olderProblems = []
+            let problems = await model.refreshEvents(asked)
+            guard !Task.isCancelled else { return }
+            localProblem = problems.local
+            busProblem = problems.bus
             seenHead = model.work.recentEvents.first?.position ?? 0
             // Other machines' events come from the bus log, which tells no one when it
             // grows: read it again while the page is open (#4732).
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 if Task.isCancelled { break }
-                await model.refreshBusLog(filter)
+                let problem = await model.refreshBusLog(asked)
+                if !Task.isCancelled { busProblem = problem }
             }
         }
     }
@@ -213,9 +259,9 @@ struct EventsView: View {
                      openWorkflow: { model.showWorkflow(folder: $0, workflowID: $1) },
                      showsEnvelope: true)
                 .padding(.horizontal, 14)
-                .background(picked == event.position ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
+                .background { if picked == event.position { PaperSelectionRow(inset: Paper.Space.xs) } }
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .contextMenu {
             if let ref = event.ref {
                 Button("Copy Ref") { EventsView.copy(ref) }
@@ -272,10 +318,10 @@ struct EventsView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(on ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear), in: Capsule())
-                    .paperRaised(in: Capsule())
+                    .paperPill()
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
         }
     }
 
@@ -406,14 +452,14 @@ private struct WaitingNow: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .paperRowButton()
                         if agent.status.cancellable {
                             Button {
                                 Task { await model.cancelWait(of: agent.agentID) }
                             } label: {
                                 Image(icon: "xmark").glyph(.caption) // decorative glyph
                             }
-                            .buttonStyle(.plain)
+                            .paperIconButton()
                             .foregroundStyle(.secondary)
                             .help("End this wait. Nothing will start the agent again for it.")
                         }

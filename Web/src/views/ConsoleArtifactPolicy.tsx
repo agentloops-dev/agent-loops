@@ -8,21 +8,6 @@ import { CallFailed } from "../wire/link";
 import { LastUpdate } from "./LastUpdate";
 import { ask, MessageBanner } from "./MessageKinds";
 
-export function useArtifactPolicyFlag(store: Store, check: boolean, down: boolean): boolean {
-  const enabled = useSignal(false);
-  const changes = store.userScopeChanges.value;
-  useEffect(() => {
-    if (!check || down) return;
-    let active = true;
-    void store.link.call("user/settings", {}).then(({ artifactFeatures: flags }) => {
-      if (active) enabled.value = flags !== null && typeof flags === "object" &&
-        "artifacts" in flags && flags.artifacts === true;
-    }, () => { if (active) enabled.value = false; });
-    return () => { active = false; };
-  }, [store, check, down, changes]);
-  return check && enabled.value;
-}
-
 export function ArtifactPolicyPage({ store, down }: { store: Store; down: boolean }) {
   const scope = useSignal("project");
   const projects = useSignal<Project[]>();

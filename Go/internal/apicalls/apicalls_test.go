@@ -94,3 +94,38 @@ func TestTheMeterCountsByCallerAndLogsTheBudget(t *testing.T) {
 		t.Errorf("the count starts again: %q", again)
 	}
 }
+
+// Budgets is every budget the forge said, and none for a nil meter (#6179).
+func TestBudgetsAreWhatTheForgeSaid(t *testing.T) {
+	var none *Meter
+	if b := none.Budgets(); b != nil {
+		t.Fatalf("nil meter: %v", b)
+	}
+	m := New("github", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://api.github.com/graphql", nil)
+	res := &http.Response{StatusCode: 200, Header: http.Header{}}
+	res.Header.Set("X-RateLimit-Limit", "5000")
+	res.Header.Set("X-RateLimit-Remaining", "900")
+	res.Header.Set("X-RateLimit-Resource", "graphql")
+	m.record(req, res, time.Unix(1_800_000_000, 0))
+	b := m.Budgets()
+	if len(b) != 1 || b[0].Resource != "graphql" || b[0].Remaining != 900 || b[0].Limit != 5000 {
+		t.Fatalf("budgets %+v", b)
+	}
+}
+
+// The process's Budgets are its meters' (#6179).
+func TestProcessBudgetsAreItsMeters(t *testing.T) {
+	m := New("gitlab", nil)
+	res := &http.Response{StatusCode: 200, Header: http.Header{}}
+	res.Header.Set("RateLimit-Limit", "2000")
+	res.Header.Set("RateLimit-Remaining", "1999")
+	m.record(httptest.NewRequest(http.MethodGet, "https://gitlab.com/api/v4/x", nil), res, time.Now())
+	found := false
+	for _, b := range Budgets() {
+		found = found || (b.Limit == 2000 && b.Remaining == 1999)
+	}
+	if !found {
+		t.Fatalf("process budgets %+v", Budgets())
+	}
+}

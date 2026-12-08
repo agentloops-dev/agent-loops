@@ -43,7 +43,7 @@ func TestLineageFromLabelsHelpersAndArchive(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	parent := seeded(t, d, folder, nil)
 	child := seeded(t, d, folder, func(a *wire.Agent) {
 		a.StartedByAgent = &parent.ID
@@ -103,7 +103,7 @@ func TestLineageFromPREvents(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder, other := t.TempDir(), t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}, other: {"github", "someone/else"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}, other: {"github", "someone/else"}})
 	branch := "agents/7-fix"
 	onBranch := func(f string) wire.Agent {
 		return seeded(t, d, f, func(a *wire.Agent) {
@@ -137,7 +137,7 @@ func TestLineageWhenAPRMerges(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"gitlab", "group/sub/project"}}
+	setRepos(d, map[string]forgeRepo{folder: {"gitlab", "group/sub/project"}})
 	a := seeded(t, d, folder, func(a *wire.Agent) {
 		a.Labels = []wire.SessionLabel{{Value: "P#5", Owner: wire.SessionLabelOwnerAgent}}
 	})
@@ -223,4 +223,12 @@ func TestAFailedOriginReadIsNotKept(t *testing.T) {
 	if !kept {
 		t.Fatal("a folder with no origin was not kept")
 	}
+}
+
+// setRepos gives d the forge repo of each folder in repos, under the lock a background read of
+// the folders takes, so such a read that ends later keeps them (#7104).
+func setRepos(d *Daemon, repos map[string]forgeRepo) {
+	d.repoMu.Lock()
+	defer d.repoMu.Unlock()
+	d.repos = repos
 }

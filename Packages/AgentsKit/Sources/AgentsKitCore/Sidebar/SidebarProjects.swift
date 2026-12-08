@@ -9,7 +9,7 @@ import Observation
 /// (`Web/src/model/sidebar.ts`) is the same.
 public enum SidebarProjects {
     /// One group of the sidebar: a project's folders, the main one first.
-    public struct Group: Identifiable, Sendable {
+    public struct Group: Identifiable, Equatable, Sendable {
         /// The folder the group's row stands for: the one on this machine, or the first in
         /// the sidebar's order. Its fold, menu, pages and workflows are the group's.
         public let main: DaemonAPI.FolderSummary
@@ -134,6 +134,10 @@ public enum SidebarProjects {
 @Observable
 public final class ProjectNames {
     public private(set) var names: [String: String] = [:]
+    /// Every project's id, from the last read that worked; nil until one has (#8730).
+    public private(set) var ids: Set<String>?
+    /// Whether the last read failed (#8732): the names it had stay.
+    public private(set) var failed = false
 
     public init() {}
 
@@ -144,7 +148,12 @@ public final class ProjectNames {
     public func load(_ ids: Set<String>, from control: DaemonClient?) async {
         guard let control, !ids.isEmpty else { return }
         guard let list = try? await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
-                                                 returning: DaemonAPI.ProjectList.self) else { return }
+                                                 returning: DaemonAPI.ProjectList.self) else {
+            failed = true
+            return
+        }
+        failed = false
         names = Dictionary(list.projects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        self.ids = Set(list.projects.map(\.id))
     }
 }

@@ -46,7 +46,7 @@ struct ObjectCard<Preview: View, Notes: View>: View {
                     // A click on the preview opens too, unless the preview is live and takes its own.
                     if let open, tapAnywhere {
                         Button(action: open) { previewBox }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .help(openHelp ?? "")
                             .accessibilityHidden(true)
                     } else {
@@ -97,7 +97,7 @@ struct ObjectCard<Preview: View, Notes: View>: View {
         HStack(spacing: 6) {
             if let open {
                 Button(action: open) { words }
-                    .buttonStyle(.plain)
+                    .paperRowButton()
                     .help(openHelp ?? "")
                     .accessibilityLabel("\(title), \(detail)")
                     .accessibilityHint(openHelp ?? "")
@@ -120,7 +120,7 @@ struct ObjectCard<Preview: View, Notes: View>: View {
                         .accessibilityLabel(StripWords.moreActions)
                 }
                 .menuStyle(.button)
-                .buttonStyle(.plain)
+                .paperIconButton()
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(StripWords.moreActions)
@@ -131,7 +131,7 @@ struct ObjectCard<Preview: View, Notes: View>: View {
                         .frame(minWidth: 20, minHeight: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .paperIconButton()
                 .help(openHelp ?? "")
                 .accessibilityHidden(true)
             }

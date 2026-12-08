@@ -82,7 +82,7 @@ func TestLineageAsksEachGitHubIssueOnce(t *testing.T) {
 	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	folder := t.TempDir()
-	d.repos = map[string]forgeRepo{folder: {"github", "alexec/agents"}}
+	setRepos(d, map[string]forgeRepo{folder: {"github", "alexec/agents"}})
 	forge := &fakeParents{known: map[string]bool{"github:issue:alexec/agents#12": true, "github:issue:alexec/agents#7": true},
 		parents: map[string]string{"github:issue:alexec/agents#12": "github:issue:alexec/agents#1"}, asked: map[string]int{}}
 	d.issueLookup = forge.lookup
@@ -128,7 +128,7 @@ func TestLineageLinksEachIssueToItsParent(t *testing.T) {
 	defer d.Shutdown()
 	folder := t.TempDir()
 	repo := forgeRepo{"github", "alexec/agents"}
-	d.repos = map[string]forgeRepo{folder: repo}
+	setRepos(d, map[string]forgeRepo{folder: repo})
 	forge := &fakeParents{
 		known:    map[string]bool{"github:issue:alexec/agents#12": true, "github:issue:alexec/agents#1": true},
 		parents:  map[string]string{"github:issue:alexec/agents#12": "github:issue:alexec/agents#1"},

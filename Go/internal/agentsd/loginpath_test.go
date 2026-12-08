@@ -123,3 +123,41 @@ func TestSearchPathsDoesNotWaitForTheShellOnceStopped(t *testing.T) {
 		t.Fatalf("after the read: %v", dirs)
 	}
 }
+
+// A turn that still waits for the login environment must end when Shutdown stops it.
+func TestShutdownStopsATurnWaitingForTheLoginShell(t *testing.T) {
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	dir := t.TempDir()
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	searchPaths() // finish any earlier read before replacing the shell
+	shellPath.Lock()
+	oldShell := loginShellPath
+	loginShellPath = func(string) []string {
+		close(entered)
+		<-release
+		return nil
+	}
+	shellPath.key = ""
+	shellPath.Unlock()
+	defer func() {
+		close(release)
+		searchPaths()
+		shellPath.Lock()
+		loginShellPath, shellPath.key = oldShell, ""
+		shellPath.Unlock()
+	}()
+
+	c.call(t, 1, "agents/start", startParams(dir, "claude", nil))
+	select {
+	case <-entered:
+	case <-afterLimit(t):
+		t.Fatal("the turn did not read the login shell")
+	}
+	d.Shutdown()
+	if jobs := d.liveJobs(); len(jobs) != 0 {
+		t.Fatalf("jobs still running while the login shell is blocked: %v", jobs)
+	}
+}
