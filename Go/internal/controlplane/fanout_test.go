@@ -124,6 +124,20 @@ func TestFanOutSaysAnUnansweredMachineOnce(t *testing.T) {
 	}
 }
 
+// #8913: a cursor is the client's, and one with a negative count made mergeFanPages read before
+// the page's start and panic; it starts at the page's start.
+func TestFanOutTakesANegativeCountAsThePagesStart(t *testing.T) {
+	t.Parallel()
+	ask := func(host, page string) (fanPage[int], bool) {
+		return fanPage[int]{Items: []int{9, 7}}, true
+	}
+	cursor := encodeFanCursor(map[string]fanPlace{"a": {Took: -3}})
+	got, err := fanOut([]string{"a"}, cursor, 1, ask, func(a, b int) bool { return a > b })
+	if err != nil || len(got.Items) != 1 || got.Items[0].Item != 9 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
 // #5571: messages/conversationsAll merges by the newest message and says a connector's error
 // with its machine.
 func TestConversationsAllMergesMachines(t *testing.T) {

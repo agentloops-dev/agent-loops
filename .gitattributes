@@ -7,3 +7,6 @@ Go/wire/*_gen.go linguist-generated=true -diff
 # Pages made from per-entry files by scripts/docs-parts.py (#5386). On a merge conflict, run it again.
 docs/reference/integrations.md linguist-generated=true
 specs/071-web-remote/walks/parity.md linguist-generated=true
+
+# TLC configs (#8912).
+tla/*.cfg linguist-language=TLA

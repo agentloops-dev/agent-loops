@@ -1211,7 +1211,37 @@ func readEventWaitRequest(args map[string]json.RawMessage) (eventWaitRequest, er
 	if words := endedWaitWords(req.names, filters, req.wakeOn); words != "" {
 		return req, eventRefused(words)
 	}
+	if words := unnamedGrantWords(req.names, filters); words != "" {
+		return req, eventRefused(words)
+	}
 	return req, nil
+}
+
+// unnamedGrantWords is why a wait on lease.granted (or lease.*) that names no session in
+// agent is refused (#8927), or "": with resource alone it woke when the lease went to
+// another session, which still could not use it. lease_resource's own wait names the
+// session (linePattern); workflow triggers do not come here.
+func unnamedGrantWords(names []string, filters map[string][]string) string {
+	grant := ""
+	for _, n := range names {
+		if n := strings.ToLower(strings.TrimSpace(n)); n == "lease.granted" || n == "lease.*" {
+			grant = n
+			break
+		}
+	}
+	if grant == "" {
+		return ""
+	}
+	who := filters["agent"]
+	named := len(who) > 0
+	for _, v := range who {
+		named = named && strings.TrimSpace(v) != ""
+	}
+	if named {
+		return ""
+	}
+	return grant + ": Name your session ID in `agent`, e.g. where {\"agent\": \"<your session ID>\", \"resource\": \"build\"}. " +
+		"A resource alone also wakes on a grant to another session. lease_resource already waits for your own turn in line. Nothing is waiting."
 }
 
 // eventWaitPatterns is the pattern for each name of the wait, the names that are a

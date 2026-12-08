@@ -1293,32 +1293,32 @@ func TestOneWhereForTheAppsEventsAndAServersEvents(t *testing.T) {
 	// lease.granted with pr.merged, filtered by pr: pr goes to pr.merged, resource to
 	// lease.granted.
 	text, isErr := m.tool(10, "wait_for_event", map[string]any{"events": []string{"lease.granted", "pr.merged"},
-		"where": map[string]any{"pr": 5317, "resource": "build"}, "until_minutes": 5})
+		"where": map[string]any{"pr": 5317, "resource": "build", "agent": a.ID}, "until_minutes": 5})
 	if isErr || !strings.HasPrefix(text, "Subscribed to pr.merged on ci (pr 5317)") {
 		t.Fatal(text)
 	}
-	if f := filtersOf("lease.granted"); len(f) != 1 || f["resource"] != "build" {
+	if f := filtersOf("lease.granted"); len(f) != 2 || f["resource"] != "build" || f["agent"] != string(a.ID) {
 		t.Fatal(f)
 	}
 
 	// run.completed with lease.granted, filtered by branch and workflow: lease.granted
 	// leaves both to run.completed.
 	text, isErr = m.tool(11, "wait_for_event", map[string]any{"events": []string{"run.completed", "lease.granted"},
-		"where": map[string]any{"branch": "agents/x", "workflow": "CI"}, "until_minutes": 5})
+		"where": map[string]any{"branch": "agents/x", "workflow": "CI", "agent": a.ID}, "until_minutes": 5})
 	if isErr || !strings.HasPrefix(text, "Subscribed to run.completed on ci") || !strings.Contains(text, "agents/x") {
 		t.Fatal(text)
 	}
-	if f := filtersOf("lease.granted"); len(f) != 0 {
+	if f := filtersOf("lease.granted"); len(f) != 1 || f["agent"] != string(a.ID) {
 		t.Fatal(f)
 	}
 
 	// Two of the app's events: branch.moved takes branch, lease.granted resource.
 	text, isErr = m.tool(12, "wait_for_event", map[string]any{"events": []string{"lease.granted", "branch.moved"},
-		"where": map[string]any{"branch": "agents/x", "resource": "build"}, "until_minutes": 5})
+		"where": map[string]any{"branch": "agents/x", "resource": "build", "agent": a.ID}, "until_minutes": 5})
 	if isErr {
 		t.Fatal(text)
 	}
-	if f := filtersOf("lease.granted"); len(f) != 1 || f["resource"] != "build" {
+	if f := filtersOf("lease.granted"); len(f) != 2 || f["resource"] != "build" || f["agent"] != string(a.ID) {
 		t.Fatal(f)
 	}
 	if f := filtersOf("branch.moved"); len(f) != 1 || f["branch"] != "agents/x" {
@@ -1328,14 +1328,14 @@ func TestOneWhereForTheAppsEventsAndAServersEvents(t *testing.T) {
 	// A key that no event in the list takes is still refused, with what each takes.
 	for i, events := range [][]string{{"lease.granted", "pr.merged"}, {"lease.granted", "branch.moved"}} {
 		text, isErr = m.tool(20+i, "wait_for_event", map[string]any{"events": events,
-			"where": map[string]any{"resource": "build", "nope": 1}, "until_minutes": 5})
+			"where": map[string]any{"resource": "build", "agent": a.ID, "nope": 1}, "until_minutes": 5})
 		if !isErr || !strings.Contains(text, `"nope" is not one of its arguments`) {
 			t.Fatal(events, text)
 		}
 	}
 	// One event alone still refuses a key it does not take.
 	if text, isErr = m.tool(30, "wait_for_event", map[string]any{"events": "lease.granted",
-		"where": map[string]any{"pr": 5317}, "until_minutes": 5}); !isErr || !strings.Contains(text, `"pr" is not one of its arguments`) {
+		"where": map[string]any{"pr": 5317, "agent": a.ID}, "until_minutes": 5}); !isErr || !strings.Contains(text, `"pr" is not one of its arguments`) {
 		t.Fatal(text)
 	}
 }

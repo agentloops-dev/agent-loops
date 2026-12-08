@@ -584,51 +584,49 @@ private struct FolderWindowSidebar: View {
     private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
 
     var body: some View {
-        if hasRail {
-            // The top line, the section's list (a cross-fade when the section changes, no
-            // slide) and the foot line (#8564). New Session is the top line's +.
-            VStack(spacing: 0) {
-                SectionListTop(window: window)
-                // Search in Sessions, under the top line (#8564); the other sections get theirs with #8739.
-                if window.section == .sessions {
-                    SectionSearchField(query: $query)
-                }
-                Group {
+        Group {
+            if hasRail {
+                // The top line, the section's list (a cross-fade when the section changes, no
+                // slide) and the foot line (#8564). New Session is the top line's +.
+                VStack(spacing: 0) {
+                    SectionListTop(window: window)
+                    // Search in Sessions, under the top line (#8564); the other sections get theirs with #8739.
                     if window.section == .sessions {
-                        sessions
-                    } else {
-                        SectionPagesList(window: window, folders: folders)
+                        SectionSearchField(query: $query)
                     }
-                }
-                .id(window.section)
-                .transition(.opacity)
-                .frame(maxHeight: .infinity)
-                SectionListFoot(folders: folders)
-            }
-            .background(Paper.sidebar)
-        } else {
-            sessions
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    HStack {
-                        // A cog with no words (#8908); the menu item has the key, the help tag shows it.
-                        Button {
-                            window.requests.projectSettings = .general
-                        } label: {
-                            Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
+                    Group {
+                        if window.section == .sessions {
+                            sessions
+                        } else {
+                            SectionPagesList(window: window, folders: folders)
                         }
-                        .paperIconButton()
-                        .help(ProjectSettingsWords.footerHelp)
-                        Spacer()
                     }
-                    .appText(.supporting)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .overlay(alignment: .top) { Divider() }
+                    .id(window.section)
+                    .transition(.opacity)
+                    .frame(maxHeight: .infinity)
+                    SectionListFoot(folders: folders)
                 }
+                .background(Paper.sidebar)
+            } else {
+                // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
+                // list draws its rows over its inset, so the last rows showed through Project Settings.
+                VStack(spacing: 0) {
+                    sessions
+                    settingsFooter
+                }
+                .background(Paper.sidebar)
                 .toolbar {
                     ToolbarItem { FolderNewSessionButton(window: window) }
                         .paperToolbarBackground()
                 }
+            }
+        }
+        .onAppear { folds.set(summary.key, open: true) }
+        .onChange(of: picked) { _, picks in
+            if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }
+        }
+        .onChange(of: window.pick, initial: true) { _, pick in
+            if let pick, !picked.contains(pick) { picked = [pick] }
         }
     }
 
@@ -653,13 +651,25 @@ private struct FolderWindowSidebar: View {
         .environment(\.sidebarRowSize, .small)
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
-        .onAppear { folds.set(summary.key, open: true) }
-        .onChange(of: picked) { _, picks in
-            if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }
+    }
+
+    /// Project Settings, at the foot of the sidebar on its own solid ground (#8891).
+    private var settingsFooter: some View {
+        HStack {
+            // A cog with no words (#8908); the menu item has the key, the help tag shows it.
+            Button {
+                window.requests.projectSettings = .general
+            } label: {
+                Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
+            }
+            .paperIconButton()
+            .help(ProjectSettingsWords.footerHelp)
+            Spacer()
         }
-        .onChange(of: window.pick, initial: true) { _, pick in
-            if let pick, !picked.contains(pick) { picked = [pick] }
-        }
+        .appText(.supporting)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
