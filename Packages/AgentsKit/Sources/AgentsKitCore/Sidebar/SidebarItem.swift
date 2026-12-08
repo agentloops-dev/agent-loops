@@ -78,4 +78,7 @@ public enum SidebarItem: Hashable, Sendable {
     /// A change waiting for an OK, on its Review page (#1472), by its `Approval.id`, from
     /// its row under Needs You or Review… on its card.
     case review(String, in: FolderKey)
+    /// A card of Needs you in a project window's Sessions (#8951), by its id: picked with ↑ ↓
+    /// as a row is, so ⌘↩ and Delete can press it. It opens no page. The Mac window's only.
+    case card(String)
 }

@@ -34,6 +34,10 @@ final class FolderWindowState {
     /// The words in the rail's search field (#8739): kept when the section changes, so a
     /// click on another section that matches shows it with the same search.
     var search = ""
+    /// The Needs you card whose primary ⌘↩ pressed (#8951), until the card has opened what it holds.
+    var pressedCard: String?
+    /// The Notice dismissed last here, while its toast offers Undo (#8951).
+    var cardUndo: CardUndo?
     /// Its own inspector, kept for this folder's window (Alex, #1089).
     let frame: SidebarFrame
     let terminal = FolderTerminalFrame()
@@ -444,6 +448,9 @@ struct FolderWindowColumns: View {
                 VStack(spacing: 0) {
                     detail(inPaneOf: pane.size.width)
                         .frame(maxHeight: .infinity)
+                        // "Dismissed." with Undo, after a Needs you card (#8951).
+                        .overlay(alignment: .bottom) { CardUndoToast(window: window) }
+                        .animation(ResponseMotion.response, value: window.cardUndo?.id)
                     if window.terminal.isOpen, summary.exists {
                         FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
                     }
@@ -628,11 +635,21 @@ private struct FolderWindowSidebar: View {
         }
         .onAppear { folds.set(summary.key, open: true) }
         .onChange(of: picked) { _, picks in
-            if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }
+            // A Needs you card (#8951) is picked for the keys; the page stays as it was.
+            if picks.count == 1, let pick = picks.first, window.pick != pick {
+                if case .card = pick { return }
+                window.pick = pick
+            }
         }
         .onChange(of: window.pick, initial: true) { _, pick in
             if let pick, !picked.contains(pick) { picked = [pick] }
         }
+    }
+
+    /// The one Needs you card picked in the list (#8951), while it is on show.
+    private var pickedCard: NeedsYouCard? {
+        guard picked.count == 1, case .card(let id)? = picked.first else { return nil }
+        return NeedsYouCard.all(in: model, showsOffer: showsOffer).first { $0.id == id }
     }
 
     /// Its sessions: the cards, the smart groups and the project's folders.
@@ -663,6 +680,17 @@ private struct FolderWindowSidebar: View {
                   let request = model.work.laterRequest(askedBy: id) else { return .ignored }
             Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
             return .handled
+        }
+        // ⌘↩ presses the picked card's primary, and Delete dismisses a picked Notice (#8951).
+        .onKeyPress(.return, phases: .down) { press in
+            guard hasRail, press.modifiers == .command, let card = pickedCard, card.kind.takesCommandReturn else {
+                return .ignored
+            }
+            model.pressPrimary(of: card, in: window)
+            return .handled
+        }
+        .onDeleteCommand {
+            if hasRail, let card = pickedCard { model.dismissPicked(card, in: window) }
         }
         .listStyle(.sidebar)
         .focused($listFocused)
