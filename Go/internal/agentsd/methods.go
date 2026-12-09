@@ -141,6 +141,8 @@ func (d *Daemon) register() {
 	d.checkRecordsInProject()
 	// And of the methods that name a session (#8958).
 	d.checkSessionsInProject()
+	// And those that name a folder (#8957).
+	d.checkFoldersInProject()
 }
 
 // registerQuestionsAndRuntimes serves questions and runtime calls.
@@ -179,7 +181,7 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 // registerAgentCalls serves folders/list, folders/add and the agents/ calls.
 func (d *Daemon) registerAgentCalls() {
 	On(d, wire.CallFoldersList, func(ctx context.Context, c *Client, r wire.FoldersListRequest) ([]wire.FolderSummary, error) {
-		return d.foldersOf(r.IncludeArchived, projectAsked(r.Project)), nil
+		return d.foldersList(r), nil
 	})
 	On(d, wire.CallFoldersAdd, func(ctx context.Context, c *Client, r wire.AddFolderRequest) (wire.FolderSummary, error) {
 		// The project picked in the Add Folder sheet (#2671), written as the folder is added,
@@ -313,6 +315,30 @@ func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
 // foldersOf is folders, only those of project when it is not "" (#8955): a folder of
 // another project is not summed.
 func (d *Daemon) foldersOf(includeArchived bool, project string) []wire.FolderSummary {
+	if project == "" {
+		return d.foldersWhere(includeArchived, nil)
+	}
+	return d.foldersWhere(includeArchived, func(f string) bool { return projectOfFolder(f) == project })
+}
+
+// foldersList is folders/list: a project's folders, or with unassigned the folders in no
+// project, so that Settings can repair them (#8957); with neither, every folder.
+func (d *Daemon) foldersList(r wire.FoldersListRequest) []wire.FolderSummary {
+	if r.Unassigned != nil && *r.Unassigned {
+		return d.unassignedFolders(r.IncludeArchived)
+	}
+	return d.foldersOf(r.IncludeArchived, projectAsked(r.Project))
+}
+
+// unassignedFolders is folders/list {unassigned} (#8957): only the folders in no project, whose
+// .agents/folder.json cannot be read or names no valid project id, so that Settings can repair
+// them. A list for a project never has them.
+func (d *Daemon) unassignedFolders(includeArchived bool) []wire.FolderSummary {
+	return d.foldersWhere(includeArchived, func(f string) bool { return projectOfFolder(f) == "" })
+}
+
+// foldersWhere is folders, only those keep keeps when it is not nil.
+func (d *Daemon) foldersWhere(includeArchived bool, keep func(folder string) bool) []wire.FolderSummary {
 	records := map[string]wire.Folder{}
 	for _, p := range d.Store.Folders() {
 		records[store.FolderPath(p.Folder)] = p
@@ -326,7 +352,7 @@ func (d *Daemon) foldersOf(includeArchived bool, project string) []wire.FolderSu
 	}
 	var out []wire.FolderSummary
 	for f := range folders {
-		if project != "" && projectOfFolder(f) != project {
+		if keep != nil && !keep(f) {
 			continue
 		}
 		// Each folder's live records, and its archived ones as the store keeps them summed
