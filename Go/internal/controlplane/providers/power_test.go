@@ -16,6 +16,34 @@ func powerWords(cs []wire.MachinePowerChange) string {
 	return out
 }
 
+func TestPowerListDuringStartDoesNotCountAStop(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.add()
+	const workspace = "agents-devbox"
+	other := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
+	t.Cleanup(other.Stop)
+	listed := []MachineInfo{{ID: workspace, State: "stopped"}, {ID: "scratch-1", State: "running"}}
+	key := h.providers.callPower(id, workspace, 1)
+	if key != 1 {
+		t.Fatalf("start change key = %d, want 1", key)
+	}
+	during := time.Now()
+	other.seePower(id, listed, during)
+	if got := powerWords(other.powerOf(id, workspace)); got != "1 started;" {
+		t.Fatalf("power changes while starting = %q, want one start", got)
+	}
+	h.providers.finishPower(id, workspace, key, false)
+	other.seePower(id, listed, during)
+	if got := powerWords(other.powerOf(id, workspace)); got != "1 started;" {
+		t.Fatalf("power changes after the late list = %q, want one start", got)
+	}
+	other.seePower(id, listed, time.Now())
+	if got := powerWords(other.powerOf(id, workspace)); got != "1 started;2 stopped;" {
+		t.Fatalf("power changes after the fresh list = %q, want one start and one stop", got)
+	}
+}
+
 // #9032 (tla/MachinePower.tla, MachinePowerFixed): each start and each stop of a machine is one
 // power change with one key, whoever made it and whichever copy of the control plane saw it,
 // also after a restart. A start that joins one under way makes none, a start that ends
