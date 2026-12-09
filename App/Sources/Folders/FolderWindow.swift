@@ -342,6 +342,9 @@ struct FolderWindowColumns: View {
     @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
     /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
     @State private var toastLift: CGFloat = 0
+    /// The window is under 1060 pt (#8748): with `chat-sharpened`, the inspector opens over the
+    /// chat rather than beside it.
+    @State private var inspectorOver = false
     /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
     @State private var startInNarrow = false
 
@@ -350,6 +353,7 @@ struct FolderWindowColumns: View {
 
     var body: some View {
         railed(split)
+        .onGeometryChange(for: Bool.self) { InspectorPlace.isOver(windowWidth: Double($0.size.width)) } action: { inspectorOver = $0 }
         .environment(window.frame)
         .environment(window.terminal)
         .environment(window.requests)
@@ -523,6 +527,8 @@ struct FolderWindowColumns: View {
         return key
     }
 
+    /// The inspector opens over the chat (#8748): `chat-sharpened`, and a window under 1060 pt.
+    private var overChat: Bool { inspectorOver && model.flags.isOn(.chatSharpened) }
     /// Start in (#8746): a project's window, its folders on every machine. From its own group,
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
@@ -538,9 +544,21 @@ struct FolderWindowColumns: View {
                 HStack(spacing: 0) {
                     ChatView()
                         .frame(maxWidth: .infinity)
-                    if window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
+                    if !overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
                         SidebarView(windowWidth: width)
                             .transition(.move(edge: .trailing))
+                    }
+                }
+                // Under 1060 pt (#8748): over the chat at level 1; Esc puts it away.
+                .overlay(alignment: .trailing) {
+                    if overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
+                        AboveAppKit {
+                            SidebarView(windowWidth: width)
+                                .onExitCommand { window.frame.isOpen = false }
+                        }
+                        .frame(width: SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8)
+                        .paperShadow(.floating)
+                        .transition(.move(edge: .trailing))
                     }
                 }
                 .environment(\.poppedChat, chat)

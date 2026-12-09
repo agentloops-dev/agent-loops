@@ -14,6 +14,8 @@ struct SidebarView: View {
     /// A folder's window shows its own session here, not the main window's (#1089).
     @Environment(\.poppedChat) private var popped
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
+    /// The inspector on the approved design (#8748, epic #8741): `chat-sharpened`.
+    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
     private var panes: [SidebarPane] {
@@ -34,12 +36,19 @@ struct SidebarView: View {
                 .frame(width: SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth))
         }
         .background(Paper.ground)
+        .environment(\.chatSharpened, sharpenedOn)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(InspectorWords.name)
     }
 
     @ViewBuilder
     private var content: some View {
         VStack(spacing: 0) {
-            header
+            if sharpenedOn {
+                InspectorPaneRow(panes: panes, rail: model.flags.isOn(.sectionRail))
+            } else {
+                header
+            }
             Divider()
             if let agent {
                 pane(for: agent)
@@ -171,6 +180,58 @@ struct SidebarView: View {
     }
 }
 
+/// The approved pane row (#8582, #8748): 44 high, an icon-only button of 30 × 28 (icon 16) per
+/// pane with its name and a help tag with its key, the chosen one on `selection` with a 2 pt
+/// accent line under it, and Hide Inspector at the right. A pane whose flag is off is not in it.
+/// VoiceOver reads it as a tab group: "Changes, tab 2 of 8, selected".
+private struct InspectorPaneRow: View {
+    @Environment(SidebarFrame.self) private var frame
+    let panes: [SidebarPane]
+    /// The section rail is on, so the keys are ⌥⌘1… and ⌥⌘0 (#8740).
+    let rail: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            HStack(spacing: 2) {
+                ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
+                    tab(pane, at: index)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Panes")
+            Spacer(minLength: Paper.Space.s)
+            Button(InspectorWords.hide, icon: "sidebar.trailing") { frame.isOpen = false }
+                .labelStyle(.iconOnly)
+                .paperIconButton()
+                .help("\(InspectorWords.hide) (\(MenuKeys.inspector(rail: rail).glyphs))")
+        }
+        .padding(.horizontal, Paper.Space.s)
+        .frame(height: 44)
+    }
+
+    private func tab(_ pane: SidebarPane, at index: Int) -> some View {
+        let chosen = frame.pane == pane
+        return Button {
+            frame.pane = pane
+        } label: {
+            Image(icon: pane.symbol)
+                .frame(width: 18, height: 16)
+        }
+        // `selection` and the accent icon when chosen (#8585), and the 2 pt accent line under it.
+        .paperIconButton(isOn: chosen)
+        .overlay(alignment: .bottom) {
+            if chosen {
+                Rectangle().fill(Paper.accent).frame(height: 2).padding(.horizontal, 4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(MenuKeys.pane(at: index, rail: rail).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
+        .accessibilityLabel(pane.title)
+        .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count))
+        .accessibilityAddTraits(chosen ? [.isSelected] : [])
+    }
+}
+
 /// What the sidebar says when there is no agent to show. Not five blank panes (FR-007).
 private struct NoAgent: View {
     var body: some View {
@@ -227,6 +288,7 @@ private struct ResizeHandle: View {
 struct SidebarToggle: View {
     @Environment(SidebarFrame.self) private var frame
     @Environment(AppModel.self) private var model
+    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
 
     private var fits: Bool { SidebarFrame.fits(inWindowOf: frame.windowWidth) }
 
@@ -239,7 +301,8 @@ struct SidebarToggle: View {
         }
         .disabled(!fits && !frame.isOpen)
         .help(fits
-              ? (frame.isOpen ? "Hide inspector" : "Show inspector")
+              ? (sharpenedOn ? (frame.isOpen ? InspectorWords.hide : InspectorWords.show)
+                             : (frame.isOpen ? "Hide inspector" : "Show inspector"))
                 + " (\(MenuKeys.inspector(rail: model.flags.isOn(.sectionRail)).glyphs))"
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
         .paperToolbarButton(isOn: frame.isOpen)
