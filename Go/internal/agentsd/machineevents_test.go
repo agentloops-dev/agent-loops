@@ -64,6 +64,102 @@ func TestLifecycleChangesMadeStartedStoppedDeleted(t *testing.T) {
 	}
 }
 
+// A provider state of terminated is deleted, with the machine's id, and nothing follows
+// it (#9033). The caller's deleted and the watcher's deleted are the same id.
+func TestTerminatedRaisesDeletedAndNothingAfter(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)
+	window := "2026-12-06T10:05:00Z"
+	machine := func(state string) map[string]machineSeen {
+		return map[string]machineSeen{
+			"p/1": {id: "1", name: "box-1", provider: "DO", state: state, host: "box-1"},
+		}
+	}
+	withSetup := machine("terminated")
+	row := withSetup["p/1"]
+	row.setup = &wire.MachineSetup{StartedAt: wire.DateOf(at), Steps: []wire.MachineSetupStep{
+		{ID: wire.MachineSetupStepIDInstall, State: wire.MachineSetupStateFailed, Error: new("gone")},
+	}}
+	withSetup["p/1"] = row
+
+	keys := map[string]int64{}
+	// running, then terminated: deleted, not stopped, and not the set-up that failed with it.
+	got := lifecycleChanges(machine("running"), withSetup, keys, at)
+	sameLifecycle(t, got, "machine.deleted box-1 1")
+	if got[0].details["by"] != "provider" || got[0].details["id"] != "1" || got[0].details["host"] != "box-1" {
+		t.Fatalf("deleted details %v", got[0].details)
+	}
+	// Still terminated: the same deleted, so the log keeps one.
+	sameLifecycle(t, lifecycleChanges(machine("terminated"), machine("Terminated"), keys, at), "machine.deleted box-1 1")
+	// A later state raises nothing. deleted is the last event.
+	if later := lifecycleChanges(machine("terminated"), machine("stopped"), keys, at); len(later) != 0 {
+		t.Fatalf("stopped after terminated gave %q", lifecycleNames(later))
+	}
+	if later := lifecycleChanges(machine("terminated"), machine("running"), keys, at); len(later) != 0 {
+		t.Fatalf("started after terminated gave %q", lifecycleNames(later))
+	}
+	// It leaves the list: deleted again, the same id.
+	sameLifecycle(t, lifecycleChanges(machine("terminated"), map[string]machineSeen{}, keys, at), "machine.deleted box-1 1")
+	// Stopped, then terminated, is deleted. A real stop is still a stop.
+	sameLifecycle(t, lifecycleChanges(machine("stopped"), machine("terminated"), keys, at), "machine.deleted box-1 1")
+	sameLifecycle(t, lifecycleChanges(map[string]machineSeen{}, machine("terminated"), keys, at), "machine.deleted box-1 1")
+	sameLifecycle(t, lifecycleChanges(machine("running"), machine("stopped"), keys, at), "machine.stopped box-1 "+window)
+
+	// A power change while it is terminated is not a stop, and one after that is not raised.
+	powered := machine("terminated")
+	row = powered["p/1"]
+	row.power = []wire.MachinePowerChange{{Key: 4, Type: "stopped"}, {Key: 5, Type: "started"}}
+	powered["p/1"] = row
+	keys = map[string]int64{"p/1": 3}
+	sameLifecycle(t, lifecycleChanges(machine("running"), powered, keys, at), "machine.deleted box-1 1")
+	if keys["p/1"] != 5 {
+		t.Fatalf("power key %d, want 5", keys["p/1"])
+	}
+	again := machine("running")
+	row = again["p/1"]
+	row.power = []wire.MachinePowerChange{{Key: 4, Type: "stopped"}, {Key: 5, Type: "started"}, {Key: 6, Type: "stopped"}}
+	again["p/1"] = row
+	if later := lifecycleChanges(powered, again, keys, at); len(later) != 0 {
+		t.Fatalf("a change after terminated gave %q", lifecycleNames(later))
+	}
+	if keys["p/1"] != 6 {
+		t.Fatalf("power key %d, want 6", keys["p/1"])
+	}
+}
+
+// The caller raises deleted, then the watcher sees terminated: one deleted, and no stopped.
+func TestWatcherSeesTerminatedAfterTheCallerDeleted(t *testing.T) {
+	t.Parallel()
+	d, err := New(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Shutdown)
+	at := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)
+	d.raiseMachineByAgent("", machineDeleted, "box-1", "1", "An agent deleted box-1.", map[string]string{"id": "1"})
+	was := map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1"}}
+	seen := map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "terminated", host: "box-1"}}
+	for _, c := range lifecycleChanges(was, seen, map[string]int64{}, at) {
+		d.raiseMachineChange(c)
+	}
+	if n := len(d.eventsNamed(machineStopped)); n != 0 {
+		t.Fatalf("stopped events: %d", n)
+	}
+	events := d.eventsNamed(machineDeleted)
+	if len(events) != 1 || events[0].ID == nil || *events[0].ID != machineEventID(machineDeleted, "box-1", "1") {
+		t.Fatalf("deleted %+v", events)
+	}
+	for _, c := range lifecycleChanges(seen, map[string]machineSeen{}, map[string]int64{}, at) {
+		d.raiseMachineChange(c)
+	}
+	if n := len(d.eventsNamed(machineDeleted)); n != 1 {
+		t.Fatalf("deleted events after it left the list: %d", n)
+	}
+	if n := len(d.eventsNamed(machineStopped)); n != 0 {
+		t.Fatalf("stopped events after it left the list: %d", n)
+	}
+}
+
 func TestLifecycleChangesSetUp(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
@@ -108,7 +204,9 @@ func TestLifecycleChangesSetUp(t *testing.T) {
 
 func TestMachinePower(t *testing.T) {
 	t.Parallel()
-	for state, want := range map[string]int{"running": 1, "Starting": 1, "stopped": -1, "stopping": -1, "failed": 0, "": 0} {
+	for state, want := range map[string]int{
+		"running": 1, "Starting": 1, "stopped": -1, "stopping": -1, "failed": 0, "": 0, "terminated": 0, "Terminated": 0,
+	} {
 		if got := machinePower(state); got != want {
 			t.Errorf("machinePower(%q) = %d, want %d", state, got, want)
 		}
@@ -297,10 +395,10 @@ func TestPowerChangesGiveOneEventEachAcrossLooksAndHolders(t *testing.T) {
 	fresh := map[string]machineSeen{"p/1": now["p/1"], "p/2": {id: "2", name: "box-2", provider: "DO", state: "stopped",
 		power: []wire.MachinePowerChange{stopped(9)}}}
 	sameLifecycle(t, lifecycleChanges(now, fresh, next, at), "machine.created box-2 2", "machine.stopped box-2 power-9")
-	// A machine being deleted raises no stop: its deleted covers it.
+	// A machine being deleted raises deleted, not the stops and starts while it terminates (#9033).
 	going := map[string]machineSeen{"p/1": now["p/1"], "p/2": {id: "2", name: "box-2", provider: "DO", state: "terminated",
 		power: []wire.MachinePowerChange{stopped(9), started(10), stopped(11)}}}
-	sameLifecycle(t, lifecycleChanges(fresh, going, next, at))
+	sameLifecycle(t, lifecycleChanges(fresh, going, next, at), "machine.deleted box-2 2")
 	// A machine no longer listed goes from the keys.
 	if lifecycleChanges(going, look("stopped", stopped(8)), next, at); len(next) != 1 {
 		t.Fatalf("keys %v", next)
