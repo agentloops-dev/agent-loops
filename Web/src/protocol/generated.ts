@@ -15627,9 +15627,9 @@ export interface ReadTokenRevoke {
 
 /**
  * Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle`
- * upload, moves `branches` forward only, checks out `checkout`, sets `origin`, applies the `patch`
- * upload (uncommitted changes), and adds the folder as a folder. It stops, and changes nothing,
- * when the host has changes or commits of its own.
+ * upload, moves `branches` forward only, checks out `checkout`, sets `origin`, and applies the
+ * `patch` upload (uncommitted changes). It stops, and changes nothing, when the host has changes or
+ * commits of its own.
  */
 export interface ReceiveRequest {
   /**
@@ -15643,6 +15643,11 @@ export interface ReceiveRequest {
   patch?: UUID;
   branches: SentBranch[];
   checkout: string;
+  /**
+   * Prepare the checkout for a session without adding it to the machine's folders. When omitted or
+   * false, add the folder.
+   */
+  sessionOnly?: boolean;
   origin?: string;
   /**
    * The folders/receiveSeed (#7119) whose commits a new folder starts from. Needs folders.seed/1,
@@ -23898,7 +23903,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ReadTokenMade: { required: ["token", "value", "url"], optional: [] },
   ReadTokenMake: { required: ["name"], optional: [] },
   ReadTokenRevoke: { required: ["id"], optional: [] },
-  ReceiveRequest: { required: ["folder", "branches", "checkout"], optional: ["project", "bundle", "patch", "origin", "seed"] },
+  ReceiveRequest: { required: ["folder", "branches", "checkout"], optional: ["project", "bundle", "patch", "sessionOnly", "origin", "seed"] },
   ReceiveSeed: { required: ["finished", "done", "heads"], optional: ["problem"] },
   ReceiveSeedRequest: { required: ["seed", "folder", "origin"], optional: ["project", "stop"] },
   ReceiveState: { required: ["folder", "exists", "repository", "ownChanges", "heads"], optional: [] },

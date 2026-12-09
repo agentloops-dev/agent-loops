@@ -255,7 +255,7 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 	}
 	if _, err := d.packThere(asker, order.machine,
 		wire.SendPackRequest{Folder: store.PathURL(b.path), Branches: []string{b.branch}, LeavingOut: b.heads, IncludeChanges: true},
-		wire.ReceiveRequest{Folder: order.folder, Checkout: b.branch, Origin: b.origin}, func(done, total int64) {
+		wire.ReceiveRequest{Folder: order.folder, Checkout: b.branch, Origin: b.origin, SessionOnly: new(true)}, func(done, total int64) {
 			d.moveChanged(m, func(n *wire.MoveNotification) { n.Sent, n.Total = done, total })
 		}); err != nil {
 		return err

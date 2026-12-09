@@ -352,6 +352,15 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 	if here.Store.Agent(a.ID) != nil || there.Store.Agent(a.ID) == nil {
 		t.Fatal("the session did not move")
 	}
+	if len(there.Store.Folders()) != 0 || len(there.folders(true)) != 0 || len(there.folderPaths()) != 0 {
+		t.Fatal("the session checkout appeared in the folder list")
+	}
+	if _, ok := there.summaryFor(folder); ok {
+		t.Fatal("the session checkout has a folder summary")
+	}
+	if len(there.joined().Folders) != 0 || projectOfFolder(folder) != "" {
+		t.Fatal("the session checkout joined a project")
+	}
 	if b, _ := os.ReadFile(filepath.Join(folder, "notes.txt")); string(b) != "not committed\n" {
 		t.Fatalf("notes.txt there: %q", b)
 	}
@@ -377,6 +386,14 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 	}
 	if len(steps()) != before {
 		t.Fatal(steps())
+	}
+
+	// An explicit add still registers the checkout and gives it a project.
+	added, err := there.addFolder(store.FolderURL(folder))
+	must(t, err)
+	if len(there.Store.Folders()) != 1 || len(there.folders(true)) != 1 ||
+		len(there.folderPaths()) != 1 || len(there.joined().Folders) != 1 || projectOfFolder(folder) == "" {
+		t.Fatalf("the explicit add did not register the checkout: %+v", added)
 	}
 }
 
