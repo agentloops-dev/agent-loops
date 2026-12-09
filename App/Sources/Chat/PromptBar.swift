@@ -18,7 +18,7 @@ struct PromptBar: View {
     @Environment(\.windowFolder) private var windowFolder
     /// Start in (#8746): in a project's window, the new session's folder pill.
     @Environment(\.startIn) private var startIn
-    /// Behind, its folder's summary at most once a second (#8946).
+    /// Behind, its folder's summary at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
     @Environment(\.openSettings) private var openSettings

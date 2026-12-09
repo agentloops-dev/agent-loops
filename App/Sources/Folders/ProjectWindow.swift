@@ -37,12 +37,12 @@ struct ProjectWindow: View {
     /// The rail's section on show (#8564), kept with the window (#8557).
     @SceneStorage("projectWindow.section") private var storedSection = ""
     /// How often its rows take their sessions' changes (#8946): live while it is in front,
-    /// at most once a second behind, so 12 busy windows do not each draw every line.
+    /// at most once every 3 s behind, so 12 busy windows do not each draw every line.
     @State private var pace: SessionPace?
 
     /// The project's folders, the one on this Mac first, in the sidebar's order: its own
     /// observed group, so a change in another project does not draw this window again (#8883).
-    /// Behind, taken at most once a second (#8946): its folders' summaries change with
+    /// Behind, taken at most once every 3 s (#8946): its folders' summaries change with
     /// each line their sessions write.
     private var group: SidebarProjects.Group? {
         guard let key else { return nil }
