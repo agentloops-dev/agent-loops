@@ -357,9 +357,11 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 			return id, err
 		}
 	}
-	// Auto picks the runtime, and the shared words become the runtime's own settings
-	// (#2658), before anything else reads them.
-	if by.agent != nil && by.replaces == nil {
+	// A helper takes its starter's request answers before Auto picks a runtime (#2658).
+	// A session started from another machine already carries those answers (#2887): the
+	// starter is not on this machine, and a miss on Auto would force Request cards over
+	// what was sent (#8965).
+	if by.agent != nil && by.replaces == nil && r.StartedFrom == nil {
 		starter := d.Store.Agent(*by.agent)
 		d.helperRequests(&r, starter)
 		d.inheritRequests(&r, starter)

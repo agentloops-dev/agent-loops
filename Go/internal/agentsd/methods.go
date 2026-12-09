@@ -196,9 +196,12 @@ func (d *Daemon) registerAgentCalls() {
 		return d.agentsList(r)
 	})
 	On(d, wire.CallAgentsStart, func(ctx context.Context, c *Client, r wire.StartRequest) (wire.UUID, error) {
-		// An agent on another machine asked for it (#2887): its labels are an agent's.
+		// An agent on another machine asked for it (#2887): its labels are an agent's, and
+		// the starter's id stays on the session so the sidebar can put it under that session
+		// (#8965). The starter itself is not on this machine.
 		if r.StartedFrom != nil {
-			id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent, actor: c.actor()})
+			starter := r.StartedFrom.Agent
+			id, err := d.startFor(r, startedBy{agent: &starter, owner: wire.SessionLabelOwnerAgent, actor: c.actor()})
 			if err == nil {
 				d.noteStartedHere(id, *r.StartedFrom)
 			}
