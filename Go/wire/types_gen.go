@@ -18823,6 +18823,9 @@ type ShellAttachResponse struct {
 
 	// True when the host puts shell/input in order by stream and seq (#7147). Left out by an older host, which must be sent one input at a time.
 	Ordered *bool `json:"ordered,omitzero"`
+
+	// The name of the shell the host started (#9029), such as zsh, bash or fish: a client that runs a command from a reply asks it for the command's exit status in that shell's words. Left out by an older host.
+	Program *string `json:"program,omitzero"`
 }
 
 type ShellInputRequest struct {
