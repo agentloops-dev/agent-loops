@@ -411,6 +411,8 @@ struct FolderWindowColumns: View {
                 content
                     .overlay(alignment: .leading) { listOverPage }
             }
+            // Over the list's top too: the window's buttons are wider than the rail (#9005).
+            .overlay(alignment: .topLeading) { SectionRailTitleBand() }
             .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
             // A pick from outside the list (a notification, a menu, a link) shows its section;
             // any pick puts the list over the page away.
