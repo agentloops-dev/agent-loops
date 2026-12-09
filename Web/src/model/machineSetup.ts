@@ -58,6 +58,12 @@ export function failedStep(setup: MachineSetup): MachineSetupStep | undefined {
   return setup.steps.find((s) => s.state === "failed");
 }
 
+/** The step that said nothing for 30 minutes (#9034), if one is stuck: it still runs, so it is not an end, and Retry
+ * runs it again. */
+export function stuckStep(setup: MachineSetup): MachineSetupStep | undefined {
+  return setup.steps.find((s) => s.state === "running" && s.stuckSince !== undefined);
+}
+
 /** Whether it still sets itself up or stopped on a failure; false once it is ready. */
 export function isSettingUp(setup: MachineSetup | undefined): boolean {
   return !!setup && !isReady(setup);
@@ -87,12 +93,15 @@ export function duration(seconds: number): string {
 
 const seconds = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 1000;
 
-/** The chip in the page's header: *Setting up · 7 of 8*, *Ready · 3 min 42 s*, *Set-up failed · step 6 of 8*. */
+/** The chip in the page's header: *Setting up · 7 of 8*, *Ready · 3 min 42 s*, *Set-up failed · step 6 of 8*,
+ * *Set-up stuck · step 5 of 8*. */
 export function setupChip(setup: MachineSetup, now = new Date()): string {
   const total = setup.steps.length;
   // A failed step first: Run Again of Your set-up can fail on a machine that was ready (#7155).
   const failed = failedStep(setup);
   if (failed) return `Set-up failed · step ${setup.steps.indexOf(failed) + 1} of ${total}`;
+  const stuck = stuckStep(setup);
+  if (stuck) return `Set-up stuck · step ${setup.steps.indexOf(stuck) + 1} of ${total}`;
   if (isReady(setup)) {
     const ends = setup.steps.flatMap((s) => (s.endedAt === undefined ? [] : [s.endedAt]));
     const end = setup.readyAt !== undefined ? fromWireDate(setup.readyAt)
@@ -107,10 +116,13 @@ function shortName(step: MachineSetupStep): string {
   return step.id === "signIn" ? "Sign in" : stepName(step);
 }
 
-/** The sidebar row's grey line: *Setting up · 7 of 8 · Sign in*; *Set-up failed · Install Agents*. */
+/** The sidebar row's grey line: *Setting up · 7 of 8 · Sign in*; *Set-up failed · Install Agents*;
+ * *Set-up stuck · Install runtimes*. */
 export function setupSidebarLine(setup: MachineSetup): string {
   const failed = failedStep(setup);
   if (failed) return `Set-up failed · ${stepName(failed)}`;
+  const stuck = stuckStep(setup);
+  if (stuck) return `Set-up stuck · ${stepName(stuck)}`;
   const line = `Setting up · ${position(setup)} of ${setup.steps.length}`;
   const step = currentStep(setup) ?? setup.steps.find((s) => s.state === "waiting");
   return step ? `${line} · ${shortName(step)}` : line;
@@ -143,6 +155,7 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
       return step.detail ?? "Not yet";
     case "needs-you": return step.detail ?? "Waiting for you";
     case "running": {
+      if (step.stuckSince !== undefined) return stuckLine(fromWireDate(step.stuckSince), now);
       const words = step.detail ?? "Working…";
       return step.slower ? `${words} · Slower than usual` : words;
     }
@@ -157,6 +170,11 @@ export function stepLine(step: MachineSetupStep, now = new Date(), machineOnline
       return step.detail ?? "In the pool";
     }
   }
+}
+
+/** A stuck step's line (#9034): *Stuck: no word from the machine since 14:05. Retry runs it again.* */
+export function stuckLine(since: Date, now = new Date()): string {
+  return `Stuck: no word from the machine since ${clockOrDay(since, now)}. Retry runs it again.`;
 }
 
 /** The time a step took, or has taken so far; null before it began; *pool* for one a warm pool did. */
