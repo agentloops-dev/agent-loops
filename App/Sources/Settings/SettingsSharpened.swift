@@ -19,17 +19,41 @@ extension SettingsWindow {
 extension SettingsScope {
     /// The panes of each group with the flag on: You holds the person's own (Account, Sign-ins,
     /// Connectors, Secrets), which were in Control plane and Status ▸ App-wide (#8585, #8584).
+    /// Machines is This Mac, Machines (yours, and Add Machine…), Providers (from Control
+    /// plane), Warm pools (from each provider's card) and Runtimes, then the rest under More
+    /// (#8752).
     func panes(sharpened: Bool) -> [SettingsPane] {
         guard sharpened else { return panes }
         return switch self {
         case .you: [.account, .signIns, .connectors, .secrets]
-        case .controlPlane: panes.filter { $0 != .account && $0 != .signIns }
+        case .machines: [.machines, .yourMachines, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
+        case .controlPlane: panes.filter { ![.account, .signIns, .providers].contains($0) }
         default: panes
         }
     }
 }
 
 extension SettingsPane {
+    /// The Machines panes under the rail's More (#8752, the #8585 spec, section 6).
+    static let moreMachines: [SettingsPane] = [.autoDetect, .machineScripts, .browser, .imageHosts, .agentConfiguration]
+
+    /// Panes drawn only with the flag on: a window left on one opens another with it off.
+    var sharpenedOnly: Bool { [.secrets, .yourMachines, .warmPools].contains(self) }
+
+    /// Its icon in the rail with the flag on: This Mac is a laptop, as the wireframe draws it,
+    /// beside Machines' screen.
+    var railSymbol: String { self == .machines ? "laptopcomputer" : symbol }
+
+    /// Its name in the rail with the flag on: Machines' rows are short, as the wireframe has them
+    /// (#8752).
+    var railTitle: String {
+        switch self {
+        case .providers: "Providers"
+        case .runtimes: "Runtimes"
+        default: title
+        }
+    }
+
     /// More words a search finds a pane by, beside its name and its group's.
     var searchWords: [String] {
         switch self {
@@ -37,6 +61,9 @@ extension SettingsPane {
         case .voice: ["speech", "sound", "dictate"]
         case .earlyFeatures: ["flags", "beta"]
         case .machines: ["wake", "update", "backup", "recovery key", "archive"]
+        case .yourMachines: ["add machine", "servers", "remove", "auto machine"]
+        case .providers: ["DigitalOcean", "Docker", "Codespaces", "cloud"]
+        case .warmPools: ["ready", "spare", "pool"]
         case .runtimes: ["Claude", "Codex", "models"]
         case .spending: ["money", "limit", "budget"]
         case .account: ["name", "sign out"]
@@ -58,6 +85,8 @@ struct SettingsSharpenedRail: View {
     var focus: FocusState<Bool>.Binding
 
     @State private var folded: Set<SettingsScope> = []
+    /// Machines' More, open (#8752).
+    @State private var showsMore = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -68,6 +97,12 @@ struct SettingsSharpenedRail: View {
                     Section {
                         if isExpanded(group.scope) {
                             ForEach(group.panes, id: \.self) { row($0) }
+                            if !group.more.isEmpty {
+                                moreRow
+                                if moreOpen(group) {
+                                    ForEach(group.more, id: \.self) { row($0) }
+                                }
+                            }
                         }
                     } header: {
                         PaperGroupHeader(group.scope.title, kind: .smart, isExpanded: expanded(group.scope)) {
@@ -84,6 +119,28 @@ struct SettingsSharpenedRail: View {
         .frame(width: SettingsWindow.sharpenedRail)
         .frame(maxHeight: .infinity)
         .background(Paper.sidebar)
+    }
+
+    /// More is open when it is opened, while a search shows what matched, and while the pane
+    /// chosen is one of its own.
+    private func moreOpen(_ group: SettingsRailGroup) -> Bool {
+        showsMore || !SectionSearch.words(query).isEmpty || group.more.contains(pane.wrappedValue)
+    }
+
+    /// More's row: it opens and closes the rest of Machines, and is never chosen.
+    private var moreRow: some View {
+        Button { showsMore.toggle() } label: {
+            PaperRow(SettingsRailWords.more) {
+                PaperRowIcon(icon: "ellipsis")
+            } trailing: {
+                EmptyView()
+            }
+        }
+        .paperRowButton()
+        .accessibilityValue(showsMore ? "Open" : "Closed")
+        .help(showsMore ? SettingsRailWords.lessHelp : SettingsRailWords.moreHelp)
+        .listRowInsets(EdgeInsets())
+        .selectionDisabled()
     }
 
     /// A search shows every group open: a folded group would hide what matched.
@@ -103,8 +160,8 @@ struct SettingsSharpenedRail: View {
         let warns = warning(each)
         let count = needsYou(each)
         let countWords = count > 0 ? SettingsRailWords.needsYou(count) : nil
-        return PaperRow(each.title, state: warns, trailingWords: countWords) {
-            PaperRowIcon(icon: warns == nil ? each.symbol : "exclamationmark.triangle.fill",
+        return PaperRow(each.railTitle, state: warns, trailingWords: countWords) {
+            PaperRowIcon(icon: warns == nil ? each.railSymbol : "exclamationmark.triangle.fill",
                          tint: warns == nil ? nil : StateTint.failure.color)
         } trailing: {
             if count > 0 {
@@ -115,20 +172,25 @@ struct SettingsSharpenedRail: View {
             }
         }
         .paperRowSelected(pane.wrappedValue == each)
-        .help(warns ?? countWords ?? each.title)
+        .help(warns ?? countWords ?? each.railTitle)
         .listRowInsets(EdgeInsets())
         .tag(each)
     }
 }
 
-/// One group of the rail, with the panes that show in it now.
+/// One group of the rail, with the panes that show in it now, and those under its More.
 struct SettingsRailGroup: Identifiable {
     let scope: SettingsScope
     let panes: [SettingsPane]
+    var more: [SettingsPane] = []
     var id: SettingsScope { scope }
 }
 
 enum SettingsRailWords {
+    static let more = "More"
+    static let moreHelp = "Show Auto-detect, Machine scripts, Browser, Image hosts and Agent Configuration"
+    static let lessHelp = "Hide the rest of Machines"
+
     /// What a yellow count says to VoiceOver and in its help tag.
     static func needsYou(_ count: Int) -> String {
         count == 1 ? "1 needs you" : "\(count) need you"
@@ -140,6 +202,8 @@ enum SettingsRailWords {
 struct SettingsPaneHead: View {
     let title: String
     let onEveryMachine: Bool?
+    /// The pane's one primary, on the right of its head (Machines' Add Machine…, #8752).
+    var primary: SettingsPanePrimary?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
@@ -155,6 +219,12 @@ struct SettingsPaneHead: View {
                     .padding(.vertical, 2)
                     .paperPill()
                 Spacer(minLength: 0)
+                if let primary {
+                    Button(primary.title, action: primary.action)
+                        .buttonStyle(.paperProminent)
+                        .disabled(!primary.enabled)
+                        .help(primary.help ?? primary.title)
+                }
             }
             if let onEveryMachine {
                 Text(onEveryMachine ? UserScopeWords.yoursOnEveryMachine : UserScopeWords.thisMacOnly)
@@ -165,8 +235,16 @@ struct SettingsPaneHead: View {
         .frame(maxWidth: SettingsWindow.sharpenedColumn, alignment: .leading)
         .padding(.horizontal, Paper.Space.xl)
         .padding(.vertical, Paper.Space.m)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: primary == nil ? .combine : .contain)
     }
+}
+
+/// A pane head's primary: its words, whether it can be pressed now, and why not.
+struct SettingsPanePrimary {
+    let title: String
+    var enabled = true
+    var help: String?
+    let action: () -> Void
 }
 
 /// A search with no match in the rail: what was looked for, and the other places that have

@@ -381,7 +381,10 @@ func (d *Daemon) identifyAdmissionStart(a *wire.Agent, request wire.StartRequest
 // saveAdmittedStart keeps the admission and parent locks through the durable save.
 // A nonempty returned ID is an earlier start with the same request ID.
 func (d *Daemon) saveAdmittedStart(a *wire.Agent, r wire.StartRequest, pending pendingAdmissionStart, by startedBy, at wire.Date) (wire.UUID, bool, error) {
-	starterPlacement := a.Parent == nil && a.StartedByAgent != nil && by.queued == nil && by.replaces == nil
+	// A session started from another machine keeps its starter and no parent (#8965).
+	// startWithStarter would write a parent with no id when the starter is not here, and
+	// the Mac then puts the session at the top and ignores the starter.
+	starterPlacement := a.Parent == nil && a.StartedByAgent != nil && by.queued == nil && by.replaces == nil && r.StartedFrom == nil
 	if r.ParentID != nil || starterPlacement {
 		d.parentMu.Lock()
 		defer d.parentMu.Unlock()

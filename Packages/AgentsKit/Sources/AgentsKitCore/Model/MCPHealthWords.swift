@@ -100,6 +100,8 @@ public enum MCPHealthWords {
         return "Reaches " + reached.joined(separator: ", ") + ". Not yet " + not.joined(separator: ", ") + "."
     }
 
+    /// Settings ▸ You ▸ Connectors (#8752): where these start, and where a project's own are.
+    public static let yoursEverywhere = "They start in the sessions of every project. A project's own connectors are in its window: Connectors."
     public static let personalIntro = "Every connector in your own ~/.agents/mcp.json, which every agent has. "
         + "A hosted one runs once on this machine; any other is checked every four hours, and when its entry changes. "
         + "Edit them in the Mac's Settings \u{25B8} Agent Configuration \u{25B8} Connectors."
