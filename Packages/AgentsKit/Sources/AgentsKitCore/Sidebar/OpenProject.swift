@@ -170,11 +170,19 @@ public enum OpenProjectList {
         }
     }
 
-    /// The rows whose name has `query` in it, in their order. A folder name is not searched.
+    /// The rows whose name or machines hold every word of `query`, in their order. A folder
+    /// name is not searched. The Welcome window searches the same way (#8889).
     public static func filter(_ rows: [Row], _ query: String) -> [Row] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return rows }
-        return rows.filter { $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        rows.filter { matches(name: $0.name, detail: $0.detail, query: query) }
+    }
+
+    /// Whether a project's name, or its row's second line (its machines), holds every word of
+    /// `query`, case and accents aside. An empty query matches.
+    public static func matches(name: String, detail: String, query: String) -> Bool {
+        let text = "\(name) \(detail)"
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
+            text.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
     }
 
     /// File ▸ Open Recent: the projects opened last, at most `RecentProjects.limit`, by name.
