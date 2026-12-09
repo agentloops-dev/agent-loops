@@ -469,17 +469,51 @@ struct AskDecline: View {
     }
 }
 
-/// The one label over every Ask, in the yellow of needs you (#5016).
+/// The one label over every Ask, in the yellow of needs you (#5016). The sharpened chat
+/// (#8744, #8581) says "Waiting for you" in the `label` step, in sentence case.
 struct WaitingForYouLabel: View {
     static let words = "Needs you"
+    /// Over the chat's Asks on the approved design (#8581, "What changes from today" 3).
+    static let chatWords = "Waiting for you"
+
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
-        Text(Self.words.uppercased())
-            .appText(.fine).fontWeight(.semibold)
-            .kerning(0.6)
-            .tinted(.attention)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityLabel(Self.words)
+        if sharpened {
+            Text(Self.chatWords)
+                .appText(.label)
+                .tinted(.attention)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(Self.words.uppercased())
+                .appText(.fine).fontWeight(.semibold)
+                .kerning(0.6)
+                .tinted(.attention)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(Self.words)
+        }
+    }
+}
+
+extension View {
+    /// ⌘↩ on an Ask's primary in the sharpened chat (#8744, #8581): never on a card that
+    /// approves another device or person (join, sign-in, lock, channel link), which do not
+    /// use it. Off the sharpened chat, nothing.
+    func askPrimaryKey() -> some View {
+        modifier(AskPrimaryKey())
+    }
+}
+
+private struct AskPrimaryKey: ViewModifier {
+    @Environment(\.chatSharpened) private var sharpened
+
+    func body(content: Content) -> some View {
+        if sharpened {
+            content.keyboardShortcut(.return, modifiers: .command)
+        } else {
+            content
+        }
     }
 }
