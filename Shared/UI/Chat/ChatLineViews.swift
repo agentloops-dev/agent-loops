@@ -41,8 +41,9 @@ struct ResultWell: View {
                 .frame(maxHeight: showsAll ? nil : CGFloat(ChatLines.wellHeight))
                 .fixedSize(horizontal: false, vertical: showsAll)
                 .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-                // The well is one text area for VoiceOver (#8582).
-                .accessibilityElement(children: .combine)
+                // The well is one text area for VoiceOver (#8582). Children ignored, not
+                // combined: a label over selectable Text overflows the stack (#1724).
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
                 .accessibilityValue(text)
                 links
@@ -143,14 +144,16 @@ struct ChatDiff: View {
             } else if isDeleted {
                 Text("deleted").appText(.fine).foregroundStyle(Paper.secondary)
             }
-            Text(counts.added)
-                .appText(.fine)
-                .foregroundStyle(StateTint.vouched.style(or: Paper.secondary))
-                .accessibilityLabel("\(added) added")
-            Text(counts.removed)
-                .appText(.fine)
-                .foregroundStyle(StateTint.failure.style(or: Paper.secondary))
-                .accessibilityLabel("\(removed) removed")
+            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+                Text(counts.added)
+                    .foregroundStyle(StateTint.vouched.style(or: Paper.secondary))
+                Text(counts.removed)
+                    .foregroundStyle(StateTint.failure.style(or: Paper.secondary))
+            }
+            .appText(.fine)
+            // Read as words, not signs (#1724: children ignored before the label).
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(added) added, \(removed) removed")
             Spacer(minLength: Paper.Space.s)
             if let openInChanges {
                 Button("Open in Changes", action: openInChanges)

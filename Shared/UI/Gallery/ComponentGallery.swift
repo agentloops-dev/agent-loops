@@ -492,7 +492,7 @@ extension ComponentGallery {
                     notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
             preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
             preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ] + settings + toolbar
+        ] + settings + toolbar + chatLines
         #else
         return []
         #endif
@@ -746,11 +746,12 @@ extension ComponentGallery {
             GalleryEntry("Notice or transcript row", "normal", width: 480, height: 72) { TranscriptRow(item: .entry(reply)) },
             GalleryEntry("Notice or transcript row", "working", width: 480, height: 56) { TranscriptRow(item: run("in_progress", id: 2)) },
             GalleryEntry("Notice or transcript row", "failure", width: 480, height: 56) { TranscriptRow(item: run("failed", id: 3)) },
-        ] + sharpenedTranscript
+        ]
     }
 
-    /// The chat's Lines on the approved design, behind `chat-sharpened` (#8743).
-    @MainActor private static var sharpenedTranscript: [GalleryEntry] {
+    /// The chat's Lines on the approved design, behind `chat-sharpened` (#8743): Mac only until
+    /// the chat's port epic.
+    @MainActor private static var chatLines: [GalleryEntry] {
         func call(_ title: String, _ kind: String, _ status: String = "completed", output: JSONValue? = nil) -> ToolCall {
             ToolCall(toolCallID: title, title: title, kind: kind, status: status, rawOutput: output)
         }
@@ -773,19 +774,19 @@ extension ComponentGallery {
             PlanEntry(content: "Write the release note"),
         ])
         return [
-            GalleryEntry("Notice or transcript row", "tool run", width: 480, height: 40) {
+            GalleryEntry("Chat line", "tool run", width: 480, height: 40) {
                 TranscriptRow(item: running)
             },
-            GalleryEntry("Notice or transcript row", "failed call", width: 480, height: 90) {
+            GalleryEntry("Chat line", "failed call", width: 480, height: 90) {
                 TranscriptRow(item: failed)
             },
-            GalleryEntry("Notice or transcript row", "result well", width: 480, height: 320) {
+            GalleryEntry("Chat line", "result well", width: 480, height: 320) {
                 ResultWell(label: ChatLines.outputLabel(exitCode: 0), text: output)
             },
-            GalleryEntry("Notice or transcript row", "diff", width: 480, height: 170) {
+            GalleryEntry("Chat line", "diff", width: 480, height: 170) {
                 ChatDiff(diff: diff)
             },
-            GalleryEntry("Notice or transcript row", "plan", width: 480, height: 140) {
+            GalleryEntry("Chat line", "plan", width: 480, height: 140) {
                 VStack(alignment: .leading, spacing: 6) {
                     RecordLine(head: "Plan", detail: ChatLines.planDone(plan))
                     PlanSteps(plan: plan)
