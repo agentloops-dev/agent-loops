@@ -3775,14 +3775,19 @@ public enum DaemonAPI {
         /// (#826). Their entries and terminal output go to it as `showing`'s do. Omitted
         /// means none.
         public var alsoShowing: [UUID]?
+        /// The projects (their IDs) this connection's windows show (#8956, #8960): a host with
+        /// `project.scope/1` sends a project's notifications only to the connections that name
+        /// it. Omitted or empty: every project, as before.
+        public var projects: [String]?
 
         public init(watching: UUID?, active: Bool, mayNotify: Bool? = nil, showing: UUID? = nil,
-                    alsoShowing: [UUID]? = nil) {
+                    alsoShowing: [UUID]? = nil, projects: [String]? = nil) {
             self.watching = watching
             self.active = active
             self.mayNotify = mayNotify
             self.showing = showing
             self.alsoShowing = alsoShowing
+            self.projects = projects
         }
 
         /// Every conversation this connection has open: `showing` and `alsoShowing`.

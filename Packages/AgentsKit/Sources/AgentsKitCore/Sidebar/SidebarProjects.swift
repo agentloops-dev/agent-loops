@@ -138,6 +138,9 @@ public final class ProjectNames {
     public private(set) var ids: Set<String>?
     /// Whether the last read failed (#8732): the names it had stay.
     public private(set) var failed = false
+    /// How many times it has read the list (#8886, #8960): what a window's open costs the
+    /// control plane, for the window's signpost.
+    @ObservationIgnored public private(set) var reads = 0
 
     public init() {}
 
@@ -147,6 +150,7 @@ public final class ProjectNames {
     /// name; a failed read keeps the names it had.
     public func load(_ ids: Set<String>, from control: DaemonClient?) async {
         guard let control, !ids.isEmpty else { return }
+        reads += 1
         guard let list = try? await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
                                                  returning: DaemonAPI.ProjectList.self) else {
             failed = true

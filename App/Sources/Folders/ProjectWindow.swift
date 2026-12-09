@@ -99,11 +99,16 @@ struct ProjectWindow: View {
             .task(id: TaskKey(project: key, main: group?.main.key)) {
                 guard let key, let main = group?.main.key, window?.project != key else { return }
                 if let window { model.closeFolderWindowState(window) }
+                // The "project-window-open" signpost (#8960): from its state until its folders
+                // are drawn, with the control plane's `projects/list` reads so far (#8886).
+                let interval = Perf.begin("project-window-open")
                 let opened = model.openProjectWindowState(key, main: main)
                 // Restored at start-up: at the section and page it was left at (#8730).
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
                 opened.section = SectionRail.section(stored: storedSection)
                 window = opened
+                Perf.endWhenDrawn(interval, "\(key.stored) projects/list reads \(model.projectNames.reads)"
+                                    + " watching \(model.watchedProjects?.count ?? 0)")
                 model.keepWindowOpeners(openWindow)
                 // File ▸ Open Recent and Open Project's Recent (#8732).
                 if let group { model.recentProjects.note(key, name: title(group)) }

@@ -21,12 +21,13 @@ import Foundation
 @MainActor
 final class PresenceReporter {
     /// Watching, active, the chat the main window has open whether in front or not
-    /// (#203), and the chats open in windows of their own (#826).
-    typealias Report = @MainActor (UUID?, Bool, UUID?, Set<UUID>) async -> Void
+    /// (#203), the chats open in windows of their own (#826), and the projects the windows
+    /// show (#8960; nil: every project).
+    typealias Report = @MainActor (UUID?, Bool, UUID?, Set<UUID>, [String]?) async -> Void
 
     private let report: Report
     private let macIdle = AttentionThresholds.standard.macIdle
-    private var last: (watching: UUID?, active: Bool, showing: UUID?, popped: Set<UUID>)?
+    private var last: (watching: UUID?, active: Bool, showing: UUID?, popped: Set<UUID>, projects: [String]?)?
     private var lastReportedAt = Date.distantPast
     private var lastCheckedAt = Date.distantPast
     /// The main window's chat.
@@ -35,6 +36,8 @@ final class PresenceReporter {
     /// that one is what the person is watching while it is.
     private var popped: Set<UUID> = []
     private var poppedInFront: UUID?
+    /// The projects this app's windows show (#8960): nil, every project.
+    private var projects: [String]?
     private var inFront: UUID? { poppedInFront ?? watching }
     private var observers: [any NSObjectProtocol] = []
     private var inputMonitor: Any?
@@ -81,32 +84,48 @@ final class PresenceReporter {
         send()
     }
 
+    /// The projects the windows show (#8960), said at once when they change. Answers the
+    /// report it sends, to wait for: nil when they did not change.
+    @discardableResult
+    func projects(_ ids: [String]?) -> Task<Void, Never>? {
+        guard ids != projects else { return nil }
+        projects = ids
+        return sendReport(force: true)
+    }
+
     /// A fresh connection is a fresh record on the daemon's side, so say it all again.
     func connected() {
         send(force: true)
     }
 
     private func send(force: Bool = false) {
+        _ = sendReport(force: force)
+    }
+
+    /// The report it sends, if it sends one.
+    private func sendReport(force: Bool) -> Task<Void, Never>? {
         // Every keystroke, click and scroll tick lands here, and each look at the
         // session is a call to the window server. A Mac already known to be in use,
         // showing what it was showing, is looked at twice a second at most; the
         // change that matters — a Mac gone quiet coming back — is never held.
         let checkedAt = Date()
         if !force, let last, last.active, last.watching == (NSApp.isActive ? inFront : nil),
-           last.showing == watching, last.popped == popped, checkedAt.timeIntervalSince(lastCheckedAt) < 0.5 {
-            return
+           last.showing == watching, last.popped == popped, last.projects == projects,
+           checkedAt.timeIntervalSince(lastCheckedAt) < 0.5 {
+            return nil
         }
         lastCheckedAt = checkedAt
         let inUse = MacActivity.isInUse(within: macIdle)
-        let now = (watching: NSApp.isActive && inUse ? inFront : nil, active: inUse, showing: watching, popped: popped)
+        let now = (watching: NSApp.isActive && inUse ? inFront : nil, active: inUse, showing: watching, popped: popped,
+                   projects: projects)
         // Unchanged, and heard from recently enough: nothing to say. The daemon ages a
         // record past `macIdle`, so a Mac still in use is told again before that.
         let stale = Date().timeIntervalSince(lastReportedAt) > macIdle / 2
         if !force, !stale, let last, last.watching == now.watching, last.active == now.active,
-           last.showing == now.showing, last.popped == now.popped { return }
+           last.showing == now.showing, last.popped == now.popped, last.projects == now.projects { return nil }
         last = now
         lastReportedAt = Date()
-        Task { await report(now.watching, now.active, now.showing, now.popped) }
+        return Task { await report(now.watching, now.active, now.showing, now.popped, now.projects) }
     }
 }
 

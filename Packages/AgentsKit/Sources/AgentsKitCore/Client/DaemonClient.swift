@@ -29,9 +29,14 @@ public actor DaemonClient {
     /// than this app then says it needs an update. Nil for the control plane's own client.
     private let machine: MachineRef?
 
-    public init(link: any DaemonLink, machine: MachineRef? = nil) {
+    /// Finds the project of a project-scoped call that names none (#8960): the project of the
+    /// folder or session it names. Nil: calls go as they are made.
+    private let projectOf: ProjectOfCall?
+
+    public init(link: any DaemonLink, machine: MachineRef? = nil, projectOf: ProjectOfCall? = nil) {
         self.link = link
         self.machine = machine
+        self.projectOf = projectOf
     }
 
     /// A connection that ended is not one: a host client the control plane dropped would
@@ -209,7 +214,14 @@ public actor DaemonClient {
 
     @discardableResult
     public func call(_ method: String, _ params: (some Encodable)? = Optional<String>.none) async throws -> JSONValue {
-        let value = try params.map { try JSONValue.encoding($0) }
+        let encoded = try params.map { try JSONValue.encoding($0) }
+        let value: JSONValue?
+        if let projectOf {
+            let machine = machine
+            value = await ProjectScope.scoped(method, encoded) { await projectOf(machine, $0) }
+        } else {
+            value = encoded
+        }
         guard let patience = Self.patience else { return try await unbounded(method, value) }
         return try await answered(method, within: patience) { try await self.unbounded(method, value) }
     }
