@@ -180,13 +180,14 @@ func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) 
 		return "", err
 	}
 	var row struct {
-		State string `json:"state"`
+		State       string `json:"state"`
+		PowerChange int64  `json:"powerChange"`
 	}
 	if json.Unmarshal(out, &row) == nil && row.State == "online" {
 		return host + " is running already.", nil
 	}
 	d.earnNow(firstCloudHost)
-	d.raiseMachineByAgent(agent, machineStarted, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" started the machine "+machine+".",
+	d.raisePowerByAgent(agent, machineStarted, machine, row.PowerChange, d.agentWho(agent)+" started the machine "+machine+".",
 		map[string]string{"host": host})
 	return "Starting " + host + ". It is up when it connects: wait for the server.online event " +
 		"(with wait_for_event) before you start anything there.", nil
@@ -203,10 +204,15 @@ func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if json.Unmarshal(args["confirm_running"], &confirm) == nil && confirm {
 		params["confirmRunning"] = true
 	}
-	if _, err := d.askWorkspaces(agent, hostsStop, params); err != nil {
+	out, err := d.askWorkspaces(agent, hostsStop, params)
+	if err != nil {
 		return "", err
 	}
-	d.raiseMachineByAgent(agent, machineStopped, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" stopped the machine "+machine+".",
+	var row struct {
+		PowerChange int64 `json:"powerChange"`
+	}
+	_ = json.Unmarshal(out, &row)
+	d.raisePowerByAgent(agent, machineStopped, machine, row.PowerChange, d.agentWho(agent)+" stopped the machine "+machine+".",
 		map[string]string{"host": host})
 	return "Stopping " + host + ".", nil
 }
