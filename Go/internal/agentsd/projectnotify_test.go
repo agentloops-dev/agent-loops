@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -124,7 +123,7 @@ func (c *countingConn) ask(tb testing.TB, method string, params any) {
 	c.in <- `{"jsonrpc":"2.0","id":1,"method":"` + method + `","params":` + string(p) + `}`
 	select {
 	case <-c.pong:
-	case <-time.After(10 * time.Second):
+	case <-afterLimit(tb):
 		tb.Fatal("no answer to " + method)
 	}
 }
