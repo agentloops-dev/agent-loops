@@ -16,6 +16,8 @@ struct PromptBar: View {
     /// In New Session in Background's window (#5798): always a new session, in that window's folder.
     @Environment(\.startsInBackground) private var startsInBackground
     @Environment(\.windowFolder) private var windowFolder
+    /// Start in (#8746): in a project's window, the new session's folder pill.
+    @Environment(\.startIn) private var startIn
     /// Behind, its folder's summary at most once a second (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
@@ -728,6 +730,7 @@ struct PromptBar: View {
             if optionsInBar {
                 options
             } else {
+                startInPill
                 Spacer(minLength: 0)
             }
 
@@ -747,6 +750,13 @@ struct PromptBar: View {
             } else {
                 sendButton
             }
+        }
+    }
+
+    /// The folder pill of a new session in a project's window (#8746): Start in (⌃⌘P).
+    @ViewBuilder private var startInPill: some View {
+        if agent == nil, folderIsFixed, let startIn, let key = folderKey {
+            StartInPill(place: startIn, current: key)
         }
     }
 
@@ -1211,6 +1221,8 @@ struct PromptBar: View {
                     otherOptions(shown)
                     permissionOptions(shown)
                     sandboxCapsule(shown)
+                    // Where it starts (#8746), between the level and what it has used.
+                    startInPill
                     if let agent {
                         ContextMeter(agent: agent)
                             .padding(.horizontal, 4)

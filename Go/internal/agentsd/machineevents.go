@@ -23,7 +23,7 @@ import (
 //   - the lifecycle watcher, on the one machine of the person's that holds its producer
 //     lease (#4731), compares the machine list each time it looks, and raises what changed
 //     somewhere else (the window, the web page, a pool, the provider) with by = provider,
-//     and every set-up's ready and failed steps.
+//     and every set-up's ready, failed and stuck steps (#9034).
 //
 // Both give the same event id (the machine, the type and a key from the change), so the bus
 // keeps one copy. A start's or a stop's key is the control plane's key of the power change
@@ -35,6 +35,7 @@ const (
 	machineCreated       = "machine.created"
 	machineReady         = "machine.ready"
 	machineSetupFailed   = "machine.setup_failed"
+	machineStuck         = "machine.stuck"
 	machineStarted       = "machine.started"
 	machineStopped       = "machine.stopped"
 	machineDeleted       = "machine.deleted"
@@ -42,8 +43,8 @@ const (
 )
 
 // machineLifecycle is every lifecycle event's name.
-var machineLifecycle = []string{machineCreated, machineReady, machineSetupFailed, machineStarted,
-	machineStopped, machineDeleted, machineJoinRequested}
+var machineLifecycle = []string{machineCreated, machineReady, machineSetupFailed, machineStuck,
+	machineStarted, machineStopped, machineDeleted, machineJoinRequested}
 
 func isMachineLifecycle(name string) bool { return slices.Contains(machineLifecycle, name) }
 
@@ -301,7 +302,8 @@ func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) 
 	return nil
 }
 
-// setupChanges is a set-up's newly failed steps, and its ready when it just got there.
+// setupChanges is a set-up's newly failed and newly stuck steps, and its ready when it just got
+// there. A stuck step is raised once for each silence: its key is the step's last report.
 func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 	s := n.setup
 	if s == nil {
@@ -310,6 +312,18 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 	var out []lifecycleChange
 	started := s.StartedAt.Time().UTC().Format(time.RFC3339)
 	for _, step := range s.Steps {
+		if step.StuckSince != nil {
+			if prior := setupStep(was, step.ID); prior == nil || !sameDate(prior.StuckSince, step.StuckSince) {
+				since := step.StuckSince.Time().UTC().Format(time.RFC3339)
+				at := started
+				if step.StartedAt != nil {
+					at = step.StartedAt.Time().UTC().Format(time.RFC3339)
+				}
+				out = append(out, lifecycleChange{name: machineStuck, machine: n.name, change: string(step.ID) + "/" + since,
+					sentence: "The set-up of " + n.name + " is stuck at its " + string(step.ID) + " step: it said nothing since " + since + ".",
+					details:  map[string]string{"host": n.host, "step": string(step.ID), "since": since, "started_at": at}})
+			}
+		}
 		if step.State != wire.MachineSetupStateFailed {
 			continue
 		}

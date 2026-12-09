@@ -329,3 +329,45 @@ func TestAStopByAnAgentAndTheWatchersLookGiveOneEvent(t *testing.T) {
 		t.Fatalf("stopped events %+v", got)
 	}
 }
+
+// #9034: a step that says nothing for its patience raises machine.stuck once for each silence.
+// It is not an end: a later report moves the set-up on to ready, and a new silence is raised again.
+func TestLifecycleChangesStuck(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	date := func(d time.Duration) *wire.Date { v := wire.DateOf(start.Add(d)); return &v }
+	step := func(stuck *wire.Date) *wire.MachineSetup {
+		return &wire.MachineSetup{StartedAt: wire.DateOf(start), Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDCreate, State: wire.MachineSetupStateDone},
+			{ID: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateRunning, StartedAt: date(time.Minute), StuckSince: stuck},
+		}}
+	}
+	ready := &wire.MachineSetup{StartedAt: wire.DateOf(start), ReadyAt: date(time.Hour), Steps: []wire.MachineSetupStep{
+		{ID: wire.MachineSetupStepIDCreate, State: wire.MachineSetupStateDone},
+		{ID: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone, StartedAt: date(time.Minute)},
+	}}
+	at := start.Add(time.Hour)
+	look := func(s *wire.MachineSetup) map[string]machineSeen {
+		return map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1", setup: s}}
+	}
+
+	got := lifecycleChanges(look(step(nil)), look(step(date(2*time.Minute))), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:02:00Z")
+	if d := got[0].details; d["step"] != "runtimes" || d["since"] != "2026-12-06T10:02:00Z" || d["host"] != "box-1" {
+		t.Fatalf("stuck details %v", d)
+	}
+	// Still stuck at the next look: nothing new.
+	if again := lifecycleChanges(look(step(date(2*time.Minute))), look(step(date(2*time.Minute))), map[string]int64{}, at); len(again) != 0 {
+		t.Fatalf("a stuck step seen again gave %q", lifecycleNames(again))
+	}
+	// A watcher that took the lease over sees it for the first time: the same key, so one event.
+	got = lifecycleChanges(map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1"}},
+		look(step(date(2*time.Minute))), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:02:00Z")
+	// The host said something, then went quiet again: a new silence, a new event.
+	got = lifecycleChanges(look(step(date(2*time.Minute))), look(step(date(40*time.Minute))), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:40:00Z")
+	// A late report ends it well: ready, after stuck.
+	got = lifecycleChanges(look(step(date(2*time.Minute))), look(ready), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.ready box-1 2026-12-06T10:00:00Z")
+}
