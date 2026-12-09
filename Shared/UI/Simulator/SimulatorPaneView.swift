@@ -48,6 +48,8 @@ struct SimulatorPaneView: View {
     @State private var windowVisible = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
+    /// The inspector on the approved design (#8748): the Mac's `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
 
     /// The screen is read only while someone can see it (#1650).
     private var reading: Bool { isVisible && windowVisible && scenePhase != .background }
@@ -166,7 +168,22 @@ struct SimulatorPaneView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let listProblem {
+        if sharpened, let listProblem {
+            // The approved failed read (#8748): a banner at the top, Try Again.
+            VStack(spacing: 0) {
+                PaneBanner(tone: .failure, symbol: "xmark.circle", "Could not list the simulators.", detail: listProblem) {
+                    Button("Try Again") { Task { await reload() } }
+                }
+                .padding(Paper.Space.s)
+                Spacer()
+            }
+        } else if sharpened, list != nil, simulator == nil {
+            ContentUnavailableView("No simulator running", icon: "iphone",
+                                   description: Text(list?.reason ?? "This Mac has no iOS simulators. Make one in Xcode."))
+        } else if sharpened, let simulator, !simulator.booted, pending?.udid != simulator.udid {
+            ContentUnavailableView("No simulator running", icon: "iphone",
+                                   description: Text("\(simulator.name) is shut down. Boot it to see its screen."))
+        } else if let listProblem {
             VStack(spacing: 8) {
                 Text("Could not list the simulators: \(listProblem)")
                     .appText(.supporting)
