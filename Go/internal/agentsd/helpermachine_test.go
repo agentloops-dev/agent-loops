@@ -142,6 +142,9 @@ func TestAnAgentStartsASessionOnAnotherMachine(t *testing.T) {
 	}
 }
 
+// A session started from another machine names who in its chat, and keeps that starter
+// on its record with no parent, so a sidebar that lists both nests it under the starter
+// (#8965). A parent with no id would put it at the top on the Mac.
 func TestASessionStartedFromAnotherMachineSaysWho(t *testing.T) {
 	t.Parallel()
 
@@ -149,16 +152,60 @@ func TestASessionStartedFromAnotherMachineSaysWho(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
+	starter := wire.UUID("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
 	var id wire.UUID
 	mustUnmarshal(t, c.call(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + dir, "prompt": "Check the Windows bug",
-		"labels": []string{"windows"}, "startedFrom": map[string]any{"machine": "Alex's Mac", "agent": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+		"labels": []string{"windows"}, "startedFrom": map[string]any{"machine": "Alex's Mac", "agent": string(starter),
 			"who": "Claude (fix-login)"}}), &id)
 	a := d.Store.Agent(id)
-	if a == nil || a.StartedByAgent != nil || len(a.Labels) != 1 || a.Labels[0].Owner != wire.SessionLabelOwnerAgent {
+	if a == nil || a.StartedByAgent == nil || *a.StartedByAgent != starter || a.Parent != nil ||
+		len(a.Labels) != 1 || a.Labels[0].Owner != wire.SessionLabelOwnerAgent {
 		t.Fatalf("%+v", a)
+	}
+	// The list the control plane forwards is this record, lean: the starter stays on it.
+	var listed []wire.Agent
+	mustUnmarshal(t, c.call(t, 3, "agents/list", map[string]any{"agentID": string(id), "lean": true}), &listed)
+	if len(listed) != 1 || listed[0].StartedByAgent == nil || *listed[0].StartedByAgent != starter || listed[0].Parent != nil {
+		t.Fatalf("%+v", listed)
 	}
 	if n := notes(d, id); len(n) == 0 || n[0] != "Claude (fix-login) on Alex's Mac started this session with start_session." {
 		t.Fatalf("%q", n)
+	}
+}
+
+// The answers the other machine sent stay as they were (#8965). The starter is not
+// here, so looking it up on Auto would force Request cards over Always Approve. A
+// starter that is simply gone, and was not sent from another machine, still does that.
+func TestASessionStartedFromAnotherMachineKeepsTheAnswersItWasSent(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := folder(t, c, 1)
+	c.call(t, 2, "auto/set", map[string]any{"order": []string{"opencode"},
+		"excluded": []string{"claude", "codex", "cursor", "copilot", "grok", "antigravity"}, "overrides": []any{}})
+	starter := wire.UUID("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
+	var id wire.UUID
+	mustUnmarshal(t, c.call(t, 3, "agents/start", map[string]any{"runtimeID": "auto", "cwd": "file://" + dir, "prompt": "Check the Windows bug",
+		"levels":      map[string]any{"permissionRequests": "alwaysApprove"},
+		"startedFrom": map[string]any{"machine": "Alex's Mac", "agent": string(starter), "who": "Claude"}}), &id)
+	a := d.Store.Agent(id)
+	if a == nil || a.RuntimeID != "opencode" || a.ClientPermission == nil || *a.ClientPermission != wire.ClientPermissionModeAlwaysApprove ||
+		a.StartedByAgent == nil || *a.StartedByAgent != starter || a.Parent != nil {
+		t.Fatalf("%+v", a)
+	}
+
+	gone := wire.UUID("BBBBBBBB-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
+	r := helperRequest(autoRuntimeID, dir, "local", "", nil, nil, nil)
+	r.Levels = &wire.Levels{PermissionRequests: yesToAll}
+	local, err := d.startFor(r, startedBy{agent: &gone, owner: wire.SessionLabelOwnerAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := d.Store.Agent(local)
+	if b == nil || b.ClientPermission == nil || *b.ClientPermission != wire.ClientPermissionModeDefault || b.Parent == nil {
+		t.Fatalf("%+v", b)
 	}
 }
 
