@@ -1136,27 +1136,33 @@ func (s *Service) approvedWithoutPerson(ctx context.Context, host string) bool {
 	return made && state != wire.MachineSetupStateFailed
 }
 
+// retryChoice is the step that Try Again runs and the selection it passes to retry: the step
+// selected, else the failed one, else a stuck one (#9034), which runs again as a failed one does.
+func (st *storedSetup) retryChoice(selected []wire.MachineSetupStepID, now time.Time, known, online bool, up time.Time) (*storedSetupStep, []wire.MachineSetupStepID, error) {
+	if len(selected) != 0 {
+		step := st.step(selected[0])
+		if step == nil {
+			return nil, nil, fail(invalidParams, "This machine has no set-up step %q.", selected[0])
+		}
+		return step, selected, nil
+	}
+	if step := st.failedStep(); step != nil {
+		return step, nil, nil
+	}
+	if stuck := st.stuckStep(now, known, online, up); stuck != nil {
+		return stuck, []wire.MachineSetupStepID{stuck.ID}, nil
+	}
+	return nil, nil, fail(invalidParams, "No step of this machine's set-up has failed or is stuck.")
+}
+
 // retrySetup is machines/retrySetup.
 func (s *Service) retrySetup(ctx context.Context, host string, selected ...wire.MachineSetupStepID) error {
 	askAgain := false
 	known, online, up := s.hostUp(host)
 	stored, err := s.changeMachineSetup(ctx, host, false, func(st *storedSetup) error {
-		step := st.failedStep()
-		if step == nil && len(selected) == 0 {
-			// Try Again on a stuck step (#9034) runs it again, as on a failed one.
-			if stuck := st.stuckStep(time.Now(), known, online, up); stuck != nil {
-				step = stuck
-				selected = []wire.MachineSetupStepID{stuck.ID}
-			}
-		}
-		if len(selected) != 0 {
-			step = st.step(selected[0])
-			if step == nil {
-				return fail(invalidParams, "This machine has no set-up step %q.", selected[0])
-			}
-		}
-		if step == nil {
-			return fail(invalidParams, "No step of this machine's set-up has failed or is stuck.")
+		step, chosen, err := st.retryChoice(selected, time.Now(), known, online, up)
+		if err != nil {
+			return err
 		}
 		if (step.ID == wire.MachineSetupStepIDCreate || step.ID == wire.MachineSetupStepIDJoin) &&
 			(step.State != wire.MachineSetupStateDone && !step.Retry || s.records.Host(host) == nil) {
@@ -1164,7 +1170,7 @@ func (s *Service) retrySetup(ctx context.Context, host string, selected ...wire.
 		}
 		userNeedsScript := step.ID == wire.MachineSetupStepIDUser && step.Hash == ""
 		askAgain = userNeedsScript && !st.UserPull
-		st.retry(selected...)
+		st.retry(chosen...)
 		if userNeedsScript {
 			st.UserAskedAt = new(time.Now())
 		}
