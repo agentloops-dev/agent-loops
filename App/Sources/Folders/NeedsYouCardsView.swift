@@ -32,7 +32,7 @@ struct NeedsYouCardsView: View {
 
     var body: some View {
         let accounts = model.accountCardItems(showsOffer: showsOffer)
-        let cards = accounts.map(NeedsYouCard.account) + (model.achievementCard.map { [NeedsYouCard.achievement($0)] } ?? [])
+        let cards = NeedsYouCard.all(in: model, showsOffer: showsOffer)
         let split = NeedsYouCards.split(cards, showsAll: window.showsAllCards)
         let lines = settled.shown(at: .now)
         let ids = model.accountCards(showsOffer: showsOffer)
@@ -46,14 +46,15 @@ struct NeedsYouCardsView: View {
             ForEach(split.shown) { card in
                 switch card {
                 case .account(let item):
-                    AccountCardView(item: item)
+                    // Picked with ↑ ↓, for ⌘↩ and Delete (#8951).
+                    AccountCardView(item: item, window: window)
                 case .achievement(let achievement):
                     // An achievement just earned (#984): a Notice, once, until dismissed or opened.
                     AchievementCard(achievement: achievement,
                                     open: { model.dismissAchievement(achievement); window.pick = .achievements },
-                                    dismiss: { model.dismissAchievement(achievement) })
+                                    dismiss: { model.dismissCard(.achievement(achievement), in: window) })
                         .listRowSeparator(.hidden)
-                        .selectionDisabled()
+                        .pickableCard(card.id)
                 }
             }
             if split.folded > 0 || window.showsAllCards && cards.count > NeedsYouCards.limit {
@@ -116,18 +117,5 @@ struct NeedsYouCardsView: View {
         .accessibilityValue(open ? "unfolded" : "folded")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { window.showsAllCards.toggle() }
-    }
-}
-
-/// One card of Needs you: a machine or account card, or an achievement.
-private enum NeedsYouCard: Identifiable {
-    case account(AccountCardItem)
-    case achievement(Achievement)
-
-    var id: String {
-        switch self {
-        case .account(let item): item.id
-        case .achievement(let achievement): "achievement:\(achievement.rawValue)"
-        }
     }
 }

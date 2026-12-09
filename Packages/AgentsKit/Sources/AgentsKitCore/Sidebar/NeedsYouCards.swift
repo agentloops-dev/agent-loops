@@ -31,4 +31,28 @@ public enum NeedsYouCards {
     public static func isEmpty(cards: Int, settled: Int, rowsWait: Bool) -> Bool {
         cards == 0 && settled == 0 && !rowsWait
     }
+
+    /// The toast after a card is dismissed (#8951), with Undo for `ToastTime.undo`.
+    public static let dismissed = "Dismissed."
+
+    /// What VoiceOver says when that toast comes: the line, then that Undo is there.
+    public static var dismissedAnnouncement: String { "\(dismissed) \(ArchiveUndo.undoLabel)" }
+
+    /// A card's kind, for what a key does to it when it is picked (#8951, the #8581 spec's
+    /// Keyboard).
+    public enum Kind: Sendable, CaseIterable {
+        case join, capReached, channelLink, secretOffer, signIn, lock, achievement
+
+        /// ⌘↩ presses the card's primary, except on join, sign-in, lock and channel link: no key
+        /// approves another device or person, or a code that nobody compared.
+        public var takesCommandReturn: Bool {
+            switch self {
+            case .capReached, .secretOffer, .achievement: true
+            case .join, .channelLink, .signIn, .lock: false
+            }
+        }
+
+        /// Delete dismisses it: a Notice (cap reached, an achievement), which waits on nobody.
+        public var deleteDismisses: Bool { self == .capReached || self == .achievement }
+    }
 }

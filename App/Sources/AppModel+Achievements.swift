@@ -22,6 +22,11 @@ extension AppModel {
         keepAchievementsSeen((achievementsSeen ?? []).union([achievement.rawValue]))
     }
 
+    /// Undo after Dismiss (#8951): the card back, as not yet seen.
+    func restoreAchievement(_ achievement: Achievement) {
+        keepAchievementsSeen((achievementsSeen ?? []).subtracting([achievement.rawValue]))
+    }
+
     private func keepAchievementsSeen(_ seen: Set<String>) {
         achievementsSeen = seen
         AchievementsSeenStore.seen = seen

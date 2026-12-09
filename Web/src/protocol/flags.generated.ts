@@ -11,6 +11,7 @@ export interface FeatureFlagInfo {
 }
 
 export const featureFlags: readonly FeatureFlagInfo[] = [
+  { name: "chat-sharpened", title: "Sharpened chat", about: "On the Mac: the chat on the approved design. A centred 760 pt column; your message, sending, not sent and queued at the right; each turn's head says \"#n · time\" and a quiet foot says how it ended; the Now card is one line that opens.", issue: 8741 },
   { name: "lane-leads", title: "Lane and issue leads", about: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead.", issue: 7946 },
   { name: "meeting-mode", title: "Meeting mode", about: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items.", issue: 7327 },
   { name: "section-rail", title: "Section rail", about: "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time.", issue: 8559 },

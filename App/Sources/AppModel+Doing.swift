@@ -476,8 +476,19 @@ extension AppModel {
         // In the chat at once, as the person's bubble, until the host's entry lands (#4814).
         let target = agentID ?? selection
         let drawn = target.flatMap { work.beginSending(text, to: $0) }
+        let problemBefore = problem
         let sent = await deliver(text, attachments: attachments, to: agentID, voice: voice)
-        if let target { work.endSending(drawn, to: target, sent: sent) }
+        // On the approved chat (#8742), words alone that did not go stay in the chat as Not
+        // sent, saying why, with Try Again and Edit; the reason is not said a second time.
+        // A refusal said elsewhere (the folder's strip, a sign-in sheet) sets no problem, and
+        // its bubble goes as before.
+        var failure: String?
+        if !sent, drawn != nil, attachments.isEmpty, flags.isOn(.chatSharpened),
+           let said = problem, said != problemBefore {
+            failure = said
+            problem = problemBefore
+        }
+        if let target { work.endSending(drawn, to: target, sent: sent, failure: failure) }
         return sent
     }
 
