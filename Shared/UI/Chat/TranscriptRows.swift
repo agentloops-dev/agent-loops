@@ -81,9 +81,15 @@ struct TurnView: View, Equatable {
     /// The accounts **Continue on** offers (#7459), by name, so a change of them draws
     /// this turn again.
     var allowanceAccounts: [String] = []
+    /// Where the turn is in the conversation, from 1, for its head's "#3 · 10:58" (#8742). Nil
+    /// while earlier turns are still to come, and then the head says the time alone.
+    var number: Int? = nil
+    /// The approved design (#8742): the head's meta line and the foot line.
+    @Environment(\.chatSharpened) private var sharpened
 
     nonisolated static func == (a: TurnView, b: TurnView) -> Bool {
         a.turn == b.turn && a.detail == b.detail && a.focusedRun == b.focusedRun && a.fetched == b.fetched
+            && a.number == b.number
             && a.fetchFailed == b.fetchFailed && a.hasEarlier == b.hasEarlier && a.isLive == b.isLive
             && a.row == b.row && a.isLastRow == b.isLastRow && a.allowanceLine == b.allowanceLine
             && a.allowanceAt == b.allowanceAt && a.allowanceCanStart == b.allowanceCanStart
@@ -136,6 +142,7 @@ struct TurnView: View, Equatable {
             if hasHead {
                 if let ask = turn.ask {
                     TranscriptRow(item: ask)
+                        .environment(\.turnHeadMeta, sharpened ? headMeta : nil)
                 }
                 if detail.showsSteps, stepCount != 0 {
                     if waiting, fetchFailed {
@@ -168,6 +175,11 @@ struct TurnView: View, Equatable {
                     }
                 }
             }
+            // How the turn ended, once it has (#8742): the live turn has none, as the Now
+            // card says what happens; a turn with no ask of the person's has no head or foot.
+            if hasFoot, read.drawsOutcome(detail) {
+                TurnFootLine(foot: TurnFoot.of(turn, steps: stepCount))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The buttons under this turn's "Its allowance ran out" line (#5919). A turn that
@@ -175,13 +187,25 @@ struct TurnView: View, Equatable {
         .environment(\.allowanceOutLine, allowanceLine)
         // A row that goes on with a reply the row before it started: the room between its blocks.
         .padding(.top, pieces.first.map(Self.continues) == true ? 10 : 0)
-        .padding(.bottom, isLastRow ? 14 : 0)
+        // Between turns `space.xxl`, under the foot's rule (#8582).
+        .padding(.bottom, isLastRow ? (hasFoot ? Paper.Space.xxl : 14) : 0)
         // Keyed on waiting too: a turn drawn from its entries becomes a stored summary when
         // the chat's history is read again (its host restarted), with its steps still open,
         // and was left a spinner that never asked for them (#1266). The first row's alone.
         .task(id: hasHead && detail.showsSteps && waiting) {
             if hasHead, detail.showsSteps, waiting { await fetch() }
         }
+    }
+
+    /// Whether this row draws the turn's foot: on the approved design, the last row of a
+    /// turn that is over and that the person asked.
+    private var hasFoot: Bool { sharpened && isLastRow && !isLive && turn.ask != nil }
+
+    /// "#3 · 10:58" under the person's message, or the time alone when the number is not known.
+    private var headMeta: String? {
+        guard case .entry(let ask)? = turn.ask else { return nil }
+        let time = ask.at.formatted(date: .omitted, time: .shortened)
+        return number.map { "#\($0) · \(time)" } ?? time
     }
 
     /// The outcome's pieces in a row, by the id they are drawn by: an item's own, so a
@@ -342,17 +366,29 @@ private struct StepRow: View {
 private struct EntryRow: View {
     @Environment(\.chatActions) private var actions
     @Environment(\.allowanceOutLine) private var allowanceOutLine
+    /// The approved design (#8742): messages are `ChatMessage`, with the turn's meta line.
+    @Environment(\.chatSharpened) private var sharpened
+    @Environment(\.turnHeadMeta) private var headMeta
     let entry: TranscriptEntry
 
     var body: some View {
         switch entry.kind {
+        case .userMessage(let text, let blocks, let from) where sharpened && from != .app:
+            // Yours, or another agent's named over it (#560), on the approved design (#8742).
+            ChatMessage(state: .sent, from: from == .agent ? actions.fromLine(entry.sender) : nil, meta: headMeta) {
+                BlocksView(blocks: blocks.isEmpty ? [.text(text)] : blocks)
+                    // One selectable text for its words (#5155).
+                    .environment(\.selectsAcrossBlocks, true)
+            }
+            .copiesMessage(entry)
         case .userMessage(let text, let blocks, let from):
             // Not in the person's bubble when it is not the person's: words the app sent
             // the agent (a woken wait, a lease, a move, a workflow run) must not be shown
             // as though the person had typed them (FR-022, #2407).
             if from == .app {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("From the app").appText(.reading).foregroundStyle(.tertiary)
+                    // `fine` on the approved design (#8582), over the quiet prose.
+                    Text("From the app").appText(sharpened ? TextStep.fine : .reading).foregroundStyle(.tertiary)
                     BlocksView(blocks: blocks.isEmpty ? [.text(text)] : blocks)
                         // One selectable text for its words (#5155).
                         .environment(\.selectsAcrossBlocks, true)
@@ -581,6 +617,9 @@ private struct WorkReportLine: View {
 /// the whole point of being able to see it.
 struct QueuedPromptRow: View {
     @Environment(\.chatActions) private var actions
+    /// The approved design (#8742): `ChatMessage`, dashed, "Queued · goes when the turn ends",
+    /// with Send Now, Edit and Remove in words.
+    @Environment(\.chatSharpened) private var sharpened
     let prompt: QueuedPrompt
     let agentID: UUID
     /// A turn is running and its runtime takes words mid-turn (`_session/steering`).
@@ -595,8 +634,61 @@ struct QueuedPromptRow: View {
     var body: some View {
         if let draft {
             editor(draft)
+        } else if sharpened {
+            queued
         } else {
             waiting
+        }
+    }
+
+    /// The queued prompt on the approved design (#8742).
+    private var queued: some View {
+        let acting = actions.acting(agentID)
+        let going = startNow != nil ? acting == .startNow : acting == .sendNow(prompt.id)
+        let offersSendNow = canSendNow || startNow != nil
+        let canEdit = prompt.from == .person && actions.canEditQueued(agentID)
+        let from = prompt.from == .agent ? actions.fromLine(prompt.sender) : nil
+        return ChatMessage(state: .queued, from: from, words: {
+            BlocksView(blocks: prompt.blocks)
+        }, buttons: AnyView(HStack(spacing: Paper.Space.s) {
+            if offersSendNow {
+                if going {
+                    Telling(host: actions.recipient(agentID), doing: acting?.doing)
+                } else {
+                    ChatMessageButton("Send Now",
+                                      help: startNow != nil ? HelperLimit.startNowHelp
+                                          : "Send this into the turn that is running, without waiting for it to end",
+                                      disabled: acting != nil) {
+                        Task { await send() }
+                    }
+                }
+            }
+            // The person's own words only: another agent's are theirs (#560).
+            if prompt.from == .person {
+                ChatMessageButton("Edit",
+                                  help: canEdit ? "Change the words. It keeps its place in the queue." : UpdateWords.hostNeedsUpdate,
+                                  disabled: going || !canEdit) {
+                    draft = prompt.text
+                }
+            }
+            ChatMessageButton("Remove", help: "Do not send this", disabled: going) {
+                Task { await actions.unqueue(prompt, agentID) }
+            }
+        }))
+        // One element, so the label never sits over a child's (stacked labels crash AppKit).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(from.map { "Queued, \($0): \(prompt.text)" } ?? "Queued: \(prompt.text)")
+        .accessibilityAction(named: "Send Now") {
+            guard offersSendNow, acting == nil else { return }
+            Task { await send() }
+        }
+        .accessibilityAction(named: "Edit") {
+            guard !going, canEdit else { return }
+            draft = prompt.text
+        }
+        .accessibilityAction(named: "Remove") {
+            guard !going else { return }
+            Task { await actions.unqueue(prompt, agentID) }
         }
     }
 
@@ -1087,6 +1179,67 @@ private struct AllowanceOutButtons: View {
     }
 }
 
+/// The foot of a finished turn (#8742; the chat spec #8582): one `fine` `tertiary` line, an icon
+/// and the ending, the time it took, the steps and the changes, then a `rule`. Red only on a
+/// failure's words and icon, yellow only on Waiting for you; never colour alone.
+private struct TurnFootLine: View {
+    let foot: TurnFoot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.xs) {
+                Image(icon: icon)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(ending)
+                    .foregroundStyle(tint)
+                ForEach(foot.details, id: \.self) { part in
+                    Text("· \(part)").foregroundStyle(Paper.tertiary)
+                }
+            }
+            .appText(.fine)
+            .monospacedDigit()
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            Paper.rule.frame(height: 1)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var ending: String {
+        switch foot.ending {
+        case .finished: "Finished"
+        case .stopped(let reason): StateLine.words(.stopped, reason)
+        case .failed(let reason): "Failed: " + StateLine.words(.stopped, reason).lowercasedFirst
+        case .waiting: "Waiting for you"
+        case .undone: "Undone"
+        }
+    }
+
+    private var icon: String {
+        switch foot.ending {
+        case .finished: "checkmark.circle"
+        case .stopped: "stop.circle"
+        case .failed: "xmark.circle"
+        case .waiting: "hand.raised"
+        case .undone: "arrow.uturn.backward"
+        }
+    }
+
+    private var tint: AnyShapeStyle {
+        switch foot.ending {
+        case .failed: StateTint.failure.style(or: Paper.tertiary)
+        case .waiting: StateTint.attention.style(or: Paper.tertiary)
+        default: AnyShapeStyle(Paper.tertiary)
+        }
+    }
+}
+
+private extension String {
+    /// "The runtime crashed" as the second half of "Failed: the runtime crashed".
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
 private struct StateLine: View {
     let state: AgentState
     let reason: EndedReason?
@@ -1105,7 +1258,9 @@ private struct StateLine: View {
         }
     }
 
-    private var text: String {
+    private var text: String { Self.words(state, reason) }
+
+    static func words(_ state: AgentState, _ reason: EndedReason?) -> String {
         switch state {
         case .running: return "Working"
         case .starting: return AgentState.startingLabel

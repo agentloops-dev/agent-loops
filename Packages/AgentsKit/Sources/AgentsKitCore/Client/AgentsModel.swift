@@ -556,6 +556,9 @@ public final class AgentsModel {
         public let text: String
         /// The host took it. The next entry it sends is the prompt, whatever its words.
         var answered = false
+        /// Why it did not go, when the chat keeps it as **Not sent** with Try Again and Edit
+        /// (#8742, `chat-sharpened`). Nil while it is on its way.
+        public internal(set) var failure: String?
     }
     /// The prompts on their way, by agent, oldest first.
     public private(set) var sendingPrompts: [UUID: [SendingPrompt]] = [:]
@@ -1910,11 +1913,14 @@ public final class AgentsModel {
     }
 
     /// The call for a prompt came back. Not sent, its bubble goes (the prompt bar has the
-    /// words back). Sent, it stays until the host's entry for it lands.
-    public func endSending(_ id: UUID?, to agentID: UUID, sent: Bool) {
+    /// words back), or, with a `failure`, it stays as **Not sent** and says why (#8742).
+    /// Sent, it stays until the host's entry for it lands.
+    public func endSending(_ id: UUID?, to agentID: UUID, sent: Bool, failure: String? = nil) {
         guard let id, var sending = sendingPrompts[agentID], let at = sending.firstIndex(where: { $0.id == id }) else { return }
         if sent, agentID == watching {
             sending[at].answered = true
+        } else if !sent, let failure {
+            sending[at].failure = failure
         } else {
             sending.remove(at: at)
         }
@@ -1923,6 +1929,21 @@ public final class AgentsModel {
 
     /// The prompts on their way to an agent, for its chat to draw.
     public func sending(to agentID: UUID) -> [SendingPrompt] { sendingPrompts[agentID] ?? [] }
+
+    /// A prompt that was not sent, taken out of the chat: by Try Again, which sends its words
+    /// again, or by Edit, which puts them in the prompt bar (#8742).
+    public func dropSending(_ id: UUID, from agentID: UUID) {
+        guard var sending = sendingPrompts[agentID] else { return }
+        sending.removeAll { $0.id == id }
+        sendingPrompts[agentID] = sending.isEmpty ? nil : sending
+    }
+
+    /// Whether the chat keeps these words as a prompt that was not sent, so the prompt bar
+    /// does not take them back as well.
+    public func holdsNotSent(_ text: String, to agentID: UUID) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sending(to: agentID).contains { $0.failure != nil && $0.text == text }
+    }
 
     /// Whether what is sent now waits for the turn to end rather than go: the prompt bar's rule.
     public nonisolated static func willQueue(_ agent: Agent) -> Bool {
@@ -1952,7 +1973,7 @@ public final class AgentsModel {
     private func landed(_ entry: TranscriptEntry, on agentID: UUID) {
         guard var sending = sendingPrompts[agentID], !sending.isEmpty else { return }
         if case .userMessage(let text, _, .person) = entry.kind,
-           let at = sending.firstIndex(where: { $0.text == text.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+           let at = sending.firstIndex(where: { $0.failure == nil && $0.text == text.trimmingCharacters(in: .whitespacesAndNewlines) }) {
             sending.remove(at: at)
         } else if let at = sending.firstIndex(where: \.answered) {
             sending.remove(at: at)
