@@ -677,8 +677,8 @@ struct PromptBar: View {
                 todayTools
             }
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, sharpened ? 12 : 10)
+        // The approved bar's padding is 10 × 12 (#8582); today's is 10 all round.
+        .padding(EdgeInsets(top: 10, leading: sharpened ? 12 : 10, bottom: 10, trailing: sharpened ? 12 : 10))
         .frame(minHeight: sharpened ? 0 : 94, alignment: .topLeading)
         .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         // Typing: the edge becomes `edge`, with no glow (#8582).
@@ -1213,7 +1213,7 @@ struct PromptBar: View {
                     sandboxCapsule(shown)
                     if let agent {
                         ContextMeter(agent: agent)
-                            .padding(.horizontal, Paper.Space.xs)
+                            .padding(.horizontal, 4)
                     }
                 } else {
                     permissionOptions(shown)
