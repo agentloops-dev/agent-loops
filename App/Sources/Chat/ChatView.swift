@@ -72,13 +72,23 @@ struct ChatView: View {
                             frame.pane = .artifacts
                             if !frame.isOpen, SidebarFrame.fits(inWindowOf: frame.windowWidth) { frame.open() }
                         }, hide: { frame.isOpen = false })
+                        // On the approved design a Strip lies over the transcript and never
+                        // pushes it (#8743, #8582, #5189): not in the inset, whose height the
+                        // transcript reads.
+                        .overlay(alignment: .top) {
+                            if sharpenedOn {
+                                strips(for: agent)
+                                    .accessibilityElement(children: .contain)
+                                    .accessibilityLabel("Session status")
+                            }
+                        }
                         // Over the chat rather than in the toolbar, whose trailing end
                         // is above the sidebar whenever the sidebar is open. The
                         // transcript scrolls on under it, as it does under the prompt.
                         .safeAreaInset(edge: .top, spacing: 0) {
                             VStack(spacing: 0) {
                                 // What is wrong with the session's place, one strip at a time (#5034).
-                                strips(for: agent)
+                                if !sharpenedOn { strips(for: agent) }
                                 actions(for: agent)
                                 if finding, popped == nil {
                                     ChatFindBar(agentID: agent.id,
@@ -234,11 +244,23 @@ struct ChatView: View {
     }
 
     /// What the shared chat rows mean on a Mac (033).
+    /// The inspector's Terminal pane, for a result well (#8743); nil in a window with none.
+    private var openTerminal: (@MainActor () -> Void)? {
+        guard hasInspector else { return nil }
+        let frame = frame
+        return {
+            frame.pane = .terminal
+            if !frame.isOpen { frame.open() }
+        }
+    }
+
     private var chatActions: ChatActions {
         ChatActions(
             // The editor the Mac opens that file with, which is the one the user chose.
             open: { [model, agent] location in model.open(URL(filePath: location.path), on: agent?.host ?? .mac) },
             terminalOutput: { [model, popped] id in (popped?.work.terminalOutput ?? model.terminalOutput)[id] ?? "" },
+            // A result well's Open in Terminal (#8743): the inspector's Terminal pane.
+            openTerminal: openTerminal,
             unqueue: { [model] prompt, agentID in await model.unqueue(prompt, from: agentID) },
             editQueued: { [model] prompt, text, agentID in await model.editQueued(prompt, text: text, of: agentID) },
             canEditQueued: { [model] agentID in model.agent(agentID, has: Capability.agentsEditQueued1) },

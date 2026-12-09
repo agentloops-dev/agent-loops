@@ -252,9 +252,9 @@
     {
       "name": "Notice or transcript row",
       "need": "One entry in a chat.",
-      "states": ["normal", "working", "failure"],
+      "states": ["normal", "working", "failure", "tool run", "failed call", "result well", "diff", "plan"],
       "tier": "core",
-      "apple": {"symbol": "TranscriptRow", "file": "Shared/UI/Chat/TranscriptRows.swift", "note": "`TranscriptRow` and `TurnView`."},
+      "apple": {"symbol": "TranscriptRow", "file": "Shared/UI/Chat/TranscriptRows.swift", "note": "`TranscriptRow` and `TurnView`. Behind `chat-sharpened` on the Mac (#8743): a run's counts by kind, \"Failed:\" with the exit code, the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps` (`Shared/UI/Chat/ChatLineViews.swift`)."},
       "web": {"symbol": "EntryRow", "file": "Web/src/views/chat/Rows.tsx", "note": "`EntryRow` and `TurnView`."}
     }
   ],

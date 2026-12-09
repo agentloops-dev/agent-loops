@@ -7,6 +7,7 @@ import SwiftUI
 struct FileCard: View {
     let file: ShownFile
     @Environment(\.chatActions) private var actions
+    @Environment(\.chatSharpened) private var sharpened
     /// A spec's own mark, once its preview has read it: "Bar chart", not "Chart".
     @State private var mark: ChartMark?
 
@@ -25,7 +26,7 @@ struct FileCard: View {
                            preview: { EmptyView() }, notes: { EmptyView() })
             }
         }
-        .frame(maxWidth: ObjectCard<EmptyView, EmptyView>.width, alignment: .leading)
+        .frame(maxWidth: ObjectCard<EmptyView, EmptyView>.width(sharpened: sharpened), alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
