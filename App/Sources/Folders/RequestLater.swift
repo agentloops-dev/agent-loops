@@ -76,7 +76,7 @@ struct RequestLaterLink: View {
                 put(.hour)
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.plain) // design-token-ignore button-style: Later ▾ is a Menu drawn as the card's tinted link (#8581); .paperLink's .link style does not apply to a Menu's button.
             .menuIndicator(.visible)
             .foregroundStyle(.tint)
             .fixedSize()
