@@ -39,6 +39,8 @@ enum PromptWords {
     static func sendSymbol(willQueue: Bool) -> String { willQueue ? "arrow.up.to.line" : "arrow.up" }
     /// Where send is while the agent works and nothing is typed: the one way to stop it.
     static let stopSymbol = "stop.fill"
+    /// The Queue pill beside Stop on the approved prompt bar (#8745): Lucide `list-end`.
+    static let queueSymbol = "text.append"
     static let stopHelp = "Stop this agent and stay on the chat"
     static func sendLabel(willQueue: Bool) -> String { willQueue ? "Queue" : "Send" }
     static func sendHelp(willQueue: Bool) -> String {
