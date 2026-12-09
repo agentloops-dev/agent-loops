@@ -23,10 +23,10 @@ struct WelcomeView: View {
     @FocusState private var searching: Bool
 
     private var allRows: [WelcomeWindow.Row] {
-        let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
-        return WelcomeWindow.rows(groups, recents: model.recentProjects.entries, projectName: { model.projectNames.name(of: $0) },
-                                  hostLabel: { model.hosts.label($0) },
-                                  isOffline: { model.hosts.isOffline($0) })
+        WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
+                           projectName: { model.projectNames.name(of: $0) },
+                           hostLabel: { model.hosts.label($0) },
+                           isOffline: { model.hosts.isOffline($0) })
     }
 
     var body: some View {

@@ -20,6 +20,10 @@ extension AppModel {
         projectGroups.cell(key).group
     }
 
+    /// Every live project's group, in the sidebar's order, grouped once for each change of the
+    /// folders (#8892). Welcome, Open Project, Open Recent and the Dock menu read it.
+    var allProjectGroups: [SidebarProjects.Group] { projectGroups.all.groups }
+
     /// The folder `key`, archived or not (#8883). A view that reads it draws again only for a
     /// change in that folder, where `liveFolders` draws it again for every folder's.
     func observedFolder(_ key: FolderKey?) -> DaemonAPI.FolderSummary? {
