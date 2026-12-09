@@ -29,6 +29,22 @@ final class FolderWindowState {
     var section: SectionRail.Section = SectionRail.first
     /// In a narrow window, the list shown over the page from the rail (#8564).
     var listOverPage = false
+    /// A section asked for by its key (#8740): ⌘1–⌘8, Find Session or ⌃Tab. Taken (and
+    /// cleared) by the window, which shows it with its list.
+    var sectionAsked: SectionRail.Section?
+    /// The section's list has the keyboard (#8740): View ▸ Next Section (⌃Tab) and Previous
+    /// Section (⌃⇧Tab) are on only then, so ⌃Tab elsewhere (the prompt) is the system's.
+    var listHasKeyboard = false
+    /// ⌃Tab changed the section from the list (#8740): the new section's list takes the
+    /// keyboard as it appears, so the next ⌃Tab goes on. Taken (and cleared) by that list.
+    var listKeepsKeyboard = false
+
+    /// View ▸ Next Section or Previous Section (#8740): `offset` sections on, round the ends,
+    /// with the keyboard kept in the list.
+    func stepSection(by offset: Int) {
+        listKeepsKeyboard = true
+        sectionAsked = SectionRail.section(from: section, by: offset)
+    }
     /// Needs you's "N more requests" opened (#8566): every card shows, in this window only.
     var showsAllCards = false
     /// The words in the rail's search field (#8739): kept when the section changes, so a
@@ -386,6 +402,12 @@ struct FolderWindowColumns: View {
                 }
                 window.listOverPage = false
             }
+            // A section's key (#8740): its section, with the list.
+            .onChange(of: window.sectionAsked, initial: true) { _, asked in
+                guard let asked else { return }
+                window.sectionAsked = nil
+                show(asked)
+            }
         } else {
             content
         }
@@ -419,6 +441,18 @@ struct FolderWindowColumns: View {
             window.section = section
             if isNarrow {
                 window.listOverPage = !(same && window.listOverPage)
+            } else if columns == .detailOnly {
+                columns = .all
+            }
+        }
+    }
+
+    /// A section from its key (#8740): as a press, but the list stays out when it is out.
+    private func show(_ section: SectionRail.Section) {
+        withAnimation(Paper.Motion.standard) {
+            window.section = section
+            if isNarrow {
+                window.listOverPage = true
             } else if columns == .detailOnly {
                 columns = .all
             }
@@ -617,6 +651,7 @@ private struct FolderWindowSidebar: View {
                     .id(window.section)
                     .transition(.opacity)
                     .frame(maxHeight: .infinity)
+
                     SectionListFoot(folders: folders)
                 }
                 .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
@@ -717,6 +752,7 @@ private struct FolderWindowSidebar: View {
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)
         .focused($listFocused)
+        .sectionListKeyboard(window, focused: $listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
         .environment(\.sidebarRowSize, .small)
         .scrollContentBackground(.hidden)
@@ -967,4 +1003,18 @@ struct WindowOpener: Equatable {
     }
 
     nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.window === b.window }
+}
+
+extension View {
+    /// A section's list (#8740): it tells the window when it has the keyboard, for ⌃Tab, and
+    /// after ⌃Tab it takes the keyboard as it appears, as the list before it had it.
+    func sectionListKeyboard(_ window: FolderWindowState, focused: FocusState<Bool>.Binding) -> some View {
+        onChange(of: focused.wrappedValue, initial: true) { _, has in window.listHasKeyboard = has }
+        .onAppear {
+            guard window.listKeepsKeyboard else { return }
+            window.listKeepsKeyboard = false
+            // After the cross-fade puts it in the window: a list not yet there cannot take it.
+            Task { @MainActor in focused.wrappedValue = true }
+        }
+    }
 }

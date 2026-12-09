@@ -56,7 +56,7 @@ struct PermissionView: View {
             ForEach(Array(rejects.enumerated()), id: \.element.option.id) { position, item in
                 if position > 0 { Text("·").foregroundStyle(.secondary) }
                 AskDecline(item.option.name) { answer(item.option) }
-                    .modifier(NumberShortcut(index: item.index))
+                    .modifier(AskOptionKey(index: item.index, count: request.options.count))
                     .modifier(Held(chosen: chosen, option: item.option))
             }
         } buttons: {
@@ -79,7 +79,7 @@ struct PermissionView: View {
         .chatColumn()
     }
 
-    /// The options by their place, for ⌘1…9.
+    /// The options by their place, for their keys (`AskOptionKey`).
     private var numbered: [(index: Int, option: PermissionOption)] {
         request.options.enumerated().map { ($0.offset, $0.element) }
     }
@@ -163,12 +163,12 @@ struct PermissionView: View {
         if option.id == request.options.first(where: \.kind.allows)?.id {
             Button { answer(option) } label: { label(option) }
                 .buttonStyle(.paperProminent)
-                .modifier(NumberShortcut(index: index))
+                .modifier(AskOptionKey(index: index, count: request.options.count))
                 .modifier(Held(chosen: chosen, option: option))
         } else {
             Button { answer(option) } label: { label(option) }
                 .buttonStyle(.paper)
-                .modifier(NumberShortcut(index: index))
+                .modifier(AskOptionKey(index: index, count: request.options.count))
                 .modifier(Held(chosen: chosen, option: option))
         }
     }
@@ -209,16 +209,3 @@ private struct Held: ViewModifier {
     }
 }
 
-/// ⌘1 through ⌘9 for the first nine options; later ones are click-only.
-private struct NumberShortcut: ViewModifier {
-    let index: Int
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if index < 9 {
-            content.keyboardShortcut(KeyboardShortcut(KeyEquivalent(Character("\(index + 1)"))))
-        } else {
-            content
-        }
-    }
-}

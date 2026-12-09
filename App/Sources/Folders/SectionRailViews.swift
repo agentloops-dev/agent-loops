@@ -129,7 +129,9 @@ private struct SectionRailItem: View {
         }
         .onHover { hovering = $0 }
         .animation(Paper.Motion.quick, value: hovering)
-        .help(badge.map { "\(section.rawValue): \($0.words)" } ?? section.rawValue)
+        // With its key (#8740): "Sessions: 2 need you (⌘1)".
+        .help((badge.map { "\(section.rawValue): \($0.words)" } ?? section.rawValue)
+              + " (\(MenuKeys.section(section).glyphs))")
         // One element, so the label is not stacked on its Text's (stacked labels crash AppKit).
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(SectionRail.label(of: section, badge: badge))
@@ -237,6 +239,9 @@ struct SectionSearchField: View {
     var placeholder: String?
     /// Where ⌘F puts the focus, for a window that has no Find menu item of its own (#8751).
     var focus: FocusState<Bool>.Binding?
+    /// The window's, for Find Session (⌥⌘F, #8740), which puts the keyboard here.
+    @Environment(WindowRequests.self) private var requests: WindowRequests?
+    @FocusState private var focused: Bool
 
     private var prompt: String {
         placeholder ?? (section == .sessions ? SessionSearchWords.prompt : SectionSearch.prompt(section))
@@ -259,6 +264,11 @@ struct SectionSearchField: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
         .padding(.horizontal, Paper.Space.m)
         .padding(.bottom, Paper.Space.s)
+        .onChange(of: requests?.wantsSessionSearchFocus ?? false, initial: true) { _, wants in
+            guard wants else { return }
+            requests?.wantsSessionSearchFocus = false
+            if let focus { focus.wrappedValue = true } else { focused = true }
+        }
     }
 
     @ViewBuilder
@@ -266,7 +276,7 @@ struct SectionSearchField: View {
         let field = TextField(prompt, text: $query)
             .textFieldStyle(.plain)
             .accessibilityLabel(prompt)
-        if let focus { field.focused(focus) } else { field }
+        if let focus { field.focused(focus) } else { field.focused($focused) }
     }
 }
 
@@ -374,6 +384,7 @@ struct SectionPagesList: View {
         .listStyle(.sidebar)
         .background(SidebarHighlightOff())
         .focused($listFocused)
+        .sectionListKeyboard(window, focused: $listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: Set(window.pick.map { [$0] } ?? []), listFocused: listFocused))
         .environment(\.sidebarRowSize, .small)
         .paperRowMatch(words)
