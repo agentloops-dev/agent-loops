@@ -29,7 +29,8 @@ public enum ShellCommand {
     /// same line, so a command that reads what is typed does not read it.
     public static func typed(_ command: String, program: String? = nil) -> Data {
         var lines = command.components(separatedBy: "\n")
-        if let ask = statusRequest(program), let last = lines.last, canEnd(last) {
+        // A heredoc's last line is its end word, which must stay alone on its line.
+        if let ask = statusRequest(program), !command.contains("<<"), let last = lines.last, canEnd(last) {
             lines[lines.count - 1] = last + "; " + ask
         }
         return Data((lines.joined(separator: "\r") + "\r").utf8)
@@ -53,10 +54,10 @@ public enum ShellCommand {
     }
 
     /// Whether `; …` can follow this line and still run after the whole command: not after
-    /// a comment, a heredoc, a line that goes on, or one that already ends a list.
+    /// a comment, a line that goes on, or one that already ends a list.
     private static func canEnd(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard let end = trimmed.last, !trimmed.contains("#"), !trimmed.contains("<<") else { return false }
+        guard let end = trimmed.last, !trimmed.contains("#") else { return false }
         return !"\\&|;({".contains(end)
     }
 

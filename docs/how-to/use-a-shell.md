@@ -67,9 +67,13 @@ are what the command printed.
 
 To get the exit status, **Run** adds `; printf '\033]1533;%s\007' "$?"` to the last line of
 the command (`"$status"` in fish, csh and tcsh). You see it after the command in the
-shell. The app does not add it to a line that ends in a comment, a heredoc, `&`, `|`, `;`
-or `\`, or in a shell other than sh, bash, zsh, dash, ksh, mksh, yash, fish, csh or
-tcsh. An older host does not say which shell it started, so the app does not add it.
+shell. The app does not add it:
+
+- to a command with a heredoc;
+- to a last line with a comment, or that ends in `&`, `|`, `;`, `\`, `(` or `{`;
+- in a shell other than sh, bash, zsh, dash, ksh, mksh, yash, fish, csh or tcsh.
+
+An older host does not say which shell it started, so the app does not add it.
 
 **Tell the Agent** shows after every Run, not only after an error. You decide.
 
