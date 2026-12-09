@@ -23,13 +23,14 @@ public enum WelcomeWindow {
     public static let newProject = "New Project…"
     public static let cloneProject = "Clone from Git URL…"
     public static let recent = "Recent"
-    public static let search = "Search projects"
+    /// The same words and search as the Open Project window's (#8889).
+    public static let search = OpenProjectList.Words.search
     public static let needsYou = "Needs you"
     /// The Needs you group with no card: it keeps its place.
     public static let nothingWaits = "Nothing needs you now."
     /// The list on the first run.
     public static let noProjects = "No projects yet"
-    public static let noProjectsDetail = "Projects you open show here."
+    public static let noProjectsDetail = OpenProjectList.Words.emptyDetail
     /// The list's search with no match.
     public static func noMatch(_ query: String) -> String { "No project matches “\(query)”." }
     public static let settings = "Settings…"
@@ -38,35 +39,44 @@ public enum WelcomeWindow {
     /// (closing the last window, #8733).
     public static let openProjectFirst = "Open a project first"
 
-    /// One recent project: a two-line row (#8583), its name, then how many folders and on
-    /// which machines, and when it was last active.
+    /// One project: a two-line row (#8583), its name, then how many folders and on which
+    /// machines, and when it was last opened on this Mac (nil when never).
     public struct Row: Identifiable, Equatable, Sendable {
         public let key: ProjectWindowKey
         public let title: String
         /// "3 folders · This Mac, build-01".
         public let detail: String
-        public let lastActive: Date
+        /// When this Mac last opened its window (`RecentProjects`, #8889); nil when never.
+        public let openedAt: Date?
         /// The machine named when every machine of the project is offline; else nil.
         public let offline: String?
 
         public var id: ProjectWindowKey { key }
     }
 
-    /// The projects, the last active first. `groups` is the sidebar's (`SidebarProjects`).
-    public static func rows(_ groups: [SidebarProjects.Group], projectName: (String?) -> String?,
+    /// The projects, in the order of the Open Project window's Recent (#8889): the ones opened
+    /// on this Mac first, the last opened first, then the others by name. `groups` is the
+    /// sidebar's (`SidebarProjects`); `recents` is `RecentProjects.entries`.
+    public static func rows(_ groups: [SidebarProjects.Group], recents: [RecentProject],
+                            projectName: (String?) -> String?,
                             hostLabel: (MachineRef) -> String, isOffline: (MachineRef) -> Bool) -> [Row] {
-        groups.map { group in
+        let opened = Dictionary(recents.map { ($0.key, $0.openedAt) }, uniquingKeysWith: { first, _ in first })
+        let rows = groups.map { group in
             let folders = group.folders
             var machines: [MachineRef] = []
             for folder in folders where !machines.contains(folder.host) { machines.append(folder.host) }
             let offline = machines.allSatisfy(isOffline) ? machines.first.map(hostLabel) : nil
-            return Row(key: ProjectWindowKey(group.main),
+            let key = ProjectWindowKey(group.main)
+            return Row(key: key,
                        title: SidebarProjects.label(group, projectName: projectName(group.main.project), hostLabel: hostLabel),
                        detail: detail(folders: folders.count, machines: machines.map(hostLabel)),
-                       lastActive: folders.map(\.lastActivityAt).max() ?? .distantPast,
+                       openedAt: opened[key],
                        offline: offline)
         }
-        .sorted { $0.lastActive != $1.lastActive ? $0.lastActive > $1.lastActive : $0.title < $1.title }
+        let byName: (Row, Row) -> Bool = { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        let lastOpened = rows.filter { $0.openedAt != nil }
+            .sorted { ($0.openedAt ?? .distantPast) > ($1.openedAt ?? .distantPast) }
+        return lastOpened + rows.filter { $0.openedAt == nil }.sorted(by: byName)
     }
 
     /// "1 folder · This Mac", "3 folders · This Mac, build-01, build-02".
@@ -75,14 +85,10 @@ public enum WelcomeWindow {
         return machines.isEmpty ? count : "\(count) · \(machines.joined(separator: ", "))"
     }
 
-    /// The rows whose name or machines hold every word of `query`.
+    /// The rows whose name or machines hold every word of `query`: the Open Project window's
+    /// search (#8889).
     public static func filter(_ rows: [Row], query: String) -> [Row] {
-        let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return rows }
-        return rows.filter { row in
-            let text = "\(row.title) \(row.detail)".lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
+        rows.filter { OpenProjectList.matches(name: $0.title, detail: $0.detail, query: query) }
     }
 
     /// What the window shows (#8589's states): the first load, the first run with no

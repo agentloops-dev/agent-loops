@@ -738,7 +738,8 @@ extension RemoteModel {
     }
 
     /// The walk's machines that set themselves up (`-canned-setup`, #6012): one from a warm pool
-    /// at step 6, one that failed at step 3, beside the canned daemon's Mac.
+    /// at step 6, one that failed at step 3, one gone offline while it set itself up (#9013),
+    /// beside the canned daemon's Mac.
     private func cannedSetup() {
         let now = Date()
         func step(_ id: String, _ state: DaemonAPI.MachineSetupStep.State, _ from: TimeInterval?, _ took: TimeInterval?,
@@ -758,9 +759,10 @@ extension RemoteModel {
                       step("install", .failed, 247, 95, error: "apt-get could not reach the package mirror (exit 100)."),
                       step("compare", .waiting, nil, nil), step("runtimes", .waiting, nil, nil),
                       step("projects", .waiting, nil, nil), step("signIn", .waiting, nil, nil), step("smoke", .waiting, nil, nil)]
-        func row(_ id: String, _ name: String, _ steps: [DaemonAPI.MachineSetupStep], from: TimeInterval) -> DaemonAPI.ControlMachine {
+        func row(_ id: String, _ name: String, _ steps: [DaemonAPI.MachineSetupStep], from: TimeInterval,
+                 state: String = "online") -> DaemonAPI.ControlMachine {
             var machine = DaemonAPI.ControlMachine(id: MachineRef(rawValue: id), name: name, platform: "linux", version: "0.0.0",
-                                                   state: "online", reach: "direct", machineID: nil)
+                                                   state: state, reach: "direct", machineID: nil)
             machine.setup = DaemonAPI.MachineSetup(steps: steps, startedAt: now.addingTimeInterval(-from))
             return machine
         }
@@ -771,6 +773,7 @@ extension RemoteModel {
                                      reach: "direct", machineID: nil),
             row("walk-pooled", "machine-3", pooled, from: 14),
             row("walk-failed", "machine-4", failed, from: 300),
+            row("walk-gone", "machine-5", pooled, from: 14, state: "offline"),
         ]
     }
 
