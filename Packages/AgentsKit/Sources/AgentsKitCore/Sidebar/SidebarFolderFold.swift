@@ -194,7 +194,10 @@ public enum SidebarOrder {
         return a.host.rawValue < b.host.rawValue
     }
 
+    /// Sorted here, not taken in the caller's order, so every window that groups by project
+    /// picks the same main folder and so the same fallback name (#8890).
     public static func folders(_ live: [DaemonAPI.FolderSummary], servers: [MachineRef]) -> [DaemonAPI.FolderSummary] {
+        let live = live.sorted(by: byAdded)
         let byHost = live.filter { $0.host == .mac } + servers.flatMap { host in live.filter { $0.host == host } }
         return byHost.filter(\.folder.isPinned) + byHost.filter { !$0.folder.isPinned }
     }
