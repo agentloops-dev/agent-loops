@@ -2782,9 +2782,12 @@ public enum DaemonAPI {
         /// The host puts `shell/input` in order by `stream` and `seq` (#7147), so typing need
         /// not wait for the last keystroke's answer. An older host leaves it out.
         public var ordered: Bool?
+        /// The shell's name (zsh, bash, fish), so Run can ask it for a command's exit
+        /// status (#9029). An older host leaves it out.
+        public var program: String?
 
         public init(state: ShellState, scrollback: Data, dropped: Int, startedAt: Date, folder: URL,
-                    offset: Int? = nil, ordered: Bool? = nil) {
+                    offset: Int? = nil, ordered: Bool? = nil, program: String? = nil) {
             self.state = state
             self.scrollback = scrollback
             self.dropped = dropped
@@ -2792,6 +2795,7 @@ public enum DaemonAPI {
             self.folder = folder
             self.offset = offset
             self.ordered = ordered
+            self.program = program
         }
     }
 

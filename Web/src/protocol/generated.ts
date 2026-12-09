@@ -18586,6 +18586,12 @@ export interface ShellAttachResponse {
    * host, which must be sent one input at a time.
    */
   ordered?: boolean;
+  /**
+   * The name of the shell the host started (#9029), such as zsh, bash or fish: a client that runs a
+   * command from a reply asks it for the command's exit status in that shell's words. Left out by
+   * an older host.
+   */
+  program?: string;
 }
 
 export interface ShellInputRequest {
@@ -24116,7 +24122,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SharedSkill: { required: ["name", "path", "source", "reach"], optional: ["description", "clash", "managed"] },
   SharedSnapshot: { required: ["home", "laidOut", "runtimes", "skills", "mcp", "plugins", "otherFiles", "needsALook"], optional: ["instructions"] },
   ShellAttachRequest: { required: ["agentID"], optional: ["project", "shell", "rows", "cols", "since", "startedAt", "folder"] },
-  ShellAttachResponse: { required: ["state", "scrollback", "dropped", "startedAt", "folder"], optional: ["offset", "ordered"] },
+  ShellAttachResponse: { required: ["state", "scrollback", "dropped", "startedAt", "folder"], optional: ["offset", "ordered", "program"] },
   ShellInputRequest: { required: ["agentID", "bytes"], optional: ["project", "shell", "rows", "cols", "stream", "seq"] },
   ShellListResponse: { required: ["shells"], optional: [] },
   ShellOpenResponse: { required: ["shell"], optional: [] },
