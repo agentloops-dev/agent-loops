@@ -188,7 +188,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "<host b>",
@@ -211,7 +213,9 @@ machines/list
     "autoLabels": [
       "os=darwin",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "mac",
@@ -236,7 +240,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   }
 ]
 
@@ -498,7 +504,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "<host b>",
@@ -521,7 +529,9 @@ machines/list
     "autoLabels": [
       "os=darwin",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "mac",
@@ -546,7 +556,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   }
 ]
 

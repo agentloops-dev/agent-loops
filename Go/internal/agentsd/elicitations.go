@@ -157,7 +157,7 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 	if opened != nil {
 		d.requestOpened(*opened)
 	}
-	Broadcast(d, wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: &req})
+	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: &req})
 	d.raiseAgentEvent("agent.asked_form", l.id, "is asking for a form to be filled in.", nil)
 	d.reconsider()
 	l.mu.Lock()
@@ -244,7 +244,7 @@ func (l *live) take(id wire.UUID) *pendingElicitation {
 func (d *Daemon) formDown(agentID, requestID wire.UUID) {
 	// A hand-off in the real window (#5208): the window goes back, and the app before it.
 	d.hideHandOffWindow(requestID)
-	Broadcast(d, wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: agentID, RequestID: requestID})
+	BroadcastIn(d, d.projectOfAgent(agentID), wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: agentID, RequestID: requestID})
 	d.reconsider()
 }
 

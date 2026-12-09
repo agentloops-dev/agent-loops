@@ -326,6 +326,13 @@
             "type": "string"
           },
           "description": "The keys of the leases this machine lets go. One another machine holds is left as it is."
+        },
+        "keep": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "What the holder keeps with each poll's lease it holds (#9032), by poll, at most 16 KiB each, such as the lifecycle watcher's last look: a machine that takes the lease over goes on from it. Not written for a lease another machine holds."
         }
       },
       "required": [
@@ -418,6 +425,10 @@
         "until": {
           "type": "string",
           "format": "date-time"
+        },
+        "kept": {
+          "type": "string",
+          "description": "What the lease's holders kept with it last (BusLease.keep), also when it moved to this machine (#9032). Absent when none was kept."
         }
       },
       "required": [

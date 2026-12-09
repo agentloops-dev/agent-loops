@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // folder.changed is sent at most once a folder in each folderChangedWindow (#4508). Each
@@ -58,6 +57,6 @@ func (d *Daemon) sendFolderChanged(folder string) {
 		return
 	}
 	if s, ok := d.folderSummary(folder); ok {
-		Broadcast(d, wire.NotifyFolderChanged, s)
+		tellFolderChanged(d, s)
 	}
 }

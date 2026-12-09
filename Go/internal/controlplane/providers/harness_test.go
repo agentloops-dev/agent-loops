@@ -167,7 +167,11 @@ type row struct {
 	ID        string
 	State     string
 	Workspace *MachineWorkspace
+	// The key of the power change a start or a stop made (#9032).
+	PowerChange int64 `json:",omitempty"`
 }
+
+func (r row) WithPowerChange(key int64) any { r.PowerChange = key; return r }
 
 type fakeMethods struct {
 	router  *fakeRouter

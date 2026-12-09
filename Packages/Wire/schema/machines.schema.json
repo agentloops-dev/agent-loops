@@ -143,6 +143,13 @@
         "stoppedThrough": {
           "type": "string",
           "description": "Who asked the control plane for its last stop (#8712): a person's client (the window or the web page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its own console), or when the control plane restarted after the stop."
+        },
+        "power": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/MachinePowerChange"
+          },
+          "description": "Its last power changes as the control plane saw them (#9032), the oldest first, at most 16: each start or stop, keyed by a number that only grows. The lifecycle watcher raises machine.started or machine.stopped once for each key, and a start_machine or stop_machine call raises the key its answer gives, so both give the same event id. Absent from an older control plane."
         }
       },
       "required": [
@@ -3521,6 +3528,28 @@
       ],
       "additionalProperties": false
     },
+    "MachinePowerChange": {
+      "type": "object",
+      "description": "One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). \"failed\" and words it does not know are neither.",
+      "properties": {
+        "key": {
+          "type": "integer",
+          "description": "The change's key. It only grows, also across a restart of the control plane."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "started",
+            "stopped"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "type"
+      ],
+      "additionalProperties": false
+    },
     "MachinePrice": {
       "type": "object",
       "description": "A machine's list price (#5525): amount in currency for each per, billed while it exists (also when off) or only while running. A list rate, not the invoice.",
@@ -5370,7 +5399,7 @@
     },
     "ReceiveRequest": {
       "type": "object",
-      "description": "Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, applies the `patch` upload (uncommitted changes), and adds the folder as a folder. It stops, and changes nothing, when the host has changes or commits of its own.",
+      "description": "Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, and applies the `patch` upload (uncommitted changes). It stops, and changes nothing, when the host has changes or commits of its own.",
       "properties": {
         "project": {
           "type": "string",
@@ -5393,6 +5422,10 @@
         },
         "checkout": {
           "type": "string"
+        },
+        "sessionOnly": {
+          "type": "boolean",
+          "description": "Prepare the checkout for a session without adding it to the machine's folders. When omitted or false, add the folder."
         },
         "origin": {
           "type": "string"

@@ -369,6 +369,15 @@ struct FolderWindowColumns: View {
         })
         // The project's settings or the folder's, over this window (066, #3280).
         .settingsSheets(window.requests)
+        // New Meeting (#7585, #8759), behind meeting-mode: over the project's window, in its project.
+        .sheet(isPresented: Bindable(window.requests).newMeeting) {
+            NewMeetingSheet(folder: model.newSessionFolder(in: window))
+                .environment(\.windowFolder, window.key)
+                .paperSheet()
+        }
+        #if DEBUG
+        .walkSeesRequests(window.requests)
+        #endif
         // The folder last used, for New Session (#8736).
         .onChange(of: window.pick, initial: true) { _, pick in
             switch pick {
@@ -751,6 +760,9 @@ private struct FolderWindowSidebar: View {
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)
+        // The rows draw the selection grey and keep their ink (#9004): without this the table's
+        // own accent fill lay over them in a focused window, black text on blue.
+        .background(SidebarHighlightOff())
         .focused($listFocused)
         .sectionListKeyboard(window, focused: $listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
@@ -950,9 +962,8 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         guard !hasVisibleWindows, let model = Self.model,
               let openProjectWindow = model.openProjectWindow else { return true }
-        let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
         guard case .project(let key) = WelcomeWindow.reopen(last: model.lastProjectWindow,
-                                                             known: groups.map { ProjectWindowKey($0.main) }) else { return true }
+                                                             known: model.allProjectGroups.map { ProjectWindowKey($0.main) }) else { return true }
         openProjectWindow(key)
         return false
     }

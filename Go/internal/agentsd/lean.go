@@ -51,18 +51,22 @@ func (d *Daemon) tellChanged(a wire.Agent, before *wire.Agent) {
 	if a.Purpose != nil {
 		return
 	}
-	a = withProject(a, projectOfFolder(folderPath(&a)))
+	project := projectOfFolder(folderPath(&a))
+	a = withProject(a, project)
 	lean := leaned(a)
 	showers := d.showers(a.ID)
 	if len(showers) == 0 || before != nil && !listsDiffer(&a, before) {
-		Broadcast(d, wire.NotifyAgentChanged, lean)
+		BroadcastIn(d, project, wire.NotifyAgentChanged, lean)
 		return
 	}
+	// One showing the agent gets it whole, whatever projects it names; the others only
+	// when they watch its project (#8956).
+	watches := d.watchersOf(project)
 	sendEach(d, wire.NotifyAgentChanged, func(c *Client) (wire.Agent, bool) {
 		if showers[c.ID] {
 			return a, true
 		}
-		return lean, true
+		return lean, watches(c.ID)
 	})
 }
 

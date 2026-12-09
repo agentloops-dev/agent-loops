@@ -6,6 +6,7 @@ import { takeMove } from "./controlMove";
 import { takeLook } from "./controlPlaneMachine";
 import { type Link } from "../wire/link";
 import type { FolderGoneAsk } from "./missingFolder";
+import type { HostNote } from "./hostNotes";
 import { describe } from "./errors";
 import { addCap } from "./teamGroups";
 import { withGovernanceRequest } from "./governance";
@@ -326,7 +327,7 @@ export class Store extends Work {
 
   /** Host notes heard, so a list or a start asked before the latest one does not cover it (#8205). */
   hostNoteGeneration = 0;
-  hostNotes = new Map<string, { generation: number; removed: boolean }>();
+  hostNotes = new Map<string, HostNote>();
 
   /** The folders whose archived sessions are on screen: the limit each view asked for, and the
    *  most listed since this connection opened. The sidebar's fold and the Archive page each hold

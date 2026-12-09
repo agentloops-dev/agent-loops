@@ -10,7 +10,7 @@ import { scopeRoot } from "../fileWatch";
 import { dropboxRefusal, dropboxRequest } from "../dropbox";
 import { goOnRequest } from "../limits";
 import { Capability } from "../../protocol/capabilities.generated";
-import { type AgentWrite } from "../pendingWrites";
+import { type AgentWrite, writeFailure } from "../pendingWrites";
 import { type Sending, willQueue } from "../sending";
 import { type ChangeUndo, changeUndoLine, changeUndoMenu, unarchivedUndo } from "../changeUndo";
 import { mark } from "../marks";
@@ -216,9 +216,26 @@ export const promptingMethods = {
                 action: "agents/stop" | "agents/archive" | "agents/unarchive"): Promise<boolean> {
     let done = false;
     const write: AgentWrite = { kind: action === "agents/stop" ? "stop" : action === "agents/archive" ? "archive" : "unarchive" };
+    // A queued row whose start went while this page did not hear it (#9007): Stop and
+    // Archive find no such session, and the row goes, as agent/removed would have taken it.
+    const held = this.agents.peek()[host] ?? [];
+    const queued = action !== "agents/unarchive" && held.some((a) => a.id === agentID && a.state === "queued");
     await this.acting(agentID, action, async () => {
-      done = await this.optimistic(host, agentID, write, async () =>
-        await this.act(action, { agentID: agentID as UUID }, host, write) !== null);
+      done = await this.optimistic(host, agentID, write, async () => {
+        if (!queued) return await this.act(action, { agentID: agentID as UUID }, host, write) !== null;
+        try {
+          await this.link.call(action, { agentID: agentID as UUID }, host);
+          return true;
+        } catch (error) {
+          if (error instanceof CallFailed && error.code === Failure.noSuchAgent) {
+            this.apply("agent/removed", { agentID: agentID as UUID }, host);
+            return true;
+          }
+          log("call.failed", error instanceof CallFailed ? error.code : undefined);
+          this.say(writeFailure(write, describe(error)));
+          return false;
+        }
+      });
     });
     return done;
   },

@@ -131,16 +131,18 @@ extension AppModel {
     func loadDraftWorktrees() async {
         draftWorktreesGeneration += 1
         let generation = draftWorktreesGeneration
+        draftWorktreesAnswered = false
         guard let folder = draftCwd else { return }
         // Each of the form's calls with a deadline (#1096): a reply lost on the way from a
         // server is a failure the form asks again for, not a wait for ever.
-        let answer = (try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.worktreesList),
-                                                            DaemonAPI.Method.worktreesList,
-                                                            DaemonAPI.WorktreesListRequest(folder: folder),
-                                                            returning: DaemonAPI.WorktreesListResponse.self))
-            ?? .notARepository
+        let answered = try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.worktreesList),
+                                                             DaemonAPI.Method.worktreesList,
+                                                             DaemonAPI.WorktreesListRequest(folder: folder),
+                                                             returning: DaemonAPI.WorktreesListResponse.self)
         guard generation == draftWorktreesGeneration else { return }
+        let answer = answered ?? .notARepository
         draftWorktrees = answer
+        draftWorktreesAnswered = answered != nil
         // A worktree chosen before the answer came, as a view's start does (#834), is no
         // choice in a folder that has none: the chooser is hidden, so it could not be undone.
         if !answer.isRepository { draftWorktree = nil }
@@ -150,12 +152,15 @@ extension AppModel {
     /// offers none, and the choice is not drawn.
     func loadDraftPersonas() async {
         guard let key = draftFolderKey else { return }
-        let listed = (try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.personasList),
-                                                            DaemonAPI.Method.personasList,
-                                                            DaemonAPI.PersonasListRequest(folder: key.folder),
-                                                            returning: [Persona].self)) ?? []
+        draftPersonasAnswered = false
+        let answered = try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.personasList),
+                                                             DaemonAPI.Method.personasList,
+                                                             DaemonAPI.PersonasListRequest(folder: key.folder),
+                                                             returning: [Persona].self)
         guard key == draftFolderKey else { return }
+        let listed = answered ?? []
         draftPersonas = listed
+        draftPersonasAnswered = answered != nil
         if let draftPersona, !listed.contains(where: { $0.id == draftPersona && $0.problem == nil }) {
             self.draftPersona = nil
         }
@@ -354,6 +359,8 @@ extension AppModel {
     /// The runtime starting behind a form drawn from memory has answered at last, and
     /// either offers something else or will not start at all.
     func settleDraft(_ notification: DaemonAPI.DraftOptionsNotification) {
+        // A parked form's draft (#8888): said when its window is in front again.
+        if noteParked(notification) { return }
         guard notification.draftID == draftID else { return }
         if let failure = notification.failure {
             // Said in the row rather than the banner, the same as a form that failed to

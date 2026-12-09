@@ -71,12 +71,15 @@ struct OpenProjectTests {
         #expect(infra.canOpen)
     }
 
-    @Test func searchFiltersByTheProjectsNameOnly() {
+    @Test func searchFiltersByTheProjectsNameAndMachines() {
         let lists = lists([summary("/w/shop-web", project: "p-shop"), summary("/w/docs", project: "p-docs"),
-                           summary("/w/infra", project: "p-infra")])
+                           summary("/w/infra", host: devbox, project: "p-infra")])
         #expect(OpenProjectList.filter(lists.all, "IN").map(\.name) == ["infra"])
         // "web" is in a folder's name, not a project's.
         #expect(OpenProjectList.filter(lists.all, "web").isEmpty)
+        // A machine's name matches, as in the Welcome window (#8889); every word must.
+        #expect(OpenProjectList.filter(lists.all, "devbox").map(\.name) == ["infra"])
+        #expect(OpenProjectList.filter(lists.all, "this DOCS").map(\.name) == ["docs"])
         #expect(OpenProjectList.filter(lists.all, "  ").count == 3)
         #expect(OpenProjectList.Words.matches(1, of: 5) == "1 of 5 projects")
         #expect(OpenProjectList.Words.noMatch(" payments ") == "No project matches “payments”")

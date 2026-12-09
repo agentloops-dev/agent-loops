@@ -191,6 +191,7 @@ type Config struct {
 type listed struct {
 	workspaces []MachineInfo
 	listedAt   *time.Time
+	observedAt time.Time // When the request began, for ordering power observations.
 	// False once a list has failed after a good one.
 	current bool
 	problem string
@@ -313,6 +314,8 @@ type Providers struct {
 	// (#3348): one try each time one starts.
 	broughtBack map[string]bool
 	joining     map[string]*joining
+	// Each provider's power changes as last read or written (#9032), by provider.
+	power map[string]powerRecord
 	// Makes that failed, by provider (#3972).
 	failedMakes map[string][]failedMake
 	// The makes a provider has not answered yet (#6073), by provider: each one's row, with its
@@ -387,7 +390,7 @@ func NewProviders(cfg Config) *Providers {
 		activities: map[string]*activity{}, problems: map[string]string{}, statuses: map[string]MachineStatus{},
 		idleTimers: map[string]*time.Timer{}, idleStopping: map[string]int{}, stoppedBy: map[string]string{}, stoppedThrough: map[string]string{},
 		broughtBack: map[string]bool{}, joining: map[string]*joining{}, failedMakes: map[string][]failedMake{}, makingNow: map[string][]makingRow{}, making: map[string]*sync.Mutex{},
-		deleted: map[deletedWorkspace]time.Time{}, done: make(chan struct{})}
+		deleted: map[deletedWorkspace]time.Time{}, power: map[string]powerRecord{}, done: make(chan struct{})}
 }
 
 // KeepWith keeps prompts and starts for this control plane's stopped hosts (US3).
@@ -737,7 +740,9 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 		}
 		workspaces := []AgentWorkspace{}
 		for _, w := range summary.Workspaces {
-			workspaces = append(workspaces, p.agentWorkspace(w, hosts))
+			aw := p.agentWorkspace(w, hosts)
+			aw.Power = p.powerOf(string(summary.ID), w.ID)
+			workspaces = append(workspaces, aw)
 		}
 		out.Providers = append(out.Providers, AgentProvider{ID: summary.ID, Name: summary.Name, CanMake: canMake,
 			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces})
@@ -1282,11 +1287,12 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	old := p.connections[id]
 	p.connections[id] = connection
 	p.lists++
-	p.listed[id] = &listed{workspaces: checked.Workspaces, listedAt: &now, current: true, asked: p.lists}
+	p.listed[id] = &listed{workspaces: checked.Workspaces, listedAt: &now, observedAt: now, current: true, asked: p.lists}
 	p.mu.Unlock()
 	if old != nil {
 		old.End()
 	}
+	p.seePower(id, checked.Workspaces, now)
 	p.logSaved(record, updating, len(checked.Workspaces))
 	p.changed()
 	return p.savedSummary(id)
@@ -1399,6 +1405,7 @@ func (p *Providers) remove(id string) error {
 	}
 	p.forget(held.record)
 	p.forgetFailed(id)
+	p.forgetPower(id)
 	for _, h := range p.records.Hosts() {
 		if link := LinkOf(&h); link != nil && link.Provider == id {
 			setLink(&h, nil)
@@ -1430,6 +1437,7 @@ func (p *Providers) Refresh(only string) {
 		workspaces []MachineInfo
 		err        error
 		asked      uint64
+		at         time.Time
 	}
 	results := make(chan result)
 	count := 0
@@ -1444,10 +1452,12 @@ func (p *Providers) Refresh(only string) {
 		asked := p.lists
 		p.mu.Unlock()
 		go func() {
+			at := time.Now()
 			workspaces, err := connection.List()
-			results <- result{id, workspaces, err, asked}
+			results <- result{id, workspaces, err, asked, at}
 		}()
 	}
+	var seen []result
 	for range count {
 		r := <-results
 		p.mu.Lock()
@@ -1460,7 +1470,8 @@ func (p *Providers) Refresh(only string) {
 			}
 			if r.err == nil {
 				now := time.Now()
-				l = &listed{workspaces: p.leaveOutDeletedLocked(r.id, r.workspaces, now), listedAt: &now, current: true, asked: r.asked}
+				l = &listed{workspaces: p.leaveOutDeletedLocked(r.id, r.workspaces, now), listedAt: &now, observedAt: r.at, current: true, asked: r.asked}
+				seen = append(seen, result{id: r.id, workspaces: l.workspaces, at: r.at})
 			} else {
 				l.current = l.listedAt == nil
 				l.problem = errorWords(r.err)
@@ -1470,6 +1481,9 @@ func (p *Providers) Refresh(only string) {
 			p.listed[r.id] = l
 		}
 		p.mu.Unlock()
+	}
+	for _, r := range seen {
+		p.seePower(r.id, r.workspaces, r.at)
 	}
 	p.changed()
 	p.bringBack()
@@ -1865,12 +1879,22 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 	// answer to a stop said online (#1443).
 	row := p.methods.HostRow(*record)
 	if fresh {
-		go p.run(kind, host, *link, who)
+		// The call's power change (#9032): its key goes in the answer, so the caller's event
+		// and the lifecycle watcher's are one. A start that joins one under way made none.
+		var change int64
+		switch kind {
+		case starting:
+			change = p.callPower(link.Provider, link.Workspace, 1)
+		case stopping:
+			change = p.callPower(link.Provider, link.Workspace, -1)
+		}
+		row = withPowerChange(row, change)
+		go p.run(kind, host, *link, who, change)
 	}
 	return row, nil
 }
 
-func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who string) {
+func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who string, change int64) {
 	began := time.Now()
 	name := host
 	if h := p.records.Host(host); h != nil {
@@ -1889,6 +1913,7 @@ func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who 
 			_, err = connection.Stop(link.Workspace)
 		}
 	}
+	p.finishPower(link.Provider, link.Workspace, change, err != nil)
 	if err != nil {
 		reason := errorWords(err)
 		p.log(fmt.Sprintf("workspace: %s %s by %s: failed: %s", verb, what, who, reason))

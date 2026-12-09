@@ -469,7 +469,8 @@ extension RemoteModel {
     /// one asked earlier; `hostNotes` keeps this note's state when it is.
     func heardHostChange(_ params: JSONValue?) {
         guard let note = HostChange.read(params) else { return }
-        hostNotes.heard(host: note.host, state: note.state)
+        // An older note than the row's (#9035) changes nothing.
+        guard hostNotes.heard(note) else { return }
         guard note.state != "removed", let index = controlHosts.firstIndex(where: { $0.id == note.host }) else { return }
         controlHosts[index] = HostChange.apply(note, to: controlHosts[index])
     }

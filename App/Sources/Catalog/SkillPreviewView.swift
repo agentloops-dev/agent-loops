@@ -18,16 +18,27 @@ struct SkillPreviewView: View {
     /// Set when this is an update of a skill already there (US3): what it changes, and
     /// whether the copy there was edited since it was added.
     var update: DaemonAPI.SkillUpdatePreviewAnswer? = nil
+    /// With `settings-sharpened` on (#8759): Add to, the project or You. The sheet previews the
+    /// skill again for the place chosen.
+    var scope: Binding<DaemonAPI.SkillDestination>? = nil
+    /// The folder "this project" writes to (#8759).
+    var project: CatalogProject? = nil
 
     @State private var state: DaemonAPI.DestinationState?
     @State private var adding = false
     @State private var failure: DaemonAPI.CatalogError?
     @State private var confirmingReplace = false
     @State private var confirmingLoss = false
+    /// The script warning's Show Scripts: the file list shows only the scripts (#8759).
+    @State private var showsOnlyScripts = false
+
+    /// One project's Catalog (#8759): an add, not an update, with the flag on.
+    private var sharpened: Bool { update == nil && scope != nil && model.flags.isOn(.settingsSharpened) }
 
     var body: some View {
-        PaperSheet(title: update == nil ? preview.name : "Update \(preview.name)") {
-            if update == nil { Button("‹ Results", action: back).paperLink() }
+        PaperSheet(title: update == nil ? preview.name : "Update \(preview.name)",
+                   note: sharpened ? .failure(ifAny: failure.map(CatalogErrorWords.sentence)) : nil, busy: adding) {
+            if update == nil && !sharpened { Button("‹ Results", action: back).paperLink() }
             HStack(alignment: .top, spacing: 14) {
                 // Scrolls when the notes run long, rather than cutting them to one line.
                 ScrollView {
@@ -51,14 +62,25 @@ struct SkillPreviewView: View {
 
             Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
                 .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+            if sharpened, let scope {
+                CatalogAddTo(kind: .skill, project: project, destination: scope)
+            }
         } actions: {
             Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
             primaryButton
+        } link: {
+            if sharpened {
+                Button(CatalogAddToWords.back, action: back).paperLink()
+                if failure?.policyWords != nil {
+                    AskAdminButton(kind: .skills, name: preview.name, source: preview.result.source)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .task {
-            // The preview came with the state for where Add points.
+        .task(id: preview.previewID) {
+            // The preview came with the state for where Add points; another place, another preview.
             state = preview.destinationState
+            failure = nil
         }
         .heldAlert("Your edits to \(preview.name) will be lost", isPresented: $confirmingLoss) {
             Button("Update anyway", role: .destructive) { Task { await add(replace: true) } }
@@ -92,7 +114,7 @@ struct SkillPreviewView: View {
     private var files: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 3) {
-                ForEach(preview.files, id: \.path) { file in
+                ForEach(showsOnlyScripts ? preview.runnableFiles : preview.files, id: \.path) { file in
                     HStack(spacing: 6) {
                         Text(file.path).appText(.code).lineLimit(1).truncationMode(.middle)
                         if file.runnable { SharedChip(text: "script", tone: .attention) }
@@ -133,7 +155,29 @@ struct SkillPreviewView: View {
         }
     }
 
+    @ViewBuilder
     private var scriptWarning: some View {
+        if sharpened {
+            // The warning tone, with its icon, and Show Scripts (#8759).
+            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+                SheetNote(tone: .warning, text: CatalogAddToWords.scriptWarning(preview.runnableFiles.map(\.path)),
+                          reservesSpace: false)
+                Button(showsOnlyScripts ? CatalogAddToWords.hideScripts : CatalogAddToWords.showScripts) {
+                    showsOnlyScripts.toggle()
+                }
+                .paperLink()
+                .fixedSize()
+            }
+            .padding(.horizontal, Paper.Space.s)
+            .padding(.vertical, Paper.Space.xs)
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
+        } else {
+            todayScriptWarning
+        }
+    }
+
+    private var todayScriptWarning: some View {
         let n = preview.runnableFiles.count
         return Text(n == 1 ? "This skill brings a script. An agent may run it when the skill is in use, with the same permissions as the agent."
                            : "This skill brings \(n) scripts. An agent may run them when the skill is in use, with the same permissions as the agent.")
@@ -147,7 +191,7 @@ struct SkillPreviewView: View {
     /// Frame E's notes: what is there already, and anything the preview found.
     @ViewBuilder
     private var stateNotes: some View {
-        if let failure {
+        if let failure, !sharpened {
             note(CatalogErrorWords.sentence(failure), attention: true)
             // The organisation's policy refused the add: ask an admin for it (#2355).
             if failure.policyWords != nil {
@@ -229,12 +273,13 @@ struct SkillPreviewView: View {
         case .sameSkill(false)?:
             Button("Added") {}.buttonStyle(.paper).disabled(true)
         case .managedOther?, .sameSkill(true)?:
-            Button("Replace in \(placeName)") { confirmingReplace = true }
+            Button(sharpened ? "Replace" : "Replace in \(placeName)") { confirmingReplace = true }
                 .buttonStyle(.paperProminent).disabled(adding || !preview.canAdd)
         default:
-            Button("Add to \(placeName)") { Task { await add(replace: false) } }
+            Button(addWords) { Task { await add(replace: false) } }
                 .buttonStyle(.paperProminent)
-                .disabled(adding || !preview.canAdd || state == nil)
+                .paperBusy(adding && sharpened, verb: CatalogAddToWords.adding)
+                .disabled((adding && !sharpened) || !preview.canAdd || state == nil)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -249,6 +294,12 @@ struct SkillPreviewView: View {
     }
 
     // MARK: Words
+
+    /// The primary: "Add Skill", or Try Again after a failure, with the flag on (#8759).
+    private var addWords: String {
+        guard sharpened else { return "Add to \(placeName)" }
+        return failure == nil ? CatalogAddToWords.Kind.skill.addButton : CatalogAddToWords.tryAgain
+    }
 
     private var placeName: String { addTo == .personal ? "~/.agents" : (folderName ?? "the folder") }
 

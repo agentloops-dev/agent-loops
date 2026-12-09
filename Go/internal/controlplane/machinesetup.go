@@ -749,11 +749,25 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 			step.Retry, step.RetryNow = true, true
 			continue
 		}
+		if step.ID == id && signInWaits(*step) {
+			// The installer can still be in the sign-in wait (#9006). That wait reports at its
+			// own attempt, which a step put back to waiting refuses, so the clients would lose
+			// the sign-in cards. Keep what it says. A host whose installer stopped takes the
+			// queued retry and runs the step again with a new attempt.
+			step.Retry = true
+			continue
+		}
 		*step = storedSetupStep{ID: step.ID, State: wire.MachineSetupStateWaiting,
 			Attempt: step.Attempt, FromPool: step.FromPool, Hash: step.Hash, Retry: retry}
 	}
 	st.Ready = nil
 	return true
+}
+
+// signInWaits says the sign-in step is in its wait for keys or for the person.
+func signInWaits(step storedSetupStep) bool {
+	return step.ID == wire.MachineSetupStepIDSignIn &&
+		(step.State == wire.MachineSetupStateRunning || step.State == wire.MachineSetupStateNeedsYou)
 }
 
 // retryNext returns the next step the host must run. Leave the request in the store until
@@ -1123,14 +1137,11 @@ func (s *Service) setupChanged(ctx context.Context, host string) {
 		// A machine being made has not joined yet (#5765): its row comes with its join.
 		return
 	}
-	described := map[string]any{}
-	for k, v := range s.router.Described(host) {
-		described[k] = v
-	}
+	var extra map[string]any
 	if setup := s.machineSetup(ctx, host); setup != nil {
-		described["setup"] = setup
+		extra = map[string]any{"setup": setup}
 	}
-	s.router.BroadcastHost(host, "control/hostChanged", described)
+	s.router.HostChanged(host, extra)
 }
 
 // setupWantedPatience is how long the control plane waits for the sender's answer to
