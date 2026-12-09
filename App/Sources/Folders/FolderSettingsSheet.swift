@@ -49,6 +49,19 @@ struct FolderSettingsSheet: View {
     private var panes: [FolderSettingsPane] { FolderSettingsPane.allCases }
 
     var body: some View {
+        if model.flags.isOn(.settingsSharpened) {
+            // The approved design (#8754): its own rail, head and foot.
+            // The wide sheet (640); from Project Settings it takes that sheet's place and size.
+            FolderSettingsSharpened(ask: $ask, summary: summary)
+                .frame(minWidth: Self.size.width, idealWidth: Self.size.width, maxWidth: .infinity,
+                       minHeight: Self.size.height, idealHeight: Self.size.height, maxHeight: .infinity)
+                .presentationSizing(.fitted)
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         PaperSheet(title: "Folder settings") {
             HStack(spacing: 0) {
                 rail
@@ -195,11 +208,29 @@ private struct FolderGeneralPane: View {
 }
 
 /// When the disk under this folder is low (#195): a line for low and one for critical.
-private struct FolderDiskSpacePane: View {
+struct FolderDiskSpacePane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
+    /// The approved rows, with the `settings-sharpened` flag on (#8754).
+    var sharpened = false
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if sharpened {
+            PaperSettingsSection(FolderSettingsPane.diskSpace.railTitle, note: DiskSpaceWords.note) {
+                PaperSettingsRow("Low disk space") {
+                    diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
+                }
+                PaperSettingsRow("Critical disk space") {
+                    diskLine("Critical disk space", \.criticalPercent,
+                             default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
+                }
+            }
+        } else {
+            classic
+        }
+    }
+
+    private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsPaneTitle(title: FolderSettingsPane.diskSpace.title)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
@@ -210,9 +241,7 @@ private struct FolderDiskSpacePane: View {
                     VStack(alignment: .leading, spacing: 6) {
                         diskLine("Critical disk space", \.criticalPercent,
                                  default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
-                        settingsNote("When free space on the disk holding this folder or its worktrees falls below "
-                                     + "these, as a percent of the disk, the machine's row and page say so and "
-                                     + "machine.disk_low is raised for agents and workflows. Saved in .agents/folder.json.")
+                        settingsNote(DiskSpaceWords.note)
                     }
                 }
             }
@@ -245,17 +274,26 @@ private struct FolderDiskSpacePane: View {
 
 /// What in this folder's `.agents` Git ignores (#3448): it stays on this machine, so the
 /// project's other folders do not get it.
-private struct FolderNotCommittedPane: View {
+struct FolderNotCommittedPane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
+    /// The approved look, with the `settings-sharpened` flag on (#8754): the pane's title is the
+    /// sheet's, so only the note is drawn here.
+    var sharpened = false
     @State private var reading: DaemonAPI.NotCommittedResponse?
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsPaneTitle(title: FolderSettingsPane.notCommitted.title,
-                              note: "What in this folder's .agents Git ignores. It stays on this machine: "
-                                  + "the project's other folders do not get it.")
+            if sharpened {
+                Text(DiskSpaceWords.notCommittedNote)
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, Paper.Space.m)
+            } else {
+                SettingsPaneTitle(title: FolderSettingsPane.notCommitted.title, note: DiskSpaceWords.notCommittedNote)
+            }
             if let problem {
                 Text(problem).foregroundStyle(.secondary)
             } else if let reading {
@@ -301,6 +339,15 @@ private struct FolderNotCommittedPane: View {
             }
         }
     }
+}
+
+/// Words that both looks of Folder Settings say.
+enum DiskSpaceWords {
+    static let note = "When free space on the disk holding this folder or its worktrees falls below "
+        + "these, as a percent of the disk, the machine's row and page say so and "
+        + "machine.disk_low is raised for agents and workflows. Saved in .agents/folder.json."
+    static let notCommittedNote = "What in this folder's .agents Git ignores. It stays on this machine: "
+        + "the project's other folders do not get it."
 }
 
 /// A folder as a person writes it: `~/Agents` on this Mac, the full path on

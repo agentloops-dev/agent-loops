@@ -548,7 +548,7 @@ type AgentMachinesMachine struct {
 	// Its public addresses, IPv4 then IPv6, from the provider's own record (#7466).
 	Addresses []string `json:"addresses,omitzero"`
 
-	// How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
+	// How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its machine's. The lifecycle watcher raises machine.ready, machine.setup_failed and machine.stuck from it.
 	Setup *MachineSetup `json:"setup,omitzero"`
 
 	// Who asked the control plane for its last stop (#8712): a person's client (the window or the web page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its own console), or when the control plane restarted after the stop.
@@ -11892,6 +11892,9 @@ type MachineSetupStep struct {
 	FromPool *bool `json:"fromPool,omitzero"`
 
 	Slower *bool `json:"slower,omitzero"`
+
+	// A running step that said nothing for 30 minutes is stuck (#9034): the time of its last report. It is not an end: the step's next report moves it on, and Try Again or Retry runs it again.
+	StuckSince *Date `json:"stuckSince,omitzero"`
 
 	// The SHA-256, in lower-case hexadecimal, of the script that the root or user step runs (#7167).
 	Hash *string `json:"hash,omitzero"`

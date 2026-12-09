@@ -101,13 +101,24 @@ public enum MachineSetupWords {
             ?? setup.steps.first { $0.state == .running }
     }
 
-    /// The chip in the page's header: *Setting up · 7 of 8*, *Ready · 3 min 42 s*, or *Set-up failed · 6 of 8*.
+    /// The step that said nothing for 30 minutes (#9034), if one is stuck: it still runs, so it is not
+    /// an end, and Retry runs it again.
+    public static func stuckStep(_ setup: DaemonAPI.MachineSetup) -> DaemonAPI.MachineSetupStep? {
+        setup.steps.first { $0.state == .running && $0.stuckSince != nil }
+    }
+
+    /// The chip in the page's header: *Setting up · 7 of 8*, *Ready · 3 min 42 s*, *Set-up failed · 6 of 8*,
+    /// or *Set-up stuck · 5 of 8*.
     public static func chip(_ setup: DaemonAPI.MachineSetup, now: Date = Date()) -> String {
         let total = setup.steps.count
         // A failed step first: Run Again of your set-up can fail on a machine that was ready (#7155).
         if let failed = failedStep(setup) {
             let at = (setup.steps.firstIndex { $0.id == failed.id } ?? 0) + 1
             return "Set-up failed · step \(at) of \(total)"
+        }
+        if let stuck = stuckStep(setup) {
+            let at = (setup.steps.firstIndex { $0.id == stuck.id } ?? 0) + 1
+            return "Set-up stuck · step \(at) of \(total)"
         }
         if isReady(setup) {
             let end = setup.readyAt ?? setup.steps.compactMap(\.endedAt).max() ?? now
@@ -116,9 +127,11 @@ public enum MachineSetupWords {
         return "Setting up · \(position(setup)) of \(total)"
     }
 
-    /// The sidebar row's grey line: *Setting up · 7 of 8 · Sign in*; *Set-up failed · Install Agents*.
+    /// The sidebar row's grey line: *Setting up · 7 of 8 · Sign in*; *Set-up failed · Install Agents*;
+    /// *Set-up stuck · Install runtimes*.
     public static func sidebarLine(_ setup: DaemonAPI.MachineSetup) -> String {
         if let failed = failedStep(setup) { return "Set-up failed · \(name(failed))" }
+        if let stuck = stuckStep(setup) { return "Set-up stuck · \(name(stuck))" }
         var line = "Setting up · \(position(setup)) of \(setup.steps.count)"
         if let step = current(setup) ?? setup.steps.first(where: { $0.state == .waiting }) {
             line += " · \(shortName(step))"
@@ -162,6 +175,7 @@ public enum MachineSetupWords {
         case .needsYou:
             return step.detail ?? "Needs you"
         case .running:
+            if let since = step.stuckSince { return stuckLine(since, now: now) }
             let words = step.detail ?? "Working…"
             return step.slower == true ? "\(words) · Slower than usual" : words
         case .done:
@@ -174,6 +188,13 @@ public enum MachineSetupWords {
             }
             return step.detail ?? "In the pool"
         }
+    }
+
+    /// A stuck step's line (#9034): *Stuck: no word from the machine since 14:05. Retry runs it again.*
+    public static func stuckLine(_ since: Date, now: Date = Date()) -> String {
+        let at = since.formatted(date: Calendar.current.isDate(since, inSameDayAs: now) ? .omitted : .abbreviated,
+                                 time: .shortened)
+        return "Stuck: no word from the machine since \(at). Retry runs it again."
     }
 
     /// The time a step took (or has taken); nil before it began; *pool* for one done in a warm

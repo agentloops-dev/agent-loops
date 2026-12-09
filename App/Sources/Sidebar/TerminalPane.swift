@@ -17,8 +17,23 @@ struct TerminalPane: View {
     /// Whether the Terminal is the pane on screen. A hidden pane is kept alive, and
     /// lets go of the keyboard so typing does not reach a shell nobody can see (#401).
     var isVisible = true
+    /// The inspector on the approved design (#8748): `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
+        if sharpened, state.shells.isEmpty {
+            // Between closing the last tab and the next shell, or a host that holds none.
+            ContentUnavailableView(InspectorWords.noTerminal, icon: SidebarPane.terminal.symbol,
+                                   description: Text("A shell of your own, in the agent's folder.")) {
+                Button(InspectorWords.newTerminal, action: open)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            shells
+        }
+    }
+
+    private var shells: some View {
         VStack(spacing: 0) {
             ShellTabs(shells: state.shells, titles: state.shellTitles, front: state.frontShell,
                       canOpenMore: state.canOpenMoreShells,
@@ -237,8 +252,22 @@ private struct Note: View {
 private struct Trouble: View {
     let message: String
     let retry: () async -> Void
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
+        if sharpened {
+            // The approved failed read (#8748): a banner at the top, Try Again.
+            VStack(spacing: 0) {
+                InspectorFailed(what: "Could not start the shell.", why: message) { Task { await retry() } }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            plain
+        }
+    }
+
+    private var plain: some View {
         VStack(spacing: 8) {
             Image(icon: "exclamationmark.triangle")
                 .appText(.title)
