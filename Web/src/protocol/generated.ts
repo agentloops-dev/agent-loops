@@ -4877,6 +4877,17 @@ export interface ControlMachine {
   labels?: string[];
   /** The labels its provider sets itself (os=, arch=, provider=): a person cannot change them. */
   autoLabels?: string[];
+  /**
+   * The control plane's count of control/hostChanged notes when it read this row (#9035). Each note
+   * carries the same count: a client keeps a machine's newest row, so an older note or list answer
+   * never replaces a newer one. Compared only when seqFrom is the same. Absent from an older
+   * control plane.
+   */
+  seq?: number;
+  /**
+   * Which run of the control plane counted seq (#9035): a count from another run is not compared.
+   */
+  seqFrom?: string;
 }
 
 /**
@@ -23113,7 +23124,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels", "seq", "seqFrom"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
