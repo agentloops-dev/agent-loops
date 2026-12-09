@@ -138,22 +138,80 @@ public final class ProjectNames {
     public private(set) var ids: Set<String>?
     /// Whether the last read failed (#8732): the names it had stay.
     public private(set) var failed = false
+    /// How many times it has read the list (#8886, #8960): what a window's open costs the
+    /// control plane, for the window's signpost.
+    @ObservationIgnored public private(set) var reads = 0
 
-    public init() {}
+    /// How long a read that worked answers every load (#8886): N windows that open at once
+    /// read the list once, not N times.
+    public static let fresh: TimeInterval = 10
+    /// How long a read that worked keeps a refused one from showing as failed (#8886): Open
+    /// Project does not say "Could not read your projects" while it has a recent list.
+    public static let trusted: TimeInterval = 120
+
+    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    /// The one read after a fresh list, for a project it did not have (#8886).
+    @ObservationIgnored private var later: Task<Void, Never>?
+    @ObservationIgnored private var worked: Date?
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let sleep: (TimeInterval) async -> Void
+
+    public init(now: @escaping () -> Date = Date.init,
+                sleep: @escaping (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
+        self.now = now
+        self.sleep = sleep
+    }
 
     public func name(of id: String?) -> String? { id.flatMap { names[$0] } }
 
     /// Reads every project's name. Nothing without a control plane, or with no project to
-    /// name; a failed read keeps the names it had.
-    public func load(_ ids: Set<String>, from control: DaemonClient?) async {
-        guard let control, !ids.isEmpty else { return }
-        guard let list = try? await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
-                                                 returning: DaemonAPI.ProjectList.self) else {
-            failed = true
-            return
+    /// name; a failed read keeps the names it had. `force` (Try Again) reads even when the
+    /// last read is fresh.
+    public func load(_ ids: Set<String>, from control: DaemonClient?, force: Bool = false) async {
+        guard let control else { return }
+        await load(ids, force: force) {
+            try await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
+                                   returning: DaemonAPI.ProjectList.self)
         }
-        failed = false
-        names = Dictionary(list.projects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        self.ids = Set(list.projects.map(\.id))
+    }
+
+    /// The same with the read given (#8886): N windows that open together read the list once.
+    /// A load joins a read in flight, and does not read again for `fresh` seconds after one that
+    /// worked. A project that list did not have (made since, or removed) is read for once, when
+    /// the list is no longer fresh.
+    public func load(_ ids: Set<String>, force: Bool = false,
+                     read: @escaping @MainActor () async throws -> DaemonAPI.ProjectList) async {
+        guard !ids.isEmpty else { return }
+        if let inFlight { return await inFlight.value }
+        if !force, let worked {
+            let age = now().timeIntervalSince(worked)
+            if age < Self.fresh {
+                if !ids.isSubset(of: self.ids ?? []), later == nil {
+                    later = Task { @MainActor in
+                        await self.sleep(Self.fresh - age)
+                        self.later = nil
+                        await self.load(ids, force: true, read: read)
+                    }
+                }
+                return
+            }
+        }
+        reads += 1
+        let task = Task { @MainActor in
+            defer { self.inFlight = nil }
+            guard let list = try? await read() else {
+                // A refused read (the control plane's limit) after a recent one that worked is
+                // not a failure the window shows.
+                if let worked = self.worked, self.now().timeIntervalSince(worked) < Self.trusted { return }
+                self.failed = true
+                return
+            }
+            self.worked = self.now()
+            self.failed = false
+            self.names = Dictionary(list.projects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            self.ids = Set(list.projects.map(\.id))
+        }
+        inFlight = task
+        await task.value
     }
 }

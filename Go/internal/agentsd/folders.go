@@ -81,7 +81,7 @@ func (d *Daemon) sendFolder(folder string) (wire.FolderSummary, error) {
 	if !ok {
 		return wire.FolderSummary{}, noSuchFolder(folder + " is not a folder.")
 	}
-	Broadcast(d, wire.NotifyFolderChanged, s)
+	tellFolderChanged(d, s)
 	d.reconsider()
 	// Its project may have changed (#2317).
 	d.sendJoinedSoon()
@@ -176,7 +176,7 @@ func (d *Daemon) deleteFolder(folder string) error {
 	if err := d.saveFolders(ps); err != nil {
 		return err
 	}
-	Broadcast(d, wire.NotifyFolderRemoved, wire.FolderRemovedNotification{Folder: store.FolderURL(folder)})
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyFolderRemoved, wire.FolderRemovedNotification{Folder: store.FolderURL(folder)})
 	d.reconsider()
 	d.sendJoinedSoon()
 	return nil

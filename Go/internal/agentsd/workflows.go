@@ -916,13 +916,13 @@ func (d *Daemon) tellWorkflow(folder, id string) {
 	}
 	if f == nil {
 		d.workflowMu.Unlock()
-		Broadcast(d, wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: id})
+		BroadcastIn(d, projectOfFolder(folder), wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: id})
 		_, _ = d.sendFolder(folder) // a folder no longer listed has nothing to tell
 		return
 	}
 	s := d.summaryLocked(folder, id, d.ceilingsLocked())
 	d.workflowMu.Unlock()
-	Broadcast(d, wire.NotifyWorkflowChanged, s)
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyWorkflowChanged, s)
 	// What waits for an OK rides on the folder's summary and in Needs You (#1322).
 	_, _ = d.sendFolder(folder) // a folder no longer listed has nothing to tell
 }
@@ -931,7 +931,7 @@ func (d *Daemon) tellWorkflow(folder, id string) {
 func (d *Daemon) tellEveryWorkflow() {
 	folders := map[string]bool{}
 	for _, s := range d.workflowSummaries("") {
-		Broadcast(d, wire.NotifyWorkflowChanged, s)
+		BroadcastIn(d, projectOfFolderURL(s.Workflow.Folder), wire.NotifyWorkflowChanged, s)
 		folders[store.FolderPath(s.Workflow.Folder)] = true
 	}
 	for f := range folders {
@@ -1212,7 +1212,7 @@ func (d *Daemon) deleteWorkflow(r wire.WorkflowRequest) error {
 	d.workflowMu.Unlock()
 	d.unpinWorkflow(folder, r.WorkflowID)
 	d.endBroadcastsOfStoppedWorkflows() // a deleted workflow's broadcasts end (#6955)
-	Broadcast(d, wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: r.WorkflowID})
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: r.WorkflowID})
 	_, _ = d.sendFolder(folder) // a folder no longer listed has nothing to tell
 	d.tellEveryWorkflow()
 	return nil

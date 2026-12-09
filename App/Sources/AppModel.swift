@@ -1097,6 +1097,12 @@ final class AppModel {
     /// observed group or folder (#8883). Kept current by `keepProjectGroups()`.
     @ObservationIgnored let projectGroups = ProjectGroups()
     @ObservationIgnored var projectGroupsKept = false
+    /// The open windows' projects as last said to the hosts (#8960), and whether they are
+    /// watched; nil: every project.
+    @ObservationIgnored var watchedNow: [String]?
+    @ObservationIgnored var watchedProjectsKept = false
+    /// The catch-up on a project a window opened while it was not heard (#8960).
+    @ObservationIgnored var catchingUpWatched: Task<Void, Never>?
 
     /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
     func keepConnected() {
@@ -1235,7 +1241,8 @@ final class AppModel {
     // half way through the bar moving down the pane.
     var draftCwd: URL? {
         didSet {
-            guard draftCwd != oldValue else { return }
+            // A parked form taken back (#8888) brings its own choices.
+            guard draftCwd != oldValue, !restoringDraft else { return }
             reloadDraftFolderChoices()
         }
     }
@@ -1248,6 +1255,8 @@ final class AppModel {
         draftPersonas = []
         draftPersonaAuto = true
         draftAutoPick = nil
+        draftWorktreesAnswered = false
+        draftPersonasAnswered = false
         Task { await loadDraftWorktrees() }
         Task { await loadDraftPersonas() }
     }
@@ -1290,6 +1299,10 @@ final class AppModel {
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
     var draftWorktrees: DaemonAPI.WorktreesListResponse = .notARepository
     var draftWorktreesGeneration = 0
+    /// Whether the draft folder's worktrees and personas have answered: a form is parked
+    /// only with both (#8888).
+    @ObservationIgnored var draftWorktreesAnswered = false
+    @ObservationIgnored var draftPersonasAnswered = false
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
     var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]
@@ -1368,6 +1381,10 @@ final class AppModel {
     /// flight.
     var draftOptionsGeneration = 0
     var draftID: UUID?
+    /// The forms of project windows at the back, by folder (#8888).
+    @ObservationIgnored var parkedDrafts = ParkedForms<FolderKey, ParkedDraft>()
+    /// Set while a parked form is taken back, so `draftCwd` does not ask for its choices again.
+    @ObservationIgnored var restoringDraft = false
 
     /// This Mac's host: directly over its local socket when it is there (#1118), else
     /// through the control plane (058). Set once more when first run chooses one.
@@ -1389,7 +1406,9 @@ final class AppModel {
         }
         // On `controlLink` itself, not a link of its own (#445): a second connection that
         // nothing else knew of was never let go of, so a wedged one stayed for good.
-        if let controlLink { client = DaemonClient(link: hostLink(.mac, through: controlLink), machine: .mac) }
+        if let controlLink {
+            client = DaemonClient(link: hostLink(.mac, through: controlLink), machine: .mac, projectOf: projectOfCall)
+        }
         // From the start, not once connected: a banner tapped to launch the app arrives
         // before then, and was dropped (#1055).
         notifier.open = { [weak self] agentID, line in
@@ -1447,6 +1466,7 @@ final class AppModel {
         #endif
         // Once for every window, from the start, not from a view's body (#8883).
         keepProjectGroups()
+        keepWatchedProjects()
     }
     /// Every host the control plane has besides this Mac's, each with a client of its own
     /// over `controlLink` (058, US3): what `HostSet` is for servers reached by ssh from
@@ -2916,6 +2936,11 @@ final class AppModel {
         }
     }
 
+    /// A parked form's Auto pick, taken back with it (#8888).
+    func putBackAutoPreview(_ preview: AutoPreview?) {
+        draftAutoPreview = preview
+    }
+
     /// What Auto would pick now for the draft, on the draft's machine.
     func refreshDraftAutoPreview() async {
         guard isAutoDraft, let cwd = draftCwd else { draftAutoPreview = nil; draftCommands = []; return }
@@ -3583,7 +3608,7 @@ final class AppModel {
     func adopt(_ endpoint: ControlConfig.Endpoint) async {
         guard let link = ControlConfig.link(endpoint) else { return }
         controlLink = link
-        client = DaemonClient(link: hostLink(.mac, through: link), machine: .mac)
+        client = DaemonClient(link: hostLink(.mac, through: link), machine: .mac, projectOf: projectOfCall)
         listeningTo = nil
         keptHost = nil
         // Made with the client just replaced, they would ask it for ever (#62).
@@ -4120,7 +4145,7 @@ final class AppModel {
     func reach(_ host: DaemonAPI.ControlMachine, through controlLink: ControlLink) async {
         let server = controlHosts[host.id]
             ?? DaemonClient(link: hostLink(host.id, through: controlLink, onThisMac: host.machineID == MachineID.current),
-                            machine: host.id)
+                            machine: host.id, projectOf: projectOfCall)
         controlHosts[host.id] = server
         guard await !server.isConnected else { return }
         guard (try? await server.connect(startIfNeeded: false, timeout: .seconds(5))) != nil else { return }
@@ -4265,6 +4290,17 @@ final class AppModel {
                                        returning: DaemonAPI.PolicyApplyYoursResult.self)
         }
         serverCosts[host] = try? await server.call(DaemonAPI.Method.costState, returning: DaemonAPI.CostState.self)
+        let theirs = await refreshServerWork(host)
+        if let watching = selection, theirs.contains(watching) { await loadTranscript() }
+        for chat in popouts.values where theirs.contains(chat.id) { await loadTranscript(of: chat) }
+    }
+
+    /// A server's sessions, folders, connectors' health and cards, read again: at each connect,
+    /// and when a window opens a project whose notifications it was not hearing (#8960).
+    /// The ids of its sessions.
+    @discardableResult
+    func refreshServerWork(_ host: MachineRef) async -> Set<UUID> {
+        let server = client(for: host)
         if let listed = try? await server.listAgents(DaemonAPI.ListRequest(includeArchived: false, lean: true)) {
             let live = Set(listed.map(\.id))
             work.replaceAgents(listed + work.agents.filter { $0.host == host && $0.state == .archived && !live.contains($0.id) },
@@ -4290,8 +4326,14 @@ final class AppModel {
         let permissions = try? await server.call(DaemonAPI.Method.permissionsPending, returning: [PermissionRequest].self)
         let elicitations = try? await server.call(DaemonAPI.Method.elicitationsPending, returning: [ElicitationRequest].self)
         work.replaceCards(from: host, permissions: permissions, elicitations: elicitations, since: read)
-        if let watching = selection, theirs.contains(watching) { await loadTranscript() }
-        for chat in popouts.values where theirs.contains(chat.id) { await loadTranscript(of: chat) }
+        return theirs
+    }
+
+    /// Every server's work read again (#8960), one after another.
+    func refreshServersWork() async {
+        for host in controlHosts.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+            await refreshServerWork(host)
+        }
     }
 
     /// What a host says about the whole of this Mac rather than its work (#1496).
@@ -4777,7 +4819,7 @@ final class AppModel {
         work.onOversized = { [weak self] agentID, entryID, index in
             Task { await self?.loadOversized(entryID, of: agentID, at: index) }
         }
-        let reporter = PresenceReporter { [weak self] watching, active, showing, popped in
+        let reporter = PresenceReporter { [weak self] watching, active, showing, popped, projects in
             guard let self else { return }
             // Every host hears whether the person is here; only the one the open
             // conversation lives on hears which it is, since that is what marks it read
@@ -4792,7 +4834,8 @@ final class AppModel {
             func report(for host: MachineRef) -> DaemonAPI.PresenceReport {
                 DaemonAPI.PresenceReport(watching: watcher == host ? watching : nil, active: active,
                                          showing: owner == host ? showing : nil,
-                                         alsoShowing: poppedHosts.filter { $0.1 == host }.map(\.0))
+                                         alsoShowing: poppedHosts.filter { $0.1 == host }.map(\.0),
+                                         projects: projects)
             }
             if self.hasMacHost {
                 _ = try? await self.client.call(DaemonAPI.Method.presenceReport, report(for: .mac))
@@ -4806,6 +4849,8 @@ final class AppModel {
         }
         // Windows of their own restored at launch opened before there was a reporter (#826).
         reporter.popped(Set(popouts.keys), inFront: popoutInFront)
+        // Which projects' notifications to hear (#8960): the open windows'.
+        reporter.projects(watchedProjects)
         reporter.start()
         presence = reporter
     }
@@ -5394,7 +5439,16 @@ final class AppModel {
         guard work.begin(act, on: id) else { return false }
         defer { work.end(act, on: id) }
         let host = work.agent(id)?.host ?? .mac
-        return await optimistic(act.write, on: id) { await attempt(on: host, call) }
+        return await optimistic(act.write, on: id) {
+            await attempt(on: host) {
+                do {
+                    try await call()
+                } catch {
+                    // A queued start that went while this Mac did not hear it (#9007): gone.
+                    if !self.work.dropGoneQueued(id, after: act, failed: error) { throw error }
+                }
+            }
+        }
     }
 
     /// A change drawn on the agent's record at once, before its host answers (#4786):

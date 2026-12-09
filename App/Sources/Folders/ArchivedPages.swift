@@ -93,6 +93,9 @@ struct ArchivedSessionsPage: View {
             }
         }
         .listStyle(.inset)
+        // The picked row is the selection grey and its text stays ink (#9004), as in the sidebar.
+        .background(SidebarHighlightOff())
+        .environment(\.sidebarPicks, SidebarPicks(items: Set([windowOpen == nil ? model.sidebarItem : windowPick].compactMap { $0 })))
         .scrollContentBackground(.hidden)
     }
 
@@ -150,6 +153,9 @@ struct ArchivedWorkflowsPage: View {
                     }
                 }
                 .listStyle(.inset)
+                // The picked row is the selection grey and its text stays ink (#9004).
+                .background(SidebarHighlightOff())
+                .environment(\.sidebarPicks, SidebarPicks(items: Set([windowOpen == nil ? model.sidebarItem : windowPick].compactMap { $0 })))
                 .scrollContentBackground(.hidden)
                 .opacity(stale ? 0.55 : 1)
             }

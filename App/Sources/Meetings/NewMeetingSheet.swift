@@ -10,10 +10,12 @@ import SwiftUI
 struct NewMeetingSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// The project window's folder (#8759): the Folder picker lists only its project's folders.
+    @Environment(\.windowFolder) private var windowFolder
     /// The folder it opens on: the one New Session would start in.
     let folder: FolderKey?
 
-    @State private var title = ""
+    @State private var titleWords = ""
     @State private var editedTitle = false
     @State private var calendarHint: String?
     @State private var chosenFolder: FolderKey?
@@ -21,9 +23,32 @@ struct NewMeetingSheet: View {
     @State private var callApps: [(bundleID: String, name: String)] = []
     @State private var listensTo: Set<String> = []
     @State private var runtimeID: String = MeetingDesk.autoRuntime
+    /// The last Start Listening failed: the sheet note says why; the choices stay (#8759).
+    @State private var failure: String?
 
-    /// This Mac's folders: the listening is this Mac's.
-    private var folders: [DaemonAPI.FolderSummary] { model.liveFolders.filter { $0.key.host == .mac } }
+    /// One project's window (#8759).
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
+
+    /// The window's project, with the flag on.
+    private var project: ProjectWindowKey? {
+        guard sharpened, let windowFolder else { return nil }
+        return model.projectWindowKey(of: windowFolder)
+    }
+
+    /// This Mac's folders: the listening is this Mac's. In a project's window with the flag on,
+    /// only that project's (#8759).
+    private var folders: [DaemonAPI.FolderSummary] {
+        let mac = model.liveFolders.filter { $0.key.host == .mac }
+        guard let project else { return mac }
+        return mac.filter(project.holds)
+    }
+
+    /// "New meeting in shop", or "Start a meeting" with the flag off.
+    private var title: String {
+        guard let project else { return "Start a meeting" }
+        let main = model.liveFolders.first(where: project.holds)
+        return MeetingLines.sheetTitle(in: model.projectNames.name(of: main?.project) ?? main?.name ?? "this project")
+    }
 
     private var sources: [String] {
         (listensToMic ? [DaemonAPI.MeetingSource.mic] : [])
@@ -35,9 +60,89 @@ struct NewMeetingSheet: View {
     }
 
     var body: some View {
+        if sharpened { sharpenedBody } else { todayBody }
+    }
+
+    /// The flag on (#8759, the #8589 wireframes, section 10): the project's folders, the hints as
+    /// field notes, no call app as a warning on its field, a failed start as the sheet note with
+    /// Try Again, and Starting… on the primary while it starts.
+    private var sharpenedBody: some View {
+        PaperSheet(title: title, note: .failure(ifAny: failure.map(MeetingLines.startFailed)),
+                   busy: model.meetings.isStarting) {
+            field("Title") {
+                TextField("Meeting", text: Binding(get: { titleWords }, set: editTitle), prompt: Text("Meeting"))
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityHint(calendarHint ?? "")
+                FieldNote(tone: .neutral, text: calendarHint)
+            }
+            field("Folder") {
+                Picker("Folder", selection: $chosenFolder) {
+                    ForEach(folders, id: \.key) { summary in
+                        Text(MeetingLines.folderRow(summary.name, machine: model.hosts.label(summary.key.host)))
+                            .tag(Optional(summary.key))
+                    }
+                }
+                .labelsHidden()
+                .accessibilityHint(MeetingLines.folderHint)
+                FieldNote(tone: .neutral, text: MeetingLines.folderHint)
+            }
+            field("Listen to") {
+                listenToggles
+                if callApps.isEmpty {
+                    // A warning on its field: the others on the call will not be heard.
+                    FieldNote(tone: .warning, text: MeetingLines.noCallApp)
+                }
+            }
+            runtimeField
+            FieldNote(tone: .neutral, text: MeetingLines.sheetNote)
+                .padding(.horizontal, Paper.Space.s)
+                .padding(.vertical, Paper.Space.xs)
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
+        } actions: {
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button(failure == nil ? MeetingLines.startButton : MeetingLines.tryAgainButton) { start() }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+                .paperBusy(model.meetings.isStarting, verb: MeetingLines.starting)
+                .disabled(folderURL == nil || sources.isEmpty)
+        }
+        .frame(width: Paper.SheetWidth.regular)
+        .task { await opened() }
+        .task { await readCalendar() }
+    }
+
+    /// The microphone, then each call app that runs.
+    @ViewBuilder private var listenToggles: some View {
+        Toggle(MeetingLines.microphone, isOn: $listensToMic)
+            .toggleStyle(.switch)
+            .accessibilityLabel(MeetingLines.microphone)
+        ForEach(callApps, id: \.bundleID) { app in
+            Toggle(MeetingLines.callAppLine(app.name), isOn: Binding(
+                get: { listensTo.contains(app.bundleID) },
+                set: { on in if on { listensTo.insert(app.bundleID) } else { listensTo.remove(app.bundleID) } }))
+                .toggleStyle(.switch)
+                .accessibilityLabel(MeetingLines.callAppLine(app.name))
+        }
+    }
+
+    private var runtimeField: some View {
+        field("Runtime") {
+            Picker("Runtime", selection: $runtimeID) {
+                Text("Auto").tag(MeetingDesk.autoRuntime)
+                ForEach(model.runtimes.filter(\.availability.isAvailable), id: \.runtime.id) { status in
+                    Text(status.runtime.name).tag(status.runtime.id)
+                }
+            }
+            .labelsHidden()
+        }
+    }
+
+    private var todayBody: some View {
         PaperSheet(title: "Start a meeting") {
             field("Title") {
-                TextField("Meeting", text: Binding(get: { title }, set: editTitle), prompt: Text("Meeting"))
+                TextField("Meeting", text: Binding(get: { titleWords }, set: editTitle), prompt: Text("Meeting"))
                     .textFieldStyle(.roundedBorder)
                 if let calendarHint { hint(calendarHint) }
             }
@@ -51,29 +156,12 @@ struct NewMeetingSheet: View {
                 hint("The agent keeps the notes, and files the action items in this folder's forge.")
             }
             field("Listen to") {
-                Toggle(MeetingLines.microphone, isOn: $listensToMic)
-                    .toggleStyle(.switch)
-                    .accessibilityLabel(MeetingLines.microphone)
-                ForEach(callApps, id: \.bundleID) { app in
-                    Toggle(MeetingLines.callAppLine(app.name), isOn: Binding(
-                        get: { listensTo.contains(app.bundleID) },
-                        set: { on in if on { listensTo.insert(app.bundleID) } else { listensTo.remove(app.bundleID) } }))
-                        .toggleStyle(.switch)
-                        .accessibilityLabel(MeetingLines.callAppLine(app.name))
-                }
+                listenToggles
                 if callApps.isEmpty {
                     hint("No call app is open. Open Zoom, Teams or FaceTime first to hear the others on the call.")
                 }
             }
-            field("Runtime") {
-                Picker("Runtime", selection: $runtimeID) {
-                    Text("Auto").tag(MeetingDesk.autoRuntime)
-                    ForEach(model.runtimes.filter(\.availability.isAvailable), id: \.runtime.id) { status in
-                        Text(status.runtime.name).tag(status.runtime.id)
-                    }
-                }
-                .labelsHidden()
-            }
+            runtimeField
             Text(MeetingLines.sheetNote)
                 .appText(.fine)
                 .foregroundStyle(Paper.tertiary)
@@ -88,24 +176,28 @@ struct NewMeetingSheet: View {
                 .disabled(folderURL == nil || sources.isEmpty || model.meetings.isStarting)
         }
         .frame(width: Paper.SheetWidth.regular)
-        .task {
-            chosenFolder = folder.flatMap { key in folders.contains { $0.key == key } ? key : nil } ?? folders.first?.key
-            callApps = MeetingDesk.runningCallApps()
-            listensTo = Set(callApps.prefix(1).map(\.bundleID))
-            let nextTitle = await model.meetings.nextTitle()
-            if let nextTitle, !editedTitle, !Task.isCancelled { title = nextTitle }
-        }
-        .task {
-            if let event = await MeetingCalendar.now() {
-                calendarHint = MeetingLines.calendarHint(title: event.title, start: event.start, end: event.end,
-                                                         attendees: event.attendees)
-            }
+        .task { await opened() }
+        .task { await readCalendar() }
+    }
+
+    private func opened() async {
+        chosenFolder = folder.flatMap { key in folders.contains { $0.key == key } ? key : nil } ?? folders.first?.key
+        callApps = MeetingDesk.runningCallApps()
+        listensTo = Set(callApps.prefix(1).map(\.bundleID))
+        let nextTitle = await model.meetings.nextTitle()
+        if let nextTitle, !editedTitle, !Task.isCancelled { titleWords = nextTitle }
+    }
+
+    private func readCalendar() async {
+        if let event = await MeetingCalendar.now() {
+            calendarHint = MeetingLines.calendarHint(title: event.title, start: event.start, end: event.end,
+                                                     attendees: event.attendees)
         }
     }
 
     private func editTitle(_ words: String) {
-        guard title != words else { return }
-        title = words
+        guard titleWords != words else { return }
+        titleWords = words
         editedTitle = true
     }
 
@@ -130,10 +222,14 @@ struct NewMeetingSheet: View {
         guard let folderURL, let chosenFolder else { return }
         let sources = sources
         let runtime = runtimeID == MeetingDesk.autoRuntime ? nil : runtimeID
-        let words = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = titleWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        failure = nil
         Task {
             guard let agentID = await model.meetings.start(folder: folderURL, title: words, sources: sources,
-                                                           runtimeID: runtime) else { return }
+                                                           runtimeID: runtime) else {
+                failure = model.meetings.startError ?? ""
+                return
+            }
             model.rememberNewSessionFolder(chosenFolder)
             dismiss()
             model.openAgent(agentID)

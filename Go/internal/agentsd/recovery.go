@@ -283,7 +283,7 @@ func (d *Daemon) PickUpAfterRestart() {
 		return a != nil && b != nil && a.LastActivityAt > b.LastActivityAt
 	})
 	for _, id := range ids {
-		Broadcast(d, wire.NotifyAgentResuming, wire.ResumingNotification{AgentID: id, IsResuming: true})
+		BroadcastIn(d, d.projectOfAgent(id), wire.NotifyAgentResuming, wire.ResumingNotification{AgentID: id, IsResuming: true})
 	}
 	lanes := make(chan struct{}, 2)
 	d.goJob("pick up", func() {
@@ -313,7 +313,7 @@ func (d *Daemon) leaveTheQueue(id wire.UUID) {
 	delete(d.resuming, id)
 	d.resumeMu.Unlock()
 	if was {
-		Broadcast(d, wire.NotifyAgentResuming, wire.ResumingNotification{AgentID: id, IsResuming: false})
+		BroadcastIn(d, d.projectOfAgent(id), wire.NotifyAgentResuming, wire.ResumingNotification{AgentID: id, IsResuming: false})
 	}
 }
 

@@ -7,8 +7,12 @@ import SwiftUI
 struct AddMCPSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// The window's folder, for "this project" (#8759).
+    @Environment(\.windowFolder) private var windowFolder
 
-    let destination: DaemonAPI.SkillDestination
+    /// Where Add puts it: where the sheet was opened, or, with `settings-sharpened` on, the
+    /// project or You as Add to says (#8759).
+    @State private var destination: DaemonAPI.SkillDestination
     var onAdded: () -> Void = {}
 
     /// The marketplace to start on, when not the last one chosen: the Agents marketplace from the
@@ -21,7 +25,7 @@ struct AddMCPSheet: View {
     /// query is a search to start with, such as Notion from the Docs slot (#3248).
     init(destination: DaemonAPI.SkillDestination, query: String = "", marketplace: String? = nil,
          onAdded: @escaping () -> Void = {}) {
-        self.destination = destination
+        _destination = State(initialValue: destination)
         self.onAdded = onAdded
         startOn = marketplace
         _query = State(initialValue: query)
@@ -42,10 +46,19 @@ struct AddMCPSheet: View {
     @State private var byHand = false
     @State private var marketplaces: [DaemonAPI.Marketplace] = []
     @State private var managing = false
+    /// A search is out: the first load draws the rows' shape (#8759).
+    @State private var searching = false
+    /// The result chosen in the list, which Add opens (#8759).
+    @State private var picked: DaemonAPI.MCPCatalogResult?
+    /// The folder "this project" writes to (#8759).
+    @State private var project: CatalogProject?
     /// The marketplace last searched, kept across sheets (#687).
     @AppStorage("catalog.mcp.marketplace", store: WindowDefaults.store) private var chosen = "provided:github-mcp"
 
     static let size = CGSize(width: Paper.SheetWidth.wide, height: 540)
+
+    /// One project's Catalog (#8759).
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,19 +68,29 @@ struct AddMCPSheet: View {
                     Task { await loadMarketplaces() }
                 })
             } else if byHand {
-                AddMCPByHandPane(destination: destination, onBack: { byHand = false },
+                AddMCPByHandPane(destination: $destination, project: project, onBack: { byHand = false },
                                  onCancel: { dismiss() }, onAdded: { onAdded(); dismiss() })
             } else if let preview {
                 detailPane(preview)
+            } else if sharpened {
+                sharpenedSearchPane
             } else {
                 searchPane
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background(Paper.ground)
-        .onAppear { if let startOn { chosen = startOn } }
+        .onAppear {
+            if let startOn { chosen = startOn }
+            project = model.catalogProject(for: destination, window: windowFolder)
+        }
         .task { await loadMarketplaces() }
-        .task(id: SearchKey(query: query, marketplace: marketplace?.id)) {
+        // Another scope: the marks and the preview are for where it goes.
+        .onChange(of: destination) {
+            guard let shown = preview?.result else { return }
+            Task { await open(shown) }
+        }
+        .task(id: SearchKey(query: query, marketplace: marketplace?.id, destination: destination)) {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             await search(query)
@@ -104,6 +127,76 @@ struct AddMCPSheet: View {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Add by hand…") { byHand = true }.buttonStyle(.paperProminent)
         }
+    }
+
+    /// The search with the flag on (#8759, the #8589 wireframes, section 11): the field and the
+    /// registry on one line, the results or the search's state, Add to, then the foot: Add by
+    /// Hand… on the left, Cancel, Add. A click picks a row; Add (or a double click) opens what
+    /// would run, before anything is written.
+    private var sharpenedSearchPane: some View {
+        PaperSheet(title: "Add a connector") {
+            HStack(spacing: Paper.Space.s) {
+                TextField("Search connectors", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
+            }
+            Group {
+                if marketplace == nil && !marketplaces.isEmpty {
+                    Text("Every connector marketplace is off. Manage Marketplaces… in the menu turns one on.")
+                        .appText(.fine).foregroundStyle(Paper.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                } else if let state = searchState {
+                    CatalogSearchState(kind: .connector, state: state, addByHand: { byHand = true },
+                                       tryAgain: { Task { await search(query) } })
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            if let searchError {
+                                FieldNote(text: MCPCatalogWords.sentence(searchError))
+                            }
+                            if let previewError { previewProblem(previewError) }
+                            ForEach(results) { sharpenedRow($0) }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity)
+            CatalogAddTo(kind: .connector, project: project, destination: $destination)
+        } actions: {
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(CatalogAddToWords.Kind.connector.addButton) {
+                if let picked { Task { await open(picked) } }
+            }
+            .buttonStyle(.paperProminent)
+            .keyboardShortcut(.defaultAction)
+            .paperBusy(opening != nil, verb: "Opening…")
+            .disabled(picked == nil)
+        } link: {
+            Button(CatalogAddToWords.addByHand) { byHand = true }.paperLink()
+        }
+    }
+
+    /// The search's state in the place of the results, or nil when there are results to show.
+    private var searchState: CatalogSearchState.State? {
+        if case .unreachable(let host)? = searchError { return .unreachable(host) }
+        if case .timedOut(let host)? = searchError { return .unreachable(host) }
+        if searchError != nil || previewError != nil || !results.isEmpty { return nil }
+        if searching { return .loading }
+        if searched { return .noMatch(query) }
+        return marketplace?.format == .file ? .loading : .before
+    }
+
+    /// One result: the plug, its name, what it does and who publishes it. A click picks it.
+    private func sharpenedRow(_ result: DaemonAPI.MCPCatalogResult) -> some View {
+        PaperRow(result.title, detail: result.description, trailingWords: result.publisher.label,
+                 lead: { PaperRowIcon(icon: "bolt.horizontal.circle") },
+                 trailing: { PaperRowTime(text: result.publisher.label) })
+            .paperRowSelected(picked?.id == result.id)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { picked = result; Task { await open(result) } }
+            .onTapGesture { picked = result }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { picked = result }
     }
 
     /// Why the chosen connector cannot be shown; the organisation's refusal offers Ask an Admin.
@@ -156,10 +249,12 @@ struct AddMCPSheet: View {
     }
 
     private func detailPane(_ preview: DaemonAPI.MCPPreview) -> some View {
-        PaperSheet(title: preview.result.title) {
-            HStack {
-                Button("‹ Results") { self.preview = nil; secretValues = [:] }.buttonStyle(.paper)
-                Spacer()
+        PaperSheet(title: preview.result.title, note: sharpened ? .failure(ifAny: addError) : nil, busy: adding) {
+            if !sharpened {
+                HStack {
+                    Button("‹ Results") { self.preview = nil; secretValues = [:] }.buttonStyle(.paper)
+                    Spacer()
+                }
             }
             ConnectorLevels(levels: preview.result.levels)
             Text(preview.commandOrURL).appText(.code)
@@ -184,7 +279,10 @@ struct AddMCPSheet: View {
                 .padding(8)
                 .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
             }
-            if let addError {
+            if sharpened {
+                CatalogAddTo(kind: .connector, project: project, destination: $destination)
+            }
+            if let addError, !sharpened {
                 HStack(alignment: .firstTextBaseline) {
                     SheetNote(text: addError, reservesSpace: false)
                     Spacer()
@@ -199,11 +297,20 @@ struct AddMCPSheet: View {
             Button(addLabel()) { Task { await add(preview) } }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.paperProminent)
-                .disabled(!canAdd(preview) || adding)
+                .paperBusy(adding, verb: CatalogAddToWords.adding)
+                .disabled(!canAdd(preview))
+        } link: {
+            if sharpened {
+                Button(CatalogAddToWords.back) { self.preview = nil; secretValues = [:]; addError = nil }.paperLink()
+                if addError.map(GovernanceWords.refusedByPolicy) == true {
+                    AskAdminButton(kind: .mcp, name: preview.result.title, source: preview.result.id)
+                }
+            }
         }
     }
 
     private func addLabel() -> String {
+        if sharpened { return addError == nil ? CatalogAddToWords.Kind.connector.addButton : CatalogAddToWords.tryAgain }
         switch destination {
         case .personal: return "Add to ~/.agents"
         case .folder: return "Add to folder"
@@ -222,14 +329,17 @@ struct AddMCPSheet: View {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         // A file (#2155) is short and lists all of itself with nothing typed; a registry needs two letters.
         guard trimmed.count >= 2 || marketplace?.format == .file else {
-            results = []; searched = false; searchError = nil; return
+            results = []; searched = false; searchError = nil; picked = nil; return
         }
         guard let marketplace else {
-            results = []; searched = false; searchError = nil
+            results = []; searched = false; searchError = nil; picked = nil
             return
         }
+        searching = true
+        defer { searching = false }
         let answer = await model.mcpSearch(trimmed, marketplace: marketplace.id, destination: destination)
         guard trimmed == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        if let picked, !answer.results.contains(where: { $0.id == picked.id }) { self.picked = nil }
         results = answer.results
         searchError = answer.error
         previewError = nil
@@ -277,8 +387,9 @@ struct AddMCPSheet: View {
     }
 }
 
-/// A search runs again when either the words or the marketplace change.
+/// A search runs again when the words, the marketplace or where it adds to change.
 struct SearchKey: Hashable {
     var query: String
     var marketplace: String?
+    var destination: DaemonAPI.SkillDestination?
 }
