@@ -35,10 +35,41 @@ private struct MeetingDetails: View {
     private var readAt: Date? { desk.readsAt[meeting.id] }
     private var failedNotes: MeetingFailedNotes? { desk.failedNotes[meeting.id] }
     private var failedItem: MeetingFailedItem? { desk.failedItems[meeting.id] }
+    /// Why the last read failed (#8759): a banner over what was read before, which stays.
+    private var readFailure: String? { desk.readFailures[meeting.id] }
+
+    /// One project's window (#8759).
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
+
+    /// Nothing heard yet (#8759): a meeting that has not ended, with no line, note or item.
+    private var nothingHeard: Bool {
+        current.state != .ended && current.lastSeq == 0 && items.isEmpty
+            && (notes?.markdown.isEmpty ?? true) && failedNotes == nil && failedItem == nil
+    }
 
     var body: some View {
+        if sharpened && nothingHeard && readFailure == nil {
+            ContentUnavailableView(MeetingLines.nothingHeardTitle, icon: "waveform",
+                                   description: Text(MeetingLines.nothingHeardLine))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .task(id: meeting.id) { await desk.read(meeting) }
+        } else {
+            details
+        }
+    }
+
+    private var details: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if sharpened, let readFailure {
+                    // The read failed; what was read before stays under it (#8759, #8585).
+                    PaneBanner(tone: .failure, announcement: MeetingLines.readFailed) {
+                        PaneBannerWords(line: MeetingLines.readFailed, detail: readFailure)
+                    } actions: {
+                        Button(MeetingLines.tryAgainButton) { Task { await desk.read(current) } }
+                            .buttonStyle(.paper)
+                    }
+                }
                 if let readAt {
                     // How old the notes and items are, at the top of the pane (#5139), at its trailing end as on
                     // every pane with no header or banner (#8616).

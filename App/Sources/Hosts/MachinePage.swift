@@ -59,16 +59,21 @@ struct MachinePage: View {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name).appText(.reading)
-                    if let setup = activeSetup {
+                    // Offline wins, then the set-up chip, then Online (#8547, #9013).
+                    if offline {
+                        Text("Offline")
+                            .appText(.supporting)
+                            .foregroundStyle(StateTint.failure.style(or: .secondary))
+                    } else if let setup = activeSetup {
                         // The chip (#5357): Setting up · 7 of 8 or Set-up failed.
                         Text(MachineSetupWords.chip(setup))
                             .appText(.supporting)
                             .foregroundStyle(MachineSetupWords.failedStep(setup) != nil
                                              ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
                     } else {
-                        Text(offline ? "Offline" : "Online")
+                        Text("Online")
                             .appText(.supporting)
-                            .foregroundStyle(offline ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)

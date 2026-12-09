@@ -28,11 +28,15 @@ final class MeetingDesk {
     private(set) var level: Float = 0
     /// Starting a meeting from the sheet.
     private(set) var isStarting = false
+    /// Why the last start failed, for New Meeting's sheet note (#8759); nil once one starts.
+    private(set) var startError: String?
     private(set) var notes: [UUID: DaemonAPI.MeetingNotes] = [:]
     private(set) var actionItems: [UUID: [DaemonAPI.MeetingActionItem]] = [:]
     private(set) var readsAt: [UUID: Date] = [:]
     private(set) var failedNotes: [UUID: MeetingFailedNotes] = [:]
     private(set) var failedItems: [UUID: MeetingFailedItem] = [:]
+    /// Why the last read of a meeting failed (#8759): the pane's banner, over what it read before.
+    private(set) var readFailures: [UUID: String] = [:]
 
     /// The app model, for this Mac's host and the window's failure toast.
     @ObservationIgnored weak var model: AppModel?
@@ -279,8 +283,10 @@ final class MeetingDesk {
             }
             mergeActionItems(read.actionItems, into: id)
             readsAt[id] = Date()
+            readFailures[id] = nil
         } catch {
             note("meetings: read of \(id) refused: \(error)")
+            readFailures[id] = error.localizedDescription
         }
     }
 
@@ -447,6 +453,7 @@ final class MeetingDesk {
     /// A meeting from New Meeting: its session, then this Mac listening to it.
     func start(folder: URL, title: String, sources: [String], runtimeID: String?) async -> UUID? {
         isStarting = true
+        startError = nil
         defer { isStarting = false }
         do {
             let made = try await client.call(
@@ -458,7 +465,11 @@ final class MeetingDesk {
             Task { await listen(to: made.meeting) }
             return made.agentID
         } catch {
-            problem("The meeting did not start: \(error.localizedDescription)")
+            startError = error.localizedDescription
+            // With settings-sharpened on, the sheet says it in its note and keeps its choices (#8759).
+            if model?.flags.isOn(.settingsSharpened) != true {
+                problem("The meeting did not start: \(error.localizedDescription)")
+            }
             return nil
         }
     }
@@ -598,7 +609,9 @@ final class MeetingDesk {
     func walkKeep(_ meeting: DaemonAPI.Meeting) { keep(meeting) }
     /// A walk's read of notes, items and failure states, for the pane's screens.
     func walkRead(id: UUID, notes: DaemonAPI.MeetingNotes?, items: [DaemonAPI.MeetingActionItem],
-                  readAt: Date, failedNotes: MeetingFailedNotes?, failedItem: MeetingFailedItem?) {
+                  readAt: Date, failedNotes: MeetingFailedNotes?, failedItem: MeetingFailedItem?,
+                  readFailure: String? = nil) {
+        self.readFailures[id] = readFailure
         self.notes[id] = notes
         self.actionItems[id] = items
         self.readsAt[id] = readAt
