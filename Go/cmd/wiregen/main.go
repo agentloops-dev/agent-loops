@@ -223,7 +223,7 @@ func generate(root string) (map[string]string, error) {
 		return nil, fmt.Errorf("%s: %w", Maturity, err)
 	}
 	return map[string]string{GoTypes: types, GoMethods: methods, TypeScript: typescript(doc, rpcs), GoAppTools: string(tools),
-		GoEvents: string(events), GoCapabilities: caps, TSCapabilities: tsCapabilities(rpcs), SwiftCapabilities: swiftCapabilities(doc, rpcs),
+		GoEvents: string(events), GoCapabilities: caps, TSCapabilities: tsCapabilities(doc, rpcs), SwiftCapabilities: swiftCapabilities(doc, rpcs),
 		SwiftFlags: swiftFlags(flags), TSFlags: tsFlags(flags), SwiftMaturity: swiftMaturity(early), TSMaturity: tsMaturity(early),
 		GoMaturity: goMaturity(early)}, nil
 }

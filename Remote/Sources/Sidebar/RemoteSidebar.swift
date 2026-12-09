@@ -61,6 +61,87 @@ struct RemoteSidebar: View {
         RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
     }
 
+    /// Work, Status, Machines, Reports and the smart groups, once there is a folder: a
+    /// builder of its own, so the sidebar's list type-checks in time (#8961).
+    @ViewBuilder private func pagesAndSmartGroups(folders: [DaemonAPI.FolderSummary], labels: [FolderKey: String]) -> some View {
+        if !model.folders.isEmpty {
+            // Work, Status, Machines, then Reports, as the window has them (#5454). New Session
+            // is in the + (#5447), and a folder's long press.
+            // Work (#3119, #3256): a row per list, as the window has them (#4004), above
+            // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
+            // No Deploys: it is Mac + web. No Next: the port is #8214, on hold.
+            Section(isExpanded: $showsWork) {
+                ForEach(Self.workKinds) { kind in
+                    HStack { Text(kind.title); Spacer() }
+                        .accessibilityHint(kind.sidebarHelp)
+                        .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))
+                        // Open in New Window on an iPad (#7255): the list, or selected, the page it shows now.
+                        .contextMenu {
+                            SidebarWindowButton(kind: kind, selected: model.sidebarItem == .work(kind), model: model)
+                        }
+                }
+                // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a
+                // machine joins or a folder is added (#6152).
+                .task(id: model.workSource) { await model.prefetchWork() }
+            } header: {
+                Text("Work")
+            }
+
+            // Pages about all the work rather than one folder, above the smart
+            // groups, as the window has them (#495). Plain titles beside their icons
+            // in the accent (#155). It folds, as a folder does.
+            // Runtimes, Events, Secrets and Accounts, in the window's order (#5454).
+            Section(isExpanded: $showsStatus) {
+                RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
+                                           tint: runtimesTally?.isLow == true ? .warning : .failure)
+                    .appText(.supporting).paperTag(SidebarItem.runtimes)
+                EventsRow().activityIcon("list.bullet.rectangle").appText(.supporting).paperTag(SidebarItem.events)
+                // What happened last to the person's secrets and accounts (#4161), as the window's.
+                ForEach([StatusSecretsKind.secrets, .accounts], id: \.self) { kind in
+                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
+                        .activityIcon(kind.systemImage)
+                        .appText(.supporting).paperTag(kind.sidebarItem)
+                }
+                // The plain variables sessions get (#5260), as the window's.
+                StatusSecretsRow(kind: .environment, state: model.userScope)
+                    .activityIcon(StatusSecretsKind.environment.systemImage)
+                    .appText(.supporting).paperTag(SidebarItem.environmentStatus)
+            } header: {
+                Text("Status")
+            }
+
+            // A row per machine (#4034), each its page, as the window's (#3973).
+            machinesSection
+
+            // Reports (#5454), after Machines, as the window has them: the pages that report
+            // on the work. Tokens and Time are the Mac's and the web's (their tier).
+            Section(isExpanded: $showsReports) {
+                // The Achievements page (#4116), first, as the window has it.
+                AchievementsRow().accessibilityHint(AchievementsRow.help)
+                    .activityIcon("multiply.circle").appText(.supporting).paperTag(SidebarItem.achievements)
+                HStack { Text("Cost"); Spacer() }
+                    .activityIcon("dollarsign.circle").appText(.supporting).paperTag(SidebarItem.spending)
+                // Velocity (#4758): the Multiplier's PRs over time (tier Core).
+                HStack { Text("Velocity"); Spacer() }
+                    .accessibilityHint("The pull requests that landed, over time")
+                    .activityIcon("arrow.triangle.merge").appText(.supporting).paperTag(SidebarItem.velocity)
+                HStack { Text("Cycle time"); Spacer() }
+                    .accessibilityHint("How long work took to land, over time")
+                    .activityIcon("hourglass").appText(.supporting).paperTag(SidebarItem.cycletime)
+            } header: {
+                Text("Reports")
+            }
+
+            // Pinned, Needs You, Working, Unread: a group each across every folder
+            // and host (#495), headed and folding as a folder's is.
+            // A group turned off in Settings ▸ Sidebar is not drawn (#846).
+            let on = SidebarSmartRow.on(off: smartOff)
+            ForEach(SidebarSmartRow.allCases.filter(on.contains), id: \.self) { row in
+                RemoteSmartFold(row: row, folders: folders, folds: folds, query: searched, places: labels)
+            }
+        }
+    }
+
     /// The Machines group's rows (#5286): at most seven, This Mac, pinned and busy first.
     private var machineRows: MachinesGroup.Rows {
         let pins = Set(MachinePins.pinned(machinePins))
@@ -74,16 +155,66 @@ struct RemoteSidebar: View {
         return MachinesGroup.rows(listed, making: making, all: showsAllMachines)
     }
 
+    /// The Machines group (#4034, #5286): its own property, so the sidebar's list type-checks in time.
+    @ViewBuilder private var machinesSection: some View {
+        if !model.machines.isEmpty {
+            // At most seven rows, then All Machines (N) (#5286).
+            let rows = machineRows
+            Section(isExpanded: $showsMachines) {
+                ForEach(rows.machines, id: \.self) { host in
+                    RemoteMachineRow(host: host).paperTag(SidebarItem.machine(host))
+                }
+                // The machines New Machine is making, and the ones the control plane
+                // gave up waiting for (#4612), and every other machine of the person's that
+                // never joined (#4978): a row each until a machine of the name joins.
+                let unnamed = min(model.machinesBeingMade, rows.making)
+                ForEach(0..<unnamed, id: \.self) { _ in
+                    RemoteMakingMachineRow(making: nil)
+                }
+                ForEach(model.machinesMaking.prefix(rows.making - unnamed)) { making in
+                    RemoteMakingMachineRow(making: making)
+                }
+                if rows.bounded || showsAllMachines {
+                    Button {
+                        showsAllMachines.toggle()
+                    } label: {
+                        HStack {
+                            Text(showsAllMachines ? MachinesGroup.fewerTitle : MachinesGroup.allTitle(rows.total))
+                                .foregroundStyle(Paper.secondary)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .activityIcon(showsAllMachines ? "chevron.up" : "ellipsis.circle")
+                    .appText(.supporting)
+                    .listRowBackground(Color.clear)
+                    .accessibilityHint(showsAllMachines ? "Shows seven machines again" : "Shows every machine")
+                }
+            } header: {
+                Text("Machines")
+            }
+        }
+    }
+
+    /// Work's lists on the Remote: no Deploys (Mac + web), no Next (#8214, on hold), no Autopilot.
+    private static let workKinds: [WorkList.Kind] = WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next && $0 != .autopilot }
+
     private var servers: [MachineRef] {
         model.hostSections.map(\.id).filter { $0 != .mac }
     }
 
     var body: some View {
-        let folders = SidebarOrder.folders(model.folders, servers: servers)
+        let every = SidebarOrder.folders(model.folders, servers: servers)
+        // One project at a time (#8961), as a Mac window: the picker's, else the first.
+        let choices = SidebarProjects.groups(every)
+        let shown = ProjectPick.shown(choices, picked: model.pickedProject)
+        let folders = every.filter { shown?.holds($0) ?? true }
         // One group per project (#3278): a project's folders on every machine together.
         let groups = SidebarProjects.groups(folders)
-        let labels = groupLabels(groups)
+        let labels = groupLabels(choices)
         List(selection: selection) {
+            ProjectPickSection(choices: choices, shown: shown, labels: labels)
             // The ⌘K command menu from the search (#4792), for a phone with no keyboard: what
             // is typed, found in the actions, folders, issues and pull requests too.
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -183,119 +314,7 @@ struct RemoteSidebar: View {
                 }
             }
 
-            if !model.folders.isEmpty {
-                // Work, Status, Machines, then Reports, as the window has them (#5454). New Session
-                // is in the + (#5447), and a folder's long press.
-                // Work (#3119, #3256): a row per list, as the window has them (#4004), above
-                // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
-                // No Deploys: it is Mac + web. No Next: the port is #8214, on hold.
-                Section(isExpanded: $showsWork) {
-                    ForEach(WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next && $0 != .autopilot }) { kind in
-                        HStack { Text(kind.title); Spacer() }
-                            .accessibilityHint(kind.sidebarHelp)
-                            .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))
-                            // Open in New Window on an iPad (#7255): the list, or selected, the page it shows now.
-                            .contextMenu {
-                                SidebarWindowButton(kind: kind, selected: model.sidebarItem == .work(kind), model: model)
-                            }
-                    }
-                    // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a
-                    // machine joins or a folder is added (#6152).
-                    .task(id: model.workSource) { await model.prefetchWork() }
-                } header: {
-                    Text("Work")
-                }
-
-                // Pages about all the work rather than one folder, above the smart
-                // groups, as the window has them (#495). Plain titles beside their icons
-                // in the accent (#155). It folds, as a folder does.
-                // Runtimes, Events, Secrets and Accounts, in the window's order (#5454).
-                Section(isExpanded: $showsStatus) {
-                    RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
-                                               tint: runtimesTally?.isLow == true ? .warning : .failure)
-                        .appText(.supporting).paperTag(SidebarItem.runtimes)
-                    EventsRow().activityIcon("list.bullet.rectangle").appText(.supporting).paperTag(SidebarItem.events)
-                    // What happened last to the person's secrets and accounts (#4161), as the window's.
-                    ForEach([StatusSecretsKind.secrets, .accounts], id: \.self) { kind in
-                        StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
-                            .activityIcon(kind.systemImage)
-                            .appText(.supporting).paperTag(kind.sidebarItem)
-                    }
-                    // The plain variables sessions get (#5260), as the window's.
-                    StatusSecretsRow(kind: .environment, state: model.userScope)
-                        .activityIcon(StatusSecretsKind.environment.systemImage)
-                        .appText(.supporting).paperTag(SidebarItem.environmentStatus)
-                } header: {
-                    Text("Status")
-                }
-
-                // A row per machine (#4034), each its page, as the window's (#3973).
-                if !model.machines.isEmpty {
-                    // At most seven rows, then All Machines (N) (#5286).
-                    let rows = machineRows
-                    Section(isExpanded: $showsMachines) {
-                        ForEach(rows.machines, id: \.self) { host in
-                            RemoteMachineRow(host: host).paperTag(SidebarItem.machine(host))
-                        }
-                        // The machines New Machine is making, and the ones the control plane
-                        // gave up waiting for (#4612), and every other machine of the person's that
-                        // never joined (#4978): a row each until a machine of the name joins.
-                        let unnamed = min(model.machinesBeingMade, rows.making)
-                        ForEach(0..<unnamed, id: \.self) { _ in
-                            RemoteMakingMachineRow(making: nil)
-                        }
-                        ForEach(model.machinesMaking.prefix(rows.making - unnamed)) { making in
-                            RemoteMakingMachineRow(making: making)
-                        }
-                        if rows.bounded || showsAllMachines {
-                            Button {
-                                showsAllMachines.toggle()
-                            } label: {
-                                HStack {
-                                    Text(showsAllMachines ? MachinesGroup.fewerTitle : MachinesGroup.allTitle(rows.total))
-                                        .foregroundStyle(Paper.secondary)
-                                    Spacer()
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .activityIcon(showsAllMachines ? "chevron.up" : "ellipsis.circle")
-                            .appText(.supporting)
-                            .listRowBackground(Color.clear)
-                            .accessibilityHint(showsAllMachines ? "Shows seven machines again" : "Shows every machine")
-                        }
-                    } header: {
-                        Text("Machines")
-                    }
-                }
-
-                // Reports (#5454), after Machines, as the window has them: the pages that report
-                // on the work. Tokens and Time are the Mac's and the web's (their tier).
-                Section(isExpanded: $showsReports) {
-                    // The Achievements page (#4116), first, as the window has it.
-                    AchievementsRow().accessibilityHint(AchievementsRow.help)
-                        .activityIcon("multiply.circle").appText(.supporting).paperTag(SidebarItem.achievements)
-                    HStack { Text("Cost"); Spacer() }
-                        .activityIcon("dollarsign.circle").appText(.supporting).paperTag(SidebarItem.spending)
-                    // Velocity (#4758): the Multiplier's PRs over time (tier Core).
-                    HStack { Text("Velocity"); Spacer() }
-                        .accessibilityHint("The pull requests that landed, over time")
-                        .activityIcon("arrow.triangle.merge").appText(.supporting).paperTag(SidebarItem.velocity)
-                    HStack { Text("Cycle time"); Spacer() }
-                        .accessibilityHint("How long work took to land, over time")
-                        .activityIcon("hourglass").appText(.supporting).paperTag(SidebarItem.cycletime)
-                } header: {
-                    Text("Reports")
-                }
-
-                // Pinned, Needs You, Working, Unread: a group each across every folder
-                // and host (#495), headed and folding as a folder's is.
-                // A group turned off in Settings ▸ Sidebar is not drawn (#846).
-                let on = SidebarSmartRow.on(off: smartOff)
-                ForEach(SidebarSmartRow.allCases.filter(on.contains), id: \.self) { row in
-                    RemoteSmartFold(row: row, folders: folders, folds: folds, query: searched, places: labels)
-                }
-            }
+            pagesAndSmartGroups(folders: folders, labels: labels)
 
             // One group per project (#495, #3278), its name the group's heading, its
             // sessions the rows: Mail's accounts rather than a Folders heading with folds
@@ -382,9 +401,15 @@ struct RemoteSidebar: View {
         }
         .refreshable { await model.catchUp() }
         // The names of the projects that group several folders (#3278).
-        .task(id: SidebarProjects.sharedProjects(groups)) {
-            await model.projectNames.load(SidebarProjects.sharedProjects(groups), from: model.controlPlane)
+        // And of every project the picker lists (#8961).
+        .task(id: projectIDs(choices)) {
+            await model.projectNames.load(projectIDs(choices), from: model.controlPlane)
         }
+    }
+
+    /// The shared projects' IDs and every project's the picker lists, for their names.
+    private func projectIDs(_ choices: [SidebarProjects.Group]) -> Set<String> {
+        Set(SidebarProjects.sharedProjects(choices)).union(choices.compactMap { ProjectPick.wireProject(ProjectWindowKey($0.main)) })
     }
 
     /// Each folder's group name (#3278): `server:Folder` alone, or its project's name.
@@ -1210,5 +1235,44 @@ private struct RuntimesRow: View {
                                                         : "\($0.working) of \($0.total) working", $0.lowDetail]
                                 .compactMap { $0 }.joined(separator: ", ") } ?? "")
         .accessibilityHint("Opens Runtimes")
+    }
+}
+
+/// The picker's section at the list's top, when there is a project to show.
+private struct ProjectPickSection: View {
+    let choices: [SidebarProjects.Group]
+    let shown: ProjectWindowKey?
+    let labels: [FolderKey: String]
+
+    var body: some View {
+        if let shown, !choices.isEmpty {
+            Section {
+                ProjectPickRow(choices: choices, shown: shown, labels: labels)
+            }
+        }
+    }
+}
+
+/// The project picker (#8961): the Remote shows one project at a time, as a Mac window does.
+/// A menu picker, the design system's Picker for a set of choices.
+private struct ProjectPickRow: View {
+    @Environment(RemoteModel.self) private var model
+    let choices: [SidebarProjects.Group]
+    let shown: ProjectWindowKey
+    let labels: [FolderKey: String]
+
+    var body: some View {
+        Picker(ProjectPick.label, selection: Binding(get: { shown }, set: { model.pickProject($0) })) {
+            ForEach(choices) { group in
+                Text(name(of: group)).tag(ProjectWindowKey(group.main))
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityHint(ProjectPick.help)
+    }
+
+    private func name(of group: SidebarProjects.Group) -> String {
+        ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { model.projectNames.name(of: $0) }
+            ?? labels[group.id] ?? group.main.name
     }
 }

@@ -1,6 +1,8 @@
 // What the page holds and what each notification means: the Store class, in slices under ./store (#5384).
 import { sendPreferencesWith } from "./preferences";
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
+import { pickChoices, pickedProject, shownProject, wireProject } from "./projectPick";
+import { orderedFolders } from "./sidebar";
 import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy, MachineGroupSummary } from "../protocol/generated";
 import { takeMove } from "./controlMove";
 import { takeLook } from "./controlPlaneMachine";
@@ -67,6 +69,10 @@ export class Store extends Work {
   readonly readsUp: ReadonlySignal<string | null> = computed(() =>
     readsKey(this.linkOpen.value, this.opens.value, this.machineLock.device.value.kind));
 
+  /** The project the page shows (#8961): the one picked while it has a folder, else the first in the sidebar's order. */
+  readonly shownProject: ReadonlySignal<string | undefined> = computed(() =>
+    shownProject(pickChoices(orderedFolders(this.hosts.value, this.folders.value, this.macHostID.value)), pickedProject.value));
+
   /** The server runtime being signed in (#3349), drawn at the page's root and not modal (#5203):
    * a sign-in waits on another tab for minutes, and the person works on meanwhile. */
   readonly runtimeSignIn = signal<RuntimeSignInTarget | null>(null);
@@ -94,6 +100,23 @@ export class Store extends Work {
     }, undefined, (error) => this.say(describe(error)));
     // A test's fake link has none.
     link.setLock?.(() => this.machineLock.signer());
+    // One project at a time (#8961): its ID on every project-scoped call, and a host that scopes by it
+    // (project.scope/1) lists again for the new one when it changes. One that does not sent everything already.
+    link.setProject?.(() => wireProject(this.shownProject.peek()));
+    let shown: string | undefined;
+    effect(() => {
+      const now = this.shownProject.value;
+      if (shown === undefined || now === shown) {
+        shown = now;
+        return;
+      }
+      shown = now;
+      for (const host of this.hosts.peek()) {
+        if (!this.hostIsOnline(host.id) || !this.has(host.id, Capability.projectScope1)) continue;
+        this.listPoints.delete(host.id);
+        void this.loadHost(host.id);
+      }
+    });
     // In its lock, the page asks each machine itself for what the control plane would ask them all (#5996).
     link.setAnswerHere?.(async (method, params) => {
       if (!(await this.machineLock.signer())) return undefined;
