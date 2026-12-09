@@ -16,6 +16,8 @@ struct PromptBar: View {
     /// In New Session in Background's window (#5798): always a new session, in that window's folder.
     @Environment(\.startsInBackground) private var startsInBackground
     @Environment(\.windowFolder) private var windowFolder
+    /// Behind, its folder's summary at most once a second (#8946).
+    @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
     @Environment(\.openSettings) private var openSettings
     /// Whether the folder is the caller's to decide rather than this bar's.
@@ -98,7 +100,7 @@ struct PromptBar: View {
             return .newAgent(folder: nil)
         }
         // Its folder alone, so the bar does not draw again for every folder's change (#8883).
-        let live = model.observedFolder(key).flatMap { $0.folder.isArchived ? nil : $0 }
+        let live = model.observedFolder(key, pace: pace).flatMap { $0.folder.isArchived ? nil : $0 }
         return .newSession(in: key, folders: live.map { [$0] } ?? [])
     }
 
@@ -1349,7 +1351,7 @@ struct PromptBar: View {
             // Level with the pills beside it; the caption hangs below.
             .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
             // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
-            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey), projectName: model.projectNames.name(of:)) {
+            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey, pace: pace), projectName: model.projectNames.name(of:)) {
                 Text(caption)
                     .appText(.fine)
                     .foregroundStyle(.secondary)
@@ -1573,8 +1575,15 @@ struct PromptBar: View {
     // MARK: Under a lead (#7539)
 
     /// Lead: the live leads of this machine, No lead first; only with the flag on and a lead.
-    @ViewBuilder
-    private var leadChooser: some View {
+    /// A view of its own (#8946): whether there is a lead reads every session, and the
+    /// bar is not drawn again each time one writes a line.
+    private var leadChooser: some View { DraftLeadChip() }
+}
+
+private struct DraftLeadChip: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         if model.offersDraftLead {
             let title = model.draftLead.map { SessionParents.under(SessionParents.title($0)) } ?? SessionParents.noLead
             SelectCapsule(name: SessionParents.chipName, title: title) { dismiss in
@@ -1587,7 +1596,9 @@ struct PromptBar: View {
             }
         }
     }
+}
 
+extension PromptBar {
     // MARK: Where in the folder (030)
 
     /// Folder, a new worktree, or one already there. Only on a repository;

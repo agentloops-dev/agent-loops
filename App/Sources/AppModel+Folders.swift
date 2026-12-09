@@ -27,6 +27,13 @@ extension AppModel {
         return projectGroups.cell(key).summary
     }
 
+    /// The folder `key` as a window with `pace` shows it (#8946): live in front, and behind
+    /// taken at most once a second, since its summary changes with each line a session writes.
+    func observedFolder(_ key: FolderKey?, pace: SessionPace?) -> DaemonAPI.FolderSummary? {
+        guard let key, let pace, !pace.isLive else { return observedFolder(key) }
+        return pace.value(key) { [weak self] in self?.observedFolder(key) }
+    }
+
     /// Reads the organisation's cost centres again (#8970), for the Charge to pill. With no
     /// control plane, or for a person who may not read them, there are none: the pill says
     /// "Unassigned" as before.

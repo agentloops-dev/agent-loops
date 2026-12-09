@@ -862,6 +862,8 @@ private struct ConnectorsRead: Equatable {
 /// session draws this row and no other, and the list above it is not drawn again.
 struct TreeSessionRow: View {
     @Environment(AppModel.self) private var model
+    /// In a window that is not in front, its session's changes at most once a second (#8946).
+    @Environment(\.sessionPace) private var pace
     let tree: SidebarTree.Row
     /// The project's folders are on more than one machine: the row says which its session
     /// is on, when not this Mac (#3278).
@@ -873,7 +875,7 @@ struct TreeSessionRow: View {
     var places: [FolderKey: String]? = nil
 
     var body: some View {
-        if let agent = model.work.agent(tree.id) {
+        if let agent = model.work.agent(tree.id, pace: pace) {
             SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested)
         }
     }
