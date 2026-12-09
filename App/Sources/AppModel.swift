@@ -95,6 +95,10 @@ final class AppModel {
     /// own is still opening, and the first connection was left open (#285).
     @ObservationIgnored private var connecting: Task<Void, Never>?
     @ObservationIgnored private var connectGeneration = 0
+    /// The connect flight this task runs inside, by its generation (#8963): a call there that
+    /// fails goes through `attempt`, whose `connect` would wait on that flight, for good. A task
+    /// the flight started that outlives it (the control plane's watch) connects as any other.
+    @TaskLocal private static var connectingHere: Int?
     /// Its wait, and the control plane watch's, both cut short by a wake or a network
     /// change (#82).
     @ObservationIgnored let backoff = Backoff()
@@ -263,7 +267,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             // The same rule as picking a folder: what you picked is what you see,
             // and a conversation or a workflow left open underneath would be waiting
             // to reappear when the bill is closed, which is a place nobody chose to
@@ -292,7 +295,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -320,7 +322,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -345,7 +346,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -370,7 +370,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -394,7 +393,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -417,7 +415,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -442,7 +439,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             selection = nil
             openWorkflow = nil
             folderPage = nil
@@ -462,7 +458,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -488,7 +483,6 @@ final class AppModel {
             showsWork = false
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -512,7 +506,6 @@ final class AppModel {
             guard showsWork, showsWork != oldValue else { return }
             showsDocs = false
             showsMessages = false
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -535,7 +528,6 @@ final class AppModel {
     var showsDocs = false {
         didSet {
             guard showsDocs, showsDocs != oldValue else { return }
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -560,7 +552,6 @@ final class AppModel {
     var showsMessages = false {
         didSet {
             guard showsMessages, showsMessages != oldValue else { return }
-            showsAchievements = false
             showsSpending = false
             showsEvents = false
             showsRuntimes = false
@@ -583,32 +574,6 @@ final class AppModel {
     /// The Messages page's list and the conversation open on it, kept while the window is open.
     let messagesList = MessagesListState()
 
-    /// Whether the window is showing the Achievements page (#3986), from its row under Usage or
-    /// View ▸ Achievements (⌘0). A page like Velocity, and not persisted for the same reason. The
-    /// window opens to the Dashboard instead (#5696), or here with the Dashboard's flag off (#6572).
-    var showsAchievements = false {
-        didSet {
-            guard showsAchievements, showsAchievements != oldValue else { return }
-            showsSpending = false
-            showsEvents = false
-            showsRuntimes = false
-            statusSecretsPage = nil
-            showsTime = false
-            showsVelocity = false
-            showsCycletime = false
-            showsTokens = false
-            machinePage = nil
-            showsMachines = false
-            showsWork = false
-            showsDocs = false
-            showsMessages = false
-            selection = nil
-            openWorkflow = nil
-            folderPage = nil
-            composing = false
-        }
-    }
-
     /// The window's places, every page's, for Back and Forward (#5784): see `AppModel+History`.
     var pageHistory = PageHistory()
 
@@ -619,8 +584,6 @@ final class AppModel {
 
     /// Open Docs at a place: the list, or a doc's page.
     func showDocs(_ place: DocsPlace = DocsPlace()) {
-        // Docs is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.docs) else { return showDashboard() }
         if place.ref != nil, docsHistory.current == nil { docsHistory.go(DocsPlace()) }
         if place != docsHistory.current { docsHistory.go(place) }
         showsDocs = true
@@ -634,8 +597,6 @@ final class AppModel {
 
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace) {
-        // Work is off (#6572): the page the window opens to, not a hidden one.
-        guard flags.isOn(.work) else { return showDashboard() }
         // The list Work opens on is no place yet: a page opened from it puts it first, so Back finds it (#3257).
         if place.fromList, workHistory.current == nil { workHistory.go(WorkPlace(kind: place.kind)) }
         if place != workHistory.current { workHistory.go(place) }
@@ -721,7 +682,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         if let agent = agents.first(where: { $0.id == agentID }) {
             pendingOpen = nil
             select(FolderKey(host: agent.host, folder: agent.folderPath))
@@ -750,7 +710,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         // Not listed yet: settling the selection would pick another, so it waits (#1055).
         pendingOpen = liveFolders.contains { $0.key == key } ? nil : .folder(key)
         select(key)
@@ -802,7 +761,6 @@ final class AppModel {
             if showsWork { return .work(workPlace.kind) }
             if showsDocs { return .docs }
             if showsMessages { return .messages }
-            if showsAchievements { return .achievements }
             // Nothing else open is the home page (#5696), as the detail draws it.
             guard let key = selectedFolderKey else { return selection == nil && !composing ? homeItem : nil }
             if let id = openWorkflow { return .workflow(id, in: key) }
@@ -810,7 +768,7 @@ final class AppModel {
             if folderPage == .archivedSessions { return .archivedSessions(key) }
             if folderPage == .archivedWorkflows { return .archivedWorkflows(key) }
             if folderPage == .mcpServers { return .folderMCPServers(key) }
-            if folderPage == .artifacts, artifactFeaturesOn { return .projectArtifacts(key) }
+            if folderPage == .artifacts { return .projectArtifacts(key) }
             if let openPin { return .pin(openPin, in: key) }
             if let selection { return .session(selection) }
             return composing ? .folder(key) : homeItem
@@ -835,7 +793,6 @@ final class AppModel {
                 showsWork = false
                 showsDocs = false
                 showsMessages = false
-                showsAchievements = false
                 select(key)
                 openWorkflow = id
             case .pin(let path, let key):
@@ -845,7 +802,7 @@ final class AppModel {
             case .archivedWorkflows(let key):
                 showFolderPage(.archivedWorkflows, of: key)
             case .projectArtifacts(let key):
-                if artifactFeaturesOn { showFolderPage(.artifacts, of: key) }
+                showFolderPage(.artifacts, of: key)
             case .folderMCPServers(let key):
                 showFolderPage(.mcpServers, of: key)
             case .review(let id, let key):
@@ -862,8 +819,6 @@ final class AppModel {
                 showsVelocity = true
             case .cycletime:
                 showsCycletime = true
-            case .dashboard:
-                showDashboard()
             case .work(let kind):
                 // The list's row: its list, or the place in it still open.
                 showWork(workPlace.kind == kind ? workPlace : WorkPlace(kind: kind))
@@ -888,6 +843,9 @@ final class AppModel {
                 machinePage = host
             case .allMachines:
                 showsMachines = true
+            case .card:
+                // A Needs you card (#8951) is picked to take a key; it opens no page.
+                break
             case .folder(let key):
                 showsSpending = false
                 showsEvents = false
@@ -902,7 +860,6 @@ final class AppModel {
                 showsWork = false
                 showsDocs = false
                 showsMessages = false
-                showsAchievements = false
                 showFolder(key)
             case nil:
                 // A list that clears its own selection — which macOS does while rows
@@ -913,30 +870,16 @@ final class AppModel {
         }
     }
 
-    /// The Achievements page (#3986), from its row under Usage or View ▸ Achievements (⌘0).
-    /// With the Dashboard's flag off (#6572) it is the home page, as it was before #5696.
+    /// The Achievements page (#3986), the home page: where the window opens and where it goes
+    /// when the selection clears (the Dashboard is gone, #8894). Every page, folder page, pin,
+    /// workflow and chat closed. From its row under Usage or View ▸ Achievements (⌘0).
     func showAchievements() {
-        guard flags.isOn(.dashboard) else { return showDashboard() }
-        showsAchievements = true
-    }
-
-    /// The home page's row: the Dashboard's, or with its flag off (#6572) the Achievements page's,
-    /// which the window opened to before #5696.
-    var homeItem: SidebarItem { flags.isOn(.dashboard) ? .dashboard : .achievements }
-
-    /// A feature was turned off while its page was open: the home page in its place (#6572).
-    func leaveHiddenPages() {
-        if (showsWork && !flags.isOn(.work)) || (showsDocs && !flags.isOn(.docs)) { showDashboard() }
-    }
-
-    /// The Dashboard (#5534), the home page (#5696): each work item on this Mac with its sessions,
-    /// its pull request and checks, and what waits on the person answered in place. Every page,
-    /// folder page, pin, workflow and chat closed, as the window opens and as it is when the
-    /// selection clears. From its row under Work or View ▸ Dashboard.
-    func showDashboard() {
         closePages()
         showNothing()
     }
+
+    /// The home page's row: the Achievements page's (#8894).
+    var homeItem: SidebarItem { .achievements }
 
     /// Every page about all the work closed (Cost, Time, Work, Messages, …), so the detail
     /// column draws the folder, chat, pin or workflow under them: `ContentView.detail` draws
@@ -955,7 +898,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
     }
 
     /// A folder's workflows or its archive, from its row in the sidebar (#495).
@@ -973,7 +915,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         select(key)
         folderPage = page
     }
@@ -1119,7 +1060,7 @@ final class AppModel {
     @ObservationIgnored var popoutInFront: UUID?
     /// The folders open in windows of their own (#1089), each with what it shows.
     var folderWindows: [FolderKey: FolderWindowState] = [:]
-    /// The projects open in windows of their own (#8729, `project-windows`), each with what it shows.
+    /// The projects open in windows of their own (#8729), each with what it shows.
     var projectWindows: [ProjectWindowKey: FolderWindowState] = [:]
     /// The folder whose window's prompt the draft is for, while one is (#1089): there is
     /// one draft, and it follows the window last composing in.
@@ -1147,11 +1088,15 @@ final class AppModel {
     }
     static let lastProjectWindowKey = "lastProjectWindow"
     /// Whether the connection is kept by the model rather than by the main window (#8733):
-    /// with `project-windows` on, every window can close and the app stays connected.
+    /// every window can close and the app stays connected.
     @ObservationIgnored private var connectionKept = false
     /// Whether the model keeps the Dock's badge and face (#8734), and the face it showed last.
     @ObservationIgnored var dockTileKept = false
     @ObservationIgnored var dockMood: IconMood?
+    /// The sidebar's groups, made once for each change of the folders, and each window's own
+    /// observed group or folder (#8883). Kept current by `keepProjectGroups()`.
+    @ObservationIgnored let projectGroups = ProjectGroups()
+    @ObservationIgnored var projectGroupsKept = false
 
     /// Keeps the app connected while it runs, whichever windows are open (#8733): once.
     func keepConnected() {
@@ -1281,7 +1226,6 @@ final class AppModel {
         showsWork = false
         showsDocs = false
         showsMessages = false
-        showsAchievements = false
         select(key)
         openPin = path
     }
@@ -1340,7 +1284,7 @@ final class AppModel {
     /// Deliberately not kept with the rest of the form: a worktree is decided per
     /// agent, so it goes back to the folder after every start (FR-004).
     var draftWorktree: WorktreeChoice?
-    /// The lead New Session puts the session under (#7539, flag `session-parents`); nil for none.
+    /// The lead New Session puts the session under (#7539); nil for none.
     var draftParentID: UUID?
     /// What the draft folder's repository has, for the Worktree chooser. Not a
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
@@ -1501,6 +1445,8 @@ final class AppModel {
             return true
         }
         #endif
+        // Once for every window, from the start, not from a view's body (#8883).
+        keepProjectGroups()
     }
     /// Every host the control plane has besides this Mac's, each with a client of its own
     /// over `controlLink` (058, US3): what `HostSet` is for servers reached by ssh from
@@ -1508,6 +1454,9 @@ final class AppModel {
     @ObservationIgnored private var controlHosts: [MachineRef: DaemonClient] = [:]
     /// The control plane's own connection, as the watch made it: for Start on a strip (#691).
     @ObservationIgnored var controlRequests: DaemonClient?
+    /// The organisation's cost centres, for the Charge to pill (#8970): nil before they are
+    /// read, with no control plane, or for a person who is not an admin.
+    var costCentres: DaemonAPI.CostCentres?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
     /// The projects opened last on this Mac (#8732): File ▸ Open Recent and Open Project's Recent.
@@ -1581,8 +1530,8 @@ final class AppModel {
         return listed.contains { $0.id == .mac }
     }
 
-    /// The first list is drawn, or this window has none to wait for (#6311). The forge reads at start (the
-    /// Dashboard's, Work's read ahead) wait for it: sent first, they stood between the window and its sessions.
+    /// The first list is drawn, or this window has none to wait for (#6311). The forge reads at start (Work's
+    /// read ahead) wait for it: sent first, they stood between the window and its sessions.
     var firstListDrawn: Bool { hasLoadedAgents || !hasMacHost }
 
     /// Whether a host can do what `capability` names (#1748): its row's list. True when
@@ -1864,6 +1813,11 @@ final class AppModel {
     var draftHost: MachineRef { composingWindow?.host ?? selectedFolderHost }
     var draftHostClient: DaemonClient { client(for: draftHost) }
     private var listening: Task<Void, Never>?
+    /// The listener now, by number (#8963): one that ends after the next has started was
+    /// replaced, and its end is not a lost connection.
+    @ObservationIgnored private var listenerNumber = 0
+    /// The client's connection the listener hears (`DaemonClient.connectionNumber`).
+    @ObservationIgnored private var listeningTo: Int?
 
     /// The panes listening for shell output, one per shell in this window: an agent
     /// has one per terminal tab (055). Shell notifications are broadcast to every
@@ -3555,6 +3509,7 @@ final class AppModel {
         lookForSleep()
         if hosts.macDownSince == nil { hosts.macDownSince = Date() }
         listening = nil
+        listeningTo = nil
         // The daemon forgot these screens with the connection. Marked, so they attach
         // again when it comes back rather than looking alive and being dead (#401).
         for shell in shellClients(on: .mac) { shell.lostConnection() }
@@ -3629,6 +3584,7 @@ final class AppModel {
         guard let link = ControlConfig.link(endpoint) else { return }
         controlLink = link
         client = DaemonClient(link: hostLink(.mac, through: link), machine: .mac)
+        listeningTo = nil
         keptHost = nil
         // Made with the client just replaced, they would ask it for ever (#62).
         serverFilesByHost[.mac] = nil
@@ -3656,6 +3612,7 @@ final class AppModel {
         controlWatch = nil
         listening?.cancel()
         listening = nil
+        listeningTo = nil
         controlHosts = [:]
         hosts.controlled = [:]
         controlLink?.disconnect()
@@ -3715,6 +3672,8 @@ final class AppModel {
     }
 
     func connect() async {
+        // Within the flight already: it connects, and waiting on it here would never end.
+        if connecting != nil, Self.connectingHere == connectGeneration { return }
         if let connecting {
             await connecting.value
             return
@@ -3722,7 +3681,7 @@ final class AppModel {
         let generation = connectGeneration + 1
         connectGeneration = generation
         let task = Task { @MainActor in
-            await self.connectBody()
+            await Self.$connectingHere.withValue(generation) { await self.connectBody() }
             // Cleared here, still on this turn, so a waiter ending does not open a
             // second flight beside one that has not finished (#285).
             if self.connectGeneration == generation { self.connecting = nil }
@@ -3752,7 +3711,11 @@ final class AppModel {
             hosts.macDownSince = nil
             missesWithHostUp = 0
             problem = nil
-            listen()
+            // A connect while connected keeps the connection (#8963): its listener is left as it
+            // is, since one replaced gives up the connection's notifications for good.
+            let heard = await client.connectionNumber
+            if listening == nil || listeningTo != heard { listen() }
+            listeningTo = heard
             // A new connection watches nothing; what the files pane was watching is asked
             // for again, and what it shows is read again (#62).
             startPresence()
@@ -3795,6 +3758,8 @@ final class AppModel {
 
     private func listen() {
         listening?.cancel()
+        listenerNumber &+= 1
+        let number = listenerNumber
         let notifications = client.notifications()
         // Detached, so that reading each notification — the JSON of a tool call's
         // output can be a hundred kilobytes — happens off the main actor, and only
@@ -3806,6 +3771,9 @@ final class AppModel {
                 let update = AgentsModel.read(notification.method, notification.params, showing: shown.id, alsoShowing: shown.also)
                 await self?.received(notification.method, notification.params, update)
             }
+            // Replaced by the next connect's listener (#8963): nothing was lost, and saying
+            // so put the window in the reconnect loop while it was connected.
+            guard !Task.isCancelled, await self?.listenerNumber == number else { return }
             // The daemon went, or the connection did. A list that has quietly stopped
             // being true is worse than an empty one, so the window says so and goes
             // back for another connection, starting the daemon again if it has to.
@@ -3866,7 +3834,9 @@ final class AppModel {
 
         case DaemonAPI.Notification.runtimeAccountChanged:
             guard let account = try? params?.decode(RuntimeAccount.self) else { return }
-            accounts[account.runtimeID] = account
+            // Set only when it changed: every New Session bar reads it, and each start says it
+            // again (#8883).
+            if accounts[account.runtimeID] != account { accounts[account.runtimeID] = account }
             if account.state == .ready { signInsPutAway.remove(account.runtimeID) }
 
         case DaemonAPI.Notification.signInNeeded:
@@ -5597,6 +5567,8 @@ final class AppModel {
     var parentDrag: ParentDrag?
     /// The session tree the pickers and the drag read, until the sessions change (#7978).
     @ObservationIgnored let parentTreeCache = ParentTreeCache()
+    /// Whether New Session offers the Lead chip, worked out once for each change (#8946).
+    @ObservationIgnored lazy var draftLeadOffer = Derived { [weak self] in self?.offersDraftLeadNow ?? false }
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
     /// The session whose Edit Work Refs sheet is open (#7938).
@@ -6042,7 +6014,7 @@ extension AppModel: WorkModel {
     func openOutside(_ place: WorkOutside) -> Bool {
         switch place {
         case let .machine(host): machinePage = host
-        case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .workAtOnce)
+        case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .policy)
         case let .autopilot(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .autopilot)
         }
         return true

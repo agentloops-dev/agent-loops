@@ -10,17 +10,17 @@ test("a flag is on only when the Mac says the person turned it on, and a change 
   const sent = [];
   m.sendPreferencesWith((changes) => sent.push(changes));
   m.preferencesSaid({});
-  assert.equal(m.flagKey("commit-trailers"), "flag:commit-trailers");
-  assert.equal(m.flagOn("commit-trailers"), false, "off when absent");
-  m.preferencesSaid({ "flag:commit-trailers": true });
-  assert.equal(m.flagOn("commit-trailers"), true);
-  m.setFlag("commit-trailers", false);
-  assert.equal(m.flagOn("commit-trailers"), false, "drawn at once");
+  assert.equal(m.flagKey("session-summary"), "flag:session-summary");
+  assert.equal(m.flagOn("session-summary"), false, "off when absent");
+  m.preferencesSaid({ "flag:session-summary": true });
+  assert.equal(m.flagOn("session-summary"), true);
+  m.setFlag("session-summary", false);
+  assert.equal(m.flagOn("session-summary"), false, "drawn at once");
   // A capability's toggle (#6052) is on by default: only an off is kept.
   assert.equal(m.flagOn("chat.branch", true), true);
   m.setFlag("chat.branch", false, true);
   m.setFlag("chat.branch", true, true);
-  assert.deepEqual(sent, [{ "flag:commit-trailers": null }, { "flag:chat:branch": false }, { "flag:chat:branch": null }]);
+  assert.deepEqual(sent, [{ "flag:session-summary": null }, { "flag:chat:branch": false }, { "flag:chat:branch": null }]);
   m.sendPreferencesWith(null);
 });
 
@@ -31,17 +31,17 @@ test("the page's flags are Packages/Wire's (#6254); Features draws them (#6604)"
 });
 
 test("a flag is as this browser heard it last until the Mac says (#6572)", async () => {
-  const kept = new Map([["featureFlags", JSON.stringify({ "flag:work": true })]]);
+  const kept = new Map([["featureFlags", JSON.stringify({ "flag:session-summary": true })]]);
   const before = globalThis.localStorage;
   Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true,
     value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) } });
   try {
     const m = await load("test/flagcopy-entry.ts");
-    assert.equal(m.flagOn("work"), true, "the copy, before the Mac is heard");
-    assert.equal(m.flagOn("docs"), false);
-    m.preferencesSaid({ "flag:docs": true, startRuntimeID: "x" });
-    assert.equal(m.flagOn("work"), false, "what the Mac says wins");
-    assert.deepEqual(JSON.parse(kept.get("featureFlags")), { "flag:docs": true });
+    assert.equal(m.flagOn("session-summary"), true, "the copy, before the Mac is heard");
+    assert.equal(m.flagOn("meeting-mode"), false);
+    m.preferencesSaid({ "flag:meeting-mode": true, startRuntimeID: "x" });
+    assert.equal(m.flagOn("session-summary"), false, "what the Mac says wins");
+    assert.deepEqual(JSON.parse(kept.get("featureFlags")), { "flag:meeting-mode": true });
   } finally {
     Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: before });
   }

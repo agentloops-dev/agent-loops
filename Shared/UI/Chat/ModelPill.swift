@@ -54,7 +54,7 @@ struct ModelPill: View {
         .menuIndicator(.hidden)
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperPill()
         .help(options.map(\.name).joined(separator: ", "))
     }
 

@@ -56,9 +56,9 @@ struct ProjectWindowTests {
         let key = FolderKey(folder: api)
         #expect(ProjectWindowTitle.section(of: nil) == .sessions)
         #expect(ProjectWindowTitle.section(of: .session(UUID())) == .sessions)
-        #expect(ProjectWindowTitle.section(of: .archivedWorkflows(key)) == .work)
-        #expect(ProjectWindowTitle.section(of: .projectArtifacts(key)) == .reports)
-        #expect(ProjectWindowTitle.section(of: .folderMCPServers(key)) == .status)
+        #expect(ProjectWindowTitle.section(of: .archivedWorkflows(key)) == .workflows)
+        #expect(ProjectWindowTitle.section(of: .projectArtifacts(key)) == .artifacts)
+        #expect(ProjectWindowTitle.section(of: .folderMCPServers(key)) == .connectors)
         #expect(ProjectWindowTitle.fixedPage(of: .folder(key)) == "New Session")
         #expect(ProjectWindowTitle.fixedPage(of: .session(UUID())) == nil)
         #expect(ProjectWindowTitle.subtitle(section: .sessions, page: "Fix the login bug") == "Sessions · Fix the login bug")
@@ -104,5 +104,26 @@ struct ProjectWindowTests {
         #expect(ProjectWindowAddFolder.moveButton(to: "shop") == "Move to shop")
         #expect(ProjectWindowAddFolder.warningMessage(from: "web", to: "shop").contains("Move it to shop?"))
     }
-}
 
+    // A project window's prompt bar goes by its own folder, not the main window's (#8884).
+
+    @Test func aProjectWindowsChargeToNamesItsOwnProject() {
+        let own = summary(api, host: devbox, project: "p1")
+        let selected = FolderKey(host: .mac, folder: web)
+        let key = PromptBarFolder.key(window: own.key, selected: selected)
+        #expect(key == own.key)
+        #expect(PromptBarFolder.host(window: own.key, selectedHost: .mac) == devbox)
+        let names = ["p1": "shop", "p2": "zephyr-api"]
+        let folders = [own, summary(web, project: "p2")]
+        let caption = PromptBarFolder.caption(folders.first { $0.key == key }) { $0.flatMap { names[$0] } }
+        #expect(caption == "shop")
+    }
+
+    @Test func theMainWindowsPromptBarGoesByTheSelectedFolder() {
+        let selected = FolderKey(host: devbox, folder: web)
+        #expect(PromptBarFolder.key(window: nil, selected: selected) == selected)
+        #expect(PromptBarFolder.host(window: nil, selectedHost: devbox) == devbox)
+        #expect(PromptBarFolder.caption(summary(web)) { _ in nil } == "web")
+        #expect(PromptBarFolder.caption(nil) { _ in "shop" } == nil)
+    }
+}

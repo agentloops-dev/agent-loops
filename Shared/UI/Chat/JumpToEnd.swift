@@ -29,7 +29,7 @@ struct JumpToEnd: View {
         .paperIconButton()
         .appText(.fine)
         .fixedSize()
-        .paperRaised(in: .capsule)
+        .paperRaised(in: .capsule) // design-token-ignore pill-shadow: It floats over the transcript.
         .help("Go to the end")
         .accessibilityLabel("Go to the end of the transcript")
     }

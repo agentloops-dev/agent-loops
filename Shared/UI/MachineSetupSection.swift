@@ -34,9 +34,6 @@ struct MachineSetupSection<SignIn: View>: View {
     @State private var deleting = false
     @State private var showSteps = false
     @State private var requestingRetry = false
-    /// Machine scripts, a flag in work (#7154, `FeatureFlag`): a failed Root set-up shows root.log's
-    /// last lines and what to do.
-    @AppStorage(FeatureFlag.machineScripts.key, store: WindowDefaults.store) private var scriptsOn = false
 
     var body: some View {
         Section {
@@ -77,7 +74,7 @@ struct MachineSetupSection<SignIn: View>: View {
             if step.id == "signIn" { signIn() }
         }
         if let failed = MachineSetupWords.failedStep(setup) {
-            if scriptsOn, failed.id == "root" {
+            if failed.id == "root" {
                 rootFailed(failed)
             } else if onRetryStep == nil {
                 Text(failed.error ?? "\(MachineSetupWords.name(failed)) failed.")
@@ -85,7 +82,7 @@ struct MachineSetupSection<SignIn: View>: View {
             }
             HStack {
                 if onRetryStep == nil { Button("Retry", action: onRetry) }
-                if scriptsOn, failed.id == "root" {
+                if failed.id == "root" {
                     if let onRootCommand { Button("Copy Root Command…", action: onRootCommand) }
                     if let onRootLog { Button("Show Log", action: onRootLog) }
                 }

@@ -49,3 +49,5 @@ export function reportLine(agent: Agent): string | null {
   return fileToSeeLine(agent) ?? continueLine(agent) ?? (agent.report ? reportText(agent.report.message) : null);
 }
 
+/** The sidebar row's second line when the agent has written none (SessionRowLine, #8914): it holds the row's height. */
+export const sessionRowPlaceholder = "–";

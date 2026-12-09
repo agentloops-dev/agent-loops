@@ -17,9 +17,33 @@ public enum SidebarTree {
     /// its width.
     public static let maxIndent = 3
 
-    /// One row as the list draws it.
-    public struct Row: Identifiable, Sendable {
-        public let agent: Agent
+    /// What the tree needs of a session: who it is, who started it, its lead, and when it
+    /// started. Not its state, title or activity, so a fold that holds only these is not
+    /// drawn again when one of its sessions writes a line (#8922).
+    public struct Member: Identifiable, Equatable, Sendable {
+        public let id: UUID
+        public let startedByAgent: UUID?
+        public let parent: SessionParent?
+        public let createdAt: Date
+
+        public init(id: UUID, startedByAgent: UUID?, parent: SessionParent?, createdAt: Date) {
+            self.id = id
+            self.startedByAgent = startedByAgent
+            self.parent = parent
+            self.createdAt = createdAt
+        }
+
+        public init(_ agent: Agent) {
+            self.init(id: agent.id, startedByAgent: agent.startedByAgent, parent: agent.parent,
+                      createdAt: agent.createdAt)
+        }
+    }
+
+    /// One row as the list draws it: the session's id and its place, never a copy of the
+    /// session (#8922). The row reads its session through `AgentsModel.agent(_:)`, so a
+    /// change to one session draws only its own row, and the list compares ids, not sessions.
+    public struct Row: Identifiable, Equatable, Sendable {
+        public let id: UUID
         /// How many parents it sits under in the list: 0 at the top.
         public let depth: Int
         /// How many of the list's rows sit under it: the rows its fold shows. With session
@@ -29,7 +53,6 @@ public enum SidebarTree {
         public let started: Int
         /// For a parent, whether its children are shown.
         public let isUnfolded: Bool
-        public var id: UUID { agent.id }
         /// Under another row of the list.
         public var isChild: Bool { depth > 0 }
         /// How many indents in it is drawn.
@@ -38,8 +61,8 @@ public enum SidebarTree {
         /// the indent, which stops at `maxIndent`.
         public var level: Int { depth + 1 }
 
-        public init(agent: Agent, depth: Int, children: Int, started: Int? = nil, isUnfolded: Bool) {
-            self.agent = agent
+        public init(id: UUID, depth: Int, children: Int, started: Int? = nil, isUnfolded: Bool) {
+            self.id = id
             self.depth = depth
             self.children = children
             self.started = started ?? children
@@ -71,12 +94,20 @@ public enum SidebarTree {
     /// the top, and each parent's own children. `starter` says who started a session the
     /// list does not hold, so a chain is followed through one listed elsewhere.
     ///
-    /// With `followsParent` (the flag `session-parents`, #7539), a session with a `parent`
+    /// With `followsParent` (the Mac, #7539, #8900), a session with a `parent`
     /// sits under that lead when the list holds it, and at the top otherwise or when its
     /// parent says so (spec 7535): the starter is ignored for it. Without it, the tree is the
     /// starter's only, as the Remote and the web draw it until the port (#7540).
     public static func nest(_ list: [Agent], starter: (UUID) -> UUID?,
                             followsParent: Bool = false) -> (tops: [Agent], children: [UUID: [Agent]]) {
+        let (tops, children) = nest(list.map(Member.init), starter: starter, followsParent: followsParent)
+        let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return (tops.compactMap { byID[$0.id] }, children.mapValues { $0.compactMap { byID[$0.id] } })
+    }
+
+    /// The same for the members of a list (#8922).
+    public static func nest(_ list: [Member], starter: (UUID) -> UUID?,
+                            followsParent: Bool = false) -> (tops: [Member], children: [UUID: [Member]]) {
         let listed = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var parentOf: [UUID: UUID] = [:]
         for agent in list {
@@ -108,7 +139,7 @@ public enum SidebarTree {
                 }
             }
         }
-        var children: [UUID: [Agent]] = [:]
+        var children: [UUID: [Member]] = [:]
         for agent in list {
             if let parent = parentOf[agent.id] { children[parent, default: []].append(agent) }
         }
@@ -120,11 +151,17 @@ public enum SidebarTree {
     /// that child's own rows under it.
     public static func rows(_ list: [Agent], starter: (UUID) -> UUID?, isOpen: (UUID) -> Bool,
                             followsParent: Bool = false) -> [Row] {
+        rows(list.map(Member.init), starter: starter, isOpen: isOpen, followsParent: followsParent)
+    }
+
+    /// The same for the members of a list (#8922).
+    public static func rows(_ list: [Member], starter: (UUID) -> UUID?, isOpen: (UUID) -> Bool,
+                            followsParent: Bool = false) -> [Row] {
         let (tops, children) = nest(list, starter: starter, followsParent: followsParent)
-        func rows(of agent: Agent, depth: Int) -> [Row] {
+        func rows(of agent: Member, depth: Int) -> [Row] {
             let own = children[agent.id] ?? []
             let open = !own.isEmpty && isOpen(agent.id)
-            let row = Row(agent: agent, depth: depth, children: own.count,
+            let row = Row(id: agent.id, depth: depth, children: own.count,
                           started: own.count(where: { $0.startedByAgent == agent.id }), isUnfolded: open)
             guard open else { return [row] }
             return [row] + own.flatMap { rows(of: $0, depth: depth + 1) }
@@ -135,6 +172,13 @@ public enum SidebarTree {
     /// The rows of a list as the model holds it.
     @MainActor
     public static func rows(_ list: [Agent], in work: AgentsModel, folds: SidebarFolds,
+                            followsParent: Bool = false) -> [Row] {
+        rows(list.map(Member.init), in: work, folds: folds, followsParent: followsParent)
+    }
+
+    /// The same for the members of a list (#8922).
+    @MainActor
+    public static func rows(_ list: [Member], in work: AgentsModel, folds: SidebarFolds,
                             followsParent: Bool = false) -> [Row] {
         rows(list, starter: { work.starter(of: $0) }, isOpen: { folds.isOpen(session: $0) },
              followsParent: followsParent)

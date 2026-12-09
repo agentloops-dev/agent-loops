@@ -46,6 +46,9 @@ type presence struct {
 	heardAt  time.Time
 	// shown is PresenceReport.shownSet: what the page draws, for lean records.
 	shown map[wire.UUID]bool
+	// projects is PresenceReport.projects (#8956): the projects this connection watches,
+	// or nil when it names none (an old client), which hears every project.
+	projects map[string]bool
 	// device is a phone's or a tablet's connection (a control plane's channel for one, or
 	// one the bridge bound): it can watch an agent, but it is not the Mac (#1509).
 	device bool
@@ -979,7 +982,14 @@ func (d *Daemon) reportPresence(c *Client, r wire.PresenceReport) {
 	for _, id := range r.AlsoShowing {
 		shown[id] = true
 	}
-	d.presences[c.ID] = presence{watching: r.Watching, active: r.Active, heardAt: heard, shown: shown, device: device}
+	var projects map[string]bool
+	if len(r.Projects) > 0 {
+		projects = make(map[string]bool, len(r.Projects))
+		for _, p := range r.Projects {
+			projects[p] = true
+		}
+	}
+	d.presences[c.ID] = presence{watching: r.Watching, active: r.Active, heardAt: heard, shown: shown, device: device, projects: projects}
 	here := d.macHereLocked(heard)
 	if here {
 		d.macHereAt = heard
@@ -1044,8 +1054,8 @@ func (d *Daemon) markRead(id wire.UUID) {
 }
 
 func (d *Daemon) registerAttention() {
-	On(d, wire.CallAttentionPending, func(ctx context.Context, c *Client, _ wire.Empty) (wire.AttentionPending, error) {
-		return d.attentionPending(), nil
+	On(d, wire.CallAttentionPending, func(ctx context.Context, c *Client, r wire.ProjectScope) (wire.AttentionPending, error) {
+		return d.attentionPendingOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallPresenceReport, func(ctx context.Context, c *Client, r wire.PresenceReport) (wire.Empty, error) {
 		d.reportPresence(c, r)

@@ -6,7 +6,7 @@ import SwiftUI
 /// limits apply on every host whatever any person's flag says.
 extension AppModel {
     /// The flag is on for this person: Edit Work Refs, any live session as a parent, and the
-    /// Session capacity group of Work at Once show.
+    /// Session capacity section of Project Settings ▸ Policy show.
     var sessionRefsOn: Bool { flags.isOn(.sessionRefs) }
 
     /// Whether this session's refs can be edited now: the flag, a live session, and a host that

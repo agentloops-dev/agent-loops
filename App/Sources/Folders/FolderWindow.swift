@@ -25,6 +25,35 @@ final class FolderWindowState {
     /// The folder last used in a project's window (#8736): of the session last picked, or the
     /// new session's. Where New Session (⌘N) starts with no session picked.
     var lastFolder: FolderKey?
+    /// The rail's section on show (#8564, behind `section-rail`): kept with the window.
+    var section: SectionRail.Section = SectionRail.first
+    /// In a narrow window, the list shown over the page from the rail (#8564).
+    var listOverPage = false
+    /// A section asked for by its key (#8740): ⌘1–⌘8, Find Session or ⌃Tab. Taken (and
+    /// cleared) by the window, which shows it with its list.
+    var sectionAsked: SectionRail.Section?
+    /// The section's list has the keyboard (#8740): View ▸ Next Section (⌃Tab) and Previous
+    /// Section (⌃⇧Tab) are on only then, so ⌃Tab elsewhere (the prompt) is the system's.
+    var listHasKeyboard = false
+    /// ⌃Tab changed the section from the list (#8740): the new section's list takes the
+    /// keyboard as it appears, so the next ⌃Tab goes on. Taken (and cleared) by that list.
+    var listKeepsKeyboard = false
+
+    /// View ▸ Next Section or Previous Section (#8740): `offset` sections on, round the ends,
+    /// with the keyboard kept in the list.
+    func stepSection(by offset: Int) {
+        listKeepsKeyboard = true
+        sectionAsked = SectionRail.section(from: section, by: offset)
+    }
+    /// Needs you's "N more requests" opened (#8566): every card shows, in this window only.
+    var showsAllCards = false
+    /// The words in the rail's search field (#8739): kept when the section changes, so a
+    /// click on another section that matches shows it with the same search.
+    var search = ""
+    /// The Needs you card whose primary ⌘↩ pressed (#8951), until the card has opened what it holds.
+    var pressedCard: String?
+    /// The Notice dismissed last here, while its toast offers Undo (#8951).
+    var cardUndo: CardUndo?
     /// Its own inspector, kept for this folder's window (Alex, #1089).
     let frame: SidebarFrame
     let terminal = FolderTerminalFrame()
@@ -102,29 +131,21 @@ extension AppModel {
         return window
     }
 
-    /// Whether one main window per project is on (#8729, the `project-windows` flag).
-    var projectWindowsOn: Bool { FeatureFlag.projectWindows.isOn(in: WindowDefaults.store) }
-
     /// The project a folder is in, as its window goes by (#8729).
     func projectWindowKey(of key: FolderKey) -> ProjectWindowKey {
         liveFolders.first { $0.key == key }.map(ProjectWindowKey.init) ?? .folder(key)
     }
 
-    /// The window of its own that a folder's sessions show in: its project's window with
-    /// `project-windows` on (#8729), else the folder's own window (#1089). Nil with none open.
+    /// The window of its own that a folder's sessions show in: its project's window
+    /// (#8729). Nil with none open.
     func ownWindow(of key: FolderKey) -> FolderWindowState? {
-        projectWindowsOn ? projectWindows[projectWindowKey(of: key)] : folderWindows[key]
+        projectWindows[projectWindowKey(of: key)]
     }
 
-    /// Opens a folder in a window of its own, or brings it forward: its project's window
-    /// with `project-windows` on (#8729), so a project never has a second one; else the
-    /// folder's own window (#1089).
+    /// Opens a folder's project in its window, or brings it forward (#8729), so a project
+    /// never has a second one.
     func openWindow(forFolder key: FolderKey, opening openWindow: OpenWindowAction) {
-        if projectWindowsOn {
-            openWindow(id: ProjectWindowScene.id, value: projectWindowKey(of: key))
-        } else {
-            openWindow(id: FolderWindowScene.id, value: key)
-        }
+        openWindow(id: ProjectWindowScene.id, value: projectWindowKey(of: key))
     }
 
     /// Keeps the scene's own action as `openFolderWindow` and `openProjectWindow`, for what
@@ -135,34 +156,31 @@ extension AppModel {
         openOpenProject = { openWindow(id: OpenProjectScene.id) }
     }
 
-    /// A session in its project's window with `project-windows` on (#8735): the window
-    /// comes forward at the session, also when it was closed. False with the flag off, or
-    /// with the session or a window's action not known yet, for what is done today.
+    /// A session in its project's window (#8735): the window comes forward at the session,
+    /// also when it was closed. False with the session or a window's action not known yet.
     @discardableResult
     func showInProjectWindow(_ id: UUID) -> Bool {
-        guard projectWindowsOn, let agent = work.agent(id) else { return false }
+        guard let agent = work.agent(id) else { return false }
         return showInProjectWindow(folder: FolderKey(host: agent.host, folder: agent.folderPath), at: .session(id))
     }
 
     /// A folder's page in its project's window (#8735): where a folder's own question is.
     @discardableResult
     func showInProjectWindow(folder key: FolderKey, at pick: SidebarItem? = nil) -> Bool {
-        guard projectWindowsOn else { return false }
-        return show(pick ?? .folder(key), inProjectWindow: projectWindowKey(of: key))
+        show(pick ?? .folder(key), inProjectWindow: projectWindowKey(of: key))
     }
 
     /// The last-used project window, at `pick` when given (#8735): where a machine's or an
     /// account's notification opens. False with none used yet.
     @discardableResult
     func showInLastProjectWindow(_ pick: SidebarItem?) -> Bool {
-        guard projectWindowsOn, let key = lastProjectWindow else { return false }
+        guard let key = lastProjectWindow else { return false }
         return show(pick, inProjectWindow: key)
     }
 
-    /// A notification's subtitle and group with `project-windows` on (#8735): its project
-    /// and folder, or "Your machines" / "Your account". Nil with the flag off.
+    /// A notification's subtitle and group (#8735): its project and folder, or "Your
+    /// machines" / "Your account".
     func projectBanner(for need: Need, token: String) -> ProjectBanner? {
-        guard projectWindowsOn else { return nil }
         if let other = ProjectBanner.notProject(token: token) { return other }
         let key = need.agentID.flatMap { work.agent($0) }.map { FolderKey(host: $0.host, folder: $0.folderPath) }
             ?? FolderKey(host: .mac, folder: need.folder)
@@ -318,28 +336,18 @@ struct FolderWindowColumns: View {
     var others: [DaemonAPI.FolderSummary] = []
     let chat: PoppedChat?
     @State private var columns = NavigationSplitViewVisibility.all
+    /// Under 860 pt with the rail (#8564): the list hides on its own and comes over the page.
+    @State private var isNarrow = false
+    /// The list as it was before the window went narrow, to put it back as it was.
+    @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
+    /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
+    @State private var toastLift: CGFloat = 0
+
+    /// The section rail (#8564): a project's window, with `section-rail` on.
+    private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            FolderWindowSidebar(window: window, summary: summary, others: others)
-                .columnFloor()
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 380)
-        } detail: {
-            GeometryReader { pane in
-                VStack(spacing: 0) {
-                    detail(inPaneOf: pane.size.width)
-                        .frame(maxHeight: .infinity)
-                    if window.terminal.isOpen, summary.exists {
-                        FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
-                    }
-                }
-            }
-            .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
-            .toolbar {
-                FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
-                                     agent: chat.flatMap { model.work.agent($0.id) })
-            }
-        }
+        railed(split)
         .environment(window.frame)
         .environment(window.terminal)
         .environment(window.requests)
@@ -375,6 +383,124 @@ struct FolderWindowColumns: View {
         .addsFolderToProject(window)
     }
 
+    /// The rail at the far left, then the list and the page (#8564). The rail is outside the
+    /// split view, so hiding the list (⌃⌘S) or a narrow window keeps it.
+    @ViewBuilder
+    private func railed(_ content: some View) -> some View {
+        if hasRail {
+            HStack(spacing: 0) {
+                SectionRailView(window: window, folders: [summary] + others, press: press)
+                content
+                    .overlay(alignment: .leading) { listOverPage }
+            }
+            .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
+            // A pick from outside the list (a notification, a menu, a link) shows its section;
+            // any pick puts the list over the page away.
+            .onChange(of: window.pick) { _, pick in
+                if let home = SectionRail.home(of: pick), home != window.section {
+                    withAnimation(Paper.Motion.standard) { window.section = home }
+                }
+                window.listOverPage = false
+            }
+            // A section's key (#8740): its section, with the list.
+            .onChange(of: window.sectionAsked, initial: true) { _, asked in
+                guard let asked else { return }
+                window.sectionAsked = nil
+                show(asked)
+            }
+        } else {
+            content
+        }
+    }
+
+    /// A narrow window's list (#8564): over the page at level 1, from a press on the rail. A
+    /// pick, Escape or a click on the page puts it away.
+    @ViewBuilder
+    private var listOverPage: some View {
+        if isNarrow, window.listOverPage {
+            ZStack(alignment: .leading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { window.listOverPage = false }
+                    .accessibilityHidden(true)
+                FolderWindowSidebar(window: window, summary: summary, others: others)
+                    .frame(width: Paper.Size.sidebarWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Paper.sidebar)
+                    .paperShadow(.floating)
+                    .onExitCommand { window.listOverPage = false }
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// A press on a rail item: its section, and the list when it is hidden or the window is narrow.
+    private func press(_ section: SectionRail.Section) {
+        let same = window.section == section
+        withAnimation(Paper.Motion.standard) {
+            window.section = section
+            if isNarrow {
+                window.listOverPage = !(same && window.listOverPage)
+            } else if columns == .detailOnly {
+                columns = .all
+            }
+        }
+    }
+
+    /// A section from its key (#8740): as a press, but the list stays out when it is out.
+    private func show(_ section: SectionRail.Section) {
+        withAnimation(Paper.Motion.standard) {
+            window.section = section
+            if isNarrow {
+                window.listOverPage = true
+            } else if columns == .detailOnly {
+                columns = .all
+            }
+        }
+    }
+
+    /// The window crossed 860 pt: under it the list hides, over it the list is as it was.
+    private func narrow(_ narrow: Bool) {
+        guard narrow != isNarrow else { return }
+        isNarrow = narrow
+        if narrow {
+            columnsBeforeNarrow = columns
+            columns = .detailOnly
+        } else {
+            columns = columnsBeforeNarrow ?? .all
+            window.listOverPage = false
+        }
+    }
+
+    private var split: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            FolderWindowSidebar(window: window, summary: summary, others: others)
+                .columnFloor()
+                .navigationSplitViewColumnWidth(min: hasRail ? Paper.Size.sidebarWidthMin : 220,
+                                                ideal: hasRail ? Paper.Size.sidebarWidth : 260,
+                                                max: hasRail ? Paper.Size.sidebarWidthMax : 380)
+        } detail: {
+            GeometryReader { pane in
+                VStack(spacing: 0) {
+                    detail(inPaneOf: pane.size.width)
+                        .frame(maxHeight: .infinity)
+                        // "Dismissed." with Undo, after a Needs you card (#8951).
+                        .onPreferenceChange(ToastLiftKey.self) { toastLift = $0 }
+                        .overlay(alignment: .bottom) { CardUndoToast(window: window, lift: toastLift) }
+                        .animation(ResponseMotion.response, value: window.cardUndo?.id)
+                    if window.terminal.isOpen, summary.exists {
+                        FolderTerminalPanel(folder: summary, pageHeight: pane.size.height)
+                    }
+                }
+            }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
+            .toolbar {
+                FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
+                                     agent: chat.flatMap { model.work.agent($0.id) })
+            }
+        }
+    }
+
     /// The folder a project's window drafts a new session in (#8736): the one its pick names,
     /// when that is one of the project's. Nil in a folder's own window, and for any other pick.
     private var draftFolder: FolderKey? {
@@ -397,7 +523,6 @@ struct FolderWindowColumns: View {
                     }
                 }
                 .environment(\.poppedChat, chat)
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.paneWidth = $0 }
                 .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()
             }
@@ -416,6 +541,9 @@ struct FolderWindowColumns: View {
         case .machine(let host):
             // A machine's notification, in the last-used project window (#8735).
             MachineDestination(host: host)
+        case let pick? where hasRail && SectionPageDetail.shows(pick):
+            // A page from the rail's Work, Machines, Reports or Status list (#8564).
+            SectionPageDetail(pick: pick)
         case .pin(let path, let key):
             // A pinned view, or a server's list view (#2032), as the main window draws it.
             if let pin = model.work.pinOrView(path, in: key.folder), let view = pin.view {
@@ -490,53 +618,167 @@ private struct FolderWindowSidebar: View {
         return folders.first { $0.key == key }
     }
 
+    /// The section rail (#8564): a project's window, with `section-rail` on.
+    private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
+
+    /// Needs you leads Sessions with the cards in it (#8566): with the rail, unless Settings ▸
+    /// Sidebar turned the group off, when the cards keep their own group as before.
+    private var needsYouOnTop: Bool { hasRail && smartGroups.contains(.needsYou) }
+
     var body: some View {
-        List(selection: $picked) {
-            if isProject {
-                // The machine and account cards, the same in every window (#8731).
-                AccountCards(showsOffer: showsOffer, inProjectWindow: true)
-            }
-            ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
-                SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
-            }
-            // A project's folders are one group, as the main window's sidebar has them (#3278).
-            FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
-                       others: others, draft: draft)
-        }
-        .modifier(ProjectSearch(isOn: isProject, query: $query, searched: $searched))
-        .listStyle(.sidebar)
-        .focused($listFocused)
-        .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
-        .environment(\.sidebarRowSize, .small)
-        .scrollContentBackground(.hidden)
-        .background(Paper.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button {
-                    window.requests.projectSettings = .general
-                } label: {
-                    Label(ProjectSettingsWords.menuItem, icon: "gearshape")
+        Group {
+            if hasRail {
+                // The top line, the section's list (a cross-fade when the section changes, no
+                // slide) and the foot line (#8564). New Session is the top line's +.
+                VStack(spacing: 0) {
+                    SectionListTop(window: window)
+                    // Search under the top line (#8564), of the section on show only (#8739).
+                    SectionSearchField(query: Bindable(window).search, section: window.section)
+                    Group {
+                        if window.section == .sessions {
+                            let finds = SectionSearchFinds(model: model, folders: folders, words: searched)
+                            if finds.sessionsShown {
+                                sessions
+                            } else {
+                                SectionNoMatch(section: .sessions, finds: finds) { section in
+                                    withAnimation(Paper.Motion.standard) { window.section = section }
+                                }
+                            }
+                        } else {
+                            SectionPagesList(window: window, folders: folders, words: searched)
+                        }
+                    }
+                    .id(window.section)
+                    .transition(.opacity)
+                    .frame(maxHeight: .infinity)
+
+                    SectionListFoot(folders: folders)
                 }
-                .buttonStyle(.paper)
-                .foregroundStyle(.secondary)
-                Spacer()
+                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
+                                        query: Bindable(window).search, searched: $searched))
+                .background(Paper.sidebar)
+            } else {
+                // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
+                // list draws its rows over its inset, so the last rows showed through Project Settings.
+                VStack(spacing: 0) {
+                    sessions
+                    settingsFooter
+                }
+                .background(Paper.sidebar)
+                .toolbar {
+                    ToolbarItem { FolderNewSessionButton(window: window) }
+                        .paperToolbarBackground()
+                }
             }
-            .appText(.supporting)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .overlay(alignment: .top) { Divider() }
-        }
-        .toolbar {
-            ToolbarItem { FolderNewSessionButton(window: window) }
-                .paperToolbarBackground()
         }
         .onAppear { folds.set(summary.key, open: true) }
         .onChange(of: picked) { _, picks in
-            if picks.count == 1, let pick = picks.first, window.pick != pick { window.pick = pick }
+            // A Needs you card (#8951) is picked for the keys; the page stays as it was.
+            if picks.count == 1, let pick = picks.first, window.pick != pick {
+                if case .card = pick { return }
+                window.pick = pick
+            }
         }
         .onChange(of: window.pick, initial: true) { _, pick in
             if let pick, !picked.contains(pick) { picked = [pick] }
         }
+    }
+
+    /// The one Needs you card picked in the list (#8951), while it is on show.
+    private var pickedCard: NeedsYouCard? {
+        guard picked.count == 1, case .card(let id)? = picked.first else { return nil }
+        return NeedsYouCard.all(in: model, showsOffer: showsOffer).first { $0.id == id }
+    }
+
+    /// Its sessions: the cards, the smart groups and the project's folders.
+    private var sessions: some View {
+        List(selection: $picked) {
+            if needsYouOnTop {
+                // Needs you at the top of Sessions (#8566): the cards, then the rows that wait, then Later.
+                SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
+                          cards: NeedsYouCardsView(window: window, showsOffer: showsOffer))
+            } else if isProject {
+                // The machine and account cards, the same in every window (#8731).
+                AccountCards(showsOffer: showsOffer, inProjectWindow: true)
+            }
+            ForEach(SidebarSmartRow.allCases.filter { smartGroups.contains($0) && !(needsYouOnTop && $0 == .needsYou) },
+                    id: \.self) { row in
+                SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
+            }
+            if hasRail {
+                // A group for each folder, its header naming its machine (#8738).
+                ForEach(folders, id: \.key) { folder in
+                    FolderFold(summary: folder, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
+                               draft: draft?.key == folder.key ? draft : nil, pagesInRail: true)
+                }
+            } else {
+                // A project's folders are one group, as the main window's sidebar has them (#3278).
+                FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
+                           others: others, draft: draft)
+            }
+        }
+        // With the rail, the list's column searches (#8739): see `body`.
+        .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
+        .paperRowMatch(hasRail ? searched : "")
+        // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
+        .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
+            guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
+                  let request = model.work.laterRequest(askedBy: id) else { return .ignored }
+            Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
+            return .handled
+        }
+        // ⌘↩ presses the picked card's primary (#8951). A key equivalent, so it goes before the
+        // prompt bar's Send, which has the same key; off unless the list has the keyboard.
+        .background {
+            let card = hasRail && listFocused ? pickedCard.flatMap { $0.kind.takesCommandReturn ? $0 : nil } : nil
+            Button("") { if let card { model.pressPrimary(of: card, in: window) } }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(card == nil)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        // Delete dismisses a picked Notice (#8951).
+        .onDeleteCommand {
+            if hasRail, let card = pickedCard { model.dismissPicked(card, in: window) }
+        }
+        // The rail's rows and headers are `PaperRow` and `PaperGroupHeader` (#8738), which draw
+        // their own selection; the note at the foot says what a drag's drop does.
+        .environment(\.paperSessionList, hasRail)
+        .environment(\.paperNewSession, hasRail ? PaperNewSession { [window, model] folder in
+            window.pick = .folder(folder ?? model.newSessionFolder(in: window))
+            window.requests.focusPrompt()
+        } : nil)
+        .background { if hasRail { SidebarHighlightOff() } }
+        .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
+        .listStyle(.sidebar)
+        // The rows draw the selection grey and keep their ink (#9004): without this the table's
+        // own accent fill lay over them in a focused window, black text on blue.
+        .background(SidebarHighlightOff())
+        .focused($listFocused)
+        .sectionListKeyboard(window, focused: $listFocused)
+        .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))
+        .environment(\.sidebarRowSize, .small)
+        .scrollContentBackground(.hidden)
+        .background(Paper.sidebar)
+    }
+
+    /// Project Settings, at the foot of the sidebar on its own solid ground (#8891).
+    private var settingsFooter: some View {
+        HStack {
+            // A cog with no words (#8908); the menu item has the key, the help tag shows it.
+            Button {
+                window.requests.projectSettings = .general
+            } label: {
+                Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
+            }
+            .paperIconButton()
+            .help(ProjectSettingsWords.footerHelp)
+            Spacer()
+        }
+        .appText(.supporting)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -544,21 +786,35 @@ private struct FolderWindowSidebar: View {
 /// window's sidebar filters what it holds, once typing pauses (#176). A folder's window has none.
 private struct ProjectSearch: ViewModifier {
     let isOn: Bool
+    /// The system's field at the top of the column; with the rail (#8564) the list draws its
+    /// own under its top line (`SectionSearchField`), so this only filters.
+    var field = true
+    /// Asks every machine for the archived sessions and what was said that match (#8739), as
+    /// the main window's search does.
+    var asksHosts = false
     @Binding var query: String
     @Binding var searched: String
+    @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        if isOn {
-            content
-                .searchable(text: $query, placement: .sidebar, prompt: SessionSearchWords.prompt)
-                .task(id: query) {
-                    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-                    guard !Task.isCancelled, words != searched else { return }
-                    searched = words
-                }
+        if isOn, field {
+            filtering(content.searchable(text: $query, placement: .sidebar, prompt: SessionSearchWords.prompt))
+        } else if isOn {
+            filtering(content)
         } else {
             content
+        }
+    }
+
+    /// The list filters by the words once typing pauses (#176).
+    private func filtering(_ content: some View) -> some View {
+        content.task(id: query) {
+            let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+            guard !Task.isCancelled, words != searched else { return }
+            searched = words
+            // The words cleared leave the main window's matches as they are.
+            if asksHosts, !words.isEmpty { await model.searchSessions(words) }
         }
     }
 }
@@ -690,12 +946,12 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
         DragonCommand.shared.tool.upgradeLegacyInstall()
     }
 
-    /// A Dock click with no window open (#8733), with `project-windows` on: the last-used
-    /// project's window, at its section and page. With none, or its project gone, the system
-    /// opens the first scene's window, which is Welcome to Dragon Rider then. The app never
+    /// A Dock click with no window open (#8733): the last-used project's window, at its
+    /// section and page. With none, or its project gone, the system opens the first scene's
+    /// window, which is Welcome to Dragon Rider. The app never
     /// quits when its last window closes; ⌘Q quits.
     @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        guard !hasVisibleWindows, let model = Self.model, model.projectWindowsOn,
+        guard !hasVisibleWindows, let model = Self.model,
               let openProjectWindow = model.openProjectWindow else { return true }
         let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
         guard case .project(let key) = WelcomeWindow.reopen(last: model.lastProjectWindow,
@@ -707,26 +963,8 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard let model = Self.model else { return nil }
         // One window per project (#8734): its windows, New Session, Open Project… and Open Recent.
-        if model.projectWindowsOn, model.openProjectWindow != nil {
-            return ProjectDockMenu.menu(model: model, target: self)
-        }
-        guard model.openFolderWindow != nil else { return nil }
-        let menu = NSMenu()
-        let folders = SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers)
-        for summary in folders {
-            let item = NSMenuItem(title: SidebarOrder.label(summary) { model.hosts.label($0) },
-                                  action: #selector(open(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = summary.key.stored
-            menu.addItem(item)
-        }
-        return menu
-    }
-
-    @MainActor @objc private func open(_ item: NSMenuItem) {
-        guard let stored = item.representedObject as? String, let key = FolderKey(stored: stored) else { return }
-        NSApp.activate()
-        Self.model?.openFolderWindow?(key)
+        guard model.openProjectWindow != nil else { return nil }
+        return ProjectDockMenu.menu(model: model, target: self)
     }
 
     /// A project window, or a recent project, from the Dock (#8734).
@@ -768,4 +1006,18 @@ struct WindowOpener: Equatable {
     }
 
     nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.window === b.window }
+}
+
+extension View {
+    /// A section's list (#8740): it tells the window when it has the keyboard, for ⌃Tab, and
+    /// after ⌃Tab it takes the keyboard as it appears, as the list before it had it.
+    func sectionListKeyboard(_ window: FolderWindowState, focused: FocusState<Bool>.Binding) -> some View {
+        onChange(of: focused.wrappedValue, initial: true) { _, has in window.listHasKeyboard = has }
+        .onAppear {
+            guard window.listKeepsKeyboard else { return }
+            window.listKeepsKeyboard = false
+            // After the cross-fade puts it in the window: a list not yet there cannot take it.
+            Task { @MainActor in focused.wrappedValue = true }
+        }
+    }
 }

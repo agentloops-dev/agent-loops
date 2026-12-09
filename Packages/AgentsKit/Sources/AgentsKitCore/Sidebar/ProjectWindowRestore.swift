@@ -43,6 +43,18 @@ public struct ProjectWindowSnapshot: Codable, Hashable, Sendable {
         self.rows = Array(rows.prefix(Self.rowLimit))
     }
 
+    /// The project's last rows (#8883): every folder's sessions, newest activity first, cut to
+    /// `rowLimit` before any row is made.
+    public static func rows(_ folders: [(key: FolderKey, agents: [Agent])]) -> [Row] {
+        folders.flatMap { folder in folder.agents.map { (folder: folder.key, agent: $0) } }
+            .sorted {
+                if $0.agent.lastActivityAt != $1.agent.lastActivityAt { return $0.agent.lastActivityAt > $1.agent.lastActivityAt }
+                return $0.agent.id.uuidString < $1.agent.id.uuidString
+            }
+            .prefix(rowLimit)
+            .map { Row(id: $0.agent.id, title: $0.agent.title ?? "Untitled", folder: $0.folder) }
+    }
+
     /// The machines of the project's folders, each once, in the folders' order.
     public var hosts: [MachineRef] {
         var seen = Set<MachineRef>()

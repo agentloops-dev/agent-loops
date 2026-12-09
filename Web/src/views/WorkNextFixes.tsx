@@ -15,6 +15,7 @@ import {
 } from "../model/workNext";
 import type { ProjectPane } from "../model/projectSettings";
 import { go, routeHash } from "../route";
+import { policyItem } from "../model/policyLayers";
 import { Modal } from "./Modal";
 import { ProjectSettingsModal } from "./ProjectSettings";
 
@@ -138,7 +139,8 @@ export function openFix(store: Store, f: Fix, held: Held | null, settings: (pane
   switch (f.kind) {
     case "goTo": go({ nav: "work", section: "issue", item: f.ref }); return;
     case "showPullRequests": go({ nav: "work", section: "pr" }); return;
-    case "limits": settings("workAtOnce"); return;
+    // The session limit is the policy's (#8907): the folder's layer in Agents ▸ Policy.
+    case "limits": if (held) go({ nav: "settings", section: "settings", item: policyItem(held.folder) }); return;
     case "turnOn": settings("autopilot"); return;
     case "machineUse": if (held) go({ nav: "machines", section: `machine-${held.host}` }); return;
     case "openFixMain": case "lastLead": case "openLead": {

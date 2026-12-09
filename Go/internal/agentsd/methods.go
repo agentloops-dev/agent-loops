@@ -137,12 +137,18 @@ func (d *Daemon) register() {
 	d.registerUserScope()
 	d.registerQuestionsAndRuntimes()
 	d.registerAgentCalls()
+	// Last: it wraps the handlers above of the methods that name a record (#8959).
+	d.checkRecordsInProject()
+	// And of the methods that name a session (#8958).
+	d.checkSessionsInProject()
+	// And those that name a folder (#8957).
+	d.checkFoldersInProject()
 }
 
 // registerQuestionsAndRuntimes serves questions and runtime calls.
 func (d *Daemon) registerQuestionsAndRuntimes() {
-	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.PermissionRequest, error) {
-		return d.pendingPermissions(), nil
+	On(d, wire.CallPermissionsPending, func(ctx context.Context, c *Client, r wire.ProjectScope) ([]wire.PermissionRequest, error) {
+		return d.pendingPermissionsOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallPermissionsAnswer, func(ctx context.Context, c *Client, r wire.AnswerRequest) (wire.Empty, error) {
 		d.mu.Lock()
@@ -158,8 +164,8 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 		}
 		return wire.Empty{}, Invalid("no such question is waiting")
 	})
-	On(d, wire.CallElicitationsPending, func(ctx context.Context, c *Client, _ wire.Empty) ([]wire.ElicitationRequest, error) {
-		return d.pendingElicitations(), nil
+	On(d, wire.CallElicitationsPending, func(ctx context.Context, c *Client, r wire.ProjectScope) ([]wire.ElicitationRequest, error) {
+		return d.pendingElicitationsOf(projectAsked(r.Project)), nil
 	})
 	On(d, wire.CallElicitationsAnswer, func(ctx context.Context, c *Client, r wire.AnswerElicitationRequest) (wire.Empty, error) {
 		if !d.once(r.SendID) {
@@ -175,7 +181,7 @@ func (d *Daemon) registerQuestionsAndRuntimes() {
 // registerAgentCalls serves folders/list, folders/add and the agents/ calls.
 func (d *Daemon) registerAgentCalls() {
 	On(d, wire.CallFoldersList, func(ctx context.Context, c *Client, r wire.FoldersListRequest) ([]wire.FolderSummary, error) {
-		return d.folders(r.IncludeArchived), nil
+		return d.foldersList(r), nil
 	})
 	On(d, wire.CallFoldersAdd, func(ctx context.Context, c *Client, r wire.AddFolderRequest) (wire.FolderSummary, error) {
 		// The project picked in the Add Folder sheet (#2671), written as the folder is added,
@@ -194,9 +200,12 @@ func (d *Daemon) registerAgentCalls() {
 		return d.agentsList(r)
 	})
 	On(d, wire.CallAgentsStart, func(ctx context.Context, c *Client, r wire.StartRequest) (wire.UUID, error) {
-		// An agent on another machine asked for it (#2887): its labels are an agent's.
+		// An agent on another machine asked for it (#2887): its labels are an agent's, and
+		// the starter's id stays on the session so the sidebar can put it under that session
+		// (#8965). The starter itself is not on this machine.
 		if r.StartedFrom != nil {
-			id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent, actor: c.actor()})
+			starter := r.StartedFrom.Agent
+			id, err := d.startFor(r, startedBy{agent: &starter, owner: wire.SessionLabelOwnerAgent, actor: c.actor()})
 			if err == nil {
 				d.noteStartedHere(id, *r.StartedFrom)
 			}
@@ -300,6 +309,36 @@ func (d *Daemon) folderPaths() []string {
 }
 
 func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
+	return d.foldersOf(includeArchived, "")
+}
+
+// foldersOf is folders, only those of project when it is not "" (#8955): a folder of
+// another project is not summed.
+func (d *Daemon) foldersOf(includeArchived bool, project string) []wire.FolderSummary {
+	if project == "" {
+		return d.foldersWhere(includeArchived, nil)
+	}
+	return d.foldersWhere(includeArchived, func(f string) bool { return projectOfFolder(f) == project })
+}
+
+// foldersList is folders/list: a project's folders, or with unassigned the folders in no
+// project, so that Settings can repair them (#8957); with neither, every folder.
+func (d *Daemon) foldersList(r wire.FoldersListRequest) []wire.FolderSummary {
+	if r.Unassigned != nil && *r.Unassigned {
+		return d.unassignedFolders(r.IncludeArchived)
+	}
+	return d.foldersOf(r.IncludeArchived, projectAsked(r.Project))
+}
+
+// unassignedFolders is folders/list {unassigned} (#8957): only the folders in no project, whose
+// .agents/folder.json cannot be read or names no valid project id, so that Settings can repair
+// them. A list for a project never has them.
+func (d *Daemon) unassignedFolders(includeArchived bool) []wire.FolderSummary {
+	return d.foldersWhere(includeArchived, func(f string) bool { return projectOfFolder(f) == "" })
+}
+
+// foldersWhere is folders, only those keep keeps when it is not nil.
+func (d *Daemon) foldersWhere(includeArchived bool, keep func(folder string) bool) []wire.FolderSummary {
 	records := map[string]wire.Folder{}
 	for _, p := range d.Store.Folders() {
 		records[store.FolderPath(p.Folder)] = p
@@ -313,6 +352,9 @@ func (d *Daemon) folders(includeArchived bool) []wire.FolderSummary {
 	}
 	var out []wire.FolderSummary
 	for f := range folders {
+		if keep != nil && !keep(f) {
+			continue
+		}
 		// Each folder's live records, and its archived ones as the store keeps them summed
 		// (#4510), not every record copied.
 		agents := d.Store.LiveAgentsIn(f)
@@ -463,11 +505,11 @@ func (d *Daemon) addFolderOf(folder wire.URL, project bool, pick string) (wire.F
 	d.sendJoinedSoon()
 	for _, s := range d.folders(true) {
 		if store.FolderPath(s.Folder.Folder) == path {
-			Broadcast(d, wire.NotifyFolderChanged, s)
+			tellFolderChanged(d, s)
 			// A pins.json already in the folder is said now (#1622): a client reads pins/list only
 			// when it connects, and the watcher says pins/changed only when the file changes.
 			if pp := d.folderPins(path); len(pp.Pins) > 0 || len(pp.Sessions) > 0 || len(pp.Workflows) > 0 {
-				Broadcast(d, wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
+				BroadcastIn(d, projectOfFolder(path), wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
 					Sessions: pp.Sessions, Workflows: pp.Workflows})
 			}
 			return s, nil
@@ -671,6 +713,17 @@ func (d *Daemon) listAgentsRecords(r wire.ListRequest) []wire.Agent {
 	// asked: a client sees a session archived or brought back. No page.
 	case r.ChangedSince != nil:
 		agents = d.Store.AgentsChangedSince(r.ChangedSince.Revision)
+	// A project's list reads only the records of its folders (#8955).
+	case projectAsked(r.Project) != "":
+		archived := r.IncludeArchived || r.ArchivedOnly
+		for f := range d.projectFolders(projectAsked(r.Project)) {
+			if archived {
+				agents = append(agents, d.Store.AgentsIn(f)...)
+			} else {
+				agents = append(agents, d.Store.LiveAgentsIn(f)...)
+			}
+		}
+		latestFirst(agents)
 	case r.IncludeArchived || r.ArchivedOnly:
 		agents = d.Store.Agents()
 	// A list with no archived agent in it reads only the live records (#4510).
@@ -714,7 +767,7 @@ func listAgentsKeeps(a *wire.Agent, r wire.ListRequest, after *wire.ListCursor, 
 		return false
 	}
 	// The project's sessions on this machine (#3276): those whose folder names it.
-	if r.Project != nil && projects.of(a) != *r.Project {
+	if p := projectAsked(r.Project); p != "" && projects.of(a) != p {
 		return false
 	}
 	if c := after; c != nil && !r.ArchivedOnly && (a.LastActivityAt > c.LastActivityAt || a.LastActivityAt == c.LastActivityAt && a.ID <= c.ID) {

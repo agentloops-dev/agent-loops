@@ -123,26 +123,21 @@ struct FolderListView: View {
             // Work (#3119): a row per list (#4004), as the web's Work section has them; an item's
             // page keeps its list's row picked. New Session is the first row of each folder's
             // Sessions (#5267), so the rows with no header went: Docs and Messages are Work's first.
-            // With Work's flag off (#6572) the rows left have no header, and no list is read ahead.
-            if model.flags.isOn(.work) {
-                Section(isExpanded: $showsWorkLists) {
-                    // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
-                    workListRow(.goals)
-                    workPages
-                    ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
-                        workListRow(kind)
-                    }
-                    // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
-                    // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
-                    .task(id: model.firstListDrawn ? model.workSource : nil) {
-                        guard model.firstListDrawn else { return }
-                        await model.prefetchWork()
-                    }
-                } header: {
-                    Text("Work").appText(.supporting)
+            Section(isExpanded: $showsWorkLists) {
+                // Goals at the top of Work, above Docs and Messages (Alex, 2026-12-01, #8027).
+                workListRow(.goals)
+                workPages
+                ForEach(WorkList.Kind.allCases.filter { $0 != .goals }) { kind in
+                    workListRow(kind)
                 }
-            } else {
-                Section { workPages }
+                // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a machine
+                // joins or a folder is added (#6152); after the sessions' first list, not before it (#6311).
+                .task(id: model.firstListDrawn ? model.workSource : nil) {
+                    guard model.firstListDrawn else { return }
+                    await model.prefetchWork()
+                }
+            } header: {
+                Text("Work").appText(.supporting)
             }
 
             // The pages about all the work, a group like a folder's, above the smart
@@ -453,7 +448,6 @@ struct FolderListView: View {
         }
     }
 
-    /// The rows above Work's lists: the Dashboard and Docs each with its flag on (#6572), and Messages.
     private func workListRow(_ kind: WorkList.Kind) -> some View {
         HStack { Text(kind.title).foregroundStyle(.primary); Spacer() }
             .help(kind.sidebarHelp)
@@ -465,26 +459,12 @@ struct FolderListView: View {
 
     @ViewBuilder
     private var workPages: some View {
-        if model.flags.isOn(.dashboard) {
-            // The Dashboard (#5534, a PoC): each work item on this Mac and its sessions, with
-            // what waits on the person answered in place. First, as the page the window opens
-            // to and the way back to it (#5696).
-            HStack { Text("Dashboard").foregroundStyle(.primary); Spacer() }
-                .help("Each work item on this Mac, its sessions, pull request and checks, and what waits on you")
-                .activityIcon("square.grid.2x2")
-                .appText(.supporting).sidebarInk(.dashboard).tag(SidebarItem.dashboard)
-                .contextMenu {
-                    Button("Open in New Window") { openWindow(id: DashboardWindowScene.id) }
-                }
-        }
-        if model.flags.isOn(.docs) {
-            // Docs (#3321): the folders' docs and the docs connectors'.
-            HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
-                .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
-                .activityIcon("doc.text")
-                .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
-                .contextMenu { docsWindowButton }
-        }
+        // Docs (#3321): the folders' docs and the docs connectors'.
+        HStack { Text("Docs").foregroundStyle(.primary); Spacer() }
+            .help("Every folder’s Markdown docs and your docs connectors’ pages, read only")
+            .activityIcon("doc.text")
+            .appText(.supporting).sidebarInk(.docs).tag(SidebarItem.docs)
+            .contextMenu { docsWindowButton }
         // Messages (#4344): the messaging connectors' conversations. Under it in grey, the
         // unread count and what the last message woke (#4934).
         MessagesRow()
@@ -662,6 +642,13 @@ struct FolderFold: View {
     /// The folder a project's window drafts a new session in (#8736): its "New session" row
     /// is at the top until the prompt is sent.
     var draft: DaemonAPI.FolderSummary? = nil
+    /// The section rail is on (#8909): workflows, artifacts and connectors are sections of
+    /// their own, so the fold has sessions and the archived sessions only.
+    var pagesInRail = false
+    @Environment(\.paperSessionList) private var paperList
+    @Environment(\.paperNewSession) private var newSession
+    /// Archive Folder…, asked from the rail's folder menu (#8738).
+    @State private var archiving = false
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -671,103 +658,161 @@ struct FolderFold: View {
         // reads its own numbers off the folder's shelf (#165). What goes under which
         // heading is the shared model's, which the Remote draws too (#226).
         let on = smartGroups ?? SidebarSmartRow.on(off: smartOff)
+        // Members, not sessions (#8922): a session that writes a line draws its own row, not
+        // this whole fold in every window that shows it.
         let fold = SidebarFolderFold(key, label: label, in: model.work, query: query,
-                                      isOpen: folds.isOpen(key), on: on, alsoIn: group.otherKeys)
+                                      isOpen: folds.isOpen(key), on: on, alsoIn: group.otherKeys,
+                                      readsAgents: false)
         let isOpen = fold.isUnfolded
         if fold.isShown {
-            Section(isExpanded: Binding(
-                get: { isOpen },
-                set: { folds.set(key, open: $0) })) {
-                // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
-                // A session starts from New in the window's toolbar (#7903), ⌘N or the menu.
-                if let draft {
-                    DraftSessionRow(folder: draft, place: others.isEmpty ? nil : SidebarOrder.label(draft) { model.hosts.label($0) })
-                }
-                // The folder's pinned pages (#159), before its sessions. Not while
-                // searching: the search is for sessions.
-                if fold.showsPinnedPages {
-                    PinnedPageRows(folder: key)
-                    // Then its servers' list views, without a pin (#2032).
-                    ServerViewRows(folder: key)
-                }
-                // Its pinned workflows are in Pinned at the top (#495).
-                // Then every live session, those a smart group lists too (#5917), newest first, its state a mark on the
-                // row rather than a heading over it (#495). Each under the session that
-                // started it, folded (#835). Under a Sessions row, as the workflows are
-                // under theirs (#2312), the only layout (#2381); not in a folder's own
-                // window, whose group is headed Sessions already.
-                let grouped = !inWindow && !fold.sessions.isEmpty
-                let sessionsOpen = !grouped || fold.isSearching || folds.isOpen(key, .sessions)
-                if grouped {
-                    SidebarFoldRow(title: "Sessions", count: fold.sessions.count, isOpen: Binding(
-                        get: { sessionsOpen },
-                        set: { folds.set(key, .sessions, open: $0) }))
-                        // A session dropped here goes to the top (#7539).
-                        .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
-                }
-                // A closed fold has no rows at all (#237).
-                ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn) : [],
-                                       in: .sessions)) { row in
-                    // A session on another machine of the project says which (#3278).
-                    SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
-                                      tree: row.item, folds: folds, isNested: grouped)
-                }
-                // A search for an epic (#3900): what it found here, live and archived, under a
-                // heading for each of its issues, the epic's own first. Held open, as a
-                // search holds Sessions.
-                ForEach(fold.issueGroups) { group in
-                    IssueGroupHeading(title: group.title, count: group.sessions.count)
-                    ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .sessions)) { row in
-                        SessionSidebarRow(agent: row.item.agent, place: machineMark(row.item.agent),
-                                          tree: row.item, folds: folds, isNested: true)
+            if paperList {
+                // The header is a row and its rows follow it, with no section (#8738): the list
+                // put no rows back into a section folded by our header, and a section's own
+                // fold would draw a second chevron.
+                paperHeading(fold, isOpen: isOpen).paperGroupRow()
+                if isOpen { rows(fold) }
+            } else {
+                Section(isExpanded: Binding(
+                    get: { isOpen },
+                    set: { folds.set(key, open: $0) })) {
+                    rows(fold)
+                } header: {
+                    if inWindow {
+                        Text("Sessions").appText(.supporting)
+                    } else {
+                        heading(fold, isOpen: isOpen)
                     }
-                }
-                // Then its workflows, after the sessions (Alex, #495), in a Workflows fold
-                // of their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
-                FolderWorkflowRows(fold: fold, folds: folds)
-                if fold.isSearching {
-                    // What matched in the archive, in the group while searching, so a
-                    // match is one click away as it was.
-                    searchMatches(fold)
-                } else {
-                    if summary.project != nil, model.artifactFeaturesOn {
-                        FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
-                    }
-                    // Its connectors (#753), under every group even with none yet (#1422):
-                    // a page, red when one does not answer or a slot's connection ended,
-                    // with how many (#1569). The project's, one row for all its folders (#3407).
-                    let place = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
-                    let servers = model.work.mcpServers(in: place)
-                    let tally = MCPHealthWords.tally(servers)
-                    let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
-                    FolderPageRow(title: "Connectors", systemImage: "server.rack",
-                                   item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
-                                   count: servers.count)
-                        .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
-                    // The archive, a row each for its sessions and its workflows opening a page
-                    // (#495, #4448): never a fold inside the group. Each only with something in it,
-                    // its count in the help, nothing at the row's end (#587).
-                    let sessions = fold.archivedCount(summary)
-                    if sessions > 0 {
-                        FolderPageRow(title: ArchivedPage.Sessions.title, systemImage: ArchivedPage.Sessions.systemImage,
-                                      item: .archivedSessions(key))
-                            .help(ArchivedPage.sessionCount(sessions))
-                    }
-                    let flows = fold.archivedWorkflows.count
-                    if flows > 0 {
-                        FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
-                                      item: .archivedWorkflows(key))
-                            .help(ArchivedPage.workflowCount(flows))
-                    }
-                }
-            } header: {
-                if inWindow {
-                    Text("Sessions").appText(.supporting)
-                } else {
-                    heading(fold, isOpen: isOpen)
                 }
             }
         }
+    }
+
+    /// What the group holds: its draft, pinned pages, sessions, workflows and pages.
+    @ViewBuilder
+    private func rows(_ fold: SidebarFolderFold) -> some View {
+        // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
+        // A session starts from New in the window's toolbar (#7903), ⌘N or the menu.
+        if let draft {
+            DraftSessionRow(folder: draft, place: others.isEmpty ? nil : SidebarOrder.label(draft) { model.hosts.label($0) })
+        }
+        // The folder's pinned pages (#159), before its sessions. Not while
+        // searching: the search is for sessions.
+        if fold.showsPinnedPages {
+            PinnedPageRows(folder: key)
+            // Then its servers' list views, without a pin (#2032).
+            ServerViewRows(folder: key)
+        }
+        // Its pinned workflows are in Pinned at the top (#495).
+        // Then every live session, those a smart group lists too (#5917), newest first, its state a mark on the
+        // row rather than a heading over it (#495). Each under the session that
+        // started it, folded (#835). Under a Sessions row, as the workflows are
+        // under theirs (#2312), the only layout (#2381); not in a folder's own
+        // window, whose group is headed Sessions already.
+        let grouped = !inWindow && !fold.members.isEmpty
+        let sessionsOpen = !grouped || fold.isSearching || folds.isOpen(key, .sessions)
+        if grouped {
+            SidebarFoldRow(title: "Sessions", count: fold.members.count, isOpen: Binding(
+                get: { sessionsOpen },
+                set: { folds.set(key, .sessions, open: $0) }))
+                // A session dropped here goes to the top (#7539).
+                .sessionTopDrop(folders: Set([key] + group.otherKeys), name: label)
+        }
+        // A closed fold has no rows at all (#237).
+        ForEach(FoldedRow.rows(sessionsOpen ? SidebarTree.rows(fold.members, in: model.work, folds: folds, followsParent: true) : [],
+                               in: .sessions)) { row in
+            // A session on another machine of the project says which (#3278).
+            TreeSessionRow(tree: row.item, marksMachine: group.spansMachines, folds: folds, isNested: grouped)
+        }
+        // A search for an epic (#3900): what it found here, live and archived, under a
+        // heading for each of its issues, the epic's own first. Held open, as a
+        // search holds Sessions.
+        ForEach(fold.issueGroups) { group in
+            IssueGroupHeading(title: group.title, count: group.sessions.count)
+            ForEach(FoldedRow.rows(SidebarTree.rows(group.sessions, in: model.work, folds: folds, followsParent: true), in: .sessions)) { row in
+                TreeSessionRow(tree: row.item, marksMachine: self.group.spansMachines, folds: folds, isNested: true)
+            }
+        }
+        // Then its workflows, after the sessions (Alex, #495), in a Workflows fold
+        // of their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
+        if !pagesInRail {
+            FolderWorkflowRows(fold: fold, folds: folds)
+        }
+        if fold.isSearching {
+            // What matched in the archive, in the group while searching, so a
+            // match is one click away as it was.
+            searchMatches(fold)
+        } else {
+            if summary.project != nil, !pagesInRail {
+                FolderPageRow(title: "Artifacts", systemImage: "archivebox", item: .projectArtifacts(key))
+            }
+            // Its connectors (#753), under every group even with none yet (#1422):
+            // a page, red when one does not answer or a slot's connection ended,
+            // with how many (#1569). The project's, one row for all its folders (#3407).
+            if !pagesInRail {
+                let place = SidebarProjects.connectorsFolder(group) { !model.hostUnreachable($0) }.key
+                let servers = model.work.mcpServers(in: place)
+                let tally = MCPHealthWords.tally(servers)
+                let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
+                FolderPageRow(title: "Connectors", systemImage: "server.rack",
+                              item: .folderMCPServers(place), warns: tally?.failing == true || ended != nil,
+                              count: servers.count)
+                    .help([tally?.words ?? "No connectors yet", ended].compactMap { $0 }.joined(separator: ". "))
+            }
+            // The archive, a row each for its sessions and its workflows opening a page
+            // (#495, #4448): never a fold inside the group. Each only with something in it,
+            // its count in the help, nothing at the row's end (#587).
+            let sessions = fold.archivedCount(summary)
+            if sessions > 0 {
+                FolderPageRow(title: ArchivedPage.Sessions.title, systemImage: ArchivedPage.Sessions.systemImage,
+                              item: .archivedSessions(key))
+                    .help(ArchivedPage.sessionCount(sessions))
+            }
+            let flows = fold.archivedWorkflows.count
+            if flows > 0, !pagesInRail {
+                FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
+                              item: .archivedWorkflows(key))
+                    .help(ArchivedPage.workflowCount(flows))
+            }
+        }
+    }
+
+    /// The rail's header (#8738): "web · This Mac", its count, and folded what it holds on one
+    /// line; New Session and the folder menu on hover. Files dropped on it go to its drop box.
+    private func paperHeading(_ fold: SidebarFolderFold, isOpen: Bool) -> some View {
+        let open = Binding(get: { isOpen }, set: { open in
+            // A search holds every match open.
+            if !fold.isSearching { folds.set(key, open: open) }
+        })
+        let machine = model.hosts.label(summary.host)
+        let availability: PaperRowAvailability = model.hostUnreachable(summary.host) ? .offline(machine: machine)
+            : summary.exists ? .available : .folderMissing
+        let needsYou = [AgentGroup.needsAttention, .blocked].reduce(0) { $0 + model.work.agents(in: key, group: $1).count }
+        // Folded, the counts come off the folder's shelf: nothing under it is drawn (#356).
+        let live = AgentGroup.live.flatMap { model.work.agents(in: key, group: $0) }
+        let unread = live.count(where: \.drawsUnread)
+        let start: (() -> Void)? = model.hostUnreachable(summary.host) ? nil
+            : newSession.map { newSession in { newSession.start(key) } }
+        return PaperGroupHeader(SessionsSectionList.folderTitle(folder: summary.name, machine: machine), kind: .folder,
+                                isExpanded: open, count: fold.isUnfolded ? fold.members.count : live.count,
+                                summary: SessionsSectionList.foldedLine(
+                                    working: model.work.agents(in: key, group: .running).count, unread: unread),
+                                needsYouCount: needsYou, isPinned: summary.folder.isPinned, availability: availability,
+                                onNewSession: start) {
+            paperMenu
+        }
+        .contextMenu { paperMenu }
+        // A file dropped here goes into the folder's drop box (#231); a folder joins the project.
+        .dropsIntoDropbox(of: key)
+        .heldAlert(SessionsSectionWords.archiveTitle(summary.name), isPresented: $archiving) {
+            Button("Archive", role: .destructive) { Task { await model.archiveFolder(key) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(SessionsSectionWords.archiveMessage)
+        }
+    }
+
+    private var paperMenu: some View {
+        FolderMenu(summary: summary, others: others, askArchive: { archiving = true })
     }
 
     /// The folder's row, as the main window's sidebar heads its group with it.
@@ -796,15 +841,11 @@ struct FolderFold: View {
         groupLabel ?? SidebarOrder.label(summary) { model.hosts.label($0) }
     }
 
-    private func machineMark(_ agent: Agent) -> String? {
-        SidebarProjects.machineMark(of: agent, in: group) { model.hosts.label($0) }
-    }
-
     /// While searching: the workflows and archived sessions that matched, after the live
     /// ones, the archived capped until Show all (#176).
     @ViewBuilder
     private func searchMatches(_ fold: SidebarFolderFold) -> some View {
-        ForEach(FoldedRow.rows(fold.archivedWorkflows, in: .archivedWorkflows)) { row in
+        ForEach(FoldedRow.rows(pagesInRail ? [] : fold.archivedWorkflows, in: .archivedWorkflows)) { row in
             WorkflowListRow(summary: row.item, folder: key)
         }
         let shown = fold.archivedShown(showingAll: showsAllMatches)
@@ -874,6 +915,40 @@ private struct ConnectorsRead: Equatable {
     var folders: [FolderKey]
 }
 
+/// One row of a sidebar tree (#8922): it reads its own session by id, so a change to that
+/// session draws this row and no other, and the list above it is not drawn again.
+struct TreeSessionRow: View {
+    @Environment(AppModel.self) private var model
+    /// In a window that is not in front, its session's changes at most once a second (#8946).
+    @Environment(\.sessionPace) private var pace
+    let tree: SidebarTree.Row
+    /// The project's folders are on more than one machine: the row says which its session
+    /// is on, when not this Mac (#3278).
+    var marksMachine = false
+    var folds: SidebarFolds? = nil
+    var isNested = false
+    /// Under a smart row (#495): each folder's name, said after the title. A folder not
+    /// in it goes by its own label.
+    var places: [FolderKey: String]? = nil
+
+    var body: some View {
+        if let agent = model.work.agent(tree.id, pace: pace) {
+            SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested)
+        }
+    }
+
+    private func mark(_ agent: Agent) -> String? {
+        if let places {
+            let key = FolderKey(host: agent.host, folder: agent.folderPath)
+            if let place = places[key] { return place }
+            guard let summary = model.work.folder(key) else { return nil }
+            return SidebarOrder.label(summary) { model.hosts.label($0) }
+        }
+        guard marksMachine, agent.host != .mac else { return nil }
+        return model.hosts.label(agent.host)
+    }
+}
+
 /// One session under its folder: the sessions column's row, tagged into the sidebar's
 /// one selection.
 struct SessionSidebarRow: View {
@@ -892,10 +967,11 @@ struct SessionSidebarRow: View {
     var showsArchivedTime = false
     /// The row's own id: a session a smart group lists has another in its folder (#5917).
     @State private var rowID = UUID()
+    @Environment(\.paperSessionList) private var paperList
 
     /// Its lead and its starter, when the lead is not the session that started it (#7539).
     private var parentHelp: String? {
-        guard model.sessionParentsOn, let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
+        guard let lead = model.lead(of: agent), lead.id != agent.startedByAgent else { return nil }
         return SessionParents.help(lead: SessionParents.title(lead),
                                    starter: agent.startedByAgent.flatMap { model.work.agent($0) }.map(SessionParents.title))
     }
@@ -906,12 +982,12 @@ struct SessionSidebarRow: View {
             guard let tree else { return }
             folds?.set(session: agent.id, open: !tree.isUnfolded)
         }
-            .padding(.leading, isNested ? 22 : 0)
-            .padding(.vertical, 2)
-            // Onto a lead, and a lead taking a drop (#7539, flag session-parents).
+            // The rail's `PaperRow` has its own padding, indent and selection (#8738).
+            .padding(.leading, paperList || !isNested ? 0 : 22)
+            .padding(.vertical, paperList ? 0 : 2)
+            // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
-            .listRowInsets(.vertical, 2)
-            .sidebarInk(.session(agent.id))
+            .sidebarRowGround(.session(agent.id))
             .tag(SidebarItem.session(agent.id))
             // Its chat fetched while the pointer rests on it, so a click draws it at once (#4795).
             .prefetchesOnHover { [model, id = agent.id] in model.prefetch(id) }
@@ -975,6 +1051,7 @@ struct SessionSidebarRow: View {
 private struct DropboxDrop: ViewModifier {
     @Environment(AppModel.self) private var model
     let folder: FolderKey
+    @Environment(\.paperSessionList) private var paperList
     @State private var isTargeted = false
     /// "Put 2 files in work’s drop box", while it shows.
     @State private var note: String?
@@ -995,7 +1072,10 @@ private struct DropboxDrop: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .background(isTargeted || note != nil ? Paper.selection : .clear, in: .rect(cornerRadius: Paper.Radius.code))
+            // The rail's rows draw a 2 pt accent line, no fill (#8583).
+            .background(!paperList && (isTargeted || note != nil) ? Paper.selection : .clear,
+                        in: .rect(cornerRadius: Paper.Radius.code))
+            .paperRowDropTarget(paperList && isTargeted)
             .dropDestination(for: URL.self) { urls, _ in
                 let isFolder: (URL) -> Bool = {
                     $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
@@ -1003,8 +1083,10 @@ private struct DropboxDrop: ViewModifier {
                 let folders = urls.filter(isFolder)
                 let files = urls.filter { !isFolder($0) }
                 guard !urls.isEmpty else { return false }
+                // In the rail's list a folder joins this folder's project (#8738).
+                let project = paperList ? model.work.folder(folder)?.project : nil
                 Task {
-                    for folder in folders { await model.addFolder(folder) }
+                    for added in folders { await model.addFolder(added, project: project) }
                     // One that could not go is the window's alert, said already.
                     if !files.isEmpty, await model.putInDropbox(files, folder: folder) { show(files.count) }
                 }
@@ -1039,6 +1121,8 @@ private struct FolderMenu: View {
     let summary: DaemonAPI.FolderSummary
     /// The project's other folders (#3278): with any, the menu lists them under Folders.
     var others: [DaemonAPI.FolderSummary] = []
+    /// The rail's menu (#8583): Archive Folder… asks first, and the export says Sessions.
+    var askArchive: (() -> Void)? = nil
 
     var body: some View {
         // The folder alone, in a window of its own (#1089); its key is the Window menu's.
@@ -1086,17 +1170,21 @@ private struct FolderMenu: View {
             Task { await model.setPinned(!summary.folder.isPinned, for: summary.key) }
         }
         .disabled(model.hostUnreachable(summary.host))
-        Button("Archive") {
-            Task { await model.archiveFolder(summary.key) }
+        Button(askArchive == nil ? "Archive" : SessionsSectionWords.archiveFolder) {
+            if let askArchive { askArchive() } else { Task { await model.archiveFolder(summary.key) } }
         }
         .disabled(model.hostUnreachable(summary.host))
         Divider()
         // Its agents as a .tar.gz, and an export brought back on its machine (#1001).
         // Off while one is on its way, so a second tap makes no second export (#2437).
-        Button("Export Agents…") { Task { await model.exportFolder(summary) } }
-            .disabled(model.hostUnreachable(summary.host) || model.exportImport != nil)
-        Button("Import Agents…") { Task { await model.importAgents(into: summary) } }
-            .disabled(model.hostUnreachable(summary.host) || model.exportImport != nil)
+        Button(askArchive == nil ? "Export Agents…" : SessionsSectionWords.exportSessions) {
+            Task { await model.exportFolder(summary) }
+        }
+        .disabled(model.hostUnreachable(summary.host) || model.exportImport != nil)
+        Button(askArchive == nil ? "Import Agents…" : SessionsSectionWords.importSessions) {
+            Task { await model.importAgents(into: summary) }
+        }
+        .disabled(model.hostUnreachable(summary.host) || model.exportImport != nil)
         // Only this Mac's folder is somewhere Finder can show (058, FR-019).
         if model.isOnThisMac(summary.host) {
             Button("Show in Finder") {
@@ -1329,7 +1417,7 @@ private struct RuntimeMissingLine: View {
 /// that hides itself until the first pound is spent is a row nobody can use to find
 /// out that nothing has been — and while the cost was going unbanked, it was the only
 /// way in and it was never there.
-private struct CostRow: View {
+struct CostRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {

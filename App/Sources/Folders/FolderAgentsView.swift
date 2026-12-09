@@ -17,6 +17,8 @@ import SwiftUI
 struct FolderAgentsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearsActive) private var appearsActive
+    /// Behind, its folder's summary at most once a second (#8946).
+    @Environment(\.sessionPace) private var pace
     @Environment(WindowRequests.self) private var requests
     /// The folder of the window this is in, when that is a folder's own (#1089): its
     /// folder, whatever the main window has selected.
@@ -31,7 +33,8 @@ struct FolderAgentsView: View {
     private var folder: URL? { windowFolder?.folder ?? model.selectedFolder }
     private var summary: DaemonAPI.FolderSummary? {
         guard let windowFolder else { return model.selectedFolderSummary }
-        return model.liveFolders.first { $0.key == windowFolder }
+        // Its own folder, observed alone: not every folder's change (#8883).
+        return model.observedFolder(windowFolder, pace: pace).flatMap { $0.folder.isArchived ? nil : $0 }
     }
 
     var body: some View {

@@ -20,12 +20,7 @@ func Of(n int64) string {
 		}
 		return strconv.FormatInt(n, 10) + " bytes"
 	}
-	unit, size := 0, int64(1<<10)
-	for unit < len(units)-1 && n >= size<<10 {
-		unit, size = unit+1, size<<10
-	}
-	// Tenths of the unit, rounded up.
-	tenths := (n*10 + size - 1) / size
+	unit, size, tenths := tenthsOf(n)
 	if tenths >= 10240 && unit < len(units)-1 {
 		// 1023.95 KB and more round up to the next unit.
 		return Of(size << 10)
@@ -38,3 +33,25 @@ func Of(n int64) string {
 
 // Int is Of for an int.
 func Int(n int) string { return Of(int64(n)) }
+
+// tenthsOf is the unit of n (0 for KB … 3 for TB), the unit's size in bytes, and n in tenths
+// of the unit, rounded up, for n of 1 KB and over. It does not compute n*10, which
+// overflows past about 922 PB (#8913).
+//
+//lean:requires n >= 1024
+//lean:ensures 0 <= unit && unit <= 3
+//lean:ensures (unit == 0 ==> size == 1024) && (unit == 1 ==> size == 1048576) && (unit == 2 ==> size == 1073741824) && (unit == 3 ==> size == 1099511627776)
+//lean:ensures size <= n && (unit < 3 ==> n < size*1024)
+//lean:ensures (tenths-1)*size < n*10 && n*10 <= tenths*size
+func tenthsOf(n int64) (unit int, size int64, tenths int64) {
+	unit, size = 0, 1024
+	//lean:invariant 0 <= unit && unit <= 3 && size <= n
+	//lean:invariant (unit == 0 ==> size == 1024) && (unit == 1 ==> size == 1048576) && (unit == 2 ==> size == 1073741824) && (unit == 3 ==> size == 1099511627776)
+	//lean:decreases 3 - unit
+	for unit < 3 && n >= size*1024 {
+		unit, size = unit+1, size*1024
+	}
+	// Tenths of the unit, rounded up: the whole units, then the rest.
+	tenths = n/size*10 + (n%size*10+size-1)/size
+	return unit, size, tenths
+}

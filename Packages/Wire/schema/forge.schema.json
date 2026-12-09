@@ -46,6 +46,10 @@
       "type": "object",
       "description": "forge/add-child (#3271): add a child to an epic's plan: a new issue (title, with level story, task, spike or bug) or one that is there (issue: #12, owner/repo#12, its URL, or a Linear key such as ENG-4). A new child gets the level's label and the epic's feature: label. GitHub and Linear.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -68,6 +72,10 @@
       "type": "object",
       "description": "forge/approve (#3130): approve a pull request at sha, the head commit its page shows (refused when the head moved).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -85,6 +93,10 @@
       "type": "object",
       "description": "forge/assign (#4403): people to assign to an issue or a pull request, and people to take off it, by their login on the forge. At most 10 of each at once.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -110,6 +122,10 @@
       "type": "object",
       "description": "forge/blocked-by (#3271): the issues that block a child of a plan, to add and to take off, by node. GitHub and Linear.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -151,6 +167,10 @@
       "type": "object",
       "description": "forge/boards (#3282): the boards of every folder's project on this machine, or of one folder's.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         }
@@ -284,6 +304,10 @@
       "type": "object",
       "description": "forge/changes (#6349): the issues and pull requests of one source (a ForgeSource's source; every source on this machine when not said) that changed at or after updatedSince, in every state (open, closed and merged); every item when not said, for a first fill. kinds is issue, pr or both. limit is 1 to 100, 100 when not said; pageCursor is the last page's nextPageCursor, with the same source, kinds and updatedSince.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "source": {
           "type": "string"
         },
@@ -362,6 +386,10 @@
       "type": "object",
       "description": "forge/checks (#6349): the pull requests of one source (a ForgeSource's source), by their numbers, 1 to 100 of them.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "source": {
           "type": "string"
         },
@@ -418,6 +446,10 @@
       "type": "object",
       "description": "forge/close (#3130): close an issue or a pull request, or with reopen open it again; with transition, move a Jira issue by that transition of its workflow, by its id from the page's transitions (#3260). reason is why an issue closes (#4404): completed (the default) or not_planned, which only an issue whose actions have closeNotPlanned takes; refused with reopen or a transition, and on a pull request.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -479,6 +511,10 @@
       "type": "object",
       "description": "forge/comment (#3130): a comment, as Markdown, on an issue or a pull request, as the person whose machine it is.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -643,6 +679,10 @@
       "type": "object",
       "description": "forge/hold (#6091): put an issue on hold (on) or take it off hold. The daemon writes the forge's own field where it has one (Bitbucket: the state on hold; Jira: a status named On hold where the workflow has one), else the label on hold.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -683,6 +723,10 @@
       "type": "object",
       "description": "forge/ids (#6349): the ids of one source's items (a ForgeSource's source) of kinds (issue, pr or both) in states: open, closed (a closed pull request includes a merged one), or both when not said. pageCursor is the last page's nextPageCursor, with the same source, kinds and states.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "source": {
           "type": "string"
         },
@@ -987,6 +1031,10 @@
       "type": "object",
       "description": "forge/issue and forge/pull (#3129): the item's lineage node, and for an older page of its comments the cursor of the page after it.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -1019,6 +1067,10 @@
       "type": "object",
       "description": "forge/label (#3130): labels to add to an issue or a pull request, and labels to take off it, by name.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -1166,6 +1218,10 @@
       "type": "object",
       "description": "forge/issues and forge/pulls (#3129): the issues or pull requests of every folder on this machine, or of one folder's repo. state is open (when not said), closed or all; a closed pull request includes a merged one. label, assignee (a login) and query (words in the title or body) narrow the list. limit is 1 to 100, 50 when not said; cursor is the last page's. feature (a name: work for the label feature:work) narrows it to one feature's items (#3267). board (a board's url, from forge/boards) narrows it to one board's items (#3282). updatedSince narrows it to the items that changed at or after that time (#6349); an earlier daemon leaves it out and lists every item.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -1225,6 +1281,10 @@
       "type": "object",
       "description": "forge/log (#3130): the end of a pull request's failed checks' logs, or of one check by name.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -1278,6 +1338,10 @@
       "type": "object",
       "description": "forge/merge (#3130): merge a pull request at sha, the head commit its page shows (refused when the head moved), by method (the repo's default when absent); with auto, the forge merges it once its checks pass.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -1327,6 +1391,10 @@
       "type": "object",
       "description": "forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked includes blocked rows for Work Next.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -1418,6 +1486,10 @@
       "type": "object",
       "description": "forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         }
@@ -1494,6 +1566,10 @@
       "type": "object",
       "description": "forge/plan (#3267): the epic's lineage node, an issue on GitHub, GitLab or Linear.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         }
@@ -1527,6 +1603,10 @@
       "type": "object",
       "description": "forge/priority (#6091): set an issue's priority to high, medium or low, or to none when priority is absent. The daemon writes the forge's own field where it has one (#5747: Linear, Jira, GitHub's Priority issue field, Bitbucket, Azure Boards), else the label priority:<priority>, and takes off the other two.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -1687,6 +1767,10 @@
       "type": "object",
       "description": "forge/release (#4426): a release's lineage node, as ForgeRelease.node says it.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         }
@@ -1728,6 +1812,10 @@
       "type": "object",
       "description": "forge/releases (#4426): the releases of every folder's repo on this machine, or of one folder's, at most limit (1 to 100, 30 when absent) of each repo.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -1741,6 +1829,10 @@
       "type": "object",
       "description": "forge/request-changes (#5857): request changes on a pull request at sha, the head commit its page shows (refused when the head moved). body is the review text, and it is required.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field."
+        },
         "node": {
           "$ref": "lineage.schema.json#/definitions/LineageNode"
         },
@@ -2001,6 +2093,10 @@
     "MCPViewsForgetRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "destination": {
           "$ref": "mcp.schema.json#/definitions/SkillDestination"
         },
@@ -2097,6 +2193,10 @@
       "type": "object",
       "description": "reviews/dismiss (#3330): a person's Dismiss on a pull request in the sidebar's For Review. The host keeps it, so that pull request is not listed again.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -2115,6 +2215,10 @@
       "type": "object",
       "description": "reviews/open (#3464): a person opened a pull request's page from the sidebar's For Review. The host keeps it, so its row is drawn read on every client.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },

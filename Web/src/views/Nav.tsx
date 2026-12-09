@@ -9,7 +9,6 @@ import { useSignal } from "@preact/signals";
 import { Fragment, type ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { go, route, sectionOf } from "../route";
-import { flagOn } from "../model/featureFlags";
 import { artifactPolicyPage, gated, groupedPages, machinePages, navPages, openPage, pagesShown, sectionKeys, sectionsShown,
   type NavPage, type NavSection, pageRoute, routePageID, sectionTitle } from "../model/nav";
 import { adminOf, adminsOnly } from "../model/console";
@@ -17,7 +16,6 @@ import { hostAnswers } from "../model/capabilities";
 import { capacityReasons } from "../model/capacity";
 import { needingYou, placedSessions } from "../model/overview";
 import { ActivityPageView } from "./Activity";
-import { useArtifactPolicyFlag } from "./ConsoleArtifactPolicy";
 import { ConsoleSection, MachinesPage, roleProblemOf } from "./ConsoleApp";
 import { requestCount } from "./ConsoleRecords";
 import { budgetAsks } from "./BudgetAsks";
@@ -261,7 +259,7 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
   const admin = adminOf(store);
   const r = route.value;
   // A page per machine under Machines (#3626).
-  const artifactPolicyOn = useArtifactPolicyFlag(store, section === "settings" && admin === true, down);
+  const artifactPolicyOn = section === "settings" && admin === true;
   const more = section === "machines" ? controlFirst(store, machinePages(store.hosts.value, store.macHostID.value))
     : artifactPolicyOn ? [artifactPolicyPage] : [];
   const open = openPage(section, routePageID(section, r, more), admin, more);
@@ -279,13 +277,12 @@ export function SectionPage({ store, section, down }: { store: Store; section: E
   const forgeIds = forgeHosts(store).map((h) => h.id);
   const forgeOn = forgeIds.join(",");
   const forgeOnFolders = forgeFolders(store, forgeIds);
-  const workOn = flagOn("work");
   useEffect(() => {
-    if (section !== "work" || !workOn || !forgeOn) return;
+    if (section !== "work" || !forgeOn) return;
     const kind: WorkKind = r.section === "pr" || r.section === "release" ? r.section : "issue";
     const l = workList(kind);
     if (!l.loading.peek() || l.read !== askKey(store, l)) void loadList(store, l);
-  }, [section, workOn, forgeOn, forgeOnFolders, store.readsUp.value]);
+  }, [section, forgeOn, forgeOnFolders, store.readsUp.value]);
   // Status ▸ Events' grey line reads who waits on each machine that answers; events/changed keeps it.
   const online = store.hosts.value.filter((h) => hostAnswers(h.state)).map((h) => h.id);
   useEffect(() => {

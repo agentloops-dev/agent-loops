@@ -227,6 +227,7 @@ public enum Capability {
     public static let preferences1 = "preferences/1"
     public static let presence1 = "presence/1"
     public static let processes1 = "processes/1"
+    public static let projectScope1 = "project.scope/1"
     public static let projectsBoards1 = "projects.boards/1"
     public static let projectsRepository1 = "projects.repository/1"
     public static let projectsSessions1 = "projects.sessions/1"
@@ -1216,6 +1217,7 @@ public enum Capability {
             "machine.accounts/1",
             "user/3",
             "user/6",
+            "project.scope/1",
         ],
         "host": [
             "host.wire/1",
@@ -1244,6 +1246,7 @@ public enum Capability {
             "host.user-parts/1",
             "providers.carry/4",
             "providers.carry/2",
+            "project.scope/1",
         ],
     ]
 }

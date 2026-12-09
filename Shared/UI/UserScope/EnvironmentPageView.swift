@@ -605,7 +605,7 @@ private struct EnvironmentAddSheet: View {
     private var refusal: String? { problem ?? EnvironmentPage.refusal(name: trimmed, value: value) }
 
     var body: some View {
-        PaperSheet(title: "Add variable") {
+        PaperSheet(title: "Add a variable") {
             Form {
                 Section {
                     TextField("Name", text: $name, prompt: Text("DEPLOY_REGION"))

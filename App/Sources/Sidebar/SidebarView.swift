@@ -27,11 +27,11 @@ struct SidebarView: View {
     var body: some View {
         HStack(spacing: 0) {
             ResizeHandle(windowWidth: windowWidth)
-            // Capped here as well as when it opens: a width chosen when the inspector
-            // shared the whole window is too much for the chat's column alone, and the
-            // conversation keeps its minimum whatever was stored.
+            // Held inside the room's limits here as well as when it opens and is dragged:
+            // the window narrows and widens under a width kept, and the session and the
+            // inspector each keep their third whatever was stored (#8903).
             content
-                .frame(width: min(frame.width, SidebarFrame.maximumWidth(inWindowOf: windowWidth)))
+                .frame(width: SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth))
         }
         .background(Paper.ground)
     }
@@ -73,7 +73,7 @@ struct SidebarView: View {
     private func panePicker(iconsOnly: Bool) -> some View {
         Picker("", selection: Binding(get: { frame.pane },
                                       set: { frame.pane = $0 })) {
-            ForEach(panes) { pane in
+            ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Group {
                     if iconsOnly {
                         Image(icon: pane.symbol)
@@ -82,7 +82,9 @@ struct SidebarView: View {
                         Text(pane.title)
                     }
                 }
-                .help(pane.title)
+                // With its key, as the View menu has it: ⌥⌘1… with the section rail (#8740).
+                .help(MenuKeys.pane(at: index, rail: model.flags.isOn(.sectionRail))
+                    .map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
                 .tag(pane)
             }
         }
@@ -202,7 +204,8 @@ private struct ResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { value in
-                        let start = widthWhenDragBegan ?? frame.width
+                        let start = widthWhenDragBegan
+                            ?? SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth)
                         widthWhenDragBegan = start
                         frame.setWidth(start - value.translation.width,
                                        inWindowOf: windowWidth)
@@ -223,6 +226,7 @@ private struct ResizeHandle: View {
 /// body, and the toolbar changes only when the button changes.
 struct SidebarToggle: View {
     @Environment(SidebarFrame.self) private var frame
+    @Environment(AppModel.self) private var model
 
     private var fits: Bool { SidebarFrame.fits(inWindowOf: frame.windowWidth) }
 
@@ -236,6 +240,7 @@ struct SidebarToggle: View {
         .disabled(!fits && !frame.isOpen)
         .help(fits
               ? (frame.isOpen ? "Hide inspector" : "Show inspector")
+                + " (\(MenuKeys.inspector(rail: model.flags.isOn(.sectionRail)).glyphs))"
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
         .paperToolbarButton(isOn: frame.isOpen)
     }

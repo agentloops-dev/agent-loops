@@ -47,8 +47,8 @@ struct AgentsApp: App {
                 .onChange(of: appearance, initial: true) { Appearance.apply(appearance) }
         }
         .defaultSize(width: 1_100, height: 720)
-        // The window is its content's size: any size from the main window's least, and with
-        // project windows on, Welcome to Dragon Rider's fixed 860 × 560 (#8733).
+        // The window is its content's size: any size from the main window's least, and
+        // Welcome to Dragon Rider's fixed 860 × 560 (#8733).
         .windowResizability(.contentSize)
         .commands {
             AgentsCommands(model: model, requests: requests, frame: frame, terminal: terminal)
@@ -71,16 +71,15 @@ struct AgentsApp: App {
         }
         .defaultSize(width: 1_240, height: 760)
 
-        // A project's main window (#8729, behind `project-windows`): one per project, from
-        // everything that opens a folder's window while the flag is on. Opening one already
-        // open brings it forward.
+        // A project's main window (#8729): one per project, from everything that opens a
+        // folder's window. Opening one already open brings it forward.
         WindowGroup(id: ProjectWindowScene.id, for: ProjectWindowKey.self) { $key in
             ProjectWindow(key: key)
                 .environment(model)
         }
         .defaultSize(width: 1_240, height: 760)
 
-        // File ▸ Open Project… (⌘O, #8732, behind `project-windows`): a small window of its own,
+        // File ▸ Open Project… (⌘O, #8732): a small window of its own,
         // never a sheet, so it works with no project window. One only; never restored at launch.
         Window(OpenProjectScene.title, id: OpenProjectScene.id) {
             OpenProjectWindow()
@@ -92,15 +91,6 @@ struct AgentsApp: App {
         // Centred on the screen (the design system, Open Project… (⌘O)).
         .defaultWindowPlacement { _, _ in WindowPlacement(.center) }
         .restorationBehavior(.disabled)
-
-        // The Dashboard in a window of its own (#5772), from Open in New Window on its sidebar row or
-        // Window ▸ Open Dashboard in New Window. One only: opening it again brings it forward. Saved and
-        // opened again at launch. A `Window`, so a second one cannot be made.
-        Window(DashboardWindowScene.title, id: DashboardWindowScene.id) {
-            DashboardWindow()
-                .environment(model)
-        }
-        .defaultSize(width: 760, height: 720)
 
         // A Work page in a window of its own (#5475), keyed by its kind and ref, from Open in New
         // Window or ⌘-click in Work. One per page: opening one already open brings it forward.

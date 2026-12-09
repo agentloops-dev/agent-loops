@@ -29,28 +29,58 @@ public final class FolderShelf {
     public private(set) var attention = 0
     /// Needs you, and the unread under the rest: what Next Needing Attention visits.
     public private(set) var toVisit = 0
+    /// Every live session, newest started first, as the sidebar's tree needs it: set only
+    /// when one comes, goes, or moves under another, so a fold that reads it is not drawn
+    /// again when a session's state, title or activity changes (#8922).
+    public private(set) var members: [SidebarTree.Member] = []
+    /// How many archived sessions are held: what a fold that reads `members` says it has
+    /// archived, without reading `counts`, which a session moving from Working to Done changes.
+    public private(set) var archivedHeld = 0
+    /// Needs you, Blocked, and the sessions at rest asking to be archived: what the smart
+    /// group Needs You lists from this folder, before pins and failed runs leave it (#8922).
+    /// Set only when one of them changes, so Needs You is not drawn again each time a
+    /// working session writes a line.
+    public private(set) var waiting: [Agent] = []
+    /// How many of `waiting` are at rest asking to be archived (`SidebarSmartRow.askingAtRest`).
+    public private(set) var askingAtRest = 0
 
     init() {}
 
     /// Put in where its group's order says, or taken out, then the numbers again.
     func insert(_ agent: Agent, in group: AgentGroup) {
-        var list = groups[group] ?? []
-        list.insert(agent, at: Self.place(of: agent, in: list, group: group))
-        groups[group] = list
+        put(agent, in: group)
         settle()
     }
 
     func remove(_ agent: Agent, from group: AgentGroup) {
-        guard var list = groups[group] else { return }
+        if take(agent, from: group) { settle() }
+    }
+
+    /// Taken out of one group and put into another, the numbers once after (#8922): a
+    /// session that goes from Working to Done is never missing from `members` on the way.
+    func move(_ old: Agent, from was: AgentGroup, to agent: Agent, in group: AgentGroup) {
+        _ = take(old, from: was)
+        put(agent, in: group)
+        settle()
+    }
+
+    private func put(_ agent: Agent, in group: AgentGroup) {
+        var list = groups[group] ?? []
+        list.insert(agent, at: Self.place(of: agent, in: list, group: group))
+        groups[group] = list
+    }
+
+    private func take(_ agent: Agent, from group: AgentGroup) -> Bool {
+        guard var list = groups[group] else { return false }
         if let at = Self.index(of: agent, in: list, group: group) {
             list.remove(at: at)
         } else if let at = list.firstIndex(where: { $0.id == agent.id }) {
             list.remove(at: at)
         } else {
-            return
+            return false
         }
         groups[group] = list.isEmpty ? nil : list
-        settle()
+        return true
     }
 
     /// The agent changed and stays in its group at the same place: a label, a usage.
@@ -84,6 +114,15 @@ public final class FolderShelf {
                 : AgentGroup.live.contains(bucket.key) ? bucket.value.count(where: \.showsUnread) : 0)
         }
         if self.toVisit != toVisit { self.toVisit = toVisit }
+        let members = AgentGroup.live.flatMap { groups[$0] ?? [] }.sorted(by: Self.byStart).map(SidebarTree.Member.init)
+        if self.members != members { self.members = members }
+        let archivedHeld = counts[.archived] ?? 0
+        if self.archivedHeld != archivedHeld { self.archivedHeld = archivedHeld }
+        let atRest = AgentGroup.live.filter { !SidebarSmartRow.busyGroups.contains($0) }
+            .flatMap { groups[$0] ?? [] }.filter(\.asksToArchive)
+        let waiting = (groups[.needsAttention] ?? []) + (groups[.blocked] ?? []) + atRest
+        if self.waiting != waiting { self.waiting = waiting }
+        if self.askingAtRest != atRest.count { self.askingAtRest = atRest.count }
     }
 
     // MARK: Order

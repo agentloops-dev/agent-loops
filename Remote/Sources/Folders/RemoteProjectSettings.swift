@@ -87,23 +87,14 @@ struct RemoteProjectSettings: View {
                 }
             }
             general(summary)
-            // A section per control, its note under it, as iOS Settings has them.
-            Section {
-                LabeledContent(HelperLimitWords.helpers) {
-                    Text(HelperLimitWords.helpersNow(summary))
-                        .monospacedDigit()
-                }
-                // The project's shared limits (#8321) are no layer's: the mark would name the wrong one.
-                Text(HelperLimitWords.source(summary))
-            } header: {
-                Text(HelperLimitWords.workAtOnce)
-            } footer: {
-                Text(ProjectCapacityWords.totalNote)
-            }
+            // A section per control, its note under it, as iOS Settings has them. The session
+            // limit is the policy's (Policy ▸ Work at once, #8907).
             Section {
                 HelperLimitSwitch(limits: limits, title: HelperLimitWords.allowanceSwitch, disabled: offline,
                                   isOn: { $0.continueWhenBack == true },
                                   set: { $0.continueWhenBack = $1 ? true : nil }, save: save)
+            } header: {
+                Text(HelperLimitWords.workAtOnce)
             } footer: {
                 Text(HelperLimitWords.allowanceNote)
             }

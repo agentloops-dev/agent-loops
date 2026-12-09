@@ -32,6 +32,8 @@ SWIFT = {
     "material": r"\.(?:(?:ultraThin|thin|regular|thick|ultraThick|bar)Material)"
                 r"\b|\bMaterial\s*\.",
     "alert": r"\.alert\s*\(",
+    # A pill on the page casts no shadow (#8918): .paperPill(). One that floats says why.
+    "pill-shadow": r"\.paperRaised\s*\(\s*in\s*:\s*(?:\.capsule\b|Capsule\s*\()",
 }
 CSS = {
     "radius": r"(?<![\w-])border-radius\s*:\s*([^;{}]+)",
@@ -200,6 +202,8 @@ def selftest():
         .glassEffect(.regular)
         .background(.ultraThinMaterial)
         .alert("Hello", isPresented: $shown) {}
+        .paperRaised(in:
+            Capsule())
     """) == list(SWIFT)
     assert rules(swift, """
         RoundedRectangle(cornerRadius: Paper.Radius.code)
@@ -207,6 +211,9 @@ def selftest():
         // .shadow(radius: 9)
         let example = ".font(.system(size: 8))"
         .shadow(radius: 1) // design-token-ignore shadow: This is a focus ring.
+        .paperPill()
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
+        .paperRaised(in: .capsule) // design-token-ignore pill-shadow: It floats over the page.
     """) == []
     assert rules(swift, ".shadow(radius: 1) // design-token-ignore shadow: ") == ["shadow"]
     assert rules("Shared/UI/HeldAlert.swift", '.alert("Title") {}') == []

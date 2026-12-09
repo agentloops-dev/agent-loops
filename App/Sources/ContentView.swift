@@ -13,14 +13,6 @@ struct ContentView: View {
     let terminal: FolderTerminalFrame
     @State private var sidebarStates = SidebarStates()
     @State private var webHolders = WebHolders()
-    /// Which columns are showing. The folders stay put: moving between them is the
-    /// ordinary thing to do here, and a list that hides itself when used is a list you
-    /// have to keep fetching back.
-    @State private var columns = NavigationSplitViewVisibility.all
-    /// Meeting mode (#7585): a meeting's session has the Transcript | Chat switch.
-    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
-    /// One window per project (#8728): this window is Welcome to Dragon Rider then (#8733).
-    @AppStorage(FeatureFlag.projectWindows.key, store: WindowDefaults.store) private var projectWindowsOn = false
 
     /// Put the file the selected agent asked about in front of the user.
     ///
@@ -41,314 +33,8 @@ struct ContentView: View {
         if !frame.isOpen { frame.open() }
     }
 
-    /// A file chosen in Open File… (#415), open for editing in the session's Files pane.
-    private func openFound(_ file: FileMention) {
-        requests.showsFileSearch = false
-        guard let agentID = model.selection else { return }
-        let state = sidebarStates.state(for: agentID)
-        state.folder = file.url.deletingLastPathComponent()
-        state.openFile = file.url
-        state.openLine = nil
-        frame.pane = .files
-        if !frame.isOpen { frame.open() }
-    }
-
-    /// Open File… over what is being read, while it is asked for and there is a session.
-    @ViewBuilder
-    private var fileSearch: some View {
-        if requests.showsFileSearch, let agent = model.selectedAgent {
-            FileSearch(place: agent.cwd.lastPathComponent,
-                       search: { await model.findFiles($0, for: agent.id) },
-                       choose: openFound,
-                       dismiss: { requests.showsFileSearch = false })
-        }
-    }
-
-    /// The ⌘K command menu (#4787) over what is being read, while it is asked for.
-    @ViewBuilder
-    private var commandMenu: some View {
-        if let actions = requests.commandMenu {
-            CommandMenuView(items: CommandMenuItems.items(model, actions: actions),
-                            repos: CommandMenuItems.repos(model),
-                            choose: { item in
-                                requests.commandMenu = nil
-                                if let action = actions.first(where: { $0.item.id == item.id }) {
-                                    action.perform()
-                                } else {
-                                    CommandMenuItems.open(item, model)
-                                }
-                            },
-                            dismiss: { requests.commandMenu = nil })
-                // This Mac's files of variables, so the menu finds a repo's too (#5261).
-                .task { await model.userScope.readMenuFiles(model) }
-        }
-    }
-
-    /// A conversation and, when it is open and there is room, the sidebar beside it.
-    private func chat(inWindowOf width: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            ChatView()
-                .frame(maxWidth: .infinity)
-            // Closed means absent, not hidden. Nothing of the sidebar runs while it is
-            // shut: no folder watch, no web view, no shell attached (FR-006, SC-009).
-            if frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
-                SidebarView(windowWidth: width)
-                    .transition(.move(edge: .trailing))
-            }
-        }
-        .paperGround()
-        // What the chat does not need is how wide the sidebar opens (`SidebarFrame.open`).
-        .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.paneWidth = $0 }
-        // Its toggle is in the detail's toolbar.
-    }
-
-    /// The one sidebar (#145): Activity, the folders folded open on their sessions, and
-    /// at its foot what this Mac and its hosts are doing.
-    private var folders: some View {
-        @Bindable var model = model
-        return FolderListView(selection: $model.sidebarItem)
-            // The foot's banner, measured at no width, stood the split view thousands of
-            // points tall while this Mac's host did not answer (#5932).
-            .columnFloor()
-            .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
-            // A known server with a new key: rebuilt, or not what it says (043).
-            // Agents missing at start-up, offered once each (048). Closed any way at
-            // all, what was missing counts as offered.
-            // An export or import on its way, with Cancel (#2437).
-            .sheet(item: $model.exportImport) { progress in
-                ExportImportProgressView(progress: progress).paperSheet()
-            }
-            .sheet(isPresented: $model.isOfferingInstall,
-                   onDismiss: { model.rememberInstallOffer() }) {
-                InstallAgentsSheet().paperSheet()
-            }
-    }
-
-    /// What the right-hand column shows: a page about all the work, a workflow, a
-    /// pinned page, a chat, a new session, or — with nothing picked — the Dashboard (#5696),
-    /// or the Achievements page with the Dashboard's flag off (#6572).
-    @ViewBuilder
-    private func detail(inPaneOf width: CGFloat) -> some View {
-        if model.showsEvents {
-            EventsView().paperGround()
-        } else if model.showsRuntimes {
-            RuntimesView().paperGround()
-        } else if let kind = model.statusSecretsPage {
-            StatusSecretsView(kind: kind).id(kind).paperGround()
-        } else if let host = model.machinePage {
-            MachineDestination(host: host)
-        } else if model.showsMachines {
-            MachinesListPage().paperGround()
-        } else if model.costTab != nil {
-            CostView().paperGround()
-        } else if model.showsVelocity {
-            VelocityView().paperGround()
-        } else if model.showsCycletime {
-            CycleTimeView().paperGround()
-        } else if model.showsAchievements {
-            achievementsPage
-        } else if model.showsWork {
-            // Build trends ↗ on the Pipeline line opens the web page (#5180).
-            WorkView(model: model).webPlaceLinks().paperGround()
-        } else if model.showsDocs {
-            DocsView().paperGround()
-        } else if model.showsMessages {
-            MessagesView(list: model.messagesList).paperGround()
-        } else if let id = model.openWorkflow {
-            // No files pane and no sidebar toggle: a workflow has no agent to have
-            // asked about a file, so there would be nothing for either to show.
-            WorkflowPage(workflowID: id).paperGround()
-        } else if case .review(let id)? = model.folderPage, let key = model.selectedFolderKey {
-            // A change waiting for an OK, on its own page (#1472).
-            ReviewDestination(id: id, folder: key).paperGround()
-        } else if model.folderPage == .artifacts, let key = model.selectedFolderKey {
-            ProjectArtifactsPage(folder: key).paperGround()
-        } else if model.folderPage == .mcpServers, let key = model.selectedFolderKey {
-            // A folder's MCP servers, from its row in the sidebar (#753).
-            MCPServersView(folder: key).paperGround()
-        } else if model.folderPage == .archivedSessions, let key = model.selectedFolderKey {
-            // A folder's archived sessions, from its row in the sidebar (#495, #4448).
-            ArchivedSessionsPage(folder: key).paperGround()
-        } else if model.folderPage == .archivedWorkflows, let key = model.selectedFolderKey {
-            ArchivedWorkflowsPage(folder: key).paperGround()
-        } else if let path = model.openPin, let key = model.selectedFolderKey, let summary = model.selectedFolderSummary {
-            // One of the folder's pinned pages (#159), live, where the chat would be; or a
-            // pinned view (#189), fed afresh.
-            VStack(spacing: 0) {
-                OfflineStrip(host: summary.host)
-                // Or a server's list view (#2032), whose Hide is its Unpin.
-                if let pin = model.work.pinOrView(path, in: key.folder), let view = pin.view {
-                    PinnedViewPage(folder: key.folder, pin: pin, view: view,
-                                   call: { method, params in try await model.client(for: key.host).call(method, params) },
-                                   unpin: {
-                                       if pin.isServerView {
-                                           await model.setViewHidden(path, true, in: key)
-                                       } else {
-                                           await model.unpin(path, in: key)
-                                       }
-                                   },
-                                   startAgent: { model.offerStart($0, in: key) },
-                                   recipient: { model.recipient(of: $0, in: key) },
-                                   sendTo: { id, text in await model.send(text, to: id) },
-                                   connected: model.isConnected)
-                        // One page per pin, so another pin gets its own store and place (#872).
-                        .id(pin.path)
-                } else {
-                    PinnedPage(folder: key, path: path)
-                }
-            }
-            .paperGround()
-        } else if model.selection != nil {
-            chat(inWindowOf: width)
-        } else if model.composing {
-            // A new session in the folder: the empty chat with its prompt (066).
-            FolderAgentsView(selection: Binding(get: { model.selection },
-                                                 set: { model.selection = $0 }))
-                .paperGround()
-        } else {
-            // The home page (#5696): where the window opens and where it goes when the
-            // selection clears. With the Dashboard's flag off (#6572) it reads nothing: the page
-            // before it, which is the Achievements row's too.
-            if model.flags.isOn(.dashboard) { DashboardView().paperGround() } else { achievementsPage }
-        }
-    }
-
-    private var achievementsPage: some View {
-        AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt, achievements: model.work.achievements,
-                         agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
-                         hints: "⌘N new session · ↑↓ move · ⌘K find",
-                         refresh: { await model.refreshMultiplier() })
-            .paperGround()
-    }
-
-    /// The folder whose shell is under the page, while Control-` has it open (#418):
-    /// the selected folder, with an agent chosen or none, but not under the pages
-    /// about all the work, which are no folder's.
-    private var folderForTerminal: DaemonAPI.FolderSummary? {
-        guard terminal.isOpen, !model.showsEvents, !model.showsRuntimes, model.statusSecretsPage == nil,
-              model.machinePage == nil, !model.showsMachines,
-              !model.showsSpending, !model.showsTokens, !model.showsTime, !model.showsVelocity, !model.showsCycletime,
-              !model.showsWork, !model.showsDocs, !model.showsMessages, !model.showsAchievements, let folder = model.selectedFolderSummary, folder.exists else { return nil }
-        return folder
-    }
-
-    /// The selected session, while the detail shows its chat: not while a page, a
-    /// workflow, a folder page or a pin is open over it (#926). Opening a workflow
-    /// keeps the selection, so Back and the sidebar still know the session.
-    private var chatAgent: Agent? { showsChat ? model.selectedAgent : nil }
-
-    /// Whether `detail` shows the chat: a session is selected and nothing above it in
-    /// that chain is open.
-    private var showsChat: Bool {
-        model.selection != nil && !model.showsEvents
-            && !model.showsRuntimes && model.statusSecretsPage == nil && model.machinePage == nil && !model.showsMachines
-            && !model.showsSpending && !model.showsTime && !model.showsVelocity && !model.showsCycletime && !model.showsWork && !model.showsDocs && !model.showsMessages
-            && !model.showsAchievements && model.openWorkflow == nil
-            && model.folderPage == nil && model.openPin == nil
-    }
-
-    /// The detail's toolbar: what a folder and its sessions are done with, in reach
-    /// whichever of its pages is open (#97).
-    @ToolbarContentBuilder
-    private var detailToolbar: some ToolbarContent {
-        // Back and Forward along every page the window showed (#5784), where Finder,
-        // Safari and System Settings have them: Go ▸ Back (⌘[) and Forward (⌘]) too.
-        // New (#7903): a session in one click, the rest on its arrow. In the window's toolbar, so
-        // it stays when the sidebar is hidden; first, and the last item a narrow window overflows.
-        ToolbarItem(placement: .navigation) {
-            NewItemsMenu()
-        }
-        .visibilityPriority(.high)
-        ToolbarItemGroup(placement: .navigation) {
-            Button { model.goBack() } label: { Image(toolbarIcon: "chevron.left") }
-                .disabled(!model.canGoBack)
-                .help("Back (⌘[)")
-                .accessibilityLabel("Back")
-                .paperToolbarButton()
-            Button { model.goForward() } label: { Image(toolbarIcon: "chevron.right") }
-                .disabled(!model.canGoForward)
-                .help("Forward (⌘])")
-                .accessibilityLabel("Forward")
-                .paperToolbarButton()
-        }
-        .paperToolbarBackground()
-        // A meeting's Transcript | Chat (#7585, gate 2): the transcript, or the session's own
-        // chat with the gap prompts and the agent's turns.
-        if meetingModeOn, let agent = chatAgent, model.meetings.meeting(for: agent.id) != nil {
-            ToolbarItem {
-                Picker(MeetingSwitchWords.help, selection: Binding(
-                    get: { model.meetings.showsChat.contains(agent.id) },
-                    set: { model.meetings.setShowsChat($0, for: agent.id) })) {
-                    Text(MeetingSwitchWords.transcript).tag(false)
-                    Text(MeetingSwitchWords.chat).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help(MeetingSwitchWords.help)
-            }
-        }
-        // Pin and Archive (#586), as the workflow page has them: the two things a session
-        // is most often done with. Archive leaves the chat, as ⌥⌘⌫ does.
-        if let agent = chatAgent {
-            ToolbarItemGroup {
-                PinButton(agent: agent)
-                // The title, edited where the window shows it (#751).
-                RenameButton(agent: agent, place: .mainWindow)
-                // The person's prompts, to go to one or branch from it (#1658). The Mac's
-                // chat has no ··· menu, so here, beside Rename, and in the Session menu.
-                Button {
-                    requests.wantsPrompts = true
-                } label: {
-                    Label("Prompts", toolbarIcon: "list.number")
-                }
-                .help("Show the prompts in this session (⇧⌘P)")
-                .paperToolbarButton()
-                if agent.state == .archived {
-                    Button {
-                        Task { await model.unarchive(agent.id) }
-                    } label: {
-                        Label("Unarchive", toolbarIcon: "tray.and.arrow.up")
-                    }
-                    .help("Unarchive this session (⌥⌘⌫)")
-                    .paperToolbarButton()
-                } else {
-                    Button {
-                        Task { await model.archive(agent.id, andLeave: true) }
-                    } label: {
-                        Label("Archive", toolbarIcon: "archivebox")
-                    }
-                    .help("Archive this session and leave it (⌥⌘⌫)")
-                    .paperToolbarButton()
-                }
-            }
-            .paperToolbarBackground()
-        }
-        if showsChat {
-            ToolbarItem {
-                SidebarToggle()
-            }
-            .paperToolbarBackground()
-        }
-    }
-
-    /// The window's title: the worktree this build came from, then whatever the detail
-    /// is reading. The primary checkout is "main".
-    private var title: String {
-        AppCheckout.windowTitle(model.selectedAgent?.title ?? (model.composing ? model.selectedFolderSummary?.name : nil))
-    }
-
-    /// The folder's name under a chat's title, and under an Archived page's (#4448).
-    private var subtitle: String {
-        let archived = model.folderPage == .archivedSessions || model.folderPage == .archivedWorkflows
-        return model.selectedAgent == nil && !archived ? "" : (model.selectedFolderSummary?.name ?? "")
-    }
-
     var body: some View {
         @Bindable var model = model
-        // A sidebar and what is being read (#145). Picking a session shows its chat
-        // beside the list rather than pushing it over the folder, so moving between
-        // two chats is one click, and the list stays in sight.
         // Today's set-up, offered the move to a control plane, never moved on its own
         // (058, frame I). Above the columns, not an inset: a split view's columns run
         // under an inset and hide their first rows behind it.
@@ -380,40 +66,10 @@ struct ContentView: View {
                 // After Submit: the plan page, with the first-build session's chat, until
                 // Open Agents (#5053, spec 5048 section 5).
                 FirstBuildPlanView()
-            } else if projectWindowsOn {
+            } else {
                 // One window per project (#8728): this window is Welcome to Dragon Rider, the
                 // no-project window (#8733). A project's sessions are in its own window.
                 WelcomeView(requests: requests)
-            } else {
-                // Two columns (#145): the one sidebar, then what is being read, with the
-                // inspector beside a chat.
-                NavigationSplitView(columnVisibility: $columns) {
-                    folders
-                } detail: {
-                    GeometryReader { pane in
-                        VStack(spacing: 0) {
-                            detail(inPaneOf: pane.size.width)
-                                .frame(maxHeight: .infinity)
-                                // Two fingers sideways go back and forward over a page; over a
-                                // chat they show its pane instead (#5784).
-                                .swipeBackForward(enabled: !showsChat, back: model.goBack, forward: model.goForward)
-                                // The window's toast, above the prompt bar (#4737).
-                                .modifier(WindowToasts())
-                            if let folder = folderForTerminal {
-                                FolderTerminalPanel(folder: folder, pageHeight: pane.size.height)
-                            }
-                        }
-                    }
-                    // The chat and the inspector share this column, not the window, so
-                    // this is the width the inspector measures itself against.
-                    .onGeometryChange(for: Double.self) { $0.size.width } action: { frame.windowWidth = $0 }
-                    .overlay { fileSearch }
-                    .overlay { commandMenu }
-                    .toolbar { detailToolbar }
-                    .pageBackForward(back: model.goBack, forward: model.goForward)
-                    .navigationTitle(title)
-                    .navigationSubtitle(subtitle)
-                }
             }
         }
         }
@@ -423,11 +79,9 @@ struct ContentView: View {
             try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
         })
         .windowFloor(height: 420)
-        // A label's chip, in a row or the chat, filters the sidebar by it (#3898), and
-        // shows the sidebar if it was hidden.
+        // A label's chip, in a row or the chat, filters the sidebar by it (#3898).
         .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { query in
             model.sidebarSearch = query
-            columns = .all
         })
         .environment(frame)
         .environment(terminal)
@@ -449,9 +103,9 @@ struct ContentView: View {
             model.open(fileURL, on: model.selectedFolderHost)
             return .handled
         })
-        // With project windows on, the model keeps it: the main window is Welcome to Dragon
-        // Rider then, which closes when a project window opens (#8733).
-        .task { if projectWindowsOn { model.keepConnected() } else { await model.stayConnected() } }
+        // The model keeps it: this window is Welcome to Dragon Rider, which closes when a
+        // project window opens (#8733).
+        .task { model.keepConnected() }
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {
@@ -463,11 +117,8 @@ struct ContentView: View {
         // itself. Here rather than in the sidebar, because the sidebar may be shut,
         // and shut means gone: there would be nothing listening.
         .onChange(of: model.filesToShow) { showWhatWasAskedFor() }
-        // A meeting's session opens on its notes (#8016).
-        .opensMeetingPane(for: chatAgent?.id, in: frame)
         // Each page the window comes to goes on its history (#5784).
         .onChange(of: model.pagePlace, initial: true) { model.notePagePlace() }
-        .onChange(of: model.flags.on) { model.leaveHiddenPages() }
         // The person became an admin (#7364): read
         // the control plane's capacity now, not at the next connect. The first value is false
         // until the people load, so the connect's own read is not done twice at launch.
@@ -495,6 +146,16 @@ struct ContentView: View {
         }
         // The project's settings or one folder's, over whatever the window is showing (066, #3280).
         .settingsSheets(requests)
+        // An export or import on its way, with Cancel (#2437).
+        .sheet(item: $model.exportImport) { progress in
+            ExportImportProgressView(progress: progress).paperSheet()
+        }
+        // Agents missing at start-up, offered once each (048). Closed any way at all, what
+        // was missing counts as offered.
+        .sheet(isPresented: $model.isOfferingInstall,
+               onDismiss: { model.rememberInstallOffer() }) {
+            InstallAgentsSheet().paperSheet()
+        }
         // Help ▸ Report a Problem… (#3718).
         .sheet(isPresented: Binding(get: { requests.showsReportProblem },
                                     set: { requests.showsReportProblem = $0 })) {
@@ -533,16 +194,6 @@ struct ContentView: View {
                 RuntimeAccountView(runtimeID: runtimeID)
                     .paperSheet()
             }
-        }
-        // How many sessions need a person, on the Dock — Needs attention and Blocked. With
-        // project windows on, the model keeps it, as this window can close (#8734).
-        .onChange(of: model.needsPersonCount, initial: true) { _, count in
-            if !projectWindowsOn { NSApp.dockTile.badgeLabel = ProjectMenus.badge(count) }
-        }
-        // Show agent status on the Dock tile (#1317), always (#2156). Set only when
-        // the mood changes; the image changes with no animation.
-        .onChange(of: model.iconMood, initial: true) { _, mood in
-            if !projectWindowsOn { DockMood.show(mood) }
         }
     }
 }

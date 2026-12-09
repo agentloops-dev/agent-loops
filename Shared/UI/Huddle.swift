@@ -7,7 +7,8 @@ import SwiftUI
 /// at the back glance at the one in front. While the prompt has focus, all three look at
 /// the pointer; with no pointer, or with the pointer still for about 2 s, they look down
 /// at the prompt and glance along it as the person types. With Reduce Motion, the eyes
-/// stay still, looking ahead.
+/// stay still, looking ahead. In a window that is not active they rest where they are: each
+/// look redraws its window, and twelve windows each looking around kept the app busy (#8883).
 ///
 /// Drawn from `Blob` three times, so one Blob can be drawn alone (#986). Decorative: it
 /// says nothing VoiceOver needs.
@@ -22,6 +23,7 @@ struct Huddle: View {
     var height: CGFloat = 72
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appearsActive) private var appearsActive
     @State private var idle: [CGVector] = [.zero, .zero, .zero]
     @State private var blinking: [Bool] = [false, false, false]
     /// The pointer has not moved for a while, so the eyes go back to the prompt.
@@ -50,8 +52,8 @@ struct Huddle: View {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { pointerResting = true }
         }
-        .task(id: reduceMotion) { await lookAround() }
-        .task(id: reduceMotion) { await blink() }
+        .task(id: Moving(reduceMotion: reduceMotion, active: appearsActive)) { await lookAround() }
+        .task(id: Moving(reduceMotion: reduceMotion, active: appearsActive)) { await blink() }
         .accessibilityHidden(true)
     }
 
@@ -77,7 +79,7 @@ struct Huddle: View {
     /// Now and then one Blob looks somewhere else; the two at the back sometimes at the
     /// one in front.
     private func lookAround() async {
-        guard !reduceMotion else { return }
+        guard !reduceMotion, appearsActive else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(.random(in: 1.4...3.2)))
             if Task.isCancelled { return }
@@ -96,7 +98,7 @@ struct Huddle: View {
     }
 
     private func blink() async {
-        guard !reduceMotion else { return }
+        guard !reduceMotion, appearsActive else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(.random(in: 2.5...5.5)))
             if Task.isCancelled { return }
@@ -106,6 +108,12 @@ struct Huddle: View {
             try? await Task.sleep(for: .milliseconds(130))
             withAnimation(.easeOut(duration: 0.1)) { blinking[index] = false }
         }
+    }
+
+    /// What starts the eyes moving again, or stops them.
+    private struct Moving: Equatable {
+        let reduceMotion: Bool
+        let active: Bool
     }
 
     /// One Blob of the mark, in the mark's own units (`design/logo/three-blobs/B.svg`).

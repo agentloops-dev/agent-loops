@@ -42,37 +42,34 @@ private struct SessionParentDrag: ViewModifier {
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
-        if model.sessionParentsOn {
-            let drag = model.parentDrag
-            let inDrag = drag?.subtree.contains(agent.id) == true
-            content
-                // While a row is dragged, only a lead can take it: the others dim, and the
-                // dragged rows fade in place.
-                .opacity(drag != nil && (inDrag || !SessionParents.isLead(agent)) ? 0.38 : 1)
-                .overlay {
-                    // Only while the drag lasts: a drop that lands nowhere calls no exit.
-                    if isTargeted, drag != nil {
-                        let refused = model.parentDropTip?.refused == true
-                        RoundedRectangle(cornerRadius: Paper.Radius.control)
-                            .strokeBorder(refused ? Paper.lineFailure : Paper.accent, lineWidth: 2)
-                            .allowsHitTesting(false)
-                    }
+        let drag = model.parentDrag
+        let inDrag = drag?.subtree.contains(agent.id) == true
+        content
+            // While a row is dragged, only a lead can take it: the others dim, and the
+            // dragged rows fade in place.
+            .opacity(drag != nil && (inDrag || !SessionParents.isLead(agent)) ? 0.38 : 1)
+            .overlay {
+                // Only while the drag lasts: a drop that lands nowhere calls no exit.
+                if isTargeted, drag != nil {
+                    let refused = model.parentDropTip?.refused == true
+                    RoundedRectangle(cornerRadius: Paper.Radius.control)
+                        .strokeBorder(refused ? Paper.lineFailure : Paper.accent, lineWidth: 2)
+                        .allowsHitTesting(false)
                 }
-                .onDrag {
-                    guard model.canSetParent(agent) else { return NSItemProvider() }
-                    model.beginParentDrag(agent)
-                    return NSItemProvider(object: agent.id.uuidString as NSString)
-                } preview: {
-                    // Drawn as the drag starts, before `parentDrag` is set: counted here.
-                    ParentDragGhost(title: SessionParents.title(agent),
-                                    carried: model.parentIndex(on: agent.host).descendants(of: agent.id)
-                                        .count { $0.state != .archived })
+            }
+            .onDrag {
+                guard model.canSetParent(agent) else { return NSItemProvider() }
+                model.beginParentDrag(agent)
+                return NSItemProvider(object: agent.id.uuidString as NSString)
+            } preview: {
+                // Drawn as the drag starts, before `parentDrag` is set: counted in the ghost's
+                // own body, so the row's body reads no other session (#8946).
+                ParentDragGhost(title: SessionParents.title(agent)) { [model, id = agent.id, host = agent.host] in
+                    model.parentIndex(on: host).descendants(of: id).count { $0.state != .archived }
                 }
-                .onDrop(of: [sessionRowType], delegate: LeadDrop(model: model, lead: agent, tree: tree, folds: folds,
-                                                                 isTargeted: $isTargeted))
-        } else {
-            content
-        }
+            }
+            .onDrop(of: [sessionRowType], delegate: LeadDrop(model: model, lead: agent, tree: tree, folds: folds,
+                                                             isTargeted: $isTargeted))
     }
 }
 
@@ -147,18 +144,14 @@ private struct SessionTopDrop: ViewModifier {
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
-        if model.sessionParentsOn {
-            content
-                .overlay(alignment: .bottom) {
-                    if isTargeted, model.parentDrag != nil {
-                        Capsule().fill(Paper.accent).frame(height: 2).padding(.horizontal, 8).allowsHitTesting(false)
-                    }
+        content
+            .overlay(alignment: .bottom) {
+                if isTargeted, model.parentDrag != nil {
+                    Capsule().fill(Paper.accent).frame(height: 2).padding(.horizontal, 8).allowsHitTesting(false)
                 }
-                .onDrop(of: [sessionRowType], delegate: TopDrop(model: model, folders: folders, name: name,
-                                                                isTargeted: $isTargeted))
-        } else {
-            content
-        }
+            }
+            .onDrop(of: [sessionRowType], delegate: TopDrop(model: model, folders: folders, name: name,
+                                                            isTargeted: $isTargeted))
     }
 }
 
@@ -205,9 +198,11 @@ private struct TopDrop: DropDelegate {
 /// The dragged row under the pointer: its title, and "+2" for the sessions that go with it.
 private struct ParentDragGhost: View {
     let title: String
-    let carried: Int
+    /// The live sessions it takes with it: counted only when the ghost is drawn.
+    let counted: () -> Int
 
     var body: some View {
+        let carried = counted()
         HStack(spacing: 6) {
             Text(title).lineLimit(1)
             if carried > 0 {

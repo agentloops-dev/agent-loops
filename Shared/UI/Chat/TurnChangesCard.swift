@@ -8,6 +8,7 @@ import SwiftUI
 struct TurnChangesCard: View {
     let changes: TurnChanges
     @Environment(\.chatActions) private var actions
+    @Environment(\.chatSharpened) private var sharpened
     /// Undone here, before the turnUndone entry comes back.
     @State private var undone: TurnUndo?
     @State private var asking: [String] = []
@@ -42,7 +43,7 @@ struct TurnChangesCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         })
-        .frame(maxWidth: ObjectCard<EmptyView, EmptyView>.width, alignment: .leading)
+        .frame(maxWidth: ObjectCard<EmptyView, EmptyView>.width(sharpened: sharpened), alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .heldAlert(TurnChangesWords.confirmTitle, isPresented: Binding(
    get: { !asking.isEmpty }, set: { if !$0 { asking = [] } })) {

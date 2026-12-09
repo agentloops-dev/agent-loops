@@ -104,15 +104,18 @@ def kind(schema):
 def looser(old, new, where, before, after, seen):
     """What a caller may send under `new` that `old` refuses, as lines."""
     found = []
-    if kind(old) != kind(new) and kind(old) is not None:
+    # A $ref to another definition is compared by what the two definitions say, not by name:
+    # Empty to ProjectScope (#8954) adds only an optional property.
+    both_refs = "$ref" in old and "$ref" in new
+    if kind(old) != kind(new) and kind(old) is not None and not both_refs:
         return [f"{where} is {kind(new)}, was {kind(old)}"]
     old, name = before.resolve(old)
-    new, _ = after.resolve(new)
+    new, new_name = after.resolve(new)
     if name is not None:
         if name in seen:
             return []
         seen = seen | {name}
-        where = name
+        where = new_name or name
     if kind(old) != kind(new) and "$ref" not in old and "$ref" not in new:
         return [f"{where} is {kind(new)}, was {kind(old)}"]
     if "enum" in old and "enum" in new:
@@ -228,6 +231,17 @@ def selftest():
     more = schema()
     more["definitions"]["ProviderCreate"]["properties"]["extra"] = {"type": "string"}
     assert compare(old, Side(doc("providers/1"), more)) == []
+    # A $ref to a new definition that only adds an optional property keeps the number (#8954);
+    # one that adds a required property does not.
+    renamed = schema()
+    renamed["definitions"]["Scoped"] = dict(renamed["definitions"]["ProviderCreate"])
+    renamed["definitions"]["Scoped"]["properties"] = dict(renamed["definitions"]["Scoped"]["properties"],
+                                                          project={"type": "string"})
+    assert compare(old, Side(doc("providers/1", ref="Scoped"), renamed)) == []
+    renamed["definitions"]["Scoped"]["required"] = ["id", "name", "project"]
+    assert compare(old, Side(doc("providers/1", ref="Scoped"), renamed)) == [
+        "providers/create: Scoped.project is a new required property; raise providers/1 to providers/2"], \
+        compare(old, Side(doc("providers/1", ref="Scoped"), renamed))
     assert compare(Side(doc("providers/1", notification=True), schema()),
                    Side(doc("providers/1", notification=True), loose)) == []
     # A method that is new, or a document missing at the tag, has nothing to compare.

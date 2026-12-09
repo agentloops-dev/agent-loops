@@ -604,7 +604,7 @@
           "name": "params",
           "required": true,
           "schema": {
-            "$ref": "schema/core.schema.json#/definitions/Empty"
+            "$ref": "schema/core.schema.json#/definitions/ProjectScope"
           }
         }
       ],

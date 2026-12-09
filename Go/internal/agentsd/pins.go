@@ -360,7 +360,7 @@ func (d *Daemon) pinsChanged(folder string) {
 			return
 		}
 		pp := d.folderPins(folder)
-		Broadcast(d, wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
+		BroadcastIn(d, projectOfFolder(folder), wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
 			Sessions: pp.Sessions, Workflows: pp.Workflows, Views: pp.Views, Reviews: pp.Reviews})
 	}))
 }
@@ -505,8 +505,8 @@ func (d *Daemon) registerPins() {
 }
 
 // pinsCallList answers wire.CallPinsList.
-func (d *Daemon) pinsCallList(_ context.Context, _ *Client, _ wire.Empty) ([]wire.FolderPins, error) {
-	ps := d.folders(false)
+func (d *Daemon) pinsCallList(_ context.Context, _ *Client, r wire.ProjectScope) ([]wire.FolderPins, error) {
+	ps := d.foldersOf(false, projectAsked(r.Project))
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].LastActivityAt > ps[j].LastActivityAt })
 	out := []wire.FolderPins{}
 	for _, s := range ps {

@@ -95,6 +95,31 @@ struct SidebarTreeTests {
         #expect(through.children[lead.id]?.map(\.id) == [helper.id])
     }
 
+    /// A child a session starts on another machine sits under that session when both are
+    /// in the same list (#8965): the project group lists every machine's sessions, and the
+    /// child names its starter and has no parent. The Mac follows a parent when one is set,
+    /// so a parent with no id would leave the child at the top. The Remote and the web nest
+    /// by the starter, which is the same place when the parent is absent.
+    @Test func aChildStartedOnAnotherMachineSitsUnderItsStarter() {
+        let parent = session(.running, "parent", at: 1)
+        let child = session(.running, "child", at: 2, by: parent)
+        let list = [child, parent]
+
+        let mac = SidebarTree.rows(list, starter: { _ in nil }, isOpen: { _ in true }, followsParent: true)
+        #expect(mac.map(\.id) == [parent.id, child.id])
+        #expect(mac.map(\.depth) == [0, 1])
+
+        let remoteAndWeb = SidebarTree.rows(list, starter: { _ in nil }, isOpen: { _ in true })
+        #expect(remoteAndWeb.map(\.id) == [parent.id, child.id])
+        #expect(remoteAndWeb.map(\.depth) == [0, 1])
+
+        var topped = child
+        topped.parent = SessionParent(id: nil, setAt: t0)
+        let atTop = SidebarTree.rows([topped, parent], starter: { _ in nil }, isOpen: { _ in true }, followsParent: true)
+        #expect(atTop.map(\.id) == [topped.id, parent.id])
+        #expect(atTop.map(\.depth) == [0, 0])
+    }
+
     /// A chain that loops is followed once and ends.
     @Test func aLoopEnds() {
         var first = session(.finished, "first", at: 1)
@@ -165,6 +190,85 @@ struct SidebarTreeTests {
         model.forget([lane.id])
         #expect(model.liveDescendants(of: lead.id).isEmpty)
         #expect(model.starter(of: lane.id) == nil)
+    }
+
+    /// Whether reading `read` is told of the next change.
+    private final class Told: @unchecked Sendable { var told = false }
+
+    private func watch(_ read: @escaping () -> Void) -> Told {
+        let told = Told()
+        withObservationTracking(read) { told.told = true }
+        return told
+    }
+
+    /// A session that writes a line, changes its title or its state leaves its fold's rows
+    /// as they were, and a fold that reads members is not told (#8922): only the row draws
+    /// again, in each window that shows the project.
+    @Test func aSessionsChangeLeavesItsFoldsRowsAlone() {
+        let model = AgentsModel()
+        let folds = SidebarFolds(defaults: MemoryDefaults(), scope: "")
+        let lead = session(.running, "lead", at: 1)
+        let lane = session(.running, "lane", at: 2, by: lead)
+        model.replaceAgents([lead, lane])
+        let key = FolderKey(folder: api)
+        func rows() -> [SidebarTree.Row] {
+            let fold = SidebarFolderFold(key, label: "api", in: model, isOpen: true, readsAgents: false)
+            return SidebarTree.rows(fold.members, in: model, folds: folds)
+        }
+        let before = rows()
+        #expect(before.map(\.id) == [lead.id])
+        #expect(before.first?.children == 1)
+
+        let told = watch { _ = rows() }
+        var busy = lead
+        busy.title = "lead, renamed"
+        busy.lastActivityAt = t0.addingTimeInterval(60)
+        model.upsert(busy)
+        var done = lane
+        done.state = .finished
+        done.endedReason = .endTurn
+        model.upsert(done)
+        #expect(!told.told)
+        #expect(rows() == before)
+        #expect(model.agent(lead.id)?.title == "lead, renamed")
+
+        // A new session is a new member: the fold is told, and draws its row.
+        let new = session(.running, "new", at: 3)
+        model.upsert(new)
+        #expect(told.told)
+        #expect(rows().map(\.id) == [new.id, lead.id])
+    }
+
+    /// A project's window has Pinned and Needs You only (#8922): Needs You lists what it
+    /// lists with every group on, and a working session that writes a line does not draw
+    /// it again.
+    @Test func needsYouInAProjectWindowIsNotToldOfAWorkingLine() {
+        let model = AgentsModel()
+        let worker = session(.running, "worker", at: 1)
+        let asking = session(.waitingOnUser, "asking", at: 2)
+        model.replaceAgents([worker, asking])
+        let key = FolderKey(folder: api)
+        let on: Set<SidebarSmartRow> = [.pinned, .needsYou]
+        #expect(SidebarSmartRow.needsYou.agents(in: model, folders: [key], on: on).map(\.id) == [asking.id])
+        #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key], on: on)
+            == SidebarSmartRow.needsYou.count(in: model, folders: [key]))
+
+        let told = watch {
+            _ = SidebarSmartRow.needsYou.isShown(in: model, folders: [key], on: on)
+            _ = SidebarSmartRow.needsYou.agents(in: model, folders: [key], on: on)
+        }
+        var busy = worker
+        busy.lastActivityAt = t0.addingTimeInterval(60)
+        busy.title = "worker, renamed"
+        model.upsert(busy)
+        #expect(!told.told)
+
+        // One that comes to need the person is told.
+        var waits = busy
+        waits.state = .waitingOnUser
+        model.upsert(waits)
+        #expect(told.told)
+        #expect(SidebarSmartRow.needsYou.agents(in: model, folders: [key], on: on).map(\.id) == [asking.id, worker.id])
     }
 }
 

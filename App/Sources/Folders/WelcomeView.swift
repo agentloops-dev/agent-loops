@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
-/// main window's content with `project-windows` on: recent projects on the left; on the right
+/// main window's content: recent projects on the left; on the right
 /// the app, Open Project… / New Project… / Clone from Git URL…, and only the machine and
 /// account cards. No rail and no sessions: a project's are in its own window. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
@@ -122,6 +122,8 @@ struct WelcomeView: View {
                     }
                 }
                 .listStyle(.sidebar)
+                // `PaperRow` draws its own selection grey under ink text (#9004).
+                .background(SidebarHighlightOff())
                 .scrollContentBackground(.hidden)
                 .disabled(state == .loading)
                 // A double-click or Return opens the project's window.

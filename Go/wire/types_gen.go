@@ -172,6 +172,9 @@ type Admitted struct {
 }
 
 type AdoptRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	SessionID string `json:"sessionID"`
@@ -430,12 +433,18 @@ type AgentConfigEditorFile struct {
 type AgentConfigEditorFiles []AgentConfigEditorFile
 
 type AgentConfigEditorRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *URL `json:"folder,omitzero"`
 
 	Kind string `json:"kind"`
 }
 
 type AgentConfigEditorSaveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *URL `json:"folder,omitzero"`
 
 	Kind string `json:"kind"`
@@ -569,10 +578,16 @@ type AgentPurposeProviderDraft struct {
 }
 
 type AgentRemovedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 }
 
 type AgentRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 }
 
@@ -632,6 +647,9 @@ func (v *AgentState) UnmarshalJSON(b []byte) error {
 
 // agents/stop (#2435): the agent, and whether an admin stopped it from the Console, so its owner reads who stopped it. Only a label on the owner's own transcript: whoever sends it could already stop the agent.
 type AgentStopRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	ByAdmin *bool `json:"byAdmin,omitzero"`
@@ -697,6 +715,9 @@ type AgentsExport struct {
 
 // agents/export (#1001): one agent (`agentID`) or every agent of one folder (`folder`). Give one of the two.
 type AgentsExportRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID *UUID `json:"agentID,omitzero"`
 
 	Folder *URL `json:"folder,omitzero"`
@@ -704,6 +725,9 @@ type AgentsExportRequest struct {
 
 // What agents/import takes (#1001): the export sent with agents/importUpload. Its agents come back archived, as a restore brings them; one this machine has, or deleted, is skipped. With `folder`, a folder on this machine (the one whose menu was used, #2389), every agent comes back in that folder; without it, each in the folder it had where it was exported.
 type AgentsImportRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Upload UUID `json:"upload"`
 
 	Folder *URL `json:"folder,omitzero"`
@@ -840,6 +864,9 @@ type AnnounceReply struct {
 }
 
 type AnswerElicitationRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RequestID UUID `json:"requestID"`
 
 	Action AnswerElicitationRequestAction `json:"action"`
@@ -859,6 +886,9 @@ const AnswerElicitationRequestActionDecline AnswerElicitationRequestAction = "de
 const AnswerElicitationRequestActionCancel AnswerElicitationRequestAction = "cancel"
 
 type AnswerRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	PermissionID UUID `json:"permissionID"`
 
 	OptionID string `json:"optionID"`
@@ -867,6 +897,9 @@ type AnswerRequest struct {
 }
 
 type AnswerSandboxRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	CarryOn bool `json:"carryOn"`
@@ -936,6 +969,9 @@ const ApprovalActionRequestChanges ApprovalAction = "requestChanges"
 const ApprovalActionDismiss ApprovalAction = "dismiss"
 
 type ApprovalAnswer struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Kind ApprovalKind `json:"kind"`
@@ -960,6 +996,9 @@ const ApprovalKindWorkflowFailed ApprovalKind = "workflowFailed"
 const ApprovalKindDeploy ApprovalKind = "deploy"
 
 type ApprovalReadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Kind ApprovalKind `json:"kind"`
@@ -1032,6 +1071,9 @@ type Artifact struct {
 
 // artifacts/agent (#5959): on channel 0, a machine publishes or reads artifacts for one of its sessions, in the project of a folder it joined. Exactly one of put, get, list and versions. The control plane checks the machine's owner, the owner's Artifacts feature flag and the joined folder. A put is authored session:<session>, is a manual capture, and takes the head as its parent.
 type ArtifactAgentAsk struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	// A folder this machine joined to the project that the request names.
 	Folder URL `json:"folder"`
 
@@ -1067,6 +1109,9 @@ type ArtifactBranchHeads struct {
 
 // A machine reads or captures a bound document in one of its joined folders.
 type ArtifactDocumentAsk struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Topic string `json:"topic"`
@@ -1122,6 +1167,9 @@ type ArtifactDocumentState struct {
 
 // artifacts/get: an artifact by its ref, the head for a name (agents:artifact:<topic>#<id>) or one version for a digest (agents:artifact:<topic>#sha256:…).
 type ArtifactGet struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Ref string `json:"ref"`
 
 	// Also send each layer's bytes, at most 24 MiB in all; a larger version is refused.
@@ -1178,6 +1226,9 @@ type ArtifactLayerPut struct {
 
 // Read one page of the artifacts in a project.
 type ArtifactListAsk struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Topic string `json:"topic"`
 
 	Name *string `json:"name,omitzero"`
@@ -1254,6 +1305,9 @@ type ArtifactPolicySet struct {
 
 // artifacts/put: a new version of an artifact, or its first, which makes the record. At most 64 layers and 24 MiB in all.
 type ArtifactPut struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Topic string `json:"topic"`
 
 	ID string `json:"id"`
@@ -1297,6 +1351,9 @@ type ArtifactPutResult struct {
 
 // Append a copy of an older version when the selected artifact still has the expected head.
 type ArtifactRestore struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Ref string `json:"ref"`
 
 	Version string `json:"version"`
@@ -1308,6 +1365,9 @@ type ArtifactRestore struct {
 
 // Search one project's artifacts by name and text, best first.
 type ArtifactSearchAsk struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Topic string `json:"topic"`
 
 	Text string `json:"text"`
@@ -1368,6 +1428,9 @@ type ArtifactVersionPage struct {
 
 // artifacts/versions: an artifact's versions, newest first.
 type ArtifactVersionsAsk struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	// The artifact's name ref, agents:artifact:<topic>#<id>.
 	Ref string `json:"ref"`
 
@@ -1384,6 +1447,9 @@ type ArtifactVersionsAsk struct {
 }
 
 type ArtifactWriteRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Path string `json:"path"`
@@ -1395,6 +1461,9 @@ type ArtifactWriteRequest struct {
 }
 
 type AssessRuntimeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	Folder URL `json:"folder"`
@@ -1440,6 +1509,9 @@ type AttentionNeed struct {
 }
 
 type AttentionNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	NeedID NeedID `json:"needID"`
 
 	Need *Need `json:"need,omitzero"`
@@ -1776,6 +1848,9 @@ type AutoPreview struct {
 }
 
 type AutoPreviewRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Cwd URL `json:"cwd"`
 
 	Levels *Levels `json:"levels,omitzero"`
@@ -1893,10 +1968,16 @@ const AutopilotModeHigh AutopilotMode = "high"
 const AutopilotModeOn AutopilotMode = "on"
 
 type AutopilotRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
 type AutopilotResumeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	// The paused issue or epic, as autopilot/status names it.
@@ -1959,6 +2040,9 @@ const AutopilotRowStateWaiting AutopilotRowState = "waiting"
 const AutopilotRowStatePaused AutopilotRowState = "paused"
 
 type AutopilotSetRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Mode AutopilotMode `json:"mode"`
@@ -2080,6 +2164,9 @@ type BackupRestoreResult struct {
 }
 
 type BackupSettings struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Every BackupEvery `json:"every"`
 
 	Keep int64 `json:"keep"`
@@ -2091,6 +2178,9 @@ type BackupSettings struct {
 }
 
 type BackupState struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Settings BackupSettings `json:"settings"`
 
 	Folder string `json:"folder"`
@@ -2245,6 +2335,9 @@ type BotStopRun struct {
 
 // agents/branchFrom (#1658): a new session that goes on from just before the person's prompt `entryID` in `agentID`.
 type BranchFromRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	EntryID UUID `json:"entryID"`
@@ -2265,6 +2358,9 @@ type BringBack struct {
 
 // folders/bringBackFrom (#4640): Bring Back from ‹machine›… from a client. This host brings `branches` of the repository at `source` on `machine` (the control plane's id or name for it; `machineName` is the name the person knows it by, for the words), less the commits it has, and with `includeChanges` the uncommitted changes there, into the repository at `folder` here, through the control plane, as bring_back does (#2947). Branches move forward only.
 type BringBackFromRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Machine string `json:"machine"`
@@ -2280,6 +2376,9 @@ type BringBackFromRequest struct {
 
 // bringBack/changed (#4640): how a bring-back that folders/bringBackFrom started goes. `read` of `total` bytes are here (0 of 0 while the bundle is made there); `finished` once it ended, whichever way: `result` is what it did, or `problem` says why it stopped, in the person's words.
 type BringBackNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	BringBack BringBackSummary `json:"bringBack"`
 
 	Read int64 `json:"read"`
@@ -2295,6 +2394,9 @@ type BringBackNotification struct {
 
 // Brings a host's branches back into this Mac's repository at `folder` (Bring back from ‹host›…, #1473): fetches the `bundle` upload, moves `branches` forward only, also where a worktree has one checked out, and applies the `patch` upload (the host's uncommitted changes) in `folder`, whose checked-out branch must be `patchOn`. It stops, and changes nothing, when a branch here has commits of its own or a worktree with a branch that moves has uncommitted changes.
 type BringBackRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Bundle *UUID `json:"bundle,omitzero"`
@@ -2814,6 +2916,9 @@ type BuildsHistory struct {
 
 // builds/history (#5177): a repository (github:alexec/agents), runs made in [from, to), and the filters: a workflow's file name (ci.yml), a job, and the default branch (no branch and no pullRequests), the pull requests' runs, or one branch. timeZone (an IANA name) says the days; UTC when not said. scope is for builds/historyAll (#5232): whose machines' copies the control plane reads, as reports/value's; a machine leaves it out.
 type BuildsHistoryRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Repo string `json:"repo"`
 
 	From Date `json:"from"`
@@ -2930,6 +3035,9 @@ type BuildsRunRef struct {
 
 // builds/run (#5177): a repository and a run's ci-run ref; its first attempt when attempt is not said. scope is for builds/runAll (#5232), as builds/historyAll's.
 type BuildsRunRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Repo string `json:"repo"`
 
 	Ref string `json:"ref"`
@@ -3190,6 +3298,9 @@ type BusWantedPoll struct {
 }
 
 type CancelWaitRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 }
 
@@ -3376,6 +3487,9 @@ type CatalogPreviewAnswer struct {
 }
 
 type CatalogPreviewRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Result CatalogResult `json:"result"`
 
 	Destination SkillDestination `json:"destination"`
@@ -3459,6 +3573,9 @@ type CatalogSearchAnswer struct {
 }
 
 type CatalogSearchRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Query string `json:"query"`
 
 	Kind *CatalogKind `json:"kind,omitzero"`
@@ -3512,6 +3629,9 @@ const CatchUpPartSandbox CatchUpPart = "sandbox"
 const CatchUpPartCosts CatchUpPart = "costs"
 
 type CatchUpRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Agents *ListRequest `json:"agents,omitzero"`
 
 	Parts []string `json:"parts,omitzero"`
@@ -3599,6 +3719,9 @@ type ChangedFileDetail struct {
 }
 
 type ChangesFileRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Path string `json:"path"`
@@ -3617,6 +3740,9 @@ type ChangesList struct {
 }
 
 type ChangesListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 }
 
@@ -3760,6 +3886,9 @@ const ChargeMethodUnassigned ChargeMethod = "unassigned"
 const ChargeMethodOther ChargeMethod = "other"
 
 type ChargeSessionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Target LineageNode `json:"target"`
@@ -4319,6 +4448,9 @@ type ConnectorCodespaces struct {
 
 // Lists or changes the folder's GitHub Codespaces (#1591).
 type ConnectorCodespacesRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Action string `json:"action"`
@@ -4415,6 +4547,9 @@ const ConnectorSetupReadingCached ConnectorSetupReading = "cached"
 const ConnectorSetupReadingFresh ConnectorSetupReading = "fresh"
 
 type ConnectorSetupRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder string `json:"folder"`
 
 	Reading *ConnectorSetupReading `json:"reading,omitzero"`
@@ -4422,6 +4557,9 @@ type ConnectorSetupRequest struct {
 
 // Skip a slot, or set it up again. Kept in the folder's .agents/folder.json.
 type ConnectorSkipRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder string `json:"folder"`
 
 	Slot ConnectorSlotKind `json:"slot"`
@@ -4581,6 +4719,9 @@ type ContentBlockAnnotations struct {
 }
 
 type ContinueInFolderRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Text string `json:"text"`
@@ -4592,6 +4733,9 @@ type ContinueInFolderRequest struct {
 
 // agents/continueInNew (#999): a new session in the same folder that reads this one and carries on, on another account of its runtime.
 type ContinueInNewRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	// The account the new session uses: an added account, an org account (org:<route id>) or default for the runtime's own sign-in. Absent: the runtime's account for new sessions (Reaches the Model By).
@@ -4605,6 +4749,9 @@ type ContinueInNewRequest struct {
 
 // agents/continueInNewSession (#5919): a chat whose allowance ran out continues in a new session on Auto, in the same worktree or the same folder.
 type ContinueInNewSessionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	// As StartRequest.requestID: a retry answers with the first new session.
@@ -4613,6 +4760,9 @@ type ContinueInNewSessionRequest struct {
 
 // agents/continueOnAccount (#7459): a chat whose allowance ran out continues on another account of the same runtime, which the person chose.
 type ContinueOnAccountRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	// The account to continue on: an added or org account's id, or default for the runtime's own sign-in.
@@ -5227,6 +5377,9 @@ type DeletePreview struct {
 }
 
 type DeleteSessionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	SessionID string `json:"sessionID"`
@@ -5547,6 +5700,9 @@ type DeploysDelivery struct {
 
 // deploys/delivery (#5245): the DORA figures of each target this machine keeps deploys of, over the range (day is the last 7 days, as week), of one tier or of every tier when none is said. scope is for deploys/deliveryAll (#5496): whose machines' copies the control plane reads, as reports/value's; a machine leaves it out.
 type DeploysDeliveryRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Range ReportRange `json:"range"`
 
 	Tier *EnvironmentTier `json:"tier,omitzero"`
@@ -5563,6 +5719,9 @@ type DeploysSync struct {
 
 // The live tile's latest look at the Mac's screen while an agent holds the screen lease (#3004, US4, FR-011): a downscaled JPEG of the whole screen, base64, or, while the screen is locked, locked and no image (FR-012). Sent only to the clients showing that agent, never recorded, never replayed (FR-016).
 type DesktopControlLiveFrame struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	// Base64 JPEG. Absent while the screen is locked.
@@ -5727,6 +5886,9 @@ type DirectoryListing struct {
 }
 
 type DiscardDraftRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	DraftID UUID `json:"draftID"`
 }
 
@@ -5817,6 +5979,9 @@ type DocsListAll struct {
 
 // docs/listAll (#5571): the docs of the caller's machines in one call. limit is 1 to 500, 200 when not said; it bounds the page, not each machine, and a cursor goes with the same limit. source narrows to one DocsSource id.
 type DocsListAllRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Source *string `json:"source,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
@@ -5827,6 +5992,9 @@ type DocsListAllRequest struct {
 
 // docs/list (#3319): the docs of every folder on this machine and of their docs connectors, or of one folder, or of one source (a DocsSource id). A connector lists its map's recent tool, else its search for nothing. limit is 1 to 500, 200 when not said; cursor is the last page's.
 type DocsListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 
 	Source *string `json:"source,omitzero"`
@@ -5845,6 +6013,9 @@ type DocsMatch struct {
 
 // docs/read (#3319): a doc by its ref, lines from to to (1 is the first; both included). Absent from is 1; absent to reads as far as the read's limits allow. unchangedSince is the updated time the caller already has; when the doc has not changed since then, the answer is unchanged with no text.
 type DocsReadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Ref string `json:"ref"`
 
 	From *int64 `json:"from,omitzero"`
@@ -5883,6 +6054,9 @@ type DocsSearch struct {
 
 // docs/search (#3319): the words to find, in every source or in sources (DocsSource ids). A folder doc matches when a line has the words, in any case; a connector doc when its map's search tool finds it. limit is 1 to 100 docs, 20 when not said.
 type DocsSearchRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Query string `json:"query"`
 
 	Sources []string `json:"sources,omitzero"`
@@ -5986,6 +6160,9 @@ const DomainClaimStateNotProved DomainClaimState = "notProved"
 const DomainClaimStateProved DomainClaimState = "proved"
 
 type DraftOptionsNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	DraftID UUID `json:"draftID"`
 
 	Options []ConfigOption `json:"options"`
@@ -6003,6 +6180,9 @@ const DriveApprovalAlways DriveApproval = "always"
 const DriveApprovalOff DriveApproval = "off"
 
 type DropboxPutRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Subfolder *string `json:"subfolder,omitzero"`
@@ -6024,6 +6204,9 @@ type EarnedAchievement struct {
 
 // agents/editQueued (#1552): a queued prompt's new words, in its place in the queue.
 type EditQueuedRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	PromptID UUID `json:"promptID"`
@@ -6108,6 +6291,9 @@ type ElicitationHandOff struct {
 }
 
 type ElicitationNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	RequestID UUID `json:"requestID"`
@@ -6307,6 +6493,9 @@ func (v *EndedReason) UnmarshalJSON(b []byte) error {
 }
 
 type EntryNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Entry TranscriptEntry `json:"entry"`
@@ -6318,6 +6507,9 @@ type EntryNotification struct {
 
 // env/changed (#5259): a file of variables changed on this machine, so the Environment page reads env/list again. folder is the folder whose .agents/env changed; yours is ~/.agents/env.
 type EnvChanged struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	// The folder, as a path, whose .agents/env changed.
 	Folder *string `json:"folder,omitzero"`
 
@@ -6364,12 +6556,18 @@ type EnvList struct {
 
 // env/list (#5259). With folder, only ~/.agents/env and that folder's file.
 type EnvListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	// A folder, as a path or a file URL.
 	Folder *string `json:"folder,omitzero"`
 }
 
 // env/resolve (#5259): a folder, or a running session's folder.
 type EnvResolveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	// A folder, as a path or a file URL.
 	Folder *string `json:"folder,omitzero"`
 
@@ -6432,6 +6630,9 @@ const EnvVariableStatePolicyBlocked EnvVariableState = "policyBlocked"
 
 // env/write (#5259): add, change or remove one variable of a folder's .agents/env, keeping the other lines and comments. The file is left not committed. ~/.agents/env is the person's settings: a client changes it with user/setSettings, part environment. Refused when the name is not allowed in a repo's file or the value looks like a secret.
 type EnvWriteRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	// The folder, as a path or a file URL.
 	Folder string `json:"folder"`
 
@@ -6653,6 +6854,9 @@ const EventWaitEndingCancellerArchived EventWaitEndingCanceller = "archived"
 const EventWaitEndingCancellerArchiveRequested EventWaitEndingCanceller = "archiveRequested"
 
 type EventsChange struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Event *Event `json:"event,omitzero"`
 
 	Waiting []WaitingAgent `json:"waiting"`
@@ -6669,10 +6873,16 @@ type EventsListAll struct {
 
 // events/listAll (#5592): the newest page of each of the caller's machines' events/list in one call. limit is each machine's, as in EventsListRequest, 50 when not said, at most 100. An older page is one machine's, by events/list.
 type EventsListAllRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Limit *int64 `json:"limit,omitzero"`
 }
 
 type EventsListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Before *int64 `json:"before,omitzero"`
 
 	Limit int64 `json:"limit"`
@@ -6737,6 +6947,9 @@ type FileCompletion struct {
 
 // files/complete (#844): what the language server would write at a place in a file, as the editor holds it. line from 1; column from 1, in UTF-16 units as the text views count.
 type FileCompletionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Path string `json:"path"`
@@ -6779,6 +6992,9 @@ type FileDiagnostics struct {
 
 // files/diagnostics (#844): what the language server for a file's language says of it, as the editor holds it (text) or as it is on disk.
 type FileDiagnosticsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Path string `json:"path"`
@@ -6793,6 +7009,9 @@ type FileMentionDTO struct {
 }
 
 type FileMentionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Term string `json:"term"`
@@ -6827,6 +7046,9 @@ type FilesBrowseRequest struct {
 }
 
 type FilesChangedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Folders []string `json:"folders"`
@@ -6835,12 +7057,18 @@ type FilesChangedNotification struct {
 }
 
 type FilesListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Folder string `json:"folder"`
 }
 
 type FilesReadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Path string `json:"path"`
@@ -6865,12 +7093,18 @@ type FilesTextRequest struct {
 }
 
 type FilesWatchRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Folder string `json:"folder"`
 }
 
 type FilesWriteRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Name string `json:"name"`
@@ -6893,6 +7127,9 @@ type FindMatch struct {
 
 // agents/find (#1532): what was said in one chat, prompts and replies, that holds the text, any case.
 type FindRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Text string `json:"text"`
@@ -7048,10 +7285,16 @@ type FolderPlugin struct {
 }
 
 type FolderRemovedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
 type FolderRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
@@ -7122,7 +7365,13 @@ type FoldersFindRequest struct {
 }
 
 type FoldersListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	IncludeArchived bool `json:"includeArchived"`
+
+	// Only the folders in no project (#8957): those whose .agents/folder.json cannot be read or names no valid project ID, so that Settings can repair them. A list for a project never has them. Leave project out with it. Optional; a server without it ignores the field and answers every folder.
+	Unassigned *bool `json:"unassigned,omitzero"`
 }
 
 // A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label, forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason not_planned, where the forge has it, #4404), forge/merge (now, or with auto), forge/approve, forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/add-child, forge/blocked-by, forge/assign (#4403), forge/cancel-auto-merge and forge/ready (#4410), and on an issue forge/priority and forge/hold (#6091, #6092).
@@ -7151,6 +7400,9 @@ const ForgeActionHold ForgeAction = "hold"
 
 // forge/add-child (#3271): add a child to an epic's plan: a new issue (title, with level story, task, spike or bug) or one that is there (issue: #12, owner/repo#12, its URL, or a Linear key such as ENG-4). A new child gets the level's label and the epic's feature: label. GitHub and Linear.
 type ForgeAddChildRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Title *string `json:"title,omitzero"`
@@ -7162,6 +7414,9 @@ type ForgeAddChildRequest struct {
 
 // forge/approve (#3130): approve a pull request at sha, the head commit its page shows (refused when the head moved).
 type ForgeApproveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Sha string `json:"sha"`
@@ -7169,6 +7424,9 @@ type ForgeApproveRequest struct {
 
 // forge/assign (#4403): people to assign to an issue or a pull request, and people to take off it, by their login on the forge. At most 10 of each at once.
 type ForgeAssignRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Add []string `json:"add,omitzero"`
@@ -7178,6 +7436,9 @@ type ForgeAssignRequest struct {
 
 // forge/blocked-by (#3271): the issues that block a child of a plan, to add and to take off, by node. GitHub and Linear.
 type ForgeBlockedByRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Add []LineageNode `json:"add,omitzero"`
@@ -7201,6 +7462,9 @@ type ForgeBoardsAll struct {
 
 // forge/boards (#3282): the boards of every folder's project on this machine, or of one folder's.
 type ForgeBoardsRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 }
 
@@ -7270,6 +7534,9 @@ type ForgeChanges struct {
 
 // forge/changes (#6349): the issues and pull requests of one source (a ForgeSource's source; every source on this machine when not said) that changed at or after updatedSince, in every state (open, closed and merged); every item when not said, for a first fill. kinds is issue, pr or both. limit is 1 to 100, 100 when not said; pageCursor is the last page's nextPageCursor, with the same source, kinds and updatedSince.
 type ForgeChangesRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Source *string `json:"source,omitzero"`
 
 	Kinds []string `json:"kinds"`
@@ -7303,6 +7570,9 @@ type ForgeChecks struct {
 
 // forge/checks (#6349): the pull requests of one source (a ForgeSource's source), by their numbers, 1 to 100 of them.
 type ForgeChecksRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Source string `json:"source"`
 
 	Numbers []int64 `json:"numbers"`
@@ -7331,6 +7601,9 @@ const ForgeCloseReasonNotPlanned ForgeCloseReason = "not_planned"
 
 // forge/close (#3130): close an issue or a pull request, or with reopen open it again; with transition, move a Jira issue by that transition of its workflow, by its id from the page's transitions (#3260). reason is why an issue closes (#4404): completed (the default) or not_planned, which only an issue whose actions have closeNotPlanned takes; refused with reopen or a transition, and on a pull request.
 type ForgeCloseRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Reopen *bool `json:"reopen,omitzero"`
@@ -7364,6 +7637,9 @@ const ForgeCommentCountDetail ForgeCommentCount = "detail"
 
 // forge/comment (#3130): a comment, as Markdown, on an issue or a pull request, as the person whose machine it is.
 type ForgeCommentRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Body string `json:"body"`
@@ -7443,6 +7719,9 @@ const ForgeEventKindReferenced ForgeEventKind = "referenced"
 
 // forge/hold (#6091): put an issue on hold (on) or take it off hold. The daemon writes the forge's own field where it has one (Bitbucket: the state on hold; Jira: a status named On hold where the workflow has one), else the label on hold.
 type ForgeHoldRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	On bool `json:"on"`
@@ -7459,6 +7738,9 @@ type ForgeIds struct {
 
 // forge/ids (#6349): the ids of one source's items (a ForgeSource's source) of kinds (issue, pr or both) in states: open, closed (a closed pull request includes a merged one), or both when not said. pageCursor is the last page's nextPageCursor, with the same source, kinds and states.
 type ForgeIdsRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Source string `json:"source"`
 
 	Kinds []string `json:"kinds"`
@@ -7600,6 +7882,9 @@ type ForgeItemDetail struct {
 
 // forge/issue and forge/pull (#3129): the item's lineage node, and for an older page of its comments the cursor of the page after it.
 type ForgeItemRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Cursor *string `json:"cursor,omitzero"`
@@ -7614,6 +7899,9 @@ type ForgeLabel struct {
 
 // forge/label (#3130): labels to add to an issue or a pull request, and labels to take off it, by name.
 type ForgeLabelRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Add []string `json:"add,omitzero"`
@@ -7676,6 +7964,9 @@ type ForgeListAll struct {
 
 // forge/listAll (#5592): forge/issues (kind issues) or forge/pulls (kind pulls) of the caller's machines in one call. state, board, label, assignee (a login), sort and limit are as in ForgeListRequest, for each machine (label and assignee: #6383; sort: #6538). pages, for a next page, names the machines to ask and each one's cursor, as its last list gave it; without pages every machine is asked for its first page.
 type ForgeListAllRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Kind string `json:"kind"`
 
 	State *string `json:"state,omitzero"`
@@ -7706,6 +7997,9 @@ type ForgeListError struct {
 
 // forge/issues and forge/pulls (#3129): the issues or pull requests of every folder on this machine, or of one folder's repo. state is open (when not said), closed or all; a closed pull request includes a merged one. label, assignee (a login) and query (words in the title or body) narrow the list. limit is 1 to 100, 50 when not said; cursor is the last page's. feature (a name: work for the label feature:work) narrows it to one feature's items (#3267). board (a board's url, from forge/boards) narrows it to one board's items (#3282). updatedSince narrows it to the items that changed at or after that time (#6349); an earlier daemon leaves it out and lists every item.
 type ForgeListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 
 	State *string `json:"state,omitzero"`
@@ -7740,6 +8034,9 @@ type ForgeLog struct {
 
 // forge/log (#3130): the end of a pull request's failed checks' logs, or of one check by name.
 type ForgeLogRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Check *string `json:"check,omitzero"`
@@ -7771,6 +8068,9 @@ const ForgeMergeMethodRebase ForgeMergeMethod = "rebase"
 
 // forge/merge (#3130): merge a pull request at sha, the head commit its page shows (refused when the head moved), by method (the repo's default when absent); with auto, the forge merges it once its checks pass.
 type ForgeMergeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Sha string `json:"sha"`
@@ -7791,6 +8091,9 @@ type ForgeNext struct {
 
 // forge/next (#5689): the folder whose work is read. epic (an issue's lineage node) gives only that epic's children, or a standing epic's query (#3661). level epic gives the open epics instead of the issues, in the same order, to choose which epic gets a lead; it takes no epic. blocked includes blocked rows for Work Next.
 type ForgeNextRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder string `json:"folder"`
 
 	Epic *LineageNode `json:"epic,omitzero"`
@@ -7839,6 +8142,9 @@ type ForgeNextWorker struct {
 
 // forge/labels, forge/rerun and forge/diff (#3130): the issue or pull request.
 type ForgeNodeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 }
 
@@ -7868,6 +8174,9 @@ type ForgePlanChild struct {
 
 // forge/plan (#3267): the epic's lineage node, an issue on GitHub, GitLab or Linear.
 type ForgePlanRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 }
 
@@ -7880,6 +8189,9 @@ type ForgePlanStep struct {
 
 // forge/priority (#6091): set an issue's priority to high, medium or low, or to none when priority is absent. The daemon writes the forge's own field where it has one (#5747: Linear, Jira, GitHub's Priority issue field, Bitbucket, Azure Boards), else the label priority:<priority>, and takes off the other two.
 type ForgePriorityRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Priority *string `json:"priority,omitzero"`
@@ -7953,6 +8265,9 @@ type ForgeReleasePull struct {
 
 // forge/release (#4426): a release's lineage node, as ForgeRelease.node says it.
 type ForgeReleaseRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 }
 
@@ -7967,6 +8282,9 @@ type ForgeReleases struct {
 
 // forge/releases (#4426): the releases of every folder's repo on this machine, or of one folder's, at most limit (1 to 100, 30 when absent) of each repo.
 type ForgeReleasesRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
@@ -7974,6 +8292,9 @@ type ForgeReleasesRequest struct {
 
 // forge/request-changes (#5857): request changes on a pull request at sha, the head commit its page shows (refused when the head moved). body is the review text, and it is required.
 type ForgeRequestChangesRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Sha string `json:"sha"`
@@ -8072,6 +8393,9 @@ type GitTrailers struct {
 
 // git/trailers (#6365): the session whose folder's effective commitTrailers rule applies, and the pull request whose totals Cost, Tokens and Duration give.
 type GitTrailersRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Session UUID `json:"session"`
 
 	// The pull request's number. Absent: the totals are the session's own, and Approved-by is left out.
@@ -8235,6 +8559,9 @@ type GuardedChangeReading struct {
 }
 
 type GuardedChangeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Path string `json:"path"`
@@ -8492,6 +8819,9 @@ type KeptRequestID struct {
 }
 
 type LabelVocabularyRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
@@ -8759,6 +9089,9 @@ type LineageDeliveryWeek struct {
 
 // lineage/end (#2348): the link from one node to another by this relationship stops being active now. Nothing is removed: the link keeps its start and gets an end.
 type LineageEndRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	From LineageNode `json:"from"`
 
 	To LineageNode `json:"to"`
@@ -8899,6 +9232,9 @@ type LineageEstimateRange struct {
 
 // lineage/estimate (#3559): an issue or an epic, and when work on it starts, for landsAt (now when absent).
 type LineageEstimateRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	StartAt *Date `json:"startAt,omitzero"`
@@ -9030,6 +9366,9 @@ type LineageForecastLands struct {
 
 // lineage/forecast (#4526): an epic, for when it lands and its estimate to complete; or a milestone (#4620), by name, for when it lands, in folder's repo (any repo without one); without either, only the spend, the burn and the service levels, over every repo. whatIf (#4531) asks for the same figures with another lane limit or runtime mix; a what-if forecast is never kept.
 type LineageForecastRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node *LineageNode `json:"node,omitzero"`
 
 	// A milestone's name (#4620): its items are the store's issues in it. Not with node.
@@ -9143,6 +9482,9 @@ type LineageLink struct {
 
 // lineage/link (#2348): start a link. When the same link is active already, it is the answer, unchanged.
 type LineageLinkRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	From LineageNode `json:"from"`
 
 	To LineageNode `json:"to"`
@@ -9170,6 +9512,9 @@ type LineageNode struct {
 
 // lineage/links and lineage/walk (#2348): a node, and for a walk how many links away to go (1 to 4; 2 when not said: issue, sessions, PRs).
 type LineageNodeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Depth *int64 `json:"depth,omitzero"`
@@ -9217,6 +9562,9 @@ type LineagePlanChild struct {
 
 // lineage/plan (#7074): the issue nodes in an epic's plan, at most 500.
 type LineagePlanRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Nodes []LineageNode `json:"nodes"`
 }
 
@@ -9329,6 +9677,9 @@ type LineageSessionsOn struct {
 
 // lineage/sessionsOn (#4276): the nodes (at most 500, such as an epic and its children) whose sessions to say, over every machine's copy that the scope takes. The scope is as reports/value's: me when absent for a member, the organisation for an admin.
 type LineageSessionsOnRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Nodes []LineageNode `json:"nodes"`
 
 	Scope *ReportScope `json:"scope,omitzero"`
@@ -9336,10 +9687,16 @@ type LineageSessionsOnRequest struct {
 
 // lineage/sessions (#3899): a session search for #<number> asks for the sessions on that issue, on the issues part-of it (its sub-issues, at most 100) and on the PRs that fix them. The issue is #<number> in the forge repo of each of this machine's folders.
 type LineageSessionsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Number int64 `json:"number"`
 }
 
 type LineageSetEpicEstimateRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	// A positive amount in US dollars.
@@ -9374,6 +9731,9 @@ type LineageSyncAnswer struct {
 
 // lineage/walkAll (#4276): lineage/walk over the control plane's merged copy, every machine's links that the scope takes, so a machine that sleeps is still in it. depth is as lineage/walk's; the scope is as reports/value's. The answer has no resolved: the control plane keeps no titles (principle 7).
 type LineageWalkAllRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Node LineageNode `json:"node"`
 
 	Depth *int64 `json:"depth,omitzero"`
@@ -9476,6 +9836,9 @@ type LiveBoard struct {
 
 // A live tile's frame of what an agent drives (#4138, #4139): the Mac's screen, the session's tab of the machine's browser, or a simulator. Sent only while the agent drives it (a call on it in the last 10 seconds) and only to the connections whose presence/report is active and shows that agent; never recorded, never replayed (as FR-016 of #3004).
 type LiveFrame struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Source LiveSource `json:"source"`
 
 	AgentID UUID `json:"agentID"`
@@ -9753,12 +10116,18 @@ type MCPAddAnswer struct {
 }
 
 type MCPAddByHandRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	VerifyID UUID `json:"verifyID"`
 
 	Destination SkillDestination `json:"destination"`
 }
 
 type MCPAddRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	PreviewID UUID `json:"previewID"`
 
 	Destination SkillDestination `json:"destination"`
@@ -9783,6 +10152,9 @@ type MCPApprovalStateWaiting struct {
 }
 
 type MCPApproveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	Name string `json:"name"`
@@ -9959,6 +10331,9 @@ type MCPHandValue struct {
 }
 
 type MCPHealthCheckRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 }
 
@@ -9998,6 +10373,9 @@ type MCPListAnswer struct {
 }
 
 type MCPListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 }
 
@@ -10052,6 +10430,9 @@ type MCPPreviewProblemMcpUnreadable struct {
 }
 
 type MCPPreviewRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Result MCPCatalogResult `json:"result"`
 
 	Destination SkillDestination `json:"destination"`
@@ -10072,6 +10453,9 @@ type MCPRemoveAnswer struct {
 }
 
 type MCPRemoveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	Name string `json:"name"`
@@ -10167,6 +10551,9 @@ type MCPSetSecretRequest struct {
 
 // Sets the level of one tool of a connector, or of all its tools that write, in the destination's layer: yours for personal, the folder's .agents/policy.json for a folder (#4099).
 type MCPSetToolLevelRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	// The connector's name.
@@ -10295,6 +10682,9 @@ type MCPToolsAnswer struct {
 }
 
 type MCPToolsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	Name string `json:"name"`
@@ -10409,12 +10799,18 @@ type MCPVerifyOutcomeFailed struct {
 }
 
 type MCPVerifyRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	Server MCPHandServer `json:"server"`
 }
 
 type MCPViewsForgetRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	Name string `json:"name"`
@@ -11982,6 +12378,9 @@ const MeetingActionItemStateClosed MeetingActionItemState = "closed"
 
 // meetings/append: the listening client's final segments. A segment with a seq after the last is new and must follow it with no gap; one with an earlier seq is a changed speaker of that segment (its text is not changed).
 type MeetingAppendRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	// At most 200.
@@ -12005,6 +12404,9 @@ const MeetingAuthorPerson MeetingAuthor = "person"
 
 // meetings/changed: what changed in a meeting, sent to every client.
 type MeetingChangedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	Meeting *Meeting `json:"meeting,omitzero"`
@@ -12020,6 +12422,9 @@ type MeetingChangedNotification struct {
 
 // meetings/list: a page of this machine's meetings, newest first.
 type MeetingListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	// The cursor of the page before.
 	Cursor *string `json:"cursor,omitzero"`
 
@@ -12061,6 +12466,9 @@ type MeetingRead struct {
 
 // A meeting, by its id.
 type MeetingRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 }
 
@@ -12097,6 +12505,9 @@ type MeetingSegmentsPage struct {
 
 // meetings/segments: the segments after a seq.
 type MeetingSegmentsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	// 0 for the first.
@@ -12108,6 +12519,9 @@ type MeetingSegmentsRequest struct {
 
 // meetings/setActionItem: a person's new or changed action item. Each field it changes is then the person's (editedByPerson).
 type MeetingSetActionItemRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	Item MeetingActionItem `json:"item"`
@@ -12121,6 +12535,9 @@ type MeetingSetActionItemRequest struct {
 
 // meetings/setNotes: a person's notes. Refused (changedElsewhere) when the notes moved past baseRevision.
 type MeetingSetNotesRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	Markdown string `json:"markdown"`
@@ -12131,6 +12548,9 @@ type MeetingSetNotesRequest struct {
 
 // meetings/setSpeaker: a name for a voice, for the whole meeting.
 type MeetingSetSpeakerRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	// The voice's stream.
@@ -12145,6 +12565,9 @@ type MeetingSetSpeakerRequest struct {
 
 // meetings/setState: listen, pause or end. An ended meeting does not start again.
 type MeetingSetStateRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	MeetingID UUID `json:"meetingID"`
 
 	State MeetingState `json:"state"`
@@ -12161,6 +12584,9 @@ type MeetingSpeaker struct {
 
 // meetings/start: a new meeting, with a new session in the folder for its agent.
 type MeetingStartRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	// At most 200 characters; "Meeting" and the time when absent.
@@ -12234,6 +12660,9 @@ type MessagesConversationsAll struct {
 
 // messages/conversationsAll (#5571): the conversations of the caller's machines in one call. limit is 1 to 100, 20 when not said; it bounds the page, not each machine, and a cursor goes with the same limit. unread: only the conversations with unread messages.
 type MessagesConversationsAllRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Unread *bool `json:"unread,omitzero"`
 
 	Limit *int64 `json:"limit,omitzero"`
@@ -12244,6 +12673,9 @@ type MessagesConversationsAllRequest struct {
 
 // messages/conversations (#4343): the conversations of every folder's messaging connectors on this machine, or of one folder's. limit is 1 to 100, 20 when not said; cursor is the last page's. unread: only the conversations with unread messages.
 type MessagesConversationsRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 
 	Cursor *string `json:"cursor,omitzero"`
@@ -12264,6 +12696,9 @@ type MessagesError struct {
 
 // messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or of every folder's when folder is absent.
 type MessagesMarkAllReadRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 }
 
@@ -12302,6 +12737,9 @@ type MessagesRead struct {
 
 // messages/read (#4343): a conversation from messages/conversations, by its server, folder and id. cursor is the last page's; thread: only that thread's messages; limit is 1 to 100, 20 when not said.
 type MessagesReadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Server string `json:"server"`
 
 	Folder string `json:"folder"`
@@ -12328,6 +12766,9 @@ type MessagesReplied struct {
 
 // messages/reply (#4345): the person's own reply, from the Messages page, to a conversation from messages/conversations, by its server, folder and id; thread: the thread to answer in (absent: the conversation itself). The connector's reply tool sends it, as the connector's replyAs says.
 type MessagesReplyRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Server string `json:"server"`
 
 	Folder string `json:"folder"`
@@ -12516,6 +12957,9 @@ const MoveAskerPerson MoveAsker = "person"
 
 // move/changed (#4641): how a move to another machine goes, whoever asked for it. `sent` of `total` bytes of the branch are on that machine (0 of 0 while the bundle is made); `branchSent` once they are all there and the session itself goes; `finished` once it ended, whichever way: with no `problem` the session is there and gone from here, else `problem` says why it stopped, in the person's words, and the session stays here.
 type MoveNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Machine string `json:"machine"`
@@ -12539,6 +12983,9 @@ type MoveNotification struct {
 
 // The person moving an agent (053). No target takes back the person's move that is waiting.
 type MoveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Target *MoveTarget `json:"target,omitzero"`
@@ -12573,6 +13020,9 @@ type MoveToMachineAnswer struct {
 
 // The person moving a session to another of their machines (#3790), as move_session does (#3717). `machine` is the control plane's id or name for it, and `machineName` the name the person knows it by, for the words; `folder` is an absolute path there, or, when left out, the folder of the session's project there.
 type MoveToMachineRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Machine string `json:"machine"`
@@ -12779,6 +13229,9 @@ type OTLPExport struct {
 }
 
 type OptionsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	Cwd URL `json:"cwd"`
@@ -13314,6 +13767,9 @@ type OwnedDocumentList struct {
 
 // artifacts/owned (#7995): the owned documents that a prompt in this folder can attach. The folder is a joined folder, or a linked worktree of one.
 type OwnedDocumentsAsk struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
@@ -13325,6 +13781,9 @@ const PRCostCommentTokens PRCostComment = "tokens"
 const PRCostCommentCost PRCostComment = "cost"
 
 type PagesChangedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Folders []string `json:"folders"`
@@ -13473,6 +13932,9 @@ func (v *PermissionLevel) UnmarshalJSON(b []byte) error {
 }
 
 type PermissionNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Request *PermissionRequest `json:"request,omitzero"`
@@ -13727,6 +14189,9 @@ type PersonaFile struct {
 }
 
 type PersonaFileSaveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *URL `json:"folder,omitzero"`
 
 	Origin PersonaOrigin `json:"origin"`
@@ -13793,12 +14258,18 @@ type PersonaUpdatePreviewAnswer struct {
 }
 
 type PersonasFilesRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *URL `json:"folder,omitzero"`
 
 	Origin PersonaOrigin `json:"origin"`
 }
 
 type PersonasListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
@@ -13807,24 +14278,36 @@ type PersonasManagedAnswer struct {
 }
 
 type PinArrangeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Paths []string `json:"paths"`
 }
 
 type PinArrangeSessionsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	AgentIDs []UUID `json:"agentIDs"`
 }
 
 type PinArrangeWorkflowsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowIDs []string `json:"workflowIDs"`
 }
 
 type PinHideViewRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	URI string `json:"uri"`
@@ -13839,12 +14322,18 @@ const PinKindHTML PinKind = "html"
 const PinKindView PinKind = "view"
 
 type PinPathRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Path string `json:"path"`
 }
 
 type PinReadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Path string `json:"path"`
@@ -13853,6 +14342,9 @@ type PinReadRequest struct {
 }
 
 type PinRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Path string `json:"path"`
@@ -13863,6 +14355,9 @@ type PinRequest struct {
 }
 
 type PinSessionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	AgentID UUID `json:"agentID"`
@@ -13895,6 +14390,9 @@ type PinView struct {
 }
 
 type PinWriteRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Path string `json:"path"`
@@ -13933,6 +14431,9 @@ type PinnerView struct {
 }
 
 type PinsChangedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Pins []PinView `json:"pins"`
@@ -14111,18 +14612,27 @@ type PlaneMoveRow struct {
 }
 
 type PluginApproveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Plugin URL `json:"plugin"`
 
 	Digest string `json:"digest"`
 }
 
 type PluginsList struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Plugins []FolderPlugin `json:"plugins"`
 }
 
 type PluginsListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
@@ -14182,6 +14692,9 @@ type PolicyConnectorRule struct {
 
 // policy/effective (#2957): the rules for an agent in folder, or, with no folder, outside any folder layer.
 type PolicyEffectiveRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *URL `json:"folder,omitzero"`
 }
 
@@ -14194,6 +14707,9 @@ type PolicyEnvironment struct {
 
 // policy/folder (#2957): the folder's own layer, from .agents/policy.json.
 type PolicyFolderRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 
@@ -14493,6 +15009,9 @@ type PresenceReport struct {
 
 	MayNotify *bool `json:"mayNotify,omitzero"`
 
+	// The projects (their IDs) this connection shows (#8952): a Mac connection sends the projects of its open windows. A host with project.scope/1 sends a project-scoped notification only to the connections that watch its project. A connection that names none gets every notification, as before.
+	Projects []string `json:"projects,omitzero"`
+
 	Showing *UUID `json:"showing,omitzero"`
 
 	AlsoShowing []UUID `json:"alsoShowing,omitzero"`
@@ -14529,6 +15048,9 @@ type PreviewProblemSkipped struct {
 }
 
 type PrewarmRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Why PrewarmRequestWhy `json:"why"`
@@ -14627,6 +15149,9 @@ type Project struct {
 }
 
 type ProjectAdmissionConfigure struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Limits *ProjectAdmissionLimits `json:"limits,omitzero"`
@@ -14733,6 +15258,9 @@ type ProjectPendingStart struct {
 }
 
 type ProjectPendingStartCancel struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	ID UUID `json:"id"`
@@ -14745,6 +15273,9 @@ type ProjectPendingStarts struct {
 }
 
 type ProjectPendingStartsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	After *string `json:"after,omitzero"`
@@ -14769,6 +15300,12 @@ type ProjectRepositorySet struct {
 // projects/remove (#2317): the project. Refused while a folder names it.
 type ProjectRequest struct {
 	ID string `json:"id"`
+}
+
+// The params of a project-scoped method that takes nothing else (#8952): the project it asks about.
+type ProjectScope struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
 }
 
 // One session of projects/sessions (#3276): the machine it runs on, and the session as that machine lists it, lean.
@@ -14856,6 +15393,9 @@ const PromptOriginApp PromptOrigin = "app"
 const PromptOriginAgent PromptOrigin = "agent"
 
 type PromptRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Text string `json:"text"`
@@ -15326,6 +15866,9 @@ type ReadTokenRevoke struct {
 
 // Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, applies the `patch` upload (uncommitted changes), and adds the folder as a folder. It stops, and changes nothing, when the host has changes or commits of its own.
 type ReceiveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder string `json:"folder"`
 
 	Bundle *UUID `json:"bundle,omitzero"`
@@ -15355,6 +15898,9 @@ type ReceiveSeed struct {
 
 // folders/receiveSeed (#7119): the machine gets the commits of a send from `origin`, before the send. `seed` is an id of the sender's own: its first call starts the seed, and each later one says how it stands. A folder that is there fetches its own origin, when that is the same repository; a new one is fetched beside, and folders/receive with `seed` starts the folder from it, so a seed makes no folder. `origin` holds no credential. `stop` ends the seed and drops what it got.
 type ReceiveSeedRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Seed UUID `json:"seed"`
 
 	Folder string `json:"folder"`
@@ -15379,6 +15925,9 @@ type ReceiveState struct {
 
 // Asks a host about a folder named for a transfer. `folder` may start with ~/.
 type ReceiveStateRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder string `json:"folder"`
 }
 
@@ -15418,6 +15967,9 @@ type RelayTokens struct {
 }
 
 type RememberedOptionsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	Cwd URL `json:"cwd"`
@@ -15452,6 +16004,9 @@ type RemoveResourceRequest struct {
 }
 
 type RenameRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Title string `json:"title"`
@@ -16243,6 +16798,9 @@ const RequestStateAnswered RequestState = "answered"
 const RequestStateDropped RequestState = "dropped"
 
 type RequestUpdate struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Request Request `json:"request"`
 }
 
@@ -16253,6 +16811,9 @@ type RequestWaiter struct {
 }
 
 type RequestsAnswer struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	ID UUID `json:"id"`
 
 	Answer RequestAnswer `json:"answer"`
@@ -16260,6 +16821,9 @@ type RequestsAnswer struct {
 
 // Later (#4233): until, atMac or both; until is after now.
 type RequestsDefer struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	ID UUID `json:"id"`
 
 	Until *Date `json:"until,omitzero"`
@@ -16268,12 +16832,18 @@ type RequestsDefer struct {
 }
 
 type RequestsDrop struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	ID UUID `json:"id"`
 
 	Why *RequestDroppedWhy `json:"why,omitzero"`
 }
 
 type RequestsList struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	State *RequestsListState `json:"state,omitzero"`
 
 	// Only this folder's, by URL.
@@ -16293,6 +16863,9 @@ const RequestsListStateAll RequestsListState = "all"
 
 // Bring back now (#4233).
 type RequestsUndefer struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	ID UUID `json:"id"`
 }
 
@@ -16352,6 +16925,9 @@ type ResourceState struct {
 }
 
 type ResumingNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	IsResuming bool `json:"isResuming"`
@@ -16417,6 +16993,9 @@ type RetentionState struct {
 
 // reviews/dismiss (#3330): a person's Dismiss on a pull request in the sidebar's For Review. The host keeps it, so that pull request is not listed again.
 type ReviewDismissRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	// The pull request's page, as its ReviewPull says it.
@@ -16425,6 +17004,9 @@ type ReviewDismissRequest struct {
 
 // reviews/open (#3464): a person opened a pull request's page from the sidebar's For Review. The host keeps it, so its row is drawn read on every client.
 type ReviewOpenRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	// The pull request's page, as its ReviewPull says it.
@@ -16817,6 +17399,9 @@ type SaidMatch struct {
 
 // agents/said (#1585): the sessions whose prompts or replies hold the text, any case, in one folder when folder says.
 type SaidSearchRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Text string `json:"text"`
 
 	Folder *URL `json:"folder,omitzero"`
@@ -17247,6 +17832,9 @@ type SendFacts struct {
 
 // Asks the source host about a Git repository for a transfer.
 type SendFactsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	// Measures the untracked files too, with a bound (#7121). Only the Send sheet asks.
@@ -17271,6 +17859,9 @@ type SendPack struct {
 
 // Makes what a send carries (#1123): a bundle of `branches` without the commits in `leavingOut` (the receiving host's), and with `includeChanges` a patch of the uncommitted changes, new files git does not ignore among them.
 type SendPackRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Branches []string `json:"branches"`
@@ -17424,6 +18015,9 @@ type SessionCallReply struct {
 
 // machines/sessionEnded through machine/machines, then agents/endedElsewhere (#2927): a session started from another machine has ended, so its starter's wait on agent.ended can wake. The host sends machine as the starter's machine; the control plane sends it on as the ended session's.
 type SessionEnded struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	PredecessorID *UUID `json:"predecessorID,omitzero"`
 
 	SuccessorID *UUID `json:"successorID,omitzero"`
@@ -17458,6 +18052,9 @@ const SessionLabelOwnerAgent SessionLabelOwner = "agent"
 
 // agents/moveIn (#3717): a session moving here from another of the person's machines, with move_session. `upload` is the export of its record and its transcript, sent with folders/receiveUpload; `folder` is the folder here it goes on in, where its branch was sent first. It keeps its id, labels and times, and goes on in this machine's root; its runtime reads the app's record ahead of its next prompt (`movedFrom`). `from` is the machine it leaves (the control plane writes `machine`), and the agent there that started it, when that agent stays there. With `carryOn`, it starts again here at once, as it was working when it moved.
 type SessionMoveIn struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Upload UUID `json:"upload"`
 
 	Folder string `json:"folder"`
@@ -17469,6 +18066,9 @@ type SessionMoveIn struct {
 
 // Check if the target has the session. If it does not, discard the upload so a late moveIn cannot apply it.
 type SessionMoveResolve struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Upload UUID `json:"upload"`
@@ -17592,6 +18192,9 @@ type SessionSecret struct {
 
 // secrets/sessionRemove (#3548): take one session's secret out now.
 type SessionSecretRemoveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Name string `json:"name"`
@@ -17599,6 +18202,9 @@ type SessionSecretRemoveRequest struct {
 
 // secrets/sessionSet (#3548): set a secret for one session that is not archived. The value is one line.
 type SessionSecretSetRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Name string `json:"name"`
@@ -17652,12 +18258,18 @@ type SessionWorkRef struct {
 }
 
 type SessionsListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	Cwd URL `json:"cwd"`
 }
 
 type SetCeilingRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Ceiling *Cost `json:"ceiling,omitzero"`
@@ -17667,12 +18279,18 @@ type SetCeilingRequest struct {
 
 // An agent's own answer to permission requests (#2658, FR-019); no mode follows Settings.
 type SetClientPermissionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Mode *ClientPermissionMode `json:"mode,omitzero"`
 }
 
 type SetDiskSpaceRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	DiskSpace DiskThresholds `json:"diskSpace"`
@@ -17680,6 +18298,9 @@ type SetDiskSpaceRequest struct {
 
 // policy/setFolder (#2957): writes .agents/policy.json in a stable order and approves it. A value looser than the person's own effective value is kept, and the result shows it capped.
 type SetFolderPolicyRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Rules PolicyRules `json:"rules"`
@@ -17693,12 +18314,18 @@ type SetFolderProjectRequest struct {
 }
 
 type SetHelperLimitsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Limits HelperLimits `json:"limits"`
 }
 
 type SetLabelsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Add []string `json:"add"`
@@ -17708,6 +18335,9 @@ type SetLabelsRequest struct {
 
 // Change a running agent's model level or permission mode on its own runtime (#2658): each is mapped as at its start. An Auto agent keeps its runtime.
 type SetLevelsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Levels Levels `json:"levels"`
@@ -17724,12 +18354,18 @@ type SetLimitsRequest struct {
 }
 
 type SetMutedRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Muted bool `json:"muted"`
 }
 
 type SetOptionRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	OptionID string `json:"optionID"`
@@ -17738,6 +18374,9 @@ type SetOptionRequest struct {
 }
 
 type SetPRCostCommentRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	PrCostComment PRCostComment `json:"prCostComment"`
@@ -17745,6 +18384,9 @@ type SetPRCostCommentRequest struct {
 
 // agents/setParent (#7538).
 type SetParentRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Placement SessionPlacement `json:"placement"`
@@ -17756,6 +18398,9 @@ type SetParentRequest struct {
 }
 
 type SetPinnedRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	Pinned bool `json:"pinned"`
@@ -17763,6 +18408,9 @@ type SetPinnedRequest struct {
 
 // agents/setPriority (#5847): the priority set on a session; with no priority (absent or null), the setting is cleared and the session follows its issue again ("From issue").
 type SetPriorityRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Priority *SessionPriority `json:"priority,omitzero"`
@@ -17775,6 +18423,9 @@ type SetProviderRequest struct {
 }
 
 type SetRefsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Add []SessionRefInput `json:"add,omitzero"`
@@ -17787,18 +18438,27 @@ type SetRefsRequest struct {
 }
 
 type SetSandboxRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Choice *SandboxChoice `json:"choice,omitzero"`
 }
 
 type SetUnreadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Unread bool `json:"unread"`
 }
 
 type SetWorkingHoursRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	// Absent, or hours that limit nothing, takes the setting out: 09:00-17:00, Mon-Fri. Never named.
@@ -18045,6 +18705,9 @@ type SharedReach = JSONValue
 
 // `personal/shared`'s params: none reads the person's `~/.agents`; `folder` reads that folder's `.agents` (#754), which has no per-runtime reach.
 type SharedRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *string `json:"folder,omitzero"`
 }
 
@@ -18127,6 +18790,9 @@ type SharedSnapshot struct {
 }
 
 type ShellAttachRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell *int64 `json:"shell,omitzero"`
@@ -18160,6 +18826,9 @@ type ShellAttachResponse struct {
 }
 
 type ShellInputRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell *int64 `json:"shell,omitzero"`
@@ -18186,6 +18855,9 @@ type ShellOpenResponse struct {
 }
 
 type ShellOutputNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell int64 `json:"shell"`
@@ -18196,12 +18868,18 @@ type ShellOutputNotification struct {
 }
 
 type ShellRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell *int64 `json:"shell,omitzero"`
 }
 
 type ShellResizeRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell *int64 `json:"shell,omitzero"`
@@ -18212,6 +18890,9 @@ type ShellResizeRequest struct {
 }
 
 type ShellSignalRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell *int64 `json:"shell,omitzero"`
@@ -18242,6 +18923,9 @@ type ShellStateReleased struct {
 }
 
 type ShellStateNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Shell int64 `json:"shell"`
@@ -18250,6 +18934,9 @@ type ShellStateNotification struct {
 }
 
 type ShowFileNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	File ShownFile `json:"file"`
@@ -18563,6 +19250,9 @@ type SkillAddAnswer struct {
 }
 
 type SkillAddRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	PreviewID UUID `json:"previewID"`
 
 	Destination SkillDestination `json:"destination"`
@@ -18590,6 +19280,9 @@ const SkillDestinationKindPersonal SkillDestinationKind = "personal"
 const SkillDestinationKindFolder SkillDestinationKind = "folder"
 
 type SkillNameRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 
 	Name string `json:"name"`
@@ -18646,6 +19339,9 @@ type SkillsListAnswer struct {
 }
 
 type SkillsListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Destination SkillDestination `json:"destination"`
 }
 
@@ -18700,6 +19396,9 @@ type StartOptions struct {
 }
 
 type StartRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	RuntimeID string `json:"runtimeID"`
 
 	Cwd URL `json:"cwd"`
@@ -18790,6 +19489,9 @@ type StartingPoint struct {
 }
 
 type StopBackgroundRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	ItemID string `json:"itemID"`
@@ -18981,6 +19683,9 @@ type TeamPerson struct {
 
 // workflows/trigger and workflows/fire (#2011, spec 736 FR-035): a folder or control-plane event (a server's, such as github or a channel's) or a schedule that a runs-on: workflow's trigger matched. A machine sends it to the control plane, which sends it once to one of the bot's machines. workflow is the folder's name and the workflow's id; trigger, the same words on every machine that heard it; event, the event (none for a schedule); dueAt, a schedule's due time.
 type TeamTrigger struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Workflow string `json:"workflow"`
 
 	Trigger string `json:"trigger"`
@@ -19375,6 +20080,9 @@ type TranscriptPage struct {
 }
 
 type TranscriptRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Before *int64 `json:"before,omitzero"`
@@ -19486,6 +20194,9 @@ type TurnsPage struct {
 }
 
 type TurnsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Before *int64 `json:"before,omitzero"`
@@ -19495,6 +20206,9 @@ type TurnsRequest struct {
 
 // changes/undoTurn (#3437): put the files turn `turn` (its prompt's entry) changed back as they were before it. Without confirmed, a file that changed again after the turn puts nothing back, and the result names it.
 type UndoTurnRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Turn UUID `json:"turn"`
@@ -19525,6 +20239,9 @@ type UnpushedWork struct {
 }
 
 type UnqueueRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	PromptID UUID `json:"promptID"`
@@ -20022,6 +20739,9 @@ type ViewAsk struct {
 }
 
 type ViewCallRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	ViewID UUID `json:"viewID"`
@@ -20038,6 +20758,9 @@ type ViewCallRequest struct {
 }
 
 type ViewContextRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	ViewID UUID `json:"viewID"`
@@ -20050,6 +20773,9 @@ type ViewContextRequest struct {
 }
 
 type ViewLogRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	ViewID UUID `json:"viewID"`
@@ -20070,6 +20796,9 @@ type ViewPin struct {
 }
 
 type ViewReadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	URI string `json:"uri"`
@@ -20094,6 +20823,9 @@ type ViewResource struct {
 }
 
 type ViewShowRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	AgentID UUID `json:"agentID"`
 
 	Server string `json:"server"`
@@ -20436,6 +21168,9 @@ const WeekdaySat Weekday = "sat"
 
 // work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.
 type WorkConfirmLeadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Target LeadTarget `json:"target"`
 
 	Folder URL `json:"folder"`
@@ -20673,6 +21408,9 @@ type WorkLeadRefusal struct {
 
 // work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else the folder itself) is the scope.
 type WorkLeadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Target LeadTarget `json:"target"`
 
 	Folder URL `json:"folder"`
@@ -20723,6 +21461,9 @@ type WorkReport struct {
 
 // work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and restart this issue's lead in the background. A label never makes this choice, and a start by hand needs none. target is an issue. folder is a folder on this machine: its project (else the folder) is the scope.
 type WorkSetIssueLeadAutopilotRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Target LeadTarget `json:"target"`
 
 	Folder URL `json:"folder"`
@@ -20741,6 +21482,9 @@ type WorkStartLead struct {
 
 // work/start-lead (#8105): start the target's lead, through the one reservation of the target. folder is a folder on this machine; the session starts there, and its project (else the folder) is the scope. requestId is the caller's: a retry with the same one gets the same session. start is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes one from the target. runtimeId is the runtime, Auto when none.
 type WorkStartLeadRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Target LeadTarget `json:"target"`
 
 	Folder URL `json:"folder"`
@@ -20981,6 +21725,9 @@ type WorkflowApproval struct {
 }
 
 type WorkflowApproveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -20989,6 +21736,9 @@ type WorkflowApproveRequest struct {
 }
 
 type WorkflowArchiveRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21036,6 +21786,9 @@ type WorkflowCauseTrigger struct {
 
 // workflows/claimRun (#1761, FR-034): a machine asks to run a runs-on: workflow for one trigger. The first to ask wins; the trigger is the same words on every machine that heard it.
 type WorkflowClaim struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Workflow string `json:"workflow"`
 
 	Trigger string `json:"trigger"`
@@ -21059,6 +21812,9 @@ const WorkflowDeliverSteer WorkflowDeliver = "steer"
 const WorkflowDeliverWake WorkflowDeliver = "wake"
 
 type WorkflowEnableRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21067,6 +21823,9 @@ type WorkflowEnableRequest struct {
 }
 
 type WorkflowEndBroadcastRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21105,6 +21864,9 @@ type WorkflowLimitSettings struct {
 }
 
 type WorkflowMCPClearMissedRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21121,6 +21883,9 @@ const WorkflowModeStanding WorkflowMode = "standing"
 const WorkflowModeTriggering WorkflowMode = "triggering"
 
 type WorkflowMuteRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21252,12 +22017,18 @@ type WorkflowRefusalOutsideHours struct {
 }
 
 type WorkflowRemovedNotification struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
 }
 
 type WorkflowRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21297,6 +22068,9 @@ type WorkflowSettings struct {
 }
 
 type WorkflowSettingsRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 
 	WorkflowID string `json:"workflowID"`
@@ -21323,6 +22097,9 @@ type WorkflowSettingsRequest struct {
 
 // Read forgivingly (Workflow.swift's init(from:)): a field that is missing or does not read takes its default (`isEnabled` true; false, 0, [] or absent for the rest).
 type WorkflowSummary struct {
+	// The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects.
+	Project *string `json:"project,omitzero"`
+
 	Scope *string `json:"scope,omitzero"`
 
 	Content *string `json:"content,omitzero"`
@@ -21384,7 +22161,7 @@ type WorkflowSummary struct {
 	// Where this machine's approval came from when it is another machine's of the same person (#5462), such as "Approved by you on Studio, 2026-11-14".
 	ApprovedFrom *string `json:"approvedFrom,omitzero"`
 
-	// Sessions that would match a new broadcast now. Sent for labelled workflows when the flag is on.
+	// Sessions that would match a new broadcast now. Sent for labelled workflows.
 	BroadcastReachable *int64 `json:"broadcastReachable,omitzero"`
 
 	// When the host read the broadcast status.
@@ -21451,12 +22228,18 @@ const WorkflowWhenDoneArchiveAllowed WorkflowWhenDone = "archive-allowed"
 const WorkflowWhenDoneArchive WorkflowWhenDone = "archive"
 
 type WorkflowWriteRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the record belongs to it. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	WorkflowID string `json:"workflowID"`
 
 	Content string `json:"content"`
 }
 
 type WorkflowsListRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder *URL `json:"folder,omitzero"`
 
 	Scope *string `json:"scope,omitzero"`
@@ -21488,6 +22271,9 @@ type WorktreeChoiceBranch struct {
 }
 
 type WorktreeRemovalRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Root URL `json:"root"`
 
 	Confirmed bool `json:"confirmed"`
@@ -21542,6 +22328,9 @@ type WorktreeSummary struct {
 }
 
 type WorktreesListRequest struct {
+	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
+
 	Folder URL `json:"folder"`
 }
 

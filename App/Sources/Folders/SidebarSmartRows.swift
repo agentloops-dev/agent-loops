@@ -20,60 +20,104 @@ struct SmartFold: View {
     /// by the next group they fit.
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     private var on: Set<SidebarSmartRow> { SidebarSmartRow.on(off: smartOff) }
+    /// Needs you at the top of a project window's Sessions (#8566): its cards above its rows,
+    /// and the group drawn with nothing in it, so the list does not move.
+    var cards: NeedsYouCardsView?
+    @Environment(\.paperSessionList) private var paperList
+    @Environment(\.paperNewSession) private var newSession
+    /// A session dragged over Pinned (#8738).
+    @State private var pinTargeted = false
 
     var body: some View {
         // Unread with nothing unread is still drawn while it keeps the open session.
-        if row.isShown(in: model.work, folders: folders, query: query, on: on) || keptUnread != nil {
+        if rowsWait || keptUnread != nil || cards != nil {
             fold
         }
     }
 
+    private var rowsWait: Bool { row.isShown(in: model.work, folders: folders, query: query, on: on) }
+
+    @ViewBuilder
     private var fold: some View {
         let isOpen = folds.isOpen(row)
         let open = Binding(get: { isOpen }, set: { folds.set(row, open: $0) })
+        if paperList {
+            // The header is a row and its rows follow it, with no section (#8738): the list
+            // put no rows back into a section folded by our header, and a section's own fold
+            // would draw a second chevron.
+            paperHeading(open).paperGroupRow()
+            rows(isOpen: isOpen)
+        } else {
+            Section(isExpanded: open) {
+                rows(isOpen: isOpen)
+            } header: {
+                heading(open)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rows(isOpen: Bool) -> some View {
         let agents = isOpen ? shown : []
-        return Section(isExpanded: open) {
-            if row == .pinned {
-                if isOpen { pinnedRows }
-            } else {
-                if isOpen {
-                    ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
-                        RequestListRow(request: item.request, place: place(of: item.folder))
-                    }
-                }
-                // Each under the session that started it when this group lists that too (#835).
-                ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: model.sessionParentsOn), in: .smart(row))) { item in
-                    SessionSidebarRow(agent: item.item.agent, place: place(of: item.item.agent),
-                                      tree: item.item, folds: folds)
-                }
-                if isOpen {
-                    ForEach(row.approvals(in: model.work, folders: folders, query: query), id: \.approval.id) { item in
-                        if item.approval.opensItsSubject {
-                            FailedWorkflowRow(approval: item.approval, folder: item.folder,
-                                              place: place(of: item.folder))
-                        } else {
-                            ApprovalListRow(approval: item.approval, folder: item.folder,
-                                            place: place(of: item.folder))
-                        }
-                    }
-                    ForEach(row.pulls(in: model.work, folders: folders, query: query), id: \.pull.id) { item in
-                        ReviewPullListRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
-                    }
-                    LaterRows(requests: row.laterRequests(in: model.work, folders: folders, query: query)) {
-                        place(of: $0)
-                    }
+        if row == .pinned {
+            if isOpen { pinnedRows }
+        } else {
+            if isOpen, let cards {
+                cards.waiting(rowsWait)
+            }
+            if isOpen {
+                ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
+                    RequestListRow(request: item.request, place: place(of: item.folder))
                 }
             }
-        } header: {
-            heading(open)
+            // Each under the session that started it when this group lists that too (#835).
+            ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
+                TreeSessionRow(tree: item.item, folds: folds, places: places)
+            }
+            if isOpen {
+                ForEach(row.approvals(in: model.work, folders: folders, query: query), id: \.approval.id) { item in
+                    if item.approval.opensItsSubject {
+                        FailedWorkflowRow(approval: item.approval, folder: item.folder,
+                                          place: place(of: item.folder))
+                    } else {
+                        ApprovalListRow(approval: item.approval, folder: item.folder,
+                                        place: place(of: item.folder))
+                    }
+                }
+                ForEach(row.pulls(in: model.work, folders: folders, query: query), id: \.pull.id) { item in
+                    ReviewPullListRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
+                }
+                LaterRows(requests: row.laterRequests(in: model.work, folders: folders, query: query)) {
+                    place(of: $0)
+                }
+            }
         }
     }
 
     /// The group's heading. No Approve All (#704): each is approved from its own row.
     private func heading(_ open: Binding<Bool>) -> some View {
-        SmartRowLabel(row: row, count: row.count(in: model.work, folders: folders, on: on)) {
+        // An Ask card counts in the heading; a Notice does not (#8581).
+        SmartRowLabel(row: row, count: headingCount) {
             open.wrappedValue.toggle()
         }
+    }
+
+    private var headingCount: Int {
+        row.count(in: model.work, folders: folders, on: on) + (cards?.asks(in: model) ?? 0)
+    }
+
+    /// The rail's heading (#8738): a `PaperGroupHeader` with New Session and its menu on hover.
+    /// A session dropped on Pinned is pinned.
+    private func paperHeading(_ open: Binding<Bool>) -> some View {
+        let count = headingCount
+        let start: (() -> Void)? = newSession.map { newSession in { newSession.start(nil) } }
+        return PaperGroupHeader(row.title, kind: row == .needsYou ? .needsYou : .smart, isExpanded: open,
+                                count: count > 0 ? count : nil, onNewSession: start) {
+            SmartGroupMenu(row: row, folders: folders, folds: folds)
+        }
+        .contextMenu { SmartGroupMenu(row: row, folders: folders, folds: folds) }
+        .paperRowDropTarget(row == .pinned && pinTargeted)
+        .modifier(PinDrop(isOn: row == .pinned, isTargeted: $pinTargeted))
     }
 
     /// What the row lists. Unread keeps the session opened from it (`keptInUnread`) in
@@ -370,9 +414,9 @@ private struct ReviewPullListRow: View {
         await model.dismissReview(pull, in: folder)
     }
 
-    /// Opens its Work page, else (also with Work off, #6572) its forge page, and draws it read from then on (#3464).
+    /// Opens its Work page, else its forge page, and draws it read from then on (#3464).
     private func open() {
-        if model.flags.isOn(.work), let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
+        if let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
         Task { await model.openReview(pull, in: folder) }
     }
 }

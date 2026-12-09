@@ -712,6 +712,10 @@
       "type": "object",
       "description": "builds/history (#5177): a repository (github:alexec/agents), runs made in [from, to), and the filters: a workflow's file name (ci.yml), a job, and the default branch (no branch and no pullRequests), the pull requests' runs, or one branch. timeZone (an IANA name) says the days; UTC when not said. scope is for builds/historyAll (#5232): whose machines' copies the control plane reads, as reports/value's; a machine leaves it out.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "repo": {
           "type": "string"
         },
@@ -946,6 +950,10 @@
       "type": "object",
       "description": "builds/run (#5177): a repository and a run's ci-run ref; its first attempt when attempt is not said. scope is for builds/runAll (#5232), as builds/historyAll's.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "repo": {
           "type": "string"
         },
@@ -1690,6 +1698,10 @@
       "type": "object",
       "description": "deploys/delivery (#5245): the DORA figures of each target this machine keeps deploys of, over the range (day is the last 7 days, as week), of one tier or of every tier when none is said. scope is for deploys/deliveryAll (#5496): whose machines' copies the control plane reads, as reports/value's; a machine leaves it out.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "range": {
           "$ref": "#/definitions/ReportRange"
         },
@@ -2519,6 +2531,13 @@
         },
         "mayNotify": {
           "type": "boolean"
+        },
+        "projects": {
+          "type": "array",
+          "description": "The projects (their IDs) this connection shows (#8952): a Mac connection sends the projects of its open windows. A host with project.scope/1 sends a project-scoped notification only to the connections that watch its project. A connection that names none gets every notification, as before.",
+          "items": {
+            "type": "string"
+          }
         },
         "showing": {
           "$ref": "core.schema.json#/definitions/UUID"
@@ -3803,6 +3822,10 @@
     "SetPRCostCommentRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -3819,6 +3842,10 @@
     "SetWorkingHoursRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -4612,6 +4639,10 @@
       "type": "object",
       "description": "work/confirm-lead (#8108), Confirm existing lead: make session the target's one lead, the lead it has or a session that claims it. The other claims leave the target's record; their sessions and work stay as they are. folder is a folder on this machine: its project (else the folder) is the scope.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "target": {
           "$ref": "#/definitions/LeadTarget"
         },
@@ -5104,6 +5135,10 @@
       "type": "object",
       "description": "work/lead (#8105): read one target's lead. folder is a folder on this machine: its project (else the folder itself) is the scope.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "target": {
           "$ref": "#/definitions/LeadTarget"
         },
@@ -5164,6 +5199,10 @@
       "type": "object",
       "description": "work/set-issue-lead-autopilot (#8108): the person's choice whether Autopilot may start and restart this issue's lead in the background. A label never makes this choice, and a start by hand needs none. target is an issue. folder is a folder on this machine: its project (else the folder) is the scope.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "target": {
           "$ref": "#/definitions/LeadTarget"
         },
@@ -5201,6 +5240,10 @@
       "type": "object",
       "description": "work/start-lead (#8105): start the target's lead, through the one reservation of the target. folder is a folder on this machine; the session starts there, and its project (else the folder) is the scope. requestId is the caller's: a retry with the same one gets the same session. start is the new-session form (Start lead's prompt, labels and work refs); with none, the daemon writes one from the target. runtimeId is the runtime, Auto when none.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "target": {
           "$ref": "#/definitions/LeadTarget"
         },
@@ -5633,6 +5676,10 @@
     "WorktreeRemovalRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "root": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -5762,6 +5809,10 @@
     "WorktreesListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         }

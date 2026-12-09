@@ -41,7 +41,7 @@ struct HostFoldersPicker: View {
             }
             SheetNote(text: problem)
         } actions: {
-            Button(leaveTitle) { done() }.buttonStyle(.paper).disabled(adding)
+            Button(leaveTitle) { done() }.buttonStyle(.paper).keyboardShortcut(.cancelAction).disabled(adding)
             Button(addTitle) { addTicked() }
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)

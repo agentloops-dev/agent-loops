@@ -27,6 +27,10 @@ type toolsInFlight struct {
 	shown  string // on the record: "" is thinking
 	target string // what the timer will put there
 	timer  *time.Timer
+	// gen is the newest timer's number. A timer that fired cannot be stopped, so its
+	// showTool waits for the lock beside the timers set after it; it does nothing unless
+	// its number is gen (#8912, tla/RunningTool.tla).
+	gen    uint64
 	markAt time.Time // when the record last changed between thinking and a tool
 }
 
@@ -90,18 +94,21 @@ func (l *live) settleToolLocked() {
 	if (want == "") != (t.shown == "") {
 		wait = max(wait, time.Until(t.markAt.Add(markHold)))
 	}
-	t.timer = time.AfterFunc(wait, l.d.jobFunc("runningtool timer", l.showTool))
+	t.gen++
+	gen := t.gen
+	t.timer = time.AfterFunc(wait, l.d.jobFunc("runningtool timer", func() { l.showTool(gen) }))
 }
 
-// showTool puts what has held for toolSettle on the record, while the turn runs.
-func (l *live) showTool() {
+// showTool is timer gen firing: it puts what has held for toolSettle on the record, while
+// the turn runs. A timer set since makes it do nothing: its title has not held.
+func (l *live) showTool(gen uint64) {
 	l.mu.Lock()
 	t := &l.tools
 	want := ""
 	if n := len(t.open); n > 0 {
 		want = t.open[n-1].title
 	}
-	if want != t.target || want == t.shown {
+	if gen != t.gen || want != t.target || want == t.shown {
 		l.mu.Unlock()
 		return
 	}
@@ -129,7 +136,8 @@ func (l *live) forgetTools() {
 	if l.tools.timer != nil {
 		l.tools.timer.Stop()
 	}
-	l.tools = toolsInFlight{}
+	// gen goes on, so a showTool of the last turn's timers does nothing.
+	l.tools = toolsInFlight{gen: l.tools.gen}
 	l.documentEdits = nil
 	l.mu.Unlock()
 }

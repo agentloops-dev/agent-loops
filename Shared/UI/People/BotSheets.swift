@@ -23,19 +23,22 @@ struct BotSheet: View {
     @State private var isAsking = false
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var title: String { bot.map { "\($0.name)’s group and cap" } ?? "New bot" }
+    private var title: String { bot.map { "Change \($0.name)’s group and cap" } ?? "Create a bot" }
     private var ready: Bool { (bot != nil || !trimmed.isEmpty) && !group.isEmpty && !isAsking }
 
     var body: some View {
         #if os(macOS)
-        PaperSheet(title: title) {
+        PaperSheet(title: title, note: .failure(ifAny: problem), busy: isAsking) {
             form
         } actions: {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-            Button(bot == nil ? "Create bot" : "Save") { Task { await save() } }
+                .disabled(isAsking)
+            // Failed: the choices stay and the primary says Try Again (#8755).
+            Button(problem != nil ? "Try Again" : bot == nil ? "Create bot" : "Save") { Task { await save() } }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!ready)
+                .disabled(!ready && !isAsking)
                 .buttonStyle(.paperProminent)
+                .paperBusy(isAsking, verb: "Saving…")
         }
         .frame(width: Paper.SheetWidth.narrow)
         .onAppear(perform: fill)
@@ -71,9 +74,12 @@ struct BotSheet: View {
                     .appText(.fine).foregroundStyle(.secondary)
             }
             .paperListRow()
+            #if os(iOS)
+            // On the Mac the sheet note above the foot says it (#8755).
             if let problem {
                 Text(problem).appText(.supporting).tinted(.failure).paperListRow()
             }
+            #endif
         }
         .paperForm()
     }

@@ -645,7 +645,7 @@ func (d *Daemon) summaryLocked(folder, id string, over map[string]wire.WorkflowL
 		s.HearsFor = &bot
 	}
 	s.McpTriggers = d.mcpTriggerStatuses(folder, id)
-	if isLabelled(f.wf) && d.labelledWorkflowsOn() {
+	if isLabelled(f.wf) {
 		d.setBroadcastStatuses(&s, folder, id, *f.wf.To)
 	}
 	if f.scope == "user" {
@@ -821,13 +821,18 @@ func nextDue(s wire.WorkflowSchedule, t time.Time) (time.Time, bool) {
 
 // summaries is every workflow of a folder (or all) that runs on this host, by name.
 func (d *Daemon) workflowSummaries(folder string) []wire.WorkflowSummary {
+	return d.workflowSummariesWhere(func(f string) bool { return folder == "" || f == folder })
+}
+
+// workflowSummariesWhere is workflowSummaries of the folders keep keeps.
+func (d *Daemon) workflowSummariesWhere(keep func(folder string) bool) []wire.WorkflowSummary {
 	d.workflowMu.Lock()
 	defer d.workflowMu.Unlock()
 	d.scanLocked()
 	over := d.ceilingsLocked()
 	out := []wire.WorkflowSummary{}
 	for f, ws := range d.workflowFiles {
-		if folder != "" && f != folder {
+		if !keep(f) {
 			continue
 		}
 		for id, wf := range ws {
@@ -911,13 +916,13 @@ func (d *Daemon) tellWorkflow(folder, id string) {
 	}
 	if f == nil {
 		d.workflowMu.Unlock()
-		Broadcast(d, wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: id})
+		BroadcastIn(d, projectOfFolder(folder), wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: id})
 		_, _ = d.sendFolder(folder) // a folder no longer listed has nothing to tell
 		return
 	}
 	s := d.summaryLocked(folder, id, d.ceilingsLocked())
 	d.workflowMu.Unlock()
-	Broadcast(d, wire.NotifyWorkflowChanged, s)
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyWorkflowChanged, s)
 	// What waits for an OK rides on the folder's summary and in Needs You (#1322).
 	_, _ = d.sendFolder(folder) // a folder no longer listed has nothing to tell
 }
@@ -926,7 +931,7 @@ func (d *Daemon) tellWorkflow(folder, id string) {
 func (d *Daemon) tellEveryWorkflow() {
 	folders := map[string]bool{}
 	for _, s := range d.workflowSummaries("") {
-		Broadcast(d, wire.NotifyWorkflowChanged, s)
+		BroadcastIn(d, projectOfFolderURL(s.Workflow.Folder), wire.NotifyWorkflowChanged, s)
 		folders[store.FolderPath(s.Workflow.Folder)] = true
 	}
 	for f := range folders {
@@ -1207,7 +1212,7 @@ func (d *Daemon) deleteWorkflow(r wire.WorkflowRequest) error {
 	d.workflowMu.Unlock()
 	d.unpinWorkflow(folder, r.WorkflowID)
 	d.endBroadcastsOfStoppedWorkflows() // a deleted workflow's broadcasts end (#6955)
-	Broadcast(d, wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: r.WorkflowID})
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyWorkflowRemoved, wire.WorkflowRemovedNotification{Folder: store.FolderURL(folder), WorkflowID: r.WorkflowID})
 	_, _ = d.sendFolder(folder) // a folder no longer listed has nothing to tell
 	d.tellEveryWorkflow()
 	return nil
@@ -1477,6 +1482,11 @@ func (d *Daemon) registerWorkflows() {
 		}
 		if r.WorkflowID != nil && folder != "" {
 			return d.listedWorkflow(folder, *r.WorkflowID), nil
+		}
+		// A project's list with no folder (#8955): the workflows of its folders, not the
+		// person's own, which are no project's.
+		if p := projectAsked(r.Project); p != "" && folder == "" {
+			return d.workflowSummariesWhere(func(f string) bool { return f != d.personalHome() && projectOfFolder(f) == p }), nil
 		}
 		return d.workflowSummaries(folder), nil
 	})

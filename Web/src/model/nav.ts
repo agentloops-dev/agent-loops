@@ -3,8 +3,7 @@
 // every other section is a list of pages beside the page open. A section or page only an admin can
 // use is left out for a member; the control plane still checks each call's role itself.
 import type { ActivityPage } from "../route";
-import { featuresSection, reportSections, storesID, type Section } from "./console";
-import { flagOn } from "./featureFlags";
+import { featuresSection, reportSections, type Section } from "./console";
 import { workKinds, workKindTitle, type WorkKind } from "./work";
 
 export type NavSection = "overview" | "agents" | "work" | "machines" | "workflows" | "reports" | "requests" | "people" | "status" | "settings";
@@ -16,10 +15,9 @@ export const navTitle: Record<NavSection, string> = {
   requests: "Requests", people: "People", status: "Status", settings: "Settings",
 };
 
-/** A section's title now: Work with its flag off (#6572) is the pages it still has, Docs (with its flag) and Messages. */
+/** A section's title (Work's no longer depends on a flag, #8902). */
 export function sectionTitle(section: NavSection): string {
-  if (section !== "work" || flagOn("work")) return navTitle[section];
-  return flagOn("docs") ? "Docs and Messages" : "Messages";
+  return navTitle[section];
 }
 
 /** The sections only an admin sees in the bar. */
@@ -59,22 +57,7 @@ export interface NavPage {
   under?: string;
   /** A tab of another page of the list (#6884): that page's row and title are its own. */
   tabOf?: string;
-  /** Only with this feature flag on (#6572): a page whose flag is off is in no list and opens by no address. */
-  flag?: "work" | "docs" | "store-sizes";
   draw: PageDraw;
-}
-
-/** Whether a page's feature flag, if it has one, is on. */
-export function flagged(p: NavPage): boolean {
-  return p.flag === undefined || flagOn(p.flag);
-}
-
-/** Whether an address names a page whose feature flag is off (#6572): it opens the Overview, the page's default. */
-export function hiddenPage(nav: NavSection, id: string | undefined): boolean {
-  if (nav !== "work" || id === undefined) return false;
-  const page = navPages.work.find((p) => p.id === id);
-  // An id Work does not have opens Work's own default, so it is Work's.
-  return page ? !flagged(page) : !flagOn("work");
 }
 
 const adminPage = (id: string, title: string, group: string, consoleID = id): NavPage =>
@@ -94,23 +77,23 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   // Docs and Messages first (#5267), as the window's Work group has them; were sections of their own.
   work: [
     // Goals at the top of Work (Alex, 2026-12-01, #8027); Lanes and Timeline after Issues.
-    { id: "goals", title: "Goals", group: "Work", flag: "work", draw: { kind: "goals" } },
+    { id: "goals", title: "Goals", group: "Work", draw: { kind: "goals" } },
     // The folders' docs and the docs connectors' (#3321, spec 3319); #/work/docs/<ref> is a doc's page.
-    { id: "docs", title: "Docs", group: "Work", flag: "docs", draw: { kind: "docs" } },
+    { id: "docs", title: "Docs", group: "Work", draw: { kind: "docs" } },
     // The messaging connectors' conversations (#4344), with a reply (#4345); #/work/messages/<key> is a conversation's.
     { id: "messages", title: "Messages", group: "Work", draw: { kind: "messages" } },
     ...workKinds.flatMap((k): NavPage[] => [
-      { id: k, title: workKindTitle[k], group: "Work", flag: "work", draw: { kind: "work", work: k } },
+      { id: k, title: workKindTitle[k], group: "Work", draw: { kind: "work", work: k } },
       // Next (#5691) after Issues: the ready work in one order, with the reason for each place, from forge/next.
       ...k === "issue" ? [
-        { id: "lanes", title: "Lanes", group: "Work", flag: "work", draw: { kind: "lanes" } } satisfies NavPage,
-        { id: "timeline", title: "Timeline", group: "Work", flag: "work", draw: { kind: "timeline" } } satisfies NavPage,
-        { id: "next", title: "Next", group: "Work", flag: "work", draw: { kind: "next" } } satisfies NavPage,
+        { id: "lanes", title: "Lanes", group: "Work", draw: { kind: "lanes" } } satisfies NavPage,
+        { id: "timeline", title: "Timeline", group: "Work", draw: { kind: "timeline" } } satisfies NavPage,
+        { id: "next", title: "Next", group: "Work", draw: { kind: "next" } } satisfies NavPage,
         // Autopilot activity (#8276) after Next: what Autopilot did on each run, and why; Next's summary opens it.
-        { id: "autopilot", title: "Autopilot activity", group: "Work", flag: "work", draw: { kind: "autopilot" } } satisfies NavPage,
+        { id: "autopilot", title: "Autopilot activity", group: "Work", draw: { kind: "autopilot" } } satisfies NavPage,
       ] : [],
       ...k === "release" ? [
-        { id: "deploys", title: "Deploys", group: "Work", flag: "work", draw: { kind: "deploys" } } satisfies NavPage,
+        { id: "deploys", title: "Deploys", group: "Work", draw: { kind: "deploys" } } satisfies NavPage,
       ] : [],
     ]),
   ],
@@ -123,7 +106,7 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
   ],
   reports: [
     ...reportSections.flatMap((s): NavPage[] => [
-      { id: s.id, title: s.title, group: s.group, ...s.tabOf ? { tabOf: s.tabOf } : {}, ...s.id === storesID ? { flag: "store-sizes" as const } : {}, draw: { kind: "report", section: s } },
+      { id: s.id, title: s.title, group: s.group, ...s.tabOf ? { tabOf: s.tabOf } : {}, draw: { kind: "report", section: s } },
       // Build trends (#5178, spec 5166) and the DORA figures of each environment (#5245, spec 5239 board 5) under Delivery
       // (#5280; were under Planning): #/reports/delivery/builds, #/reports/delivery/environments.
       ...s.id === "delivery" ? [
@@ -191,7 +174,7 @@ export function sectionsShown(admin: boolean | null, current: NavSection): NavSe
 
 /** The pages in a section's list: every one for an admin; a member's, and the one open. */
 export function pagesShown(section: NavSection, admin: boolean | null, open?: string, more: readonly NavPage[] = []): NavPage[] {
-  return withPages(section, more).filter((p) => flagged(p) && (admin === true || !p.admin || p.id === open));
+  return withPages(section, more).filter((p) => admin === true || !p.admin || p.id === open);
 }
 
 /** The id of the page a route names: a page under another (#5178) is that page's item. */
@@ -208,7 +191,7 @@ export function pageRoute(section: Exclude<NavSection, "overview">, p: NavPage):
 /** The page a route opens: the one named, or the section's first that this person may use. */
 export function openPage(section: NavSection, id: string | undefined, admin: boolean | null,
                          more: readonly NavPage[] = []): NavPage | undefined {
-  const list = withPages(section, more).filter(flagged);
+  const list = withPages(section, more);
   return list.find((p) => p.id === id) ?? list.find((p) => p.id === sectionHome[section])
     ?? list.find((p) => admin === true || !p.admin) ?? list[0];
 }

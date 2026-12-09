@@ -81,9 +81,15 @@ struct TurnView: View, Equatable {
     /// The accounts **Continue on** offers (#7459), by name, so a change of them draws
     /// this turn again.
     var allowanceAccounts: [String] = []
+    /// Where the turn is in the conversation, from 1, for its head's "#3 · 10:58" (#8742). Nil
+    /// while earlier turns are still to come, and then the head says the time alone.
+    var number: Int? = nil
+    /// The approved design (#8742): the head's meta line and the foot line.
+    @Environment(\.chatSharpened) private var sharpened
 
     nonisolated static func == (a: TurnView, b: TurnView) -> Bool {
         a.turn == b.turn && a.detail == b.detail && a.focusedRun == b.focusedRun && a.fetched == b.fetched
+            && a.number == b.number
             && a.fetchFailed == b.fetchFailed && a.hasEarlier == b.hasEarlier && a.isLive == b.isLive
             && a.row == b.row && a.isLastRow == b.isLastRow && a.allowanceLine == b.allowanceLine
             && a.allowanceAt == b.allowanceAt && a.allowanceCanStart == b.allowanceCanStart
@@ -136,11 +142,14 @@ struct TurnView: View, Equatable {
             if hasHead {
                 if let ask = turn.ask {
                     TranscriptRow(item: ask)
+                        .environment(\.turnHeadMeta, sharpened ? headMeta : nil)
                 }
                 if detail.showsSteps, stepCount != 0 {
                     if waiting, fetchFailed {
-                        RecordLine(detail: "These steps did not load.",
-                                   action: StripButton(title: "Retry") { Task { await fetch() } })
+                        // "Try Again" on the approved design (#8643, #8743).
+                        RecordLine(detail: sharpened ? "Failed: these steps did not load." : "These steps did not load.",
+                                   tone: sharpened ? .failure : .plain,
+                                   action: StripButton(title: sharpened ? "Try Again" : "Retry") { Task { await fetch() } })
                     } else if waiting {
                         ProgressView().controlSize(.small)
                     } else {
@@ -168,6 +177,11 @@ struct TurnView: View, Equatable {
                     }
                 }
             }
+            // How the turn ended, once it has (#8742): the live turn has none, as the Now
+            // card says what happens; a turn with no ask of the person's has no head or foot.
+            if hasFoot, read.drawsOutcome(detail) {
+                TurnFootLine(foot: TurnFoot.of(turn, steps: stepCount))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The buttons under this turn's "Its allowance ran out" line (#5919). A turn that
@@ -175,13 +189,25 @@ struct TurnView: View, Equatable {
         .environment(\.allowanceOutLine, allowanceLine)
         // A row that goes on with a reply the row before it started: the room between its blocks.
         .padding(.top, pieces.first.map(Self.continues) == true ? 10 : 0)
-        .padding(.bottom, isLastRow ? 14 : 0)
+        // Between turns `space.xxl`, under the foot's rule (#8582).
+        .padding(.bottom, isLastRow ? (hasFoot ? Paper.Space.xxl : 14) : 0)
         // Keyed on waiting too: a turn drawn from its entries becomes a stored summary when
         // the chat's history is read again (its host restarted), with its steps still open,
         // and was left a spinner that never asked for them (#1266). The first row's alone.
         .task(id: hasHead && detail.showsSteps && waiting) {
             if hasHead, detail.showsSteps, waiting { await fetch() }
         }
+    }
+
+    /// Whether this row draws the turn's foot: on the approved design, the last row of a
+    /// turn that is over and that the person asked.
+    private var hasFoot: Bool { sharpened && isLastRow && !isLive && turn.ask != nil }
+
+    /// "#3 · 10:58" under the person's message, or the time alone when the number is not known.
+    private var headMeta: String? {
+        guard case .entry(let ask)? = turn.ask else { return nil }
+        let time = ask.at.formatted(date: .omitted, time: .shortened)
+        return number.map { "#\($0) · \(time)" } ?? time
     }
 
     /// The outcome's pieces in a row, by the id they are drawn by: an item's own, so a
@@ -296,10 +322,13 @@ private extension View {
 /// A running turn's latest step, in one line, until the turn has its outcome.
 private struct LiveLine: View {
     let item: TranscriptItem
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         if case .toolRun(_, let calls) = item, let call = calls.last {
-            RecordLine(detail: call.transcriptWords(call.turnLine), tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
+            RecordLine(detail: call.transcriptWords(call.turnLine, sharpened: sharpened),
+                       tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
+                       busy: sharpened && call.isUnderway)
         } else {
             StepRow(item: item)
         }
@@ -313,10 +342,14 @@ private struct StepRow: View {
     var isFocused = false
     /// A run of calls is its last until it is clicked (#759).
     @State private var isUnrolled = false
+    /// The approved design (#8743): a run is its counts by kind, and opens to its calls.
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         Group {
             switch item {
+            case .toolRun(_, let calls) where sharpened && calls.count > 1:
+                ToolRunLines(calls: calls, isOpen: $isUnrolled, isFocused: isFocused)
             case .toolRun(_, let calls) where !isUnrolled && calls.count > 1:
                 if let last = calls.last {
                     ToolCallLine(call: last, lineText: last.turnLine, onClick: { isUnrolled = true })
@@ -342,17 +375,29 @@ private struct StepRow: View {
 private struct EntryRow: View {
     @Environment(\.chatActions) private var actions
     @Environment(\.allowanceOutLine) private var allowanceOutLine
+    /// The approved design (#8742): messages are `ChatMessage`, with the turn's meta line.
+    @Environment(\.chatSharpened) private var sharpened
+    @Environment(\.turnHeadMeta) private var headMeta
     let entry: TranscriptEntry
 
     var body: some View {
         switch entry.kind {
+        case .userMessage(let text, let blocks, let from) where sharpened && from != .app:
+            // Yours, or another agent's named over it (#560), on the approved design (#8742).
+            ChatMessage(state: .sent, from: from == .agent ? actions.fromLine(entry.sender) : nil, meta: headMeta) {
+                BlocksView(blocks: blocks.isEmpty ? [.text(text)] : blocks)
+                    // One selectable text for its words (#5155).
+                    .environment(\.selectsAcrossBlocks, true)
+            }
+            .copiesMessage(entry)
         case .userMessage(let text, let blocks, let from):
             // Not in the person's bubble when it is not the person's: words the app sent
             // the agent (a woken wait, a lease, a move, a workflow run) must not be shown
             // as though the person had typed them (FR-022, #2407).
             if from == .app {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("From the app").appText(.reading).foregroundStyle(.tertiary)
+                    // `fine` on the approved design (#8582), over the quiet prose.
+                    Text("From the app").appText(sharpened ? TextStep.fine : .reading).foregroundStyle(.tertiary)
                     BlocksView(blocks: blocks.isEmpty ? [.text(text)] : blocks)
                         // One selectable text for its words (#5155).
                         .environment(\.selectsAcrossBlocks, true)
@@ -407,7 +452,8 @@ private struct EntryRow: View {
 
         case .toolCall(let call), .toolCallUpdate(let call):
             // Reached only when something splits a run; a run is drawn by ToolRunRow.
-            RecordLine(detail: call.transcriptWords(call.line), tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
+            RecordLine(detail: call.transcriptWords(call.line, sharpened: sharpened),
+                       tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
 
         case .planUpdated(let plan):
             // One line that opens to the steps (#5033): the plan as it is now is in the top card.
@@ -490,7 +536,12 @@ private struct EntryRow: View {
             WorkReportLine(report: report)
 
         case .runtimeNote(let text):
-            RecordLine(detail: text)
+            // The head "Note" on the approved design (#8582): never yellow, never a box.
+            if sharpened {
+                RecordLine(head: "Note", detail: text)
+            } else {
+                RecordLine(detail: text)
+            }
 
         case .sandboxFailure(let record):
             SandboxFailureCard(record: record)
@@ -581,6 +632,9 @@ private struct WorkReportLine: View {
 /// the whole point of being able to see it.
 struct QueuedPromptRow: View {
     @Environment(\.chatActions) private var actions
+    /// The approved design (#8742): `ChatMessage`, dashed, "Queued · goes when the turn ends",
+    /// with Send Now, Edit and Remove in words.
+    @Environment(\.chatSharpened) private var sharpened
     let prompt: QueuedPrompt
     let agentID: UUID
     /// A turn is running and its runtime takes words mid-turn (`_session/steering`).
@@ -595,8 +649,61 @@ struct QueuedPromptRow: View {
     var body: some View {
         if let draft {
             editor(draft)
+        } else if sharpened {
+            queued
         } else {
             waiting
+        }
+    }
+
+    /// The queued prompt on the approved design (#8742).
+    private var queued: some View {
+        let acting = actions.acting(agentID)
+        let going = startNow != nil ? acting == .startNow : acting == .sendNow(prompt.id)
+        let offersSendNow = canSendNow || startNow != nil
+        let canEdit = prompt.from == .person && actions.canEditQueued(agentID)
+        let from = prompt.from == .agent ? actions.fromLine(prompt.sender) : nil
+        return ChatMessage(state: .queued, from: from, words: {
+            BlocksView(blocks: prompt.blocks)
+        }, buttons: AnyView(HStack(spacing: Paper.Space.s) {
+            if offersSendNow {
+                if going {
+                    Telling(host: actions.recipient(agentID), doing: acting?.doing)
+                } else {
+                    ChatMessageButton("Send Now",
+                                      help: startNow != nil ? HelperLimit.startNowHelp
+                                          : "Send this into the turn that is running, without waiting for it to end",
+                                      disabled: acting != nil) {
+                        Task { await send() }
+                    }
+                }
+            }
+            // The person's own words only: another agent's are theirs (#560).
+            if prompt.from == .person {
+                ChatMessageButton("Edit",
+                                  help: canEdit ? "Change the words. It keeps its place in the queue." : UpdateWords.hostNeedsUpdate,
+                                  disabled: going || !canEdit) {
+                    draft = prompt.text
+                }
+            }
+            ChatMessageButton("Remove", help: "Do not send this", disabled: going) {
+                Task { await actions.unqueue(prompt, agentID) }
+            }
+        }))
+        // One element, so the label never sits over a child's (stacked labels crash AppKit).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(from.map { "Queued, \($0): \(prompt.text)" } ?? "Queued: \(prompt.text)")
+        .accessibilityAction(named: "Send Now") {
+            guard offersSendNow, acting == nil else { return }
+            Task { await send() }
+        }
+        .accessibilityAction(named: "Edit") {
+            guard !going, canEdit else { return }
+            draft = prompt.text
+        }
+        .accessibilityAction(named: "Remove") {
+            guard !going else { return }
+            Task { await actions.unqueue(prompt, agentID) }
         }
     }
 
@@ -780,10 +887,13 @@ private struct ToolRunRow: View {
     let calls: [ToolCall]
     let isExpanded: Bool
     let toggle: () -> Void
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if isExpanded || calls.count == 1 {
+            if sharpened, calls.count > 1 {
+                ToolRunLines(calls: calls, isOpen: Binding(get: { isExpanded }, set: { _ in toggle() }))
+            } else if isExpanded || calls.count == 1 {
                 ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
                     ToolCallLine(call: call)
                 }
@@ -800,6 +910,42 @@ private extension ToolCall {
 
     func transcriptWords(_ words: String) -> String {
         transcriptFailed ? "Failed · \(words)" : words
+    }
+
+    /// On the approved design (#8743): "Failed: Run swift test · exit 1".
+    func transcriptWords(_ words: String, sharpened: Bool) -> String {
+        sharpened ? ChatLines.callLine(words, failed: transcriptFailed, exitCode: ChatLines.exitCode(self))
+            : transcriptWords(words)
+    }
+}
+
+/// A run of calls on the approved design (#8743, the chat spec #8582): one Line of its counts
+/// by kind ("Read 4 files, searched 2 times, ran 1 command") with a spinner while a call runs.
+/// It opens to its calls, indented 16. A failed call opens its run.
+private struct ToolRunLines: View {
+    let calls: [ToolCall]
+    @Binding var isOpen: Bool
+    var isFocused = false
+
+    private var failed: Bool { calls.contains(where: \.transcriptFailed) }
+    private var open: Bool { isOpen || failed }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            RecordLine(detail: ChatLines.counts(calls), oneLine: true,
+                       onClick: { isOpen = !open }, clickHelp: open ? "Hide the calls" : "Show the calls",
+                       busy: calls.contains(where: \.isUnderway))
+            if open {
+                VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                    ForEach(Array(calls.enumerated()), id: \.offset) { index, call in
+                        ToolCallLine(call: call, lineText: call.turnLine, isFocused: isFocused && index == 0)
+                    }
+                }
+                .padding(.leading, Paper.Space.l)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: isFocused, initial: true) { _, now in if now { isOpen = true } }
     }
 }
 
@@ -821,18 +967,31 @@ private struct ToolCallLine: View {
     /// What a click does instead of opening the call, where the line is standing in
     /// for a whole folded run.
     var onClick: (() -> Void)? = nil
+    /// The approved design (#8743): "Failed:" and the exit code, a spinner while it runs, a
+    /// result well of 260 and the diff's box.
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         if let onClick {
             RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
-                       onClick: onClick, clickHelp: "Show the whole run")
+                       onClick: onClick, clickHelp: "Show the whole run", busy: busy)
         } else if hasDetail {
             RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
-                       openHelp: ("Show the argument and the return", "Hide the argument and the return"),
-                       isFocused: isFocused) { detail }
+                       openHelp: sharpened ? ("Show the input and the output", "Hide the input and the output")
+                           : ("Show the argument and the return", "Hide the argument and the return"),
+                       isFocused: isFocused, busy: busy) { detail }
         } else {
-            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
+            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true, busy: busy)
         }
+    }
+
+    private var busy: Bool { sharpened && call.isUnderway }
+
+    /// The diff's Open in Changes: the Changes pane at this edit, where the chat has one.
+    private func openInChanges(_ diff: ToolCallContent.Diff) -> (@MainActor () -> Void)? {
+        guard let show = actions.showEdit else { return nil }
+        let id = call.toolCallID
+        return { show(diff, id) }
     }
 
     // MARK: The line itself
@@ -841,7 +1000,7 @@ private struct ToolCallLine: View {
     /// sentences, one line each. A title with no description behind it is usually a command
     /// line or a path, and a path that wraps to three lines is three lines of a run that
     /// reads as one call per line; the whole of it is a click away in the detail.
-    private var words: String { call.transcriptWords(lineText ?? call.line) + runsOn }
+    private var words: String { call.transcriptWords(lineText ?? call.line, sharpened: sharpened) + runsOn }
 
     /// " · running in the background", while what this call started still runs (057).
     /// The call itself came back at once; without this it reads as done.
@@ -879,11 +1038,12 @@ private struct ToolCallLine: View {
                 }
             }
 
+            // "Input" and "Output" on the approved design (#8582), not "Argument" and "Return".
             if let argument = call.rawInput {
-                exchanged("Argument", argument)
+                exchanged(sharpened ? "Input" : "Argument", argument)
             }
             if let returned = call.rawOutput {
-                exchanged("Return", returned)
+                exchanged(sharpened ? ChatLines.outputLabel(exitCode: ChatLines.exitCode(call)) : "Return", returned)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -895,6 +1055,12 @@ private struct ToolCallLine: View {
     @ViewBuilder
     private func view(for piece: ToolCallContent) -> some View {
         switch piece {
+        case .diff(let diff) where sharpened:
+            // A raised box with its head and Open in Changes, folded after 40 lines (#8582).
+            ChatDiff(diff: diff, openInChanges: openInChanges(diff))
+        case .terminal(let id) where sharpened:
+            ResultWell(label: ChatLines.outputLabel(exitCode: ChatLines.exitCode(call)),
+                       text: actions.terminalOutput(id), openTerminal: actions.openTerminal)
         case .diff(let diff):
             VStack(alignment: .trailing, spacing: 4) {
                 DiffView(diff: diff)
@@ -938,9 +1104,19 @@ private struct ToolCallLine: View {
     /// bytes — Grok sends a tool's output as a list of numbers — are read back into
     /// text here, because a page of integers is not what came back. Anything with a
     /// shape is YAML, coloured as YAML (#3569): a page of braces and quotes is hard to read.
+    @ViewBuilder
     private func exchanged(_ title: String, _ value: JSONValue) -> some View {
         let (text, structured) = Self.readable(value)
-        return VStack(alignment: .leading, spacing: 3) {
+        if sharpened {
+            // One height, 260, then it scrolls inside, with "Show all N lines" (#8582).
+            ResultWell(label: title, text: text, structured: structured)
+        } else {
+            exchangedWell(title, text: text, structured: structured)
+        }
+    }
+
+    private func exchangedWell(_ title: String, text: String, structured: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title).appText(.reading).foregroundStyle(.tertiary)
             ScrollView(.horizontal, showsIndicators: false) {
                 CodeBlockText(text: text, language: structured ? .yaml : nil)
@@ -1087,9 +1263,71 @@ private struct AllowanceOutButtons: View {
     }
 }
 
+/// The foot of a finished turn (#8742; the chat spec #8582): one `fine` `tertiary` line, an icon
+/// and the ending, the time it took, the steps and the changes, then a `rule`. Red only on a
+/// failure's words and icon, yellow only on Waiting for you; never colour alone.
+private struct TurnFootLine: View {
+    let foot: TurnFoot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.xs) {
+                Image(icon: icon)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text(ending)
+                    .foregroundStyle(tint)
+                ForEach(foot.details, id: \.self) { part in
+                    Text("· \(part)").foregroundStyle(Paper.tertiary)
+                }
+            }
+            .appText(.fine)
+            .monospacedDigit()
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            Paper.rule.frame(height: 1)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var ending: String {
+        switch foot.ending {
+        case .finished: "Finished"
+        case .stopped(let reason): StateLine.words(.stopped, reason)
+        case .failed(let reason): "Failed: " + StateLine.words(.stopped, reason).lowercasedFirst
+        case .waiting: "Waiting for you"
+        case .undone: "Undone"
+        }
+    }
+
+    private var icon: String {
+        switch foot.ending {
+        case .finished: "checkmark.circle"
+        case .stopped: "stop.circle"
+        case .failed: "xmark.circle"
+        case .waiting: "hand.raised"
+        case .undone: "arrow.uturn.backward"
+        }
+    }
+
+    private var tint: AnyShapeStyle {
+        switch foot.ending {
+        case .failed: StateTint.failure.style(or: Paper.tertiary)
+        case .waiting: StateTint.attention.style(or: Paper.tertiary)
+        default: AnyShapeStyle(Paper.tertiary)
+        }
+    }
+}
+
+private extension String {
+    /// "The runtime crashed" as the second half of "Failed: the runtime crashed".
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
 private struct StateLine: View {
     let state: AgentState
     let reason: EndedReason?
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         // The one place in the transcript a colour earns itself: something went wrong.
@@ -1097,15 +1335,19 @@ private struct StateLine: View {
     }
 
     /// A crash, and a cost or allowance limit that stopped the work: the design system says a
-    /// limit that stopped the work is a failure (#8618).
+    /// limit that stopped the work is a failure (#8618). On the approved design a cost or
+    /// allowance stop is a Strip, in orange, so its Line here is plain (#8582).
     private var isFailure: Bool {
         switch reason {
-        case .processDied, .daemonGone, .allowanceSpent, .costLimit: true
+        case .processDied, .daemonGone: true
+        case .allowanceSpent, .costLimit: !sharpened
         default: false
         }
     }
 
-    private var text: String {
+    private var text: String { Self.words(state, reason) }
+
+    static func words(_ state: AgentState, _ reason: EndedReason?) -> String {
         switch state {
         case .running: return "Working"
         case .starting: return AgentState.startingLabel

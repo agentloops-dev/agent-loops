@@ -930,6 +930,14 @@
       ]
     },
     {
+      "lucide": "list-end",
+      "group": "Actions",
+      "meaning": "Queue: goes when the turn ends",
+      "sf": [
+        "text.append"
+      ]
+    },
+    {
       "lucide": "corner-down-right",
       "group": "Actions",
       "meaning": "Reply, a thread",

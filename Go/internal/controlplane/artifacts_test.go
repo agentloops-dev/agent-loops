@@ -93,23 +93,12 @@ func TestArtifactsPutGetAndVersions(t *testing.T) {
 	}
 }
 
-func TestFolderArtifactPolicyRequiresThePersonsFlagAndEnforcesLocks(t *testing.T) {
+func TestFolderArtifactPolicyEnforcesLocks(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewFolder(t.TempDir()), controllink.NewPrivateKey())
 	_, window := p.client("Window")
 	const ref = "agents:artifact:project#notes"
 	ask := wire.ArtifactPolicyAsk{Topic: "project", ID: str("notes")}
-	if got := callError(t, window, "", "artifacts/getPolicy", ask); !strings.Contains(got, "Turn on") {
-		t.Fatalf("policy available with flag off: %s", got)
-	}
-	flag := func(on bool) {
-		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
-			Part:  wire.UserSettingsPartNameArtifactFeatures,
-			Value: json.RawMessage(map[bool]string{true: `{"artifacts":true}`, false: `{"artifacts":false}`}[on]),
-		})
-	}
-	flag(true)
-
 	kind := wire.ArtifactKindDocument
 	var made wire.ArtifactPutResult
 	must(t, json.Unmarshal(call(t, window, "", "artifacts/put", wire.ArtifactPut{Topic: "project", ID: "notes", Kind: &kind,
@@ -130,19 +119,22 @@ func TestFolderArtifactPolicyRequiresThePersonsFlagAndEnforcesLocks(t *testing.T
 	}
 	call(t, window, "", "artifacts/verify", wire.ArtifactVersionsAsk{Ref: ref})
 
-	flag(false)
+	// Artifacts are always on (#8895): an old stored "off" value changes nothing.
+	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
+		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":false}`),
+	})
 	var got wire.ArtifactGot
 	must(t, json.Unmarshal(call(t, window, "", "artifacts/get", wire.ArtifactGet{Ref: ref}), &got))
-	if got.Version.Hold != nil || got.Version.Enforcement != nil {
-		t.Fatalf("lock fields visible with flag off: %+v", got.Version)
+	if got.Version.Hold == nil || !*got.Version.Hold {
+		t.Fatalf("lock fields hidden by an old stored off value: %+v", got.Version)
 	}
 	delete := wire.ArtifactPut{Topic: ask.Topic, ID: *ask.ID, Tombstone: &hold, Parents: []string{made.Version.Digest}}
 	if got := callError(t, window, "", "artifacts/put", delete); !strings.Contains(got, "legal hold") {
-		t.Fatalf("lock enforcement with flag off: %s", got)
+		t.Fatalf("lock enforcement: %s", got)
 	}
 }
 
-func TestDeployArtifactPinsRequireTheMachineOwnersFlag(t *testing.T) {
+func TestDeployArtifactPinsResolveStoredRefs(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
 	box := p.host("DEPLOY-MAC")
@@ -163,15 +155,9 @@ func TestDeployArtifactPinsRequireTheMachineOwnersFlag(t *testing.T) {
 		must(t, err)
 		return result.(wire.DeployArtifactPins).Pins
 	}
-	if got := pins(); len(got) != 0 {
-		t.Fatalf("flag off: %+v", got)
-	}
-	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
-		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
-	})
 	if got := pins(); len(got) != 2 || got[source].ID != made.Version.Digest ||
 		deref(got[made.Version.Ref].Ref) != made.Version.Ref {
-		t.Fatalf("flag on: %+v", got)
+		t.Fatalf("pins: %+v", got)
 	}
 }
 
@@ -183,18 +169,6 @@ func TestArtifactBrowseRequiresProjectAccessAndRestoreChecksHead(t *testing.T) {
 	var project wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
 	query := wire.ArtifactListAsk{Topic: project.ID, Label: str("team"), Limit: new(int64(1))}
-	if got := callError(t, owner, "", "artifacts/list", query); !strings.Contains(got, "Turn on") {
-		t.Fatal(got)
-	}
-	for _, client := range []string{"owner", "guest"} {
-		window := owner
-		if client == "guest" {
-			window = guest.window
-		}
-		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
-			Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
-		})
-	}
 	if got := callError(t, guest.window, "", "artifacts/list", query); !strings.Contains(got, "access") {
 		t.Fatal(got)
 	}
@@ -264,12 +238,6 @@ func TestOwnedDocumentCaptureChecksTheMachineFolderAndFlag(t *testing.T) {
 		return out.(wire.ArtifactDocumentState), nil
 	}
 	if _, err := send(ask); err == nil {
-		t.Fatal("capture worked with the flag off")
-	}
-	call(t, window, "", "user/setSettings", wire.UserSettingsPart{
-		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
-	})
-	if _, err := send(ask); err == nil {
 		t.Fatal("capture worked before joining the folder")
 	}
 	raw, err := json.Marshal(wire.ProjectsJoined{Folders: []wire.JoinedFolder{{Folder: folder, Name: "workspace", Project: project.ID}}})
@@ -301,14 +269,6 @@ func TestArtifactSearchFindsHeadTextInOneProjectWithAccess(t *testing.T) {
 	var project wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
 	ask := wire.ArtifactSearchAsk{Topic: project.ID, Text: "walrus"}
-	if got := callError(t, owner, "", "artifacts/search", ask); !strings.Contains(got, "Turn on") {
-		t.Fatal(got)
-	}
-	for _, window := range []*controllink.Session{owner, guest.window} {
-		call(t, window, "", "user/setSettings", wire.UserSettingsPart{
-			Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
-		})
-	}
 	if got := callError(t, guest.window, "", "artifacts/search", ask); !strings.Contains(got, "access") {
 		t.Fatal(got)
 	}
@@ -356,9 +316,6 @@ func TestArtifactBrowseShowsAProjectOnOnePageAmongOthers(t *testing.T) {
 	_, owner := p.client("Owner")
 	var project wire.Project
 	must(t, json.Unmarshal(call(t, owner, "", "projects/set", wire.ProjectSet{Name: "Relay"}), &project))
-	call(t, owner, "", "user/setSettings", wire.UserSettingsPart{
-		Part: wire.UserSettingsPartNameArtifactFeatures, Value: json.RawMessage(`{"artifacts":true}`),
-	})
 	kind := wire.ArtifactKindDocument
 	put := func(topic, id string) {
 		t.Helper()
