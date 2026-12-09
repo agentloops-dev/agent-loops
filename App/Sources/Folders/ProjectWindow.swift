@@ -2,6 +2,11 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+    /// How often a window's session rows take their sessions' changes (#8946). None: live.
+    @Entry var sessionPace: SessionPace? = nil
+}
+
 /// The scene of a project's main window (#8729, epic #8728): one per project.
 enum ProjectWindowScene {
     /// The scene id (`AgentsApp`). Renaming it renames the saved windows.
@@ -31,11 +36,18 @@ struct ProjectWindow: View {
     @SceneStorage("projectWindow.snapshot") private var storedSnapshot = ""
     /// The rail's section on show (#8564), kept with the window (#8557).
     @SceneStorage("projectWindow.section") private var storedSection = ""
+    /// How often its rows take their sessions' changes (#8946): live while it is in front,
+    /// at most once a second behind, so 12 busy windows do not each draw every line.
+    @State private var pace: SessionPace?
 
     /// The project's folders, the one on this Mac first, in the sidebar's order: its own
     /// observed group, so a change in another project does not draw this window again (#8883).
+    /// Behind, taken at most once a second (#8946): its folders' summaries change with
+    /// each line their sessions write.
     private var group: SidebarProjects.Group? {
-        key.flatMap { model.projectGroup($0) }
+        guard let key else { return nil }
+        if let pace, !pace.isLive { return pace.value(key) { [model] in model.projectGroup(key) } }
+        return model.projectGroup(key)
     }
 
     var body: some View {
@@ -53,6 +65,7 @@ struct ProjectWindow: View {
             if state == .open, let window, let group {
                 FolderWindowColumns(window: window, summary: group.main, others: group.others, chat: chat)
                     .environment(\.windowTitleIsFixed, true)
+                    .environment(\.sessionPace, pace)
             } else if state == .offline, let snapshot {
                 ProjectWindowOffline(snapshot: snapshot)
             } else if state == .loading || state == .removed || state == .open {
@@ -99,6 +112,7 @@ struct ProjectWindow: View {
             // Where a machine's or an account's notification opens (#8735): the window last
             // opened or brought to the front.
             .onAppear {
+                if pace == nil { pace = SessionPace(work: model.work, isLive: appearsActive) }
                 if let key { model.lastProjectWindow = key }
                 // Restored with no main window, it is what connects (#8733).
                 model.keepConnected()
@@ -108,6 +122,7 @@ struct ProjectWindow: View {
                 if let key, let name { model.recentProjects.rename(key, to: name) }
             }
             .onChange(of: appearsActive) {
+                pace?.isLive = appearsActive
                 if appearsActive, let key { model.lastProjectWindow = key }
             }
             // A budget's Ask for More, when its notification opened this window (#8735).

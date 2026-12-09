@@ -9,6 +9,8 @@ import SwiftUI
 struct AgentRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    /// How often this window's rows take their sessions' changes (#8946): live in front.
+    @Environment(\.sessionPace) private var pace
     /// The agent as the list had it when it drew this row. Only its id is trusted.
     private let given: Agent
     /// A row of the Mac's sessions list rather than a card on a page: a list-sized
@@ -51,7 +53,8 @@ struct AgentRow: View {
     /// Reading the model here makes this row observe the agent itself. By id, from the
     /// model's index rather than a pass over every agent held: `agent` is read dozens of
     /// times a row (#135).
-    private var agent: Agent { model.work.agent(given.id) ?? given }
+    /// In a window that is not in front, the copy it takes at most once a second (#8946).
+    private var agent: Agent { model.work.agent(given.id, pace: pace) ?? given }
 
     /// The dimmed row's state in words, for VoiceOver (#8620).
     static let lastKnown = "last known, its machine is not answering"
