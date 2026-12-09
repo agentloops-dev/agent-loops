@@ -119,10 +119,11 @@ struct ConnectSheet: View {
                     attempt?.cancel()
                     dismiss()
                 }
+                    .keyboardShortcut(.cancelAction)
                     .buttonStyle(.paper)
                 if connecting { ProgressView().controlSize(.small) }
                 if usingCode {
-                    Button(answer == nil ? "Connect" : "Retry") { connect() }
+                    Button(answer == nil ? "Connect" : "Try Again") { connect() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
                         .buttonStyle(.paperProminent)

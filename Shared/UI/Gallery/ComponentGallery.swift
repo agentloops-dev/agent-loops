@@ -335,15 +335,17 @@ extension ComponentGallery {
     }
 
     @MainActor private static var containers: [GalleryEntry] {
-        func sheet(busy: Bool) -> some View {
-            PaperSheet(title: "Declare a resource") {
+        func sheet(busy: Bool = false, note: PaperSheetNote? = nil, primary: String = "Declare") -> some View {
+            PaperSheet(title: "Declare a resource", note: note, busy: busy) {
                 Text("A resource is something only one agent may use at a time, such as a simulator or a port.")
                     .appText(.supporting).foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if busy { SheetNote(tone: .neutral, text: "Declaring…") }
             } actions: {
-                Button("Cancel", action: nothing)
-                Button("Declare", action: nothing).buttonStyle(.paperProminent).disabled(busy)
+                Button("Cancel", action: nothing).disabled(busy)
+                Button(primary, action: nothing).buttonStyle(.paperProminent)
+                    .paperBusy(busy, verb: "Declaring…")
+            } link: {
+                AskDecline("About resources", action: nothing)
             }
         }
         return [
@@ -357,7 +359,13 @@ extension ComponentGallery {
                 .paperForm()
             },
             GalleryEntry("Sheet", "open", width: 460, height: 150) { sheet(busy: false) },
-            GalleryEntry("Sheet", "busy", width: 460, height: 180) { sheet(busy: true) },
+            GalleryEntry("Sheet", "busy", width: 460, height: 150) { sheet(busy: true) },
+            GalleryEntry("Sheet", "failed", width: 460, height: 200) {
+                sheet(note: .failure("Could not declare simulator: the machine is offline."), primary: "Try Again")
+            },
+            GalleryEntry("Sheet", "warning", width: 460, height: 200) {
+                sheet(note: .warning("An agent holds simulator now. It keeps it until it is done."), primary: "Declare Anyway")
+            },
         ]
     }
 

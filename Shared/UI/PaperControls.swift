@@ -610,17 +610,48 @@ extension View {
     }
 }
 
-/// A sheet laid out the same way every time: title, body, then Cancel / primary actions.
-struct PaperSheet<Content: View, Actions: View>: View {
+/// A sheet laid out the same way every time (#8585, #8755): the title (action + object, in
+/// sentence case), the body, a sheet note when there is one, then the foot: one link on the
+/// left, Cancel, then the primary. Give Cancel `.keyboardShortcut(.cancelAction)` (Esc and ⌘.)
+/// and the primary `.keyboardShortcut(.defaultAction)` (Return).
+///
+/// States: busy (`busy`: the body is off; the primary shows its verb with `.paperBusy`);
+/// failed (`note` with the failure tone: the body and its choices stay, the primary says
+/// Try Again); warning (`note` with the warning tone: the primary says what will happen).
+struct PaperSheet<Content: View, Actions: View, FootLink: View>: View {
     let title: String
+    /// The sheet note above the foot: why the action failed, or a warning about it.
+    var note: PaperSheetNote?
+    /// The action is running: the body takes no input until it ends.
+    var busy = false
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
+    /// The foot's one link on the left: help, Back, or a way to say not now (`AskDecline`).
+    @ViewBuilder var link: FootLink
+
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false,
+         @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions,
+         @ViewBuilder link: () -> FootLink) {
+        self.title = title
+        self.note = note
+        self.busy = busy
+        self.content = content()
+        self.actions = actions()
+        self.link = link()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.m) {
             Text(title).appText(.reading).fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
             content
-            HStack {
+                .disabled(busy)
+            if let note {
+                SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                    .paperSheetNoteWell()
+            }
+            HStack(spacing: Paper.Space.s) {
+                link
                 Spacer(minLength: 0)
                 actions
             }
@@ -628,5 +659,35 @@ struct PaperSheet<Content: View, Actions: View>: View {
             .buttonStyle(.paper)
         }
         .padding(Paper.Space.xl)
+    }
+}
+
+extension PaperSheet where FootLink == EmptyView {
+    /// A sheet with no link in its foot.
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false,
+         @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
+        self.init(title: title, note: note, busy: busy, content: content, actions: actions) { EmptyView() }
+    }
+}
+
+/// A `PaperSheet`'s note above its foot (#8755): a failure (the choices stay, the primary says
+/// Try Again) or a warning (the primary says what will happen).
+struct PaperSheetNote: Equatable, Sendable {
+    var tone: MessageTone
+    var text: String
+
+    static func failure(_ text: String) -> Self { Self(tone: .failure, text: text) }
+    static func warning(_ text: String) -> Self { Self(tone: .warning, text: text) }
+    /// A failure when there is one, else nothing.
+    static func failure(ifAny text: String?) -> Self? { text.map { Self(tone: .failure, text: $0) } }
+}
+
+private extension View {
+    /// The sheet note's well (#8585): `well`, a `rule` edge, `radius.control`.
+    func paperSheetNoteWell() -> some View {
+        padding(.horizontal, Paper.Space.s)
+            .padding(.vertical, Paper.Space.xs)
+            .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule, lineWidth: 1))
     }
 }

@@ -142,10 +142,10 @@ extension RemoteModel {
                 // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
             case .tokens, .time,
-                 .folderMCPServers, .docs, .messages, .allMachines, .projectArtifacts:
+                 .folderMCPServers, .docs, .messages, .allMachines, .projectArtifacts, .card:
                 // Tokens, Time, a folder's connectors and Docs are Mac + web (#2798,
                 // #3321): the Remote opens none of them.
-                // The Machines page comes to the Remote in #5568.
+                // The Machines page comes to the Remote in #5568. A card (#8951) is the Mac's.
                 break
             }
         }

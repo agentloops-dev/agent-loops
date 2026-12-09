@@ -1447,7 +1447,9 @@ struct PromptBar: View {
             // The field empties at once so sending feels immediate, but a prompt that
             // did not go is given back rather than lost, unless something new has been
             // typed in the meantime.
-            if !went, text.isEmpty, attachments.isEmpty {
+            // Kept in the chat as Not sent instead (#8742), with Edit to bring it back here.
+            if !went, text.isEmpty, attachments.isEmpty,
+               !(agentID.map { model.work.holdsNotSent(outgoing, to: $0) } ?? false) {
                 text = outgoing
                 attachments = going
             }

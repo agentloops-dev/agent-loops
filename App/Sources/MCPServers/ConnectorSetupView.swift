@@ -488,11 +488,11 @@ private struct SlotCard: View {
                 }
                 if !slot.isFromProject { skip }
             case .failed:
-                Button("Retry") { act(.tryAgain) }.buttonStyle(.paper)
+                Button("Try Again") { act(.tryAgain) }.buttonStyle(.paper)
             case .refused:
                 Button(ConnectorSetupWords.grantButton(setup)) { act(.open(ConnectorSetupWords.grantURL(setup))) }
                     .buttonStyle(.paper)
-                Button("Retry") { act(.tryAgain) }.buttonStyle(.paper)
+                Button("Try Again") { act(.tryAgain) }.buttonStyle(.paper)
             case .skipped where slot.slot == .messaging && (slot.servers ?? []).isEmpty:
                 // None, with no connector yet (#1787): the ways to add one.
                 Button("Slack\u{2026}") { act(.search(ConnectorSetupWords.Messaging.slackSearch)) }.buttonStyle(.paper)

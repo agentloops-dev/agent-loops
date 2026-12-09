@@ -141,19 +141,14 @@ struct ProjectSettingsSheet: View {
         return pane
     }
 
+    /// The approved design (#8753), behind the `settings-sharpened` flag.
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
+
+    /// The project's name, as the title and the chip say it.
+    private var projectName: String { project?.name ?? summary?.name ?? ProjectWords.title }
+
     var body: some View {
-        PaperSheet(title: "Project settings") {
-            HStack(spacing: 0) {
-                rail
-                Divider()
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        } actions: {
-            Button("Done") { $leaving.leave(unsaved: unsaved) { pane = nil } }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-        }
+        sheet
         // Resizable: a range rather than a fixed size, so the sheet can be dragged big
         // enough to show a whole pane, and the panes fill what it is given (#439).
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -187,6 +182,62 @@ struct ProjectSettingsSheet: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshSnapshot() }
+        }
+    }
+
+    @ViewBuilder private var sheet: some View {
+        if sharpened {
+            sharpenedSheet
+        } else {
+            PaperSheet(title: "Project settings") {
+                HStack(spacing: 0) {
+                    rail
+                    Divider()
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            } actions: {
+                done
+            }
+        }
+    }
+
+    private var done: some View {
+        Button("Done") { $leaving.leave(unsaved: unsaved) { pane = nil } }
+            .buttonStyle(.paperProminent)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    /// The settings sheet on the approved design (#8585, section 7): the rail on the sheet's
+    /// edge, then the pane's head, the pane, and the foot with Done.
+    private var sharpenedSheet: some View {
+        HStack(spacing: 0) {
+            ProjectSettingsSharpenedRail(
+                panes: ProjectSettingsPane.rail,
+                pages: isOnMac ? ProjectSettingsPane.agentPages : [],
+                chosen: chosen,
+                waiting: { $0.page == .plugins ? waitingPlugins > 0 : waiting($0) },
+                choose: { next in if next != chosen { $leaving.leave(unsaved: unsaved) { pane = next } } })
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                ProjectSettingsSharpenedHead(project: projectName, pane: chosen.title)
+                Divider()
+                content
+                    .environment(\.settingsPaneNamedAbove, true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                Divider()
+                HStack(spacing: Paper.Space.m) {
+                    if isOnMac, let folder {
+                        Button(ProjectSettingsSharpenedWords.openInFinder) { NSWorkspace.shared.open(folder) }
+                            .paperLink()
+                    }
+                    Spacer(minLength: 0)
+                    done
+                }
+                .buttonStyle(.paper)
+                .padding(.horizontal, Paper.Space.xl)
+                .padding(.vertical, Paper.Space.m)
+            }
         }
     }
 
@@ -270,7 +321,8 @@ struct ProjectSettingsSheet: View {
             AgentConfigurationView(place: .folder(folder), snapshot: snapshot,
                                    page: Binding(get: { page }, set: { pane = ProjectSettingsPane($0) }),
                                    waiting: waitingPlugins > 0 ? [.plugins] : [],
-                                   refresh: { await refreshSnapshot() }, unsaved: $unsaved)
+                                   refresh: { await refreshSnapshot() }, unsaved: $unsaved,
+                                   listsPages: !sharpened)
         } else if chosen == .policy, let summary {
             // The project's Session capacity is the policy's, under Work at once (#8907).
             if model.sessionRefsOn {
@@ -306,10 +358,13 @@ struct ProjectSettingsSheet: View {
 struct SettingsPaneTitle: View {
     let title: String
     var note: String?
+    @Environment(\.settingsPaneNamedAbove) private var namedAbove
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).appText(.title).fontWeight(.semibold)
+            if !namedAbove {
+                Text(title).appText(.title).fontWeight(.semibold)
+            }
             if let note {
                 Text(note)
                     .appText(.fine)

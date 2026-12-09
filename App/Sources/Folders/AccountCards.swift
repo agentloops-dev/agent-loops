@@ -116,11 +116,20 @@ enum AccountCardItem: Identifiable {
 struct AccountCardView: View {
     @Environment(AppModel.self) private var model
     let item: AccountCardItem
+    /// Needs you in a project window (#8951): the card is an item of the list, picked with
+    /// ↑ ↓, and a Dismiss offers Undo there. Nil elsewhere: a card is not picked.
+    var window: FolderWindowState?
 
     var body: some View {
-        card
-            .listRowSeparator(.hidden)
-            .selectionDisabled()
+        if window != nil {
+            card
+                .listRowSeparator(.hidden)
+                .pickableCard(item.id)
+        } else {
+            card
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+        }
     }
 
     @ViewBuilder
@@ -134,7 +143,10 @@ struct AccountCardView: View {
                             answer: { approve in Task { await model.answerJoin(request, approve: approve) } })
         case .capReached(let reached):
             // A bot stopped at its cap (#2073), for an admin, beside the machines.
-            CapReachedCard(reached: reached, control: model.controlRequests, people: model.people)
+            CapReachedCard(reached: reached, control: model.controlRequests, people: model.people,
+                           dismiss: window.map { window in { model.dismissCard(.capReached(reached), in: window) } },
+                           pressed: window?.pressedCard == item.id,
+                           pressHandled: { window?.pressedCard = nil })
         case .channelLink(let request):
             // A channel identity asking to act as this person (#1762), beside the machines.
             ChannelLinkCard(request: request, people: model.people.linkPeople,

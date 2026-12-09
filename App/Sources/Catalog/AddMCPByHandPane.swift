@@ -70,6 +70,7 @@ struct AddMCPByHandPane: View {
                 .buttonStyle(.paper)
                 .disabled(verifying || !canVerify)
             Button(addLabel) { Task { await add() } }
+                .keyboardShortcut(.defaultAction)
                 .buttonStyle(.paperProminent)
                 .disabled(adding || addableID == nil || refusedBy != nil)
         }

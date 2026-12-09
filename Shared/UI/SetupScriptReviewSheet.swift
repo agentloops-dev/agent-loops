@@ -63,17 +63,7 @@ struct SetupScriptReviewSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: MachineScriptWords.reviewTitle(scripts)) {
-            if let tokenAt {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Line \(tokenAt.line) of \(tokenAt.script.file) looks like a token.")
-                        .foregroundStyle(StateTint.failure.style(or: .primary))
-                    Text("Keep it in Secrets, and read it with agents-secret.").appText(.fine).foregroundStyle(.secondary)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).stroke(Paper.lineFailure))
-            }
+        PaperSheet(title: MachineScriptWords.reviewTitle(scripts), note: note, busy: working) {
             ForEach(scripts) { script in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(MachineScriptWords.reviewLine(script, sender: sender)).appText(.fine).foregroundStyle(.secondary)
@@ -82,23 +72,30 @@ struct SetupScriptReviewSheet: View {
             }
             Text(MachineScriptWords.reviewLimit(sender: sender)).appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if let problem {
-                Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         } actions: {
-            if working { ProgressView().controlSize(.small) }
             Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
+                .disabled(working)
             if tokenAt == nil {
-                Button(action) { press() }.keyboardShortcut(.defaultAction).disabled(working).buttonStyle(.paperProminent)
+                // Failed: the scripts stay and the primary says Try Again (#8755).
+                Button(problem == nil ? action : "Try Again") { press() }.keyboardShortcut(.defaultAction)
+                    .buttonStyle(.paperProminent)
+                    .paperBusy(working, verb: "Approving…")
             } else {
                 // A token is not refused, but Return does not approve it.
-                Button("\(action) Anyway") { press() }.disabled(working)
+                Button("\(action) Anyway") { press() }
+                    .paperBusy(working, verb: "Approving…")
             }
         }
         #if os(macOS)
         .frame(width: Paper.SheetWidth.wide)
         #endif
+    }
+
+    /// A failure, else the warning about a line that looks like a token (#8755).
+    private var note: PaperSheetNote? {
+        if let problem { return .failure(problem) }
+        guard let tokenAt else { return nil }
+        return .warning("Line \(tokenAt.line) of \(tokenAt.script.file) looks like a token. Keep it in Secrets, and read it with agents-secret.")
     }
 
     private func press() {

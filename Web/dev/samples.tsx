@@ -37,6 +37,7 @@ const words: Record<string, string> = {
   info: "The draft is ready to review.", success: "Changes saved.", warning: "Storage is nearly full.",
   failure: "Could not save changes.", busy: "Saving changes…",
 };
+const sheetPrimary: Record<string, string> = { busy: "Creating…", failed: "Try Again", warning: "Replace Draft" };
 const ages: Record<string, number> = { "just now": 0, minutes: 5, hours: 2 * 60, days: 3 * 24 * 60 };
 const entries: Record<string, TranscriptEntryKind> = {
   normal: { agentMessage: { text: "The draft is ready to review." } },
@@ -103,10 +104,14 @@ export const samples: Record<string, (state: string) => ComponentChild> = {
   Sheet: (state) => (
     <dialog class="sheet" open>
       <h2>New draft</h2>
-      <div class="sheet-body"><label class="field">Name <input type="text" value="Release notes" disabled={state === "busy"} /></label></div>
+      <div class="sheet-body">
+        <label class="field">Name <input type="text" value="Release notes" disabled={state === "busy"} /></label>
+        {state === "failed" && <p class="sheet-note failure" role="alert">Could not create the draft: the machine is offline.</p>}
+        {state === "warning" && <p class="sheet-note attention" role="status">A draft named Release notes is there already.</p>}
+      </div>
       <div class="sheet-actions">
         <button disabled={state === "busy"}>Cancel</button>
-        <button class="prominent" disabled={state === "busy"}>{state === "busy" ? "Creating…" : "Create"}</button>
+        <button class="prominent" disabled={state === "busy"}>{sheetPrimary[state] ?? "Create"}</button>
       </div>
     </dialog>
   ),

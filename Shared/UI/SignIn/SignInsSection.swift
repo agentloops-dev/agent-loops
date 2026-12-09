@@ -141,7 +141,7 @@ private struct AddSignInSheet: View {
     @State private var problem: String?
     @State private var isAdding = false
 
-    private static let title = "Add a Sign-in"
+    private static let title = "Add a sign-in"
 
     var body: some View {
         #if os(iOS)
@@ -161,10 +161,10 @@ private struct AddSignInSheet: View {
             }
         }
         #else
-        PaperSheet(title: Self.title) {
+        PaperSheet(title: Self.title, note: .failure(ifAny: problem), busy: isAdding) {
             content
         } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
         }
         .frame(width: Paper.SheetWidth.narrow)
         #endif
@@ -183,8 +183,11 @@ private struct AddSignInSheet: View {
             }
         }, failed: { problem = $0 })
         .disabled(isAdding)
+        #if os(iOS)
+        // On the Mac the sheet note above the foot says it (#8755).
         if let problem {
             Text(problem).appText(.supporting).tinted(.failure).fixedSize(horizontal: false, vertical: true)
         }
+        #endif
     }
 }

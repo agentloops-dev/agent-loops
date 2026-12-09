@@ -35,7 +35,7 @@ struct RemoveMCPServerSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: "Remove \(server.name)?") {
+        PaperSheet(title: "Remove \(server.name)") {
             Text(MCPHealthWords.removes(server.name, inFolder: inFolder))
                 .appText(.fine)
                 .foregroundStyle(.secondary)
@@ -62,7 +62,7 @@ struct RemoveMCPServerSheet: View {
                 Text(failure).appText(.fine).foregroundStyle(SharedInk.warning)
             }
         } actions: {
-            Button("Cancel") { dismiss() }.buttonStyle(.paper)
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             Button("Remove") { Task { await remove() } }
                 .buttonStyle(.paperProminent)
                 .disabled(removing)

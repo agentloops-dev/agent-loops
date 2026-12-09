@@ -30,4 +30,18 @@ struct NeedsYouCardsTests {
         #expect(!NeedsYouCards.isEmpty(cards: 0, settled: 0, rowsWait: true))
         #expect(NeedsYouCards.empty == "Nothing needs you now")
     }
+
+    /// ⌘↩ never approves a join, a sign-in, a lock or a channel link (#8951).
+    @Test func commandReturnSkipsWhatNeedsACodeCompared() {
+        let pressed = NeedsYouCards.Kind.allCases.filter(\.takesCommandReturn)
+        #expect(pressed == [.capReached, .secretOffer, .achievement])
+    }
+
+    /// Delete dismisses only a Notice (#8951).
+    @Test func deleteDismissesOnlyNotices() {
+        let dismissed = NeedsYouCards.Kind.allCases.filter(\.deleteDismisses)
+        #expect(dismissed == [.capReached, .achievement])
+        #expect(NeedsYouCards.dismissed == "Dismissed.")
+        #expect(NeedsYouCards.dismissedAnnouncement == "Dismissed. Undo")
+    }
 }
