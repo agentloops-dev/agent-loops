@@ -5565,7 +5565,7 @@ final class AppModel {
     /// The session tree the pickers and the drag read, until the sessions change (#7978).
     @ObservationIgnored let parentTreeCache = ParentTreeCache()
     /// Whether New Session offers the Lead chip, worked out once for each change (#8946).
-    @ObservationIgnored lazy var draftLeadOffer = Derived { [unowned self] in offersDraftLeadNow }
+    @ObservationIgnored lazy var draftLeadOffer = Derived { [weak self] in self?.offersDraftLeadNow ?? false }
     /// The session the Move Under Lead… sheet is open for (#7539).
     var movingUnderLead: UUID?
     /// The session whose Edit Work Refs sheet is open (#7938).

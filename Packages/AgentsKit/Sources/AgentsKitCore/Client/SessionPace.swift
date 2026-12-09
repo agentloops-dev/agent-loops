@@ -68,11 +68,12 @@ public final class SessionPace {
                                          isGone: @escaping (Any) -> Bool) -> Value {
         let key = AnyHashable(key)
         if let cell = cells[key], let value = cell.value as? Value { return value }
-        let cell = Cell(read(), read: read, same: { ($0 as? Value) == ($1 as? Value) },
+        let first = read()
+        let cell = Cell(first, read: read, same: { ($0 as? Value) == ($1 as? Value) },
                         isGone: isGone)
         cells[key] = cell
         watch(key)
-        return cell.value as! Value
+        return first
     }
 
     /// Takes the next change to `key`'s value in the model, once.
