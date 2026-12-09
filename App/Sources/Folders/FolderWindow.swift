@@ -751,6 +751,9 @@ private struct FolderWindowSidebar: View {
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)
+        // The rows draw the selection grey and keep their ink (#9004): without this the table's
+        // own accent fill lay over them in a focused window, black text on blue.
+        .background(SidebarHighlightOff())
         .focused($listFocused)
         .sectionListKeyboard(window, focused: $listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))

@@ -122,6 +122,8 @@ struct WelcomeView: View {
                     }
                 }
                 .listStyle(.sidebar)
+                // `PaperRow` draws its own selection grey under ink text (#9004).
+                .background(SidebarHighlightOff())
                 .scrollContentBackground(.hidden)
                 .disabled(state == .loading)
                 // A double-click or Return opens the project's window.
