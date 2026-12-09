@@ -247,19 +247,9 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		n := seen[key]
 		w, before := was[key]
 		// terminated begins deleted. A later state of the same machine raises nothing.
-		// The power keys still move on, so a change during the delete is not raised after.
-		if machineTerminated(n.state) {
-			if n.power != nil {
-				rememberPower(n, keys, key)
-			}
-			if was != nil && w.state != "failed" {
+		if raise, done := terminatedLook(was, n, w, before, keys, key); done {
+			if raise {
 				out = append(out, deleted(n))
-			}
-			continue
-		}
-		if was != nil && before && machineTerminated(w.state) {
-			if n.power != nil {
-				rememberPower(n, keys, key)
 			}
 			continue
 		}
@@ -286,6 +276,26 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		out = append(out, deleted(w))
 	}
 	return out
+}
+
+// terminatedLook is a row whose state is terminated, or one that was. It keeps the power
+// keys, so a change during the delete is not raised after, and it raises nothing once
+// deleted has begun. raise is deleted for a terminated row that is not a failed make.
+// done is false for an ordinary look (#9033).
+func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
+	if machineTerminated(n.state) {
+		if n.power != nil {
+			rememberPower(n, keys, key)
+		}
+		return was != nil && w.state != "failed", true
+	}
+	if was != nil && before && machineTerminated(w.state) {
+		if n.power != nil {
+			rememberPower(n, keys, key)
+		}
+		return false, true
+	}
+	return false, false
 }
 
 // rememberPower keeps the newest power key of n, and raises nothing.
