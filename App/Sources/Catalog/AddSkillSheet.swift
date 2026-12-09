@@ -11,9 +11,12 @@ import SwiftUI
 struct AddSkillSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// The window's folder, for "this project" (#8759).
+    @Environment(\.windowFolder) private var windowFolder
 
-    /// Where Add puts a skill. There is no choosing another place here.
-    let destination: DaemonAPI.SkillDestination
+    /// Where Add puts a skill: where the sheet was opened, or, with `settings-sharpened` on, the
+    /// project or You as Add to says (#8759).
+    @State private var destination: DaemonAPI.SkillDestination
     /// The runtimes the reach dots are drawn for.
     let runtimes: [DaemonAPI.RuntimeName]
     /// The skills a catalogue already added where Add points, for the **added** marks. A
@@ -21,6 +24,22 @@ struct AddSkillSheet: View {
     var installed: Set<String> = []
     /// Called after a skill was added, so the page behind can read itself again.
     var onAdded: () -> Void = {}
+
+    init(destination: DaemonAPI.SkillDestination, runtimes: [DaemonAPI.RuntimeName], installed: Set<String> = [],
+         onAdded: @escaping () -> Void = {}) {
+        _destination = State(initialValue: destination)
+        self.runtimes = runtimes
+        self.installed = installed
+        self.onAdded = onAdded
+    }
+
+    /// A search is out: the first load draws the rows' shape (#8759).
+    @State private var searching = false
+    /// The folder "this project" writes to (#8759).
+    @State private var project: CatalogProject?
+
+    /// One project's Catalog (#8759).
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     @State private var query = ""
     @State private var results: [DaemonAPI.CatalogResult] = []
@@ -54,27 +73,47 @@ struct AddSkillSheet: View {
                                      self.added.insert(skill.name)
                                      self.preview = nil
                                      onAdded()
-                                 })
+                                 },
+                                 scope: $destination, project: project)
             } else {
                 searchPane
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background(Paper.ground)
-        .onAppear { added = installed }
+        .onAppear {
+            added = installed
+            project = model.catalogProject(for: destination, window: windowFolder)
+        }
+        // Another place: the preview is for where it goes, and the added marks are another place's.
+        .onChange(of: destination) {
+            added = []
+            guard let shown = preview?.result else { return }
+            Task { await open(shown) }
+        }
     }
 
     // MARK: Frame B
 
     private var searchPane: some View {
         PaperSheet(title: "Add a skill") {
-            HStack(spacing: 10) {
-                MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
-                Text(folderName.map { "Adds to \($0)" } ?? "Adds to ~/.agents").appText(.fine).foregroundStyle(.secondary)
+            if !sharpened {
+                HStack(spacing: 10) {
+                    MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
+                    Text(folderName.map { "Adds to \($0)" } ?? "Adds to ~/.agents").appText(.fine).foregroundStyle(.secondary)
+                }
             }
-            TextField("Search \(marketplace?.name ?? "skills")", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Search skills")
+            HStack(spacing: Paper.Space.s) {
+                TextField("Search \(marketplace?.name ?? "skills")", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search skills")
+                if sharpened {
+                    MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
+                }
+            }
+            if sharpened, let state = searchState {
+                CatalogSearchState(kind: .skill, state: state, tryAgain: { Task { await search(query) } })
+            } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if marketplace == nil && !marketplaces.isEmpty {
@@ -90,17 +129,24 @@ struct AddSkillSheet: View {
                     ForEach(results) { result in resultRow(result) }
                 }
             }
-            Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see what is in it before adding.")
-                .appText(.fine).foregroundStyle(.secondary)
+            }
+            if sharpened {
+                CatalogAddTo(kind: .skill, project: project, destination: $destination)
+            } else {
+                Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see what is in it before adding.")
+                    .appText(.fine).foregroundStyle(.secondary)
+            }
         } actions: {
             Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
         .task { await loadMarketplaces() }
-        .task(id: SearchKey(query: query, marketplace: marketplace?.id)) {
+        .task(id: SearchKey(query: query, marketplace: marketplace?.id, destination: destination)) {
             // A pause after the last keystroke before asking (research R1).
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
+            searching = true
             await search(query)
+            searching = false
         }
     }
 
@@ -173,6 +219,14 @@ struct AddSkillSheet: View {
 
     private func loadMarketplaces() async {
         if let answer = await model.marketplaces(.skills, for: destination) { marketplaces = answer.marketplaces }
+    }
+
+    /// The search's state in the place of the results (#8759), or nil when there is a list to show.
+    private var searchState: CatalogSearchState.State? {
+        let host: String? = if case .unreachable(let host)? = searchError { host } else { nil }
+        return CatalogSearchState.of(off: marketplace == nil && !marketplaces.isEmpty, unreachable: host,
+                                     hasOther: searchError != nil || previewError != nil || !results.isEmpty,
+                                     searching: searching, searched: searched, query: query, lists: marketplace?.format == .gitHubSkills)
     }
 
     // MARK: Words

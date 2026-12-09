@@ -504,6 +504,50 @@ func TestRetrySelectedSetupStep(t *testing.T) {
 	}
 }
 
+// #9006: a retry of the sign-in step while the installer waits for the person keeps the step
+// as it is, so the clients go on showing the sign-in cards, and the wait's next words are taken.
+// A host whose installer stopped takes the queued retry and runs the step with a new attempt.
+func TestRetryOfSignInWhileItWaitsKeepsTheCards(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	id := wire.MachineSetupStepIDSignIn
+	for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou} {
+		t.Run(string(state), func(t *testing.T) {
+			t.Parallel()
+			st := newStoredSetup(now)
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			say := func(state wire.MachineSetupState, detail string, attempt int64) error {
+				_, _, err := st.report(wire.MachineSetupReport{Step: id, State: state, Detail: &detail, Attempt: &attempt}, now)
+				return err
+			}
+			must(t, say(wire.MachineSetupStateRunning, "Looking for keys in Secrets: Claude", 1))
+			must(t, say(state, "Waiting for you: Claude", 1))
+
+			if !st.retry(id) || deref(st.retryNext()) != id {
+				t.Fatalf("the retry was not queued: %+v", st.step(id))
+			}
+			rows := st.wire(now, nil).Steps
+			row := rows[slices.IndexFunc(rows, func(r wire.MachineSetupStep) bool { return r.ID == id })]
+			if row.State != state || deref(row.Detail) != "Waiting for you: Claude" || deref(row.RetryQueued) {
+				t.Fatalf("the retry changed what the clients show: %+v", row)
+			}
+
+			// The wait goes on in the installer, at its own attempt.
+			must(t, say(wire.MachineSetupStateNeedsYou, "Waiting for you: Claude, Codex", 1))
+			if step := st.step(id); step.State != wire.MachineSetupStateNeedsYou || step.Detail != "Waiting for you: Claude, Codex" {
+				t.Fatalf("the wait's report was refused: %+v", step)
+			}
+
+			// An installer that stopped: the host runs the step again, as RetryStep does.
+			must(t, say(wire.MachineSetupStateRunning, "Trying again", 2))
+			must(t, say(wire.MachineSetupStateDone, "Claude signed in", 2))
+			if step := st.step(id); step.State != wire.MachineSetupStateDone || step.Retry || deref(st.retryNext()) == id {
+				t.Fatalf("the retry did not end: %+v", step)
+			}
+		})
+	}
+}
+
 func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())

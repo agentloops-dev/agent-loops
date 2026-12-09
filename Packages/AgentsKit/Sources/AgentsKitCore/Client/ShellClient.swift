@@ -30,6 +30,8 @@ public final class ShellClient {
     /// The folder this shell was started in, once attached. An agent that has moved since
     /// (053) works somewhere else, and the pane says so.
     public private(set) var folder: URL?
+    /// The shell's name (zsh, bash, fish), once attached, when the host says (#9029).
+    @ObservationIgnored public private(set) var program: String?
 
     /// What the program in it calls it (OSC 0/2), for the tab; nil until one says.
     /// Set by the screen's emulator, which is where the bytes are read (#401).
@@ -130,6 +132,7 @@ public final class ShellClient {
             if startedAt != response.startedAt { beginStream() }
             dropped = response.dropped
             folder = response.folder
+            program = response.program
             isAttached = true
             lost = false
             problem = nil
@@ -289,6 +292,7 @@ public final class ShellClient {
             beginStream()
             dropped = 0
             folder = response.folder
+            program = response.program
             isAttached = true
             lost = false
             problem = nil

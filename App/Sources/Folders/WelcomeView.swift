@@ -23,10 +23,10 @@ struct WelcomeView: View {
     @FocusState private var searching: Bool
 
     private var allRows: [WelcomeWindow.Row] {
-        let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
-        return WelcomeWindow.rows(groups, projectName: { model.projectNames.name(of: $0) },
-                                  hostLabel: { model.hosts.label($0) },
-                                  isOffline: { model.hosts.isOffline($0) })
+        WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
+                           projectName: { model.projectNames.name(of: $0) },
+                           hostLabel: { model.hosts.label($0) },
+                           isOffline: { model.hosts.isOffline($0) })
     }
 
     var body: some View {
@@ -110,7 +110,8 @@ struct WelcomeView: View {
                             ForEach(shown) { row in
                                 PaperRow(row.title, detail: row.detail,
                                          availability: row.offline.map { .offline(machine: $0) } ?? .available,
-                                         icon: "folder", time: row.offline == nil ? WorkLook.ageWords(Date().timeIntervalSince(row.lastActive)) : nil)
+                                         icon: "folder",
+                                         time: row.offline == nil ? row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) } : nil)
                                     .paperRowSelected(selection == row.key)
                                     .tag(row.key)
                                     .listRowInsets(EdgeInsets())

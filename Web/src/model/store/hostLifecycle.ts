@@ -10,7 +10,7 @@ import { Capability } from "../../protocol/capabilities.generated";
 import { markOnce } from "../marks";
 import type { Store } from "../store";
 import { pruneSidebarPins } from "../machinesGroup";
-import { mergeHostRows, noteHost } from "../hostNotes";
+import { hostSeq, isOlder, mergeHostRows, noteHost } from "../hostNotes";
 import { pruneFolderKeys, searchShown, byAsked, machineRows } from "./shared";
 
 export const hostLifecycleMethods = {
@@ -50,16 +50,19 @@ export const hostLifecycleMethods = {
    * it (the control plane says it twice per connect). A control plane naming no host loads all (#170).
    */
   hostChanged(this: Store, params: unknown): void {
-    const said = params as { host?: unknown; state?: unknown; workspace?: MachineWorkspace } | null;
+    const said = params as { host?: unknown; state?: unknown; workspace?: MachineWorkspace; seq?: unknown; seqFrom?: unknown } | null;
     const host = said?.host;
     if (typeof host !== "string") {
       void this.load();
       return;
     }
+    // A note older than the row's count (#9035) changes nothing: a newer one shows already.
+    const seq = hostSeq(said);
+    if (isOlder(seq, this.hostNotes.get(host)?.seq)) return;
     // Its state and workspace as said, at once: a workspace's start shows its steps as they come (#691).
     // Counted first, so a list already out does not put this note's older row back (#8205).
     if (typeof said?.state === "string") {
-      this.hostNoteGeneration = noteHost(this.hostNotes, this.hostNoteGeneration, host, said.state);
+      this.hostNoteGeneration = noteHost(this.hostNotes, this.hostNoteGeneration, host, said.state, seq);
       if (said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace });
     }
     clearTimeout(this.settling.get(host));

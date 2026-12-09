@@ -300,7 +300,7 @@ func (d *Daemon) folderPaths() []string {
 		add(f)
 	}
 	for _, f := range d.Store.AgentFolders() {
-		if !archived[f] && !seen[f] {
+		if !archived[f] && !seen[f] && !isSessionCheckout(f) {
 			// As summary names a folder with no record: its links resolved.
 			add(store.FolderPath(store.FolderURL(f)))
 		}
@@ -348,7 +348,9 @@ func (d *Daemon) foldersWhere(includeArchived bool, keep func(folder string) boo
 		folders[f] = true
 	}
 	for _, f := range d.Store.AgentFolders() {
-		folders[f] = true
+		if !folders[f] && !isSessionCheckout(f) {
+			folders[f] = true
+		}
 	}
 	var out []wire.FolderSummary
 	for f := range folders {
@@ -381,8 +383,8 @@ func (d *Daemon) foldersWhere(includeArchived bool, keep func(folder string) boo
 
 // folderSummary is one folder's summary, built from its own record and agents alone:
 // dress and markHelperLimits run once for it, not once for every folder as folders(true)
-// would, to throw away all but one (#4504, #4506). False when the folder is tracked by
-// neither a record nor an agent.
+// would, to throw away all but one (#4504, #4506). An unregistered session checkout
+// has no summary, even when it has agents.
 func (d *Daemon) folderSummary(folder string) (wire.FolderSummary, bool) {
 	var record wire.Folder
 	found := false
@@ -392,6 +394,9 @@ func (d *Daemon) folderSummary(folder string) (wire.FolderSummary, bool) {
 			found = true
 			break
 		}
+	}
+	if !found && isSessionCheckout(folder) {
+		return wire.FolderSummary{}, false
 	}
 	agents := d.Store.LiveAgentsIn(folder)
 	archived := d.Store.ArchivedIn(folder)

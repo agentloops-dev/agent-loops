@@ -145,6 +145,9 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(there, "notes.txt")); string(b) != "not committed\n" {
 		t.Fatalf("notes.txt there: %q", b)
 	}
+	if _, i, _ := d.folderRecord(there); i >= 0 || !isSessionCheckout(there) {
+		t.Fatal("the send did not prepare a session-only checkout")
+	}
 	if left, _ := os.ReadDir(d.outgoingFolder()); len(left) != 0 {
 		t.Fatalf("left in Outgoing: %v", left)
 	}
