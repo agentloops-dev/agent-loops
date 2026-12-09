@@ -53,6 +53,9 @@ type machinePower struct {
 	// When the class was last set: a list from before it says what was.
 	At      time.Time                 `json:"at"`
 	Changes []wire.MachinePowerChange `json:"changes,omitempty"`
+	// A command has counted a change, but the provider might still list the old state.
+	// The deadline lets lists recover the state if the control plane stops mid-command.
+	PendingUntil *time.Time `json:"pendingUntil,omitempty"`
 }
 
 // powerClass is whether a provider's state is up (1), down (-1) or neither (0). The words
@@ -78,6 +81,7 @@ func (r *powerRecord) see(workspace string, c int, at time.Time) *wire.MachinePo
 		return nil
 	}
 	m.Class, m.At = c, at
+	m.PendingUntil = nil
 	var added *wire.MachinePowerChange
 	if known {
 		t := "started"
@@ -94,6 +98,17 @@ func (r *powerRecord) see(workspace string, c int, at time.Time) *wire.MachinePo
 	}
 	r.Machines[workspace] = m
 	return added
+}
+
+func (r *powerRecord) observe(workspace string, c int, at time.Time) *wire.MachinePowerChange {
+	if r.Machines[workspace].ignoresList(at) {
+		return nil
+	}
+	return r.see(workspace, c, at)
+}
+
+func (m machinePower) ignoresList(at time.Time) bool {
+	return at.Before(m.At) || (m.PendingUntil != nil && at.Before(*m.PendingUntil))
 }
 
 // powerUpdate reads the provider's record, applies change to it and writes it when it
@@ -151,10 +166,10 @@ func (p *Providers) seePower(provider string, listed []MachineInfo, at time.Time
 		seen := map[string]bool{}
 		for _, w := range listed {
 			seen[w.ID] = true
-			r.see(w.ID, powerClass(w.State), at)
+			r.observe(w.ID, powerClass(w.State), at)
 		}
-		for id := range r.Machines {
-			if !seen[id] {
+		for id, m := range r.Machines {
+			if !seen[id] && !m.ignoresList(at) {
 				delete(r.Machines, id)
 			}
 		}
@@ -173,12 +188,17 @@ func (p *Providers) callPower(provider, workspace string, c int) int64 {
 	before, listedAt := p.listedStateAt(provider, workspace)
 	now := time.Now()
 	err := p.powerUpdate(provider, func(r *powerRecord) bool {
+		made = 0
 		out := false
 		if before != "" {
-			out = r.see(workspace, powerClass(before), listedAt) != nil
+			out = r.observe(workspace, powerClass(before), listedAt) != nil
 		}
 		if added := r.see(workspace, c, now); added != nil {
 			made, out = added.Key, true
+			m := r.Machines[workspace]
+			deadline := now.Add(p.timing.Calls.Long)
+			m.PendingUntil = &deadline
+			r.Machines[workspace] = m
 		}
 		return out
 	})
@@ -189,28 +209,32 @@ func (p *Providers) callPower(provider, workspace string, c int) int64 {
 	return made
 }
 
-// unseePower takes back a call's change that the provider refused: the machine stayed as
-// it was. A change after it is left, and so is the key's count.
-func (p *Providers) unseePower(provider, workspace string, key int64) {
+// finishPower ends a call's transition. A list asked for during the call can still say
+// what was. When the provider refused the call, take back its change and keep its key used.
+func (p *Providers) finishPower(provider, workspace string, key int64, refused bool) {
 	if key == 0 {
 		return
 	}
+	at := time.Now()
 	err := p.powerUpdate(provider, func(r *powerRecord) bool {
 		m, ok := r.Machines[workspace]
 		if !ok || len(m.Changes) == 0 || m.Changes[len(m.Changes)-1].Key != key {
 			return false
 		}
-		m.Changes = m.Changes[:len(m.Changes)-1]
-		m.Class, m.At = -m.Class, time.Now()
+		if refused {
+			m.Changes = m.Changes[:len(m.Changes)-1]
+			m.Class = -m.Class
+		}
+		m.At, m.PendingUntil = at, nil
 		r.Machines[workspace] = m
 		return true
 	})
 	if err != nil {
-		p.log("workspace: could not take back the power change of " + workspace + " at " + provider + ": " + errorWords(err))
+		p.log("workspace: could not finish the power change of " + workspace + " at " + provider + ": " + errorWords(err))
 	}
 }
 
-// listedStateAt is the workspace's state in the provider's last list and when it was listed,
+// listedStateAt is the workspace's state in the provider's last list and when it was asked for,
 // or "".
 func (p *Providers) listedStateAt(provider, workspace string) (string, time.Time) {
 	p.mu.Lock()
@@ -218,7 +242,7 @@ func (p *Providers) listedStateAt(provider, workspace string) (string, time.Time
 	if l := p.listed[provider]; l != nil && l.listedAt != nil {
 		for _, w := range l.workspaces {
 			if w.ID == workspace {
-				return w.State, *l.listedAt
+				return w.State, l.observedAt
 			}
 		}
 	}

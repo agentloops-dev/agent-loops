@@ -191,6 +191,7 @@ type Config struct {
 type listed struct {
 	workspaces []MachineInfo
 	listedAt   *time.Time
+	observedAt time.Time // When the request began, for ordering power observations.
 	// False once a list has failed after a good one.
 	current bool
 	problem string
@@ -1286,7 +1287,7 @@ func (p *Providers) saveConnected(request ProviderAdd, updating bool, caller Cal
 	old := p.connections[id]
 	p.connections[id] = connection
 	p.lists++
-	p.listed[id] = &listed{workspaces: checked.Workspaces, listedAt: &now, current: true, asked: p.lists}
+	p.listed[id] = &listed{workspaces: checked.Workspaces, listedAt: &now, observedAt: now, current: true, asked: p.lists}
 	p.mu.Unlock()
 	if old != nil {
 		old.End()
@@ -1469,7 +1470,7 @@ func (p *Providers) Refresh(only string) {
 			}
 			if r.err == nil {
 				now := time.Now()
-				l = &listed{workspaces: p.leaveOutDeletedLocked(r.id, r.workspaces, now), listedAt: &now, current: true, asked: r.asked}
+				l = &listed{workspaces: p.leaveOutDeletedLocked(r.id, r.workspaces, now), listedAt: &now, observedAt: r.at, current: true, asked: r.asked}
 				seen = append(seen, result{id: r.id, workspaces: l.workspaces, at: r.at})
 			} else {
 				l.current = l.listedAt == nil
@@ -1912,11 +1913,10 @@ func (p *Providers) run(kind activityKind, host string, link WorkspaceLink, who 
 			_, err = connection.Stop(link.Workspace)
 		}
 	}
+	p.finishPower(link.Provider, link.Workspace, change, err != nil)
 	if err != nil {
 		reason := errorWords(err)
 		p.log(fmt.Sprintf("workspace: %s %s by %s: failed: %s", verb, what, who, reason))
-		// The provider refused it: the machine stayed as it was.
-		p.unseePower(link.Provider, link.Workspace, change)
 		if kind == starting {
 			p.finish(host, "Couldn’t start "+name+": "+reason)
 		} else {
