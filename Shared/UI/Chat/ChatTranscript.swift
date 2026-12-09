@@ -790,7 +790,7 @@ struct ChatTranscript: View {
         let heads = cut(rows, liveID: isWorking ? rows.last?.id : nil)
             .filter { $0.turn.ask != nil && seen.insert($0.turn.id).inserted }
             .compactMap { part in geometry.top(of: part.id).map { (id: part.id, top: $0) } }
-        if let head = TurnStep.target(heads, visibleTop: motion.visibleTop, back: back) {
+        if let head = TurnStep.target(heads, visibleTop: motion.visibleTop + motion.barInset, back: back) {
             goTo(head)
         } else if !back {
             goToEnd()
@@ -821,7 +821,9 @@ struct ChatTranscript: View {
         let pane = Double(paneHeight ?? 800)
         drawnSpan = (top - pane)...(top + pane * 2)
         geometry.anchor = (id, top)
-        scroll(to: max(geometry.slack, top - TurnStep.lead))
+        // Under the bar over the pane (the window's title bar), not behind it: the screen's
+        // top in the rows' places is under that bar (#8747).
+        scroll(to: max(geometry.slack, top - TurnStep.lead - motion.barInset))
     }
 
     /// A hand moved the pane. Up it, by any amount, is reading back: following ends at
