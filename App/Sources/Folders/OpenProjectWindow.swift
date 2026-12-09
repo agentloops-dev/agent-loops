@@ -29,12 +29,12 @@ extension AppModel {
     }
 
     /// Reads the projects' names again: their failure is the window's banner.
-    func loadOpenProjectNames() async {
+    func loadOpenProjectNames(force: Bool = false) async {
         var ids = Set(liveFolders.compactMap(\.project).filter { !$0.isEmpty })
         for recent in recentProjects.entries {
             if case .project(let id) = recent.key { ids.insert(id) }
         }
-        await projectNames.load(ids, from: controlRequests)
+        await projectNames.load(ids, from: controlRequests, force: force)
     }
 }
 
@@ -61,7 +61,7 @@ struct OpenProjectWindow: View {
                 if model.projectNames.failed, !lists.all.isEmpty {
                     PaneBanner(tone: .failure, OpenProjectList.Words.failedLine,
                                detail: OpenProjectList.Words.failedDetail) {
-                        Button(OpenProjectList.Words.tryAgain) { Task { await model.loadOpenProjectNames() } }
+                        Button(OpenProjectList.Words.tryAgain) { Task { await model.loadOpenProjectNames(force: true) } }
                             .controlSize(.small)
                     }
                 }
