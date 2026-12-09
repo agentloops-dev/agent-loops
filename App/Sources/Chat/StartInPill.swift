@@ -2,16 +2,19 @@ import AgentsKitCore
 import SwiftUI
 
 /// What a project's window gives its new session's prompt bar for **Start in** (#8746): the
-/// window, whose pick is the draft's folder, its project's folders, and whether it is narrow.
-/// Nil in a folder's own window, the main window and New Session in Background's window.
+/// window's requests, its project's folders, whether it is narrow, and what a choice does
+/// (the window's pick moves to it). Also New Session in Background's window, with
+/// `settings-sharpened` on (#8757). Nil in a folder's own window and the main window.
 struct StartInPlace: Equatable {
-    let window: FolderWindowState
+    let requests: WindowRequests
     let folders: [FolderKey]
     /// Under 860 pt (#8586): the pill drops the machine.
     let isNarrow: Bool
+    /// One choice: the draft's folder and machine move to `key`.
+    let choose: @MainActor (_ key: FolderKey) -> Void
 
     static func == (lhs: StartInPlace, rhs: StartInPlace) -> Bool {
-        lhs.window === rhs.window && lhs.folders == rhs.folders && lhs.isNarrow == rhs.isNarrow
+        lhs.requests === rhs.requests && lhs.folders == rhs.folders && lhs.isNarrow == rhs.isNarrow
     }
 }
 
@@ -65,9 +68,9 @@ struct StartInPill: View {
             .accessibilityLabel(StartIn.heading)
             .accessibilityValue("\(chosen.folder.name), \(chosen.row.machine)")
             // File ▸ Start In… (⌃⌘P).
-            .onChange(of: place.window.requests.wantsStartIn, initial: true) { _, wants in
+            .onChange(of: place.requests.wantsStartIn, initial: true) { _, wants in
                 guard wants else { return }
-                place.window.requests.wantsStartIn = false
+                place.requests.wantsStartIn = false
                 if hasMenu { isOpen = true }
             }
         }
@@ -78,14 +81,14 @@ struct StartInPill: View {
     private func choose(_ key: FolderKey) {
         isOpen = false
         guard key != current else { return }
-        place.window.pick = .folder(key)
-        place.window.requests.focusPrompt()
+        place.choose(key)
+        place.requests.focusPrompt()
     }
 
     /// Add Folder… (⇧⌘A): into this project, as File ▸ Add Folder… is in its window (#8736).
     private func addFolder() {
         isOpen = false
         // After the popover has closed: a sheet does not open over one closing.
-        Task { @MainActor in place.window.requests.folderSheet = .chooseFolder() }
+        Task { @MainActor in place.requests.folderSheet = .chooseFolder() }
     }
 }

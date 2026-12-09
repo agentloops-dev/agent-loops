@@ -527,7 +527,8 @@ struct FolderWindowColumns: View {
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
         guard window.project != nil else { return nil }
-        return StartInPlace(window: window, folders: ([summary] + others).map(\.key), isNarrow: startInNarrow)
+        return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
+                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
     }
 
     @ViewBuilder

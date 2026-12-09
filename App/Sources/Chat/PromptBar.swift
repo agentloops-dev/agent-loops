@@ -18,6 +18,8 @@ struct PromptBar: View {
     @Environment(\.windowFolder) private var windowFolder
     /// Start in (#8746): in a project's window, the new session's folder pill.
     @Environment(\.startIn) private var startIn
+    /// New Session in Background's window on the approved design (#8757): its foot's Start sends.
+    @Environment(\.backgroundStartFoot) private var backgroundStartFoot
     /// Behind, its folder's summary at most once a second (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
@@ -234,7 +236,10 @@ struct PromptBar: View {
                            folders: Binding(get: { model.draftFolders },
                                             set: { model.draftFolders = $0 }),
                            servers: Binding(get: { model.draftServers },
-                                            set: { model.draftServers = $0 }))
+                                            set: { model.draftServers = $0 }),
+                           projectFolders: reachProjectFolders,
+                           machine: model.hosts.label(folderHost),
+                           sharpened: model.flags.isOn(.settingsSharpened))
                 .paperSheet()
         }
         // Voice mode listens with its own dictation (#2445).
@@ -278,6 +283,8 @@ struct PromptBar: View {
         }
         .onAppear { prepare() }
         .onChange(of: model.availableRuntimes.map(\.id)) { prepare() }
+        // New Session in Background's foot (#8757): its Start is this bar's send.
+        .modifier(FootStart(on: footStarts, canStart: canSend, requests: requests) { send() })
         // Back in touch (#1047): choices that failed, or never came, are asked again,
         // as Try again would, rather than kept until the form is closed and opened.
         .modifier(OnReachable(reachable: hostReachable) { prepare() })
@@ -747,7 +754,7 @@ struct PromptBar: View {
                 } else {
                     sendButton
                 }
-            } else {
+            } else if !footStarts {
                 sendButton
             }
         }
@@ -926,7 +933,7 @@ struct PromptBar: View {
                     .help(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : PromptWords.stopHelp)
                     .accessibilityLabel("Stop")
                     .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : "")
-                } else {
+                } else if !footStarts {
                     Button(action: send) {
                         Group {
                             if isGoing {
@@ -1496,6 +1503,9 @@ struct PromptBar: View {
         return model.policyState?.composerReason
     }
 
+    /// The foot's Start (#8757) is the new session's send, in place of the bar's own.
+    private var footStarts: Bool { backgroundStartFoot && agent == nil }
+
     private var canSend: Bool {
         guard policyRefusal == nil else { return false }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -1667,6 +1677,13 @@ struct PromptBar: View {
                 attachments = going
             }
         }
+    }
+
+    /// Reach's Add Folder… (#8757): the project's other folders on the new session's machine,
+    /// in a project's window or New Session in Background's.
+    private var reachProjectFolders: [URL] {
+        let host = folderHost
+        return (startIn?.folders ?? []).filter { $0.host == host }.map(\.folder)
     }
 
     /// What an agent can reach beyond its own folder, said in the pill itself; the name
@@ -2008,6 +2025,25 @@ private struct ScrollingChoices<Content: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .frame(height: min(contentHeight, Self.tallest))
+    }
+}
+
+/// New Session in Background's foot (#8757): the bar says whether its Start can go, and sends
+/// when Start is pressed. Its own modifier, so the prompt bar's body stays small to type-check.
+private struct FootStart: ViewModifier {
+    let on: Bool
+    let canStart: Bool
+    let requests: WindowRequests
+    let send: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: on && canStart, initial: true) { _, can in requests.canStart = can }
+            .onChange(of: requests.wantsStart) { _, wants in
+                guard wants else { return }
+                requests.wantsStart = false
+                if on { send() }
+            }
     }
 }
 

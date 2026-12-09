@@ -29,6 +29,11 @@ final class WindowRequests {
     /// pill in a project's window, which opens its list.
     var wantsStartIn = false
 
+    /// New Session in Background's foot (#8757): Start sets it, and the prompt bar, which says
+    /// in `canStart` whether a start can go, takes it (and clears it) and sends.
+    var wantsStart = false
+    var canStart = false
+
     /// Set to put the keyboard in the sidebar's search field.
     var wantsSessionSearchFocus = false
 
@@ -159,7 +164,7 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.newWorktreeSession)
                 .disabled(keyFolder == nil || !model.draftWorktrees.canMakeNew)
                 .needsProject(needsProject)
-            Button(BackgroundStartScene.title) { openWindow(id: BackgroundStartScene.id) }
+            Button(BackgroundStartScene.title) { newBackgroundSession() }
                 .keyboardShortcut(MenuKeys.newBackgroundSession)
                 .disabled(model.foldersInListOrder.isEmpty)
                 .needsProject(needsProject)
@@ -551,6 +556,15 @@ struct AgentsCommands: Commands {
         }
     }
 
+    /// File ▸ New Session in Background (⇧⌘N): with `settings-sharpened` on, in the key
+    /// window's project (#8757); its folder pill picks only that project's folders.
+    private func newBackgroundSession() {
+        if model.flags.isOn(.settingsSharpened), let project = folderWindow?.project {
+            model.backgroundStartProject = project
+        }
+        openWindow(id: BackgroundStartScene.id)
+    }
+
     /// The project's window that Start In… (⌃⌘P, #8746) works in: the key window's, when it is
     /// a project's and the project has more than one place to start.
     private var startInWindow: FolderWindowState? {
@@ -693,7 +707,7 @@ struct AgentsCommands: Commands {
         add("New session in a worktree", MenuKeys.newWorktreeSession,
             when: folder != nil && model.draftWorktrees.canMakeNew) { newSession(inWorktree: true) }
         add(BackgroundStartScene.title, MenuKeys.newBackgroundSession, keywords: ["start", "window"],
-            when: !model.foldersInListOrder.isEmpty) { openWindow(id: BackgroundStartScene.id) }
+            when: !model.foldersInListOrder.isEmpty) { newBackgroundSession() }
         add(StartIn.menuItem, MenuKeys.startIn, keywords: ["folder", "machine", "start"],
             when: chatSharpenedOn && startInWindow != nil) { startIn() }
         add(MeetingLines.sheetTitle + "…", MenuKeys.newMeeting, keywords: ["meeting", "listen", "transcript"],
