@@ -199,21 +199,31 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 }
 
 // machinePower is whether a provider's state is up (1), down (-1) or neither (0): making,
-// failed, or a word the watcher does not know.
+// failed, terminated (that begins deleted, not a stop: #9033), or a word the watcher does
+// not know.
 func machinePower(state string) int {
 	switch strings.ToLower(strings.TrimSpace(state)) {
 	case "running", "starting", "available", "online", "active", "ready":
 		return 1
-	case "stopped", "stopping", "suspended", "shutdown", "off", "terminated", "hibernated", "deallocated", "shutoff":
+	case "stopped", "stopping", "suspended", "shutdown", "off", "hibernated", "deallocated", "shutoff":
 		return -1
 	}
 	return 0
+}
+
+// machineTerminated is a provider state of terminated: the machine is being deleted.
+// A preset that means "off" by that word maps it to stopped before the list (Compute
+// Engine). A list that still says terminated has deleted the machine (#9033).
+func machineTerminated(state string) bool {
+	return strings.EqualFold(strings.TrimSpace(state), "terminated")
 }
 
 // lifecycleChanges is what changed between two looks, each a provider's change unless the
 // caller raised it already. Nothing was there before the first look (was is nil): it raises
 // only the power changes since the keys kept with the lease. keys is each machine's last
 // power change raised: it is brought up to date, and a machine no longer listed goes.
+// A state of terminated raises deleted, with the machine's id (the same id delete_machine
+// uses), and no later look raises anything else for it: deleted is the last event (#9033).
 func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, at time.Time) []lifecycleChange {
 	var out []lifecycleChange
 	with := func(extra map[string]string) map[string]string {
@@ -223,6 +233,11 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		}
 		return m
 	}
+	deleted := func(m machineSeen) lifecycleChange {
+		return lifecycleChange{name: machineDeleted, machine: m.name, change: m.id,
+			sentence: "The machine " + m.name + " was deleted at " + m.provider + ".",
+			details:  with(map[string]string{"id": m.id, "host": m.host})}
+	}
 	for key := range keys {
 		if _, still := seen[key]; !still {
 			delete(keys, key)
@@ -231,6 +246,23 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 	for _, key := range slices.Sorted(maps.Keys(seen)) {
 		n := seen[key]
 		w, before := was[key]
+		// terminated begins deleted. A later state of the same machine raises nothing.
+		// The power keys still move on, so a change during the delete is not raised after.
+		if machineTerminated(n.state) {
+			if n.power != nil {
+				rememberPower(n, keys, key)
+			}
+			if was != nil && w.state != "failed" {
+				out = append(out, deleted(n))
+			}
+			continue
+		}
+		if was != nil && before && machineTerminated(w.state) {
+			if n.power != nil {
+				rememberPower(n, keys, key)
+			}
+			continue
+		}
 		// A make that failed never made a machine: its row is no machine.
 		if was != nil && !before && n.state != "failed" {
 			out = append(out, lifecycleChange{name: machineCreated, machine: n.name, change: n.id,
@@ -251,25 +283,28 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		if _, still := seen[key]; still || w.state == "failed" {
 			continue
 		}
-		out = append(out, lifecycleChange{name: machineDeleted, machine: w.name, change: w.id,
-			sentence: "The machine " + w.name + " was deleted at " + w.provider + ".",
-			details:  with(map[string]string{"id": w.id, "host": w.host})})
+		out = append(out, deleted(w))
 	}
 	return out
+}
+
+// rememberPower keeps the newest power key of n, and raises nothing.
+func rememberPower(n machineSeen, keys map[string]int64, key string) {
+	newest := keys[key]
+	for _, c := range n.power {
+		newest = max(newest, c.Key)
+	}
+	keys[key] = newest
 }
 
 // powerChanges is a machine's started and stopped for each power change after keys[key]
 // (#9032). With no key kept, a new machine raises all of them; one seen before (the first
 // look with nothing kept, or a row from an older control plane before) starts from now.
-// A machine being deleted raises none: its deleted covers them.
+// A machine being deleted raises none: its deleted covers them (#9033).
 func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
 	last, known := keys[key]
-	newest := last
-	for _, c := range n.power {
-		newest = max(newest, c.Key)
-	}
-	keys[key] = newest
-	if !known && !isNew || strings.EqualFold(strings.TrimSpace(n.state), "terminated") {
+	rememberPower(n, keys, key)
+	if !known && !isNew || machineTerminated(n.state) {
 		return nil
 	}
 	var out []lifecycleChange

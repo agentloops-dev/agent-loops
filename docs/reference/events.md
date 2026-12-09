@@ -257,7 +257,7 @@ when it does not come back, it asks for help.
 | `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
 | `machine.started` | machine, by | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
 | `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
-| `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, or it went from its provider's list (a pool, the window, the provider's console). Deleting the row of a make that failed raises nothing. |
+| `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, the provider reported it terminated, or it went from its provider's list (a pool, the window, the provider's console). This is the last event for that machine. Deleting the row of a make that failed raises nothing. |
 | `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
 
 - **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that

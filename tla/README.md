@@ -102,7 +102,7 @@ lease, which compares each machine list with its last look. The bus keeps one co
   `Polled` (the watcher looks between any two changes) choose what each bug config may do,
   so that each finds its own counterexample.
 
-**The bugs (today, `Fixed = FALSE`).** Filed as #9032 and #9033.
+**The bugs (`Fixed = FALSE`).** These are the code before #9032. #9033 was `terminated` counted as a stop; the code is `TerminatedDeletes`. `MachinePowerBugStopAfterDelete` keeps the old rule, so TLC still finds that trace.
 
 | Config | Check | TLC's trace |
 | --- | --- | --- |
@@ -111,21 +111,22 @@ lease, which compares each machine list with its last look. The bus keeps one co
 | `MachinePowerBugLately` | `NoneLost` | An agent on a stops it, a person starts it, a person stops it again within 10 minutes: a's own earlier `stopped` hides the new one. |
 | `MachinePowerBugHandover` | `NoneLost` | A person stops it, and the lease moves to b before a looks. b's first look only remembers: no `stopped`. |
 | `MachinePowerBugFailedStart` | `NoneLost` | A person starts a stopped machine and the start ends `failed`, which is neither up nor down: no `started`. |
-| `MachinePowerBugStopAfterDelete` | `DeletedLast` | An agent deletes it (`deleted` at once); the watcher sees `terminated`, a down state, and raises `stopped` after `deleted`. |
+| `MachinePowerBugStopAfterDelete` | `DeletedLast` | Before #9033. An agent deletes it (`deleted` at once); the watcher sees `terminated`, a down state, and raises `stopped` after `deleted`. |
+| `MachinePowerTerminatedDeletes` | pass (`DeletedLast`) | #9033, the code. `terminated` begins `deleted`, and nothing follows it. The same bounds as the bug config. |
 
 **The fix (`Fixed = TRUE`).** The control plane counts the machine's power changes
 (a power generation): each call and each list reads the provider's state, and a change of class
 (up or down) adds one. The key of a start or a stop is its generation, so both raisers give the
 same id in any window, and the "lately" check goes. A caller raises only when its call made a
 change. The watcher raises one event for each generation since its last look. The producer
-lease keeps the last look. `terminated` begins `deleted`, and nothing follows `deleted`.
+lease keeps the last look (#9032). `terminated` begins `deleted`, and nothing follows `deleted` (#9033, `TerminatedDeletes`).
 
 In the code (#9032): `Go/internal/controlplane/providers/power.go` keeps each provider's
 power changes in the store (`v1/machine-power/`), so every copy of the control plane and a
 restart give the same keys; rows carry them (`AgentMachinesMachine.power`), and a start or stop
 answer the key its call made (`ControlMachine.powerChange`). The watcher keeps its last keys
-with the lease (`BusLease.keep`, `BusProducerLease.kept`) and raises no start or stop for a
-`terminated` row. Go tests: `TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts`,
+with the lease (`BusLease.keep`, `BusProducerLease.kept`). A `terminated` row raises
+`deleted`, and no start or stop (#9033). Go tests: `TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts`,
 `TestPowerChangesGiveOneEventEachAcrossLooksAndHolders`,
 `TestAStopByAnAgentAndTheWatchersLookGiveOneEvent` and
 `TestProducerLeaseKeepsTheHoldersNoteAcrossAMove`. A start or stop call reads a machine's state from
@@ -200,6 +201,7 @@ whole `check.sh` run takes about 5 s, including Java startup.
 | `MachinePowerBugHandover` | `NoneLost` violated | violated, 6-state trace | 253 | 122 | 6 |
 | `MachinePowerBugFailedStart` | `NoneLost` violated | violated, 8-state trace | 688 | 332 | 8 |
 | `MachinePowerBugStopAfterDelete` | `DeletedLast` violated | violated, 3-state trace | 21 | 16 | 3 |
+| `MachinePowerTerminatedDeletes` | pass | no error | 438 | 176 | 7 |
 | `MachinePowerFixed` | pass | no error | 177166 | 50406 | 13 |
 | `MachineStartupBugSilent` | `Told` violated | violated, 4-state trace | 27 | 24 | 4 |
 | `MachineStartupBugSilentRestart` | `Told` violated | violated, 5-state trace | 44 | 37 | 5 |
