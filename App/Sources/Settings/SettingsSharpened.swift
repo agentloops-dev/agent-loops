@@ -136,7 +136,7 @@ struct SettingsSharpenedRail: View {
                 EmptyView()
             }
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityValue(showsMore ? "Open" : "Closed")
         .help(showsMore ? SettingsRailWords.lessHelp : SettingsRailWords.moreHelp)
         .listRowInsets(EdgeInsets())
