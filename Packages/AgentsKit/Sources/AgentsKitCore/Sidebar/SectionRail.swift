@@ -26,6 +26,19 @@ public enum SectionRail {
         return "tab \(index) of \(all.count)"
     }
 
+    /// The number of a section's key (#8740): ⌘1 is Sessions, ⌘8 is Status, in the rail's order.
+    public static func keyNumber(of section: Section) -> Int {
+        (Section.allCases.firstIndex(of: section) ?? 0) + 1
+    }
+
+    /// The section `offset` places from `section`, round the ends (#8740): ⌃Tab is +1 and
+    /// ⌃⇧Tab is −1 while the list has the keyboard.
+    public static func section(from section: Section, by offset: Int) -> Section {
+        let all = Section.allCases
+        let at = all.firstIndex(of: section) ?? 0
+        return all[((at + offset) % all.count + all.count) % all.count]
+    }
+
     /// The section to show when something picks `pick` from outside the list (a notification,
     /// a menu, a link), or nil to stay where the rail is. Workflows, artifacts and connectors
     /// have sections of their own (#8909), not rows of a folder in Sessions.
@@ -212,5 +225,19 @@ public enum MachinesSectionList {
     public static func folded(_ names: [String], shown: Int = 2) -> String {
         guard names.count > shown else { return names.joined(separator: ", ") }
         return names.prefix(shown).joined(separator: ", ") + " and \(names.count - shown) more"
+    }
+}
+
+/// The keys of a chat question's options (#8740). Without the rail they are ⌘1 to ⌘9. With
+/// `section-rail` on, ⌘1 to ⌘8 are the rail's sections, so the options take ⌥1 to ⌥9, as on
+/// the web, and only on a question of 3 or more options: with fewer, ⌥1 types in the prompt.
+public enum AskOptionKeys {
+    /// The least options for ⌥1…⌥9 with the rail.
+    public static let least = 3
+
+    /// Whether the option at `index` (from 0) of `count` has a key.
+    public static func hasKey(index: Int, of count: Int, rail: Bool) -> Bool {
+        guard (0..<9).contains(index) else { return false }
+        return !rail || count >= least
     }
 }

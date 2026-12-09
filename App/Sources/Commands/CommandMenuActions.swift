@@ -39,6 +39,35 @@ enum MenuKeys {
     static let back = KeyboardShortcut("[")
     static let forward = KeyboardShortcut("]")
 
+    /// Show or hide the inspector: ⌥⌘I, or ⌥⌘0 with the section rail (#8740), beside its panes.
+    static func inspector(rail: Bool) -> KeyboardShortcut {
+        rail ? KeyboardShortcut("0", modifiers: [.command, .option]) : inspector
+    }
+
+    /// A rail section's key (#8740): ⌘1 for Sessions to ⌘8 for Status, in the rail's order.
+    static func section(_ section: SectionRail.Section) -> KeyboardShortcut {
+        KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section))")))
+    }
+
+    /// View ▸ Next Section and Previous Section (#8740): on only while the section's list has
+    /// the keyboard, so ⌃Tab in the prompt stays the system's.
+    static let nextSection = KeyboardShortcut(.tab, modifiers: .control)
+    static let previousSection = KeyboardShortcut(.tab, modifiers: [.control, .shift])
+
+    /// An inspector pane's key by its place: ⌘1…, or ⌥⌘1… with the section rail (#8740),
+    /// whose sections have ⌘1–⌘8. Nil after the ninth.
+    static func pane(at index: Int, rail: Bool) -> KeyboardShortcut? {
+        guard (0..<9).contains(index) else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: rail ? [.command, .option] : .command)
+    }
+
+    /// A chat question's option by its place (#8740): ⌘1…⌘9, or ⌥1…⌥9 with the section rail
+    /// on a question of 3 or more options (`AskOptionKeys`). Nil for none.
+    static func option(at index: Int, of count: Int, rail: Bool) -> KeyboardShortcut? {
+        guard AskOptionKeys.hasKey(index: index, of: count, rail: rail) else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: rail ? .option : .command)
+    }
+
     /// A folder's key in Go, ⌃⌘1 to ⌃⌘9, by its place in the list; nil after the ninth.
     static func folder(at index: Int) -> KeyboardShortcut? {
         guard (0..<9).contains(index) else { return nil }
