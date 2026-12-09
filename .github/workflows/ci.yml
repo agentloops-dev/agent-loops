@@ -504,6 +504,20 @@ jobs:
             ${{ steps.go-key.outputs.prefix }}-
             go-race-${{ runner.os }}-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-
             go-race-${{ runner.os }}-
+      # The modules that the restored cache does not hold, before the linters load the packages
+      # (#8986): one proxy.golang.org stream error in golangci-lint's typecheck failed the job
+      # with no finding. Up to 3 tries; a download that fails 3 times still fails the job, and
+      # the linters' own findings still fail go:lint below.
+      - name: Go modules
+        timeout-minutes: 5
+        working-directory: Go
+        run: |
+          for try in 1 2 3; do
+            go mod download && exit 0
+            echo "::warning::go mod download failed (try $try of 3)"
+            [ "$try" -lt 3 ] && sleep $((try * 10))
+          done
+          exit 1
       # Read only, for wire:gen and design:gen, which go:lint depends on.
       - name: Restore the Nx cache
         uses: actions/cache/restore@v5
