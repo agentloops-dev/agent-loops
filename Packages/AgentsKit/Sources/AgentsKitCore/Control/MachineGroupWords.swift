@@ -246,7 +246,7 @@ public enum MachineGroupWords {
         "Current environment is \(title(now)). Your requested environment was \(title(asked))."
     }
 
-    public static func removeTitle(_ group: String) -> String { "Remove \(group)?" }
+    public static func removeTitle(_ group: String) -> String { "Remove \(group)" }
 
     public static func removeNote(machines: Int, environment: Environment) -> String {
         machines == 0 ? "Agent Loops stops listing this group."

@@ -202,7 +202,7 @@ struct CatalogProblemView: View {
         VStack(spacing: 8) {
             Text(title).appText(.reading).fontWeight(.semibold)
             Text(detail).appText(.supporting).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if let retry { Button("Retry", action: retry).buttonStyle(.paper) }
+            if let retry { Button("Try Again", action: retry).buttonStyle(.paper) }
             if error.policyWords != nil, let refused {
                 AskAdminButton(kind: .skills, name: refused.name, source: refused.source)
             }

@@ -22,7 +22,7 @@ struct SessionListView: View {
                 WorkPlaceholderRows(count: 3)
             } else if let problem {
                 SheetNote(text: problem, reservesSpace: false)
-                Button("Retry") { Task { await load() } }
+                Button("Try Again") { Task { await load() } }
                     .buttonStyle(.paper)
             } else if sessions.isEmpty {
                 Text("\(name) is holding nothing here.")

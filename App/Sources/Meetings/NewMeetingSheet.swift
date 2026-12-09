@@ -35,7 +35,7 @@ struct NewMeetingSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: "New meeting") {
+        PaperSheet(title: "Start a meeting") {
             field("Title") {
                 TextField("Meeting", text: Binding(get: { title }, set: editTitle), prompt: Text("Meeting"))
                     .textFieldStyle(.roundedBorder)

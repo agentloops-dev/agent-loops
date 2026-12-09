@@ -358,7 +358,7 @@ struct RemovePersonSheet: View {
                 Section {
                     Text(checkProblem).appText(.supporting).tinted(.failure)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Retry") { Task { await ask() } }
+                    Button("Try Again") { Task { await ask() } }
                 }
                 .paperListRow()
             }

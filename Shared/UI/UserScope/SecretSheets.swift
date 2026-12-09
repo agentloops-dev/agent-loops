@@ -174,7 +174,7 @@ struct SecretSheet: View {
             }
             .paperForm()
         } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             Button(name == nil ? "Add" : "Replace") {
                 Task {
                     saving = true
@@ -286,7 +286,7 @@ struct CardSheet: View {
             }
             .paperForm()
         } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
             Button(name == nil ? "Add" : "Replace") {
                 if let wrong = card.problem {
                     problem = wrong
