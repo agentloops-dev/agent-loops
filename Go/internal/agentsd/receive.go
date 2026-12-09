@@ -250,11 +250,11 @@ func receiveCheckBranches(r wire.ReceiveRequest) error {
 
 // receiveIntoLocked puts the sent branches, origin and changes into the folder at path.
 // When it fails, it removes what it made. Called with the folder's receive lock held.
-func (d *Daemon) receiveIntoLocked(r wire.ReceiveRequest, path, bundle, patch string) (summary wire.FolderSummary, err error) {
+func (d *Daemon) receiveIntoLocked(r wire.ReceiveRequest, path, bundle, patch string) (result wire.FolderSummary, err error) {
 	here := shortPath(path)
 	fresh, made, err := receivePrepareFolder(path, here)
 	if err != nil {
-		return summary, err
+		return result, err
 	}
 	defer func() {
 		switch {
@@ -272,35 +272,67 @@ func (d *Daemon) receiveIntoLocked(r wire.ReceiveRequest, path, bundle, patch st
 		defer used()
 	}
 	if err := receiveInitOrCheckChanges(path, here, staged, fresh); err != nil {
-		return summary, err
+		return result, err
 	}
 
 	if bundle != "" {
 		if err := receiveFetchBundle(path, bundle); err != nil {
-			return summary, err
+			return result, err
 		}
 	}
 	defer receiveDropSentRefs(path)
 
 	moves, err := receivePlanMoves(path, here, r.Branches)
 	if err != nil {
-		return summary, err
+		return result, err
 	}
 	if err := receiveApplyMoves(path, fresh, moves, r.Checkout); err != nil {
-		return summary, err
+		return result, err
 	}
 	if r.Origin != nil && *r.Origin != "" {
 		if err := receiveSetOrigin(path, *r.Origin); err != nil {
-			return summary, err
+			return result, err
 		}
 	}
 	os.Remove(sentMark(path))
 	if patch != "" {
 		if err := receiveApplyPatch(path, patch); err != nil {
-			return summary, err
+			return result, err
 		}
 	}
+	if r.SessionOnly != nil && *r.SessionOnly {
+		if fresh {
+			if err := markSessionCheckout(path); err != nil {
+				return result, err
+			}
+		}
+		return summary(path, nil, nil, store.ArchivedTally{}), nil
+	}
 	return d.addFolderOf(store.FolderURL(path), false, "")
+}
+
+// A new session checkout stays out of the folder list, including the entries
+// inferred from session records. An explicit folder record takes precedence.
+const sessionCheckoutMark = ".git/agents-session-checkout"
+
+func markSessionCheckout(path string) error {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	// store-bounds: not a store: one empty marker in the checkout's Git metadata
+	return root.WriteFile(sessionCheckoutMark, nil, 0o600)
+}
+
+func isSessionCheckout(path string) bool {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	_, err = root.Stat(sessionCheckoutMark)
+	return err == nil
 }
 
 // receivePrepareFolder makes the folder at path when it is not there, and refuses a file or
