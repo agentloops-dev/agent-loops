@@ -45,6 +45,29 @@ struct NotifiedLine: View {
     }
 }
 
+/// A message gone to by Find in Chat, on the approved design (#8747, #8582): on `well`
+/// with the 2 pt accent line at its leading edge, while it is the match on show.
+struct FindLit: ViewModifier {
+    let id: UUID
+    let lights: Bool
+    @Environment(\.highlightedEntry) private var highlighted
+
+    func body(content: Content) -> some View {
+        let lit = lights && highlighted == id
+        content
+            .background {
+                if lit {
+                    RoundedRectangle(cornerRadius: Paper.Radius.row)
+                        .fill(Paper.well)
+                        .overlay(alignment: .leading) {
+                            Rectangle().fill(Color.accentColor).frame(width: 2)
+                        }
+                        .padding(-6)
+                }
+            }
+    }
+}
+
 /// Takes the pane to a line at a place in the transcript's rows (#2860). In a struct, as
 /// `ChatActions` is: a closure alone in the environment is never equal to the last one.
 struct LineRevealer {

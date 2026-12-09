@@ -8,6 +8,8 @@ import SwiftUI
 /// going wrong. One arrow and nothing else (#1515): it does not say what arrived or
 /// where a question waits, so it has no state to get wrong.
 struct JumpToEnd: View {
+    /// The approved design's Go to the End (#8582, #8747): a round level-1 button, 28 across.
+    var round = false
     let go: () -> Void
 
     #if os(iOS)
@@ -17,6 +19,24 @@ struct JumpToEnd: View {
     #endif
 
     var body: some View {
+        if round { roundButton } else { capsule }
+    }
+
+    private var roundButton: some View {
+        Button(action: go) {
+            Image(icon: "arrow.down")
+                .glyph(size: 12, weight: .semibold)
+                .frame(width: 28 * Self.touch, height: 28 * Self.touch)
+                .contentShape(Circle())
+        }
+        .paperIconButton()
+        .fixedSize()
+        .paperRaised(in: Circle())
+        .help("Go to the End (⌘↓)")
+        .accessibilityLabel("Go to the End")
+    }
+
+    private var capsule: some View {
         Button(action: go) {
             Image(icon: "arrow.down")
                 // Decorative: a glyph in a capsule, not text (FR-015).

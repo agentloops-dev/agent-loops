@@ -348,7 +348,7 @@ struct ChatTranscript: View {
             // height is the sum of the rows' own, so the foot is where it says (#2310).
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(isFollowing ? .bottom : nil, for: .sizeChanges)
-            .transcriptInput(key: { read($0) }, hand: hand)
+            .transcriptInput(key: { read($0) }, hand: hand, turns: sharpened)
             // The text stops above the floating prompt, and so does the scrollbar.
             // Insetting the content alone left the bar running the whole height of the
             // pane and disappearing under the glass, where it could be neither read nor
@@ -444,11 +444,20 @@ struct ChatTranscript: View {
                 // against each other for the length of the ease.
                 ZStack(alignment: .bottom) {
                     if canScroll, !isFollowing {
-                        JumpToEnd { goToEnd() }
-                            // Clear of the floating prompt, whose height the chat has
-                            // already measured for the transcript's own bottom inset.
-                            .padding(.bottom, bottomInset + 12)
-                            .transition(.opacity)
+                        if sharpened {
+                            // Round, level 1, at the lower right of the column (#8582, #8747).
+                            JumpToEnd(round: true) { goToEnd() }
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .inColumn(column)
+                                .padding(.bottom, bottomInset + 12)
+                                .transition(.opacity)
+                        } else {
+                            JumpToEnd { goToEnd() }
+                                // Clear of the floating prompt, whose height the chat has
+                                // already measured for the transcript's own bottom inset.
+                                .padding(.bottom, bottomInset + 12)
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .animation(ResponseMotion.response, value: canScroll && !isFollowing)
@@ -707,7 +716,12 @@ struct ChatTranscript: View {
     /// hand would.
     private func read(_ key: TranscriptKey) {
         let page = max(40, Double(paneHeight ?? 400) - 60)
+        unlight()
         switch key {
+        case .previousTurn:
+            goToTurn(back: true)
+        case .nextTurn:
+            goToTurn(back: false)
         case .end:
             goToEnd()
         case .top:
@@ -767,9 +781,33 @@ struct ChatTranscript: View {
         clearFocus()
     }
 
-    /// The line gone to, lit for a moment so the eye finds it (#2860).
+    /// ⌥↑ and ⌥↓ (#8747): the head of the turn before or after the one at the top of the
+    /// screen, put where `goTo` puts a turn. Past the last head, the end.
+    private func goToTurn(back: Bool) {
+        let rows = self.rows
+        var seen = Set<UUID>()
+        // A turn's first row, for the turns the person asked: those have a head (#8742).
+        let heads = cut(rows, liveID: isWorking ? rows.last?.id : nil)
+            .filter { $0.turn.ask != nil && seen.insert($0.turn.id).inserted }
+            .compactMap { part in geometry.top(of: part.id).map { (id: part.id, top: $0) } }
+        if let head = TurnStep.target(heads, visibleTop: motion.visibleTop, back: back) {
+            goTo(head)
+        } else if !back {
+            goToEnd()
+        }
+    }
+
+    /// A find's match stays lit on the approved design until the reader moves (#8747).
+    private func unlight() {
+        guard sharpened, highlightedEntry != nil else { return }
+        highlightedEntry = nil
+    }
+
+    /// The line gone to, lit for a moment so the eye finds it (#2860). On the approved
+    /// design a match stays lit until the reader moves the pane (#8582, #8747).
     private func light(_ id: UUID) {
         withAnimation(ResponseMotion.response) { highlightedEntry = id }
+        guard !sharpened else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard highlightedEntry == id else { return }
@@ -783,12 +821,13 @@ struct ChatTranscript: View {
         let pane = Double(paneHeight ?? 800)
         drawnSpan = (top - pane)...(top + pane * 2)
         geometry.anchor = (id, top)
-        scroll(to: max(geometry.slack, top - 20))
+        scroll(to: max(geometry.slack, top - TurnStep.lead))
     }
 
     /// A hand moved the pane. Up it, by any amount, is reading back: following ends at
     /// once, and nothing that arrives moves the pane after that (#378).
     private func hand(_ way: TranscriptHand) {
+        unlight()
         switch way {
         case .up:
             guard hasSettled, canScroll else { return }
