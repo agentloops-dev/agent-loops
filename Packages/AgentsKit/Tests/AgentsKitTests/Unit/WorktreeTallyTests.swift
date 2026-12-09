@@ -53,4 +53,60 @@ struct WorktreeTallyTests {
         #expect(model.size(of: late)?.bytes == 7 * Self.gb)
         #expect(model.worktreesForCleanup().map(\.folder.path) == ["/q", "/p"])
     }
+
+    // MARK: A project's window (#8756)
+
+    @Test func aProjectSeesItsOwnFoldersAndOnlyACountOfTheOthers() {
+        let all = [
+            DaemonAPI.FolderWorktrees(folder: URL(filePath: "/shop-api"), worktrees: [worktree("a", gb: 2, in: "/shop-api")]),
+            DaemonAPI.FolderWorktrees(folder: URL(filePath: "/docs"), worktrees: [worktree("b", gb: 1, in: "/docs"),
+                                                                                worktree("c", gb: 1, in: "/docs")]),
+            DaemonAPI.FolderWorktrees(folder: URL(filePath: "/shop-web"), worktrees: []),
+        ]
+        let split = ProjectWorktrees(all) { $0.path.hasPrefix("/shop") }
+        #expect(split.groups.map(\.folder.path) == ["/shop-api"])
+        #expect(split.othersCount == 2)
+        #expect(ProjectWorktrees.othersLine(2, machine: "build-01")
+                == "Other projects have 2 worktrees on build-01. They show in their own windows.")
+        #expect(ProjectWorktrees.othersLine(1, machine: "build-01")
+                == "Other projects have 1 worktree on build-01. They show in their own windows.")
+        #expect(ProjectWorktrees.othersLine(0, machine: "build-01") == nil)
+    }
+
+    @Test func theHeadAndEachFolderSayHowMuchTheyHold() {
+        let listed = [DaemonAPI.FolderWorktrees(folder: URL(filePath: "/p"),
+                                                worktrees: [worktree("a", gb: 2, agents: 1), worktree("b", gb: 1)])]
+        #expect(ProjectWorktrees.headLine(project: "shop", machine: "build-01", listed)
+                == "shop’s folders on build-01 · 3.0 GB, 1.0 GB of it idle")
+        #expect(ProjectWorktrees.headLine(project: "shop", machine: "build-01", [])
+                == "shop’s folders on build-01")
+        #expect(ProjectWorktrees.folderSummary(listed.flatMap(\.worktrees)) == "2 worktrees · 3.0 GB")
+        #expect(ProjectWorktrees.folderSummary([worktree("c", gb: nil)]) == "1 worktree")
+    }
+
+    @Test func removeSaysWhatGoesAndWhatHappensToTheBranch() {
+        #expect(ProjectWorktrees.removeTitle("spike-grpc") == "Remove the worktree spike-grpc?")
+        #expect(ProjectWorktrees.removeMessage(.init(uncommitted: 3), machine: "build-01", branch: "agents/spike-grpc")
+                == "Its folder on build-01 and its 3 uncommitted changes go. Its branch agents/spike-grpc is deleted.")
+        #expect(ProjectWorktrees.removeMessage(.init(), machine: "build-01", branch: "feature/x")
+                == "Its folder on build-01 goes. The branch feature/x stays.")
+        #expect(ProjectWorktrees.removeMessage(.init(uncommitted: 1, unmerged: true), machine: "m", branch: nil)
+                == "Its folder on m, its 1 uncommitted change and its commits that are not merged go.")
+    }
+
+    @Test func cleanUpOffersIdleCommittedOnesAndTicksOnlyThoseThatLoseNothing() {
+        var dirty = worktree("dirty", gb: 1)
+        dirty.status = .init(uncommitted: 2)
+        var unmerged = worktree("unmerged", gb: 1)
+        unmerged.status = .init(uncommitted: 0, unmerged: 2)
+        var foreign = worktree("foreign", gb: 1)
+        foreign.madeByApp = false
+        let listed = [worktree("clean", gb: 1), worktree("busy", gb: 1, agents: 1), dirty, unmerged, foreign]
+        let offered = ProjectWorktrees.cleanUpCandidates(listed)
+        #expect(offered.map(\.name) == ["clean", "unmerged"])
+        #expect(offered.map(ProjectWorktrees.cleanUpChecks) == [true, false])
+        #expect(ProjectWorktrees.cleanUpDetail(unmerged) == "agents/unmerged · 2 commits not merged go with it · 1.0 GB")
+        #expect(ProjectWorktrees.cleanUpButton(1) == "Remove 1 Worktree")
+        #expect(ProjectWorktrees.cleanUpButton(3) == "Remove 3 Worktrees")
+    }
 }

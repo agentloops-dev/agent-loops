@@ -57,6 +57,23 @@ extension AppModel {
         }
     }
 
+    /// Remove the worktrees Clean Up… ticked (#8756), one at a time, then list them again
+    /// once. The daemon checks each again. Returns what stopped one, or nil when all went.
+    func removeWorktrees(_ roots: [URL], in folder: URL, on host: MachineRef) async -> String? {
+        defer { Task { await loadWorktrees(on: host) } }
+        for root in roots {
+            do {
+                _ = try await worktreeClient(host).call(DaemonAPI.Method.worktreesRemove,
+                                                        DaemonAPI.WorktreeRemovalRequest(folder: folder, root: root,
+                                                                                         confirmed: true),
+                                                        returning: DaemonAPI.WorktreeRemoved.self)
+            } catch {
+                return describe(error)
+            }
+        }
+        return nil
+    }
+
     /// Remove one of a folder's worktrees. `confirmed` is the person having seen
     /// what would be lost; the daemon checks again either way.
     func removeWorktree(_ root: URL, in folder: URL, on host: MachineRef = .mac, confirmed: Bool) async {

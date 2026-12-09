@@ -6,6 +6,8 @@ struct MachinePage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
+    /// The window's folder: in a project's window, its project's (#8756).
+    @Environment(\.windowFolder) private var windowFolder
     let host: MachineRef
 
     @State private var softwareExpanded: Bool?
@@ -48,6 +50,14 @@ struct MachinePage: View {
     }
     private var softwareIsOpen: Bool {
         (host == .mac && model.resourcesAsked != nil) || (softwareExpanded ?? softwareNeedsAttention)
+    }
+
+    /// The project of the window this page is in, and its name; nil outside one.
+    private var windowProject: (group: SidebarProjects.Group, name: String)? {
+        guard let windowFolder, let group = model.projectGroup(model.projectWindowKey(of: windowFolder)) else { return nil }
+        let name = model.projectNames.name(of: group.main.project)
+            ?? SidebarProjects.label(group, projectName: nil) { model.hosts.label($0) }
+        return (group, name)
     }
 
     private var identityIsOpen: Bool {
@@ -226,7 +236,14 @@ struct MachinePage: View {
         case .runtimes:
             if !offline { MachineRuntimesSection(host: host) }
         case .worktrees:
-            if !offline { MachineWorktreesSections(host: host) }
+            if !offline {
+                // In a project's window, with the flag on, only this project's folders (#8756).
+                if model.flags.isOn(.settingsSharpened), let project = windowProject {
+                    ProjectWorktreesSections(host: host, group: project.group, project: project.name)
+                } else {
+                    MachineWorktreesSections(host: host)
+                }
+            }
         case .resources:
             if !offline { MachineResourcesSection(host: host) }
         case .labels:
