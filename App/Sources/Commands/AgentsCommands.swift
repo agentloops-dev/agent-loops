@@ -137,7 +137,7 @@ struct AgentsCommands: Commands {
         CommandGroup(after: .appSettings) {
             Button(DragonCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
             // Add Machine… (#8734): Settings ▸ Machines, the same in every window.
-            Button(ProjectMenus.addMachine) { model.settingsPaneAsked = .machines; openSettings() }
+            Button(ProjectMenus.addMachine) { model.settingsPaneAsked = model.addMachinePane; openSettings() }
         }
 
         CommandGroup(replacing: .newItem) {
@@ -683,7 +683,7 @@ struct AgentsCommands: Commands {
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
-        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = .machines; openSettings() }
+        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = model.addMachinePane; openSettings() }
         add("Add folder…", MenuKeys.addFolder) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add(FirstBuild.newAppItem, keywords: ["Let's build your idea", "first build"],

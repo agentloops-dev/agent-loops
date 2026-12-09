@@ -9,6 +9,11 @@ struct WarmPoolsSection: View {
     @Environment(AppModel.self) private var model
     let control: ControlSettingsModel
     let provider: DaemonAPI.ProviderSummary
+    /// Its head's words: "Warm pools" under a provider's card, the provider's name on Settings ▸
+    /// Machines ▸ Warm pools (#8752), which lists every provider's.
+    var title = "Warm pools"
+    /// No indent under a card it belongs to, on the pane of its own (#8752).
+    var indent: CGFloat = 12
 
     @State private var editing: PoolEdit?
     @State private var deleting: DaemonAPI.WarmPool?
@@ -33,7 +38,7 @@ struct WarmPoolsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Warm pools").appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text(title).appText(.supporting).fontWeight(.semibold).foregroundStyle(.secondary)
                 if let read = control.poolsReadAt { LastUpdateText(read: read) }
                 Spacer()
                 Button("New warm pool…") { editing = PoolEdit() }
@@ -47,7 +52,7 @@ struct WarmPoolsSection: View {
             }
             ForEach(pools) { pool in card(pool) }
         }
-        .padding(.leading, 12)
+        .padding(.leading, indent)
         .sheet(item: $editing) { edit in
             WarmPoolSheet(control: control, provider: provider, pool: edit.pool, loadProjects: { await model.machineProjects() })
                 .paperSheet()
