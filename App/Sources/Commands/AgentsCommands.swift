@@ -202,6 +202,15 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(",", modifiers: [.command, .option])
                 .disabled(keyFolder == nil)
                 .needsProject(needsProject)
+            // The key window's folder (#8754, the #8585 spec), with the `settings-sharpened` flag on.
+            if model.flags.isOn(.settingsSharpened) {
+                Button(ProjectSettingsWords.folderMenuItem) {
+                    if let keyFolder { keyRequests.folderSettings = FolderSettingsAsk(folder: keyFolder.key) }
+                }
+                .keyboardShortcut(",", modifiers: [.command, .option, .control])
+                .disabled(keyFolder == nil)
+                .needsProject(needsProject)
+            }
         }
 
         // A Markdown page's text (#1419), as Safari and Preview have it. ⌘0 is Actual

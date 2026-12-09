@@ -1,0 +1,284 @@
+import AgentsKitCore
+import SwiftUI
+
+// Folder Settings (⌃⌥⌘,) on the approved design (#8754, epic #8750; the #8585 spec, section 7),
+// behind the `settings-sharpened` flag: a wide sheet (640) with the rail's grey selection, the
+// title "shop-api · General" with the machine chip, the app Settings sections and rows, and a
+// foot of Show in Finder and Done. Move… opens a narrow sheet with the project picker, the only
+// one in the app. A machine that is offline and a folder that is missing each have a banner.
+
+extension FolderSettingsPane {
+    /// Its name in the rail and the title with the flag on: sentence case, as the approved
+    /// pictures have it.
+    var railTitle: String {
+        switch self {
+        case .general: "General"
+        case .diskSpace: "Disk space"
+        case .notCommitted: "Not committed"
+        }
+    }
+}
+
+extension FolderSettingsSheet {
+    /// The rail's width, as Project Settings' (#8585).
+    static let sharpenedRail: CGFloat = 200
+}
+
+/// The sheet with the flag on: the rail on the left from top to bottom, then the head, the
+/// banners, the pane and the foot.
+struct FolderSettingsSharpened: View {
+    @Environment(AppModel.self) private var model
+    @Binding var ask: FolderSettingsAsk?
+    let summary: DaemonAPI.FolderSummary?
+
+    @State private var moving = false
+    @State private var removing = false
+
+    private var chosen: FolderSettingsPane { ask?.pane ?? .general }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            FolderSettingsRail(chosen: Binding(get: { chosen }, set: { ask?.pane = $0 }))
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                head
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Paper.Space.l) {
+                        if let summary {
+                            banners(summary)
+                            switch chosen {
+                            case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving)
+                            case .diskSpace: FolderDiskSpacePane(summary: summary, sharpened: true)
+                            case .notCommitted: FolderNotCommittedPane(summary: summary, sharpened: true)
+                            }
+                        } else {
+                            Text("This folder is not here any more.").foregroundStyle(Paper.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(.horizontal, Paper.Space.xl)
+                    .padding(.bottom, Paper.Space.l)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                Divider()
+                foot
+            }
+        }
+        .sheet(isPresented: $moving) {
+            if let summary {
+                FolderMoveSheet(summary: summary) { moved in
+                    moving = false
+                    // The folder left this window's project: its settings go with it.
+                    if moved { ask = nil }
+                }
+                .environment(model)
+                .paperSheet()
+            }
+        }
+        .heldAlert(summary.map { FolderSettingsWords.removeQuestion($0.name) } ?? "",
+                   isPresented: $removing, presenting: summary) { folder in
+            Button(FolderSettingsWords.removeButton, role: .destructive) {
+                Task {
+                    await model.archiveFolder(folder.key)
+                    ask = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(FolderSettingsWords.removeMessage)
+        }
+    }
+
+    /// "shop-api · General" and the chip of the folder's machine.
+    private var head: some View {
+        HStack(spacing: Paper.Space.s) {
+            Text(FolderSettingsWords.title(folder: summary?.name ?? ProjectSettingsWords.folderTitle,
+                                           pane: chosen.railTitle))
+                .appText(.reading)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .accessibilityAddTraits(.isHeader)
+            if let summary {
+                Label {
+                    Text(model.hosts.label(summary.host))
+                } icon: {
+                    Image(icon: summary.host == .mac ? "laptopcomputer" : "server.rack")
+                }
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+                .padding(.horizontal, Paper.Space.s)
+                .padding(.vertical, 2)
+                .paperPill()
+                .fixedSize()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Paper.Space.xl)
+        .padding(.top, Paper.Space.l)
+        .padding(.bottom, Paper.Space.m)
+    }
+
+    /// The machine is offline (the last read shows, changes wait), or the folder is missing.
+    @ViewBuilder private func banners(_ summary: DaemonAPI.FolderSummary) -> some View {
+        let machine = model.hosts.label(summary.host)
+        if model.hosts.isOffline(summary.host) {
+            PaneBanner(tone: .warning, symbol: "wifi.slash", FolderSettingsWords.offlineLine(machine: machine),
+                       detail: FolderSettingsWords.offlineDetail(folder: summary.name, since: offlineSince(summary.host)))
+        } else if !summary.exists {
+            PaneBanner(tone: .failure, symbol: "folder.badge.minus", FolderSettingsWords.missingLine,
+                       detail: FolderSettingsWords.missingDetail(
+                        path: FolderPlace.path(summary.folder.folder, on: summary.host), machine: machine)) {
+                Button(FolderSettingsWords.remove, role: .destructive) { removing = true }
+                    .help(FolderSettingsWords.removeHelp)
+            }
+        }
+    }
+
+    private func offlineSince(_ host: MachineRef) -> Date? {
+        if case .offline(let since) = model.hosts.state(host) { return since }
+        return nil
+    }
+
+    /// Show in Finder on the left, as a link, for a folder on this Mac that is there; Done last.
+    private var foot: some View {
+        HStack(spacing: Paper.Space.s) {
+            if let summary, summary.host == .mac, summary.exists {
+                Button("Show in Finder") { model.reveal(summary.folder.folder, on: summary.host) }
+                    .paperLink()
+            }
+            Spacer(minLength: 0)
+            Button("Done") { ask = nil }
+                .buttonStyle(.paperProminent)
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(.horizontal, Paper.Space.xl)
+        .padding(.vertical, Paper.Space.m)
+    }
+}
+
+/// The rail: General, Disk space and Not committed, with the grey selection and the 3 pt bar.
+/// A List, so ↑ and ↓ move through the rows, as in App Settings.
+private struct FolderSettingsRail: View {
+    @Binding var chosen: FolderSettingsPane
+
+    var body: some View {
+        List(selection: Binding(get: { chosen }, set: { if let next = $0 { chosen = next } })) {
+            ForEach(FolderSettingsPane.allCases) { each in
+                PaperRow(each.railTitle) {
+                    PaperRowIcon(icon: each.symbol)
+                } trailing: {
+                    EmptyView()
+                }
+                .paperRowSelected(chosen == each)
+                .listRowInsets(EdgeInsets())
+                .tag(each)
+            }
+        }
+        .listStyle(.sidebar)
+        .background(SidebarHighlightOff())
+        .environment(\.sidebarRowSize, .small)
+        .scrollContentBackground(.hidden)
+        .padding(.top, Paper.Space.m)
+        .frame(width: FolderSettingsSheet.sharpenedRail)
+        .frame(maxHeight: .infinity)
+        .background(Paper.sidebar)
+    }
+}
+
+/// General with the flag on: Name, Place, Project with Move…, Helpers and Cost on one card,
+/// then Archive.
+private struct FolderGeneralSharpenedPane: View {
+    @Environment(AppModel.self) private var model
+    let summary: DaemonAPI.FolderSummary
+    @Binding var moving: Bool
+
+    private var offline: Bool { model.hosts.isOffline(summary.host) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.l) {
+            PaperSettingsSection(FolderSettingsWords.folderSection) {
+                PaperSettingsRow(FolderSettingsWords.name) {
+                    Text(summary.name).textSelection(.enabled)
+                }
+                PaperSettingsRow(FolderSettingsWords.place,
+                                 help: FolderSettingsWords.placeHelp(machine: model.hosts.label(summary.host),
+                                                                     offline: offline)) {
+                    Text(FolderPlace.path(summary.folder.folder, on: summary.host))
+                        .appText(.code)
+                        .foregroundStyle(Paper.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .help(summary.folder.folder.path)
+                }
+                PaperSettingsRow(FolderSettingsWords.project, help: FolderSettingsWords.projectHelp) {
+                    HStack(spacing: Paper.Space.s) {
+                        Text(model.projectNames.name(of: summary.project) ?? FolderSettingsWords.noProject)
+                        Button(FolderSettingsWords.move) { moving = true }
+                            .paperLink()
+                            .disabled(offline || model.controlRequests == nil)
+                            .help(model.controlRequests == nil ? ProjectWords.noControlPlane : FolderSettingsWords.moveHelp)
+                    }
+                }
+                PaperSettingsRow(HelperLimitWords.helpers, help: HelperLimitWords.source(summary)) {
+                    Text(HelperLimitWords.helpersNow(summary)).monospacedDigit()
+                }
+                PaperSettingsRow(FolderSettingsWords.cost, help: unmeasured) {
+                    Text(Cost.total(of: summary.costToDate) ?? "Nothing priced yet")
+                        .monospacedDigit()
+                        .foregroundStyle(Cost.total(of: summary.costToDate) == nil ? Paper.secondary : Paper.ink)
+                }
+            }
+            PaperSettingsSection(FolderSettingsWords.archiveSection) {
+                PaperSettingsRow(FolderSettingsWords.archiveRow, help: FolderSettingsWords.archiveHelp) {
+                    Button("Archive Folder") { Task { await model.archiveFolder(summary.key) } }
+                        .buttonStyle(.paper)
+                        .disabled(offline)
+                }
+            }
+        }
+        .appText(.supporting)
+        .task(id: summary.project) {
+            if let project = summary.project, model.projectNames.name(of: project) == nil {
+                await model.projectNames.load([project], from: model.controlRequests)
+            }
+        }
+    }
+
+    /// Why the cost is a minimum, when a session ran on a runtime that reports no price.
+    private var unmeasured: String? {
+        guard summary.unmeasuredAgents > 0 else { return nil }
+        let sessions = summary.unmeasuredAgents == 1 ? "1 session" : "\(summary.unmeasuredAgents) sessions"
+        return "\(sessions) ran on a runtime that reports no price, so this is a minimum."
+    }
+}
+
+/// Move…: a narrow sheet with the project picker, the only one in the app (#8585). A pick moves
+/// the folder at once; the folder and its sessions then show in the other project's window.
+struct FolderMoveSheet: View {
+    @Environment(AppModel.self) private var model
+    let summary: DaemonAPI.FolderSummary
+    /// Closes the sheet: true when the folder moved.
+    let close: (Bool) -> Void
+
+    var body: some View {
+        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name)) {
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                Text(FolderSettingsWords.moveNote)
+                    .appText(.supporting)
+                    .foregroundStyle(Paper.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ProjectPicker(control: model.controlRequests, summary: summary) { id in
+                    let why = await model.setProject(id, for: summary.key)
+                    if why == nil { close(true) }
+                    return why
+                }
+            }
+        } actions: {
+            Button("Cancel") { close(false) }
+                .keyboardShortcut(.cancelAction)
+        }
+        .frame(width: Paper.SheetWidth.narrow)
+    }
+}
