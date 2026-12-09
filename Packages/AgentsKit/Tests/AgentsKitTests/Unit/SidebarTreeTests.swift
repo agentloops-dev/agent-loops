@@ -95,6 +95,31 @@ struct SidebarTreeTests {
         #expect(through.children[lead.id]?.map(\.id) == [helper.id])
     }
 
+    /// A child a session starts on another machine sits under that session when both are
+    /// in the same list (#8965): the project group lists every machine's sessions, and the
+    /// child names its starter and has no parent. The Mac follows a parent when one is set,
+    /// so a parent with no id would leave the child at the top. The Remote and the web nest
+    /// by the starter, which is the same place when the parent is absent.
+    @Test func aChildStartedOnAnotherMachineSitsUnderItsStarter() {
+        let parent = session(.running, "parent", at: 1)
+        let child = session(.running, "child", at: 2, by: parent)
+        let list = [child, parent]
+
+        let mac = SidebarTree.rows(list, starter: { _ in nil }, isOpen: { _ in true }, followsParent: true)
+        #expect(mac.map(\.id) == [parent.id, child.id])
+        #expect(mac.map(\.depth) == [0, 1])
+
+        let remoteAndWeb = SidebarTree.rows(list, starter: { _ in nil }, isOpen: { _ in true })
+        #expect(remoteAndWeb.map(\.id) == [parent.id, child.id])
+        #expect(remoteAndWeb.map(\.depth) == [0, 1])
+
+        var topped = child
+        topped.parent = SessionParent(id: nil, setAt: t0)
+        let atTop = SidebarTree.rows([topped, parent], starter: { _ in nil }, isOpen: { _ in true }, followsParent: true)
+        #expect(atTop.map(\.id) == [topped.id, parent.id])
+        #expect(atTop.map(\.depth) == [0, 0])
+    }
+
     /// A chain that loops is followed once and ends.
     @Test func aLoopEnds() {
         var first = session(.finished, "first", at: 1)
