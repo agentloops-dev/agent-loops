@@ -21,6 +21,8 @@ struct PermissionView: View {
     @Environment(SidebarStates.self) private var states
     /// Set in a window of its own (#826), which has no Files pane.
     @Environment(\.poppedChat) private var popped
+    /// The chat on the approved design (#8744): the card's answer states, Later and ⌘↩.
+    @Environment(\.chatSharpened) private var sharpened
     let request: PermissionRequest
 
     /// Which option was clicked, while its answer is on the way. Every answer is held
@@ -44,7 +46,8 @@ struct PermissionView: View {
                 title: request.toolCall.title,
                 asker: model.work.askerLine(request.agentID, subagent: request.subagent)) {
             question
-            if let problem = model.permissionAnswerProblems[request.id] {
+            // The sharpened card draws a failed answer itself, above its foot (#8581).
+            if !sharpened, let problem = model.permissionAnswerProblems[request.id] {
                 SheetNote(text: "Could not send the answer. \(problem)", reservesSpace: false)
             }
             if stacks {
@@ -59,12 +62,19 @@ struct PermissionView: View {
                     .modifier(AskOptionKey(index: item.index, count: request.options.count))
                     .modifier(Held(chosen: chosen, option: item.option))
             }
+            // Later after the ways to say no (#8581): a link that opens the times, ⌘L.
+            if sharpened, let later = needRequest {
+                if !rejects.isEmpty { Text("·").foregroundStyle(.secondary) }
+                RequestLaterLink(request: later)
+            }
         } buttons: {
             if !stacks {
                 // The primary, the first allowing answer, last on the right.
                 ForEach(allowing.reversed(), id: \.option.id) { optionButton($0.option, index: $0.index) }
             }
         }
+        .askAnswer(sharpened ? answerState : .loaded)
+        .askVoiceOverActions(sharpened ? voiceOverActions : [])
         .background {
             // Return for the first allowing option without stealing its ⌘n.
             if let option = request.options.first(where: \.kind.allows) {
@@ -73,10 +83,39 @@ struct PermissionView: View {
                     .opacity(0)
                     .accessibilityHidden(true)
                     .disabled(chosen != nil)
+                // And ⌘↩ in the sharpened chat (#8744, #8581), beside its ⌘n.
+                if sharpened {
+                    Button("") { answer(option) }
+                        .askPrimaryKey()
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                        .disabled(chosen != nil)
+                }
             }
         }
         // At the end of the conversation, in its column (#723).
         .chatColumn()
+    }
+
+    /// The Needs you request this question is, when it is one: Later puts it there.
+    private var needRequest: NeedRequest? {
+        model.work.requests.first { $0.id == request.id && $0.state == .open }
+    }
+
+    /// Where the answer is (#8581): on its way ("Approving…", "Denying…"), or failed with
+    /// what happened, so the same buttons try again.
+    private var answerState: AskCardAnswer {
+        if let chosen { return .answering(verb: chosen.kind.allows ? "Approving…" : "Denying…") }
+        if let problem = model.permissionAnswerProblems[request.id] {
+            return .failed("Could not send the answer: \(problem) Try again.")
+        }
+        return .loaded
+    }
+
+    /// The foot's actions in its order (the ways to say no, then the allowing answers, the
+    /// primary last), as VoiceOver custom actions.
+    private var voiceOverActions: [AskCardAction] {
+        (rejects + allowing.reversed()).map { item in AskCardAction(item.option.name) { answer(item.option) } }
     }
 
     /// The options by their place, for their keys (`AskOptionKey`).
@@ -152,7 +191,7 @@ struct PermissionView: View {
                 // fixed-height sentence is one letter a line, and the card pushed the whole
                 // window's layout a thousand points past its bottom edge.
                 .frame(maxWidth: stacks ? .infinity : nil, alignment: .leading)
-            if chosen?.id == option.id {
+            if !sharpened, chosen?.id == option.id {
                 Telling(host: model.answerRecipient(request.agentID))
             }
         }
