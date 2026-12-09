@@ -7369,6 +7369,9 @@ type FoldersListRequest struct {
 	Project *string `json:"project,omitzero"`
 
 	IncludeArchived bool `json:"includeArchived"`
+
+	// Only the folders in no project (#8957): those whose .agents/folder.json cannot be read or names no valid project ID, so that Settings can repair them. A list for a project never has them. Leave project out with it. Optional; a server without it ignores the field and answers every folder.
+	Unassigned *bool `json:"unassigned,omitzero"`
 }
 
 // A write or a read that an item's page offers (#4329, #4361): forge/comment, forge/label, forge/close (a close, a reopen or a transition; closeNotPlanned is a close with reason not_planned, where the forge has it, #4404), forge/merge (now, or with auto), forge/approve, forge/request-changes (#5857), forge/rerun, forge/log, forge/diff, forge/add-child, forge/blocked-by, forge/assign (#4403), forge/cancel-auto-merge and forge/ready (#4410), and on an issue forge/priority and forge/hold (#6091, #6092).
