@@ -1235,7 +1235,8 @@ final class AppModel {
     // half way through the bar moving down the pane.
     var draftCwd: URL? {
         didSet {
-            guard draftCwd != oldValue else { return }
+            // A parked form taken back (#8888) brings its own choices.
+            guard draftCwd != oldValue, !restoringDraft else { return }
             reloadDraftFolderChoices()
         }
     }
@@ -1248,6 +1249,8 @@ final class AppModel {
         draftPersonas = []
         draftPersonaAuto = true
         draftAutoPick = nil
+        draftWorktreesAnswered = false
+        draftPersonasAnswered = false
         Task { await loadDraftWorktrees() }
         Task { await loadDraftPersonas() }
     }
@@ -1290,6 +1293,10 @@ final class AppModel {
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
     var draftWorktrees: DaemonAPI.WorktreesListResponse = .notARepository
     var draftWorktreesGeneration = 0
+    /// Whether the draft folder's worktrees and personas have answered: a form is parked
+    /// only with both (#8888).
+    @ObservationIgnored var draftWorktreesAnswered = false
+    @ObservationIgnored var draftPersonasAnswered = false
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
     var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]
@@ -1368,6 +1375,10 @@ final class AppModel {
     /// flight.
     var draftOptionsGeneration = 0
     var draftID: UUID?
+    /// The forms of project windows at the back, by folder (#8888).
+    @ObservationIgnored var parkedDrafts = ParkedForms<FolderKey, ParkedDraft>()
+    /// Set while a parked form is taken back, so `draftCwd` does not ask for its choices again.
+    @ObservationIgnored var restoringDraft = false
 
     /// This Mac's host: directly over its local socket when it is there (#1118), else
     /// through the control plane (058). Set once more when first run chooses one.
@@ -2914,6 +2925,11 @@ final class AppModel {
         await sendToMachines(.auto, settings) { server in
             _ = try? await server.call(DaemonAPI.Method.autoSet, settings, returning: AutoSettings.self)
         }
+    }
+
+    /// A parked form's Auto pick, taken back with it (#8888).
+    func putBackAutoPreview(_ preview: AutoPreview?) {
+        draftAutoPreview = preview
     }
 
     /// What Auto would pick now for the draft, on the draft's machine.
