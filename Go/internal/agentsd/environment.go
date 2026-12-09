@@ -390,7 +390,11 @@ func (d *Daemon) tellEnvChanged(folder string, yours bool) {
 	if yours {
 		n.Yours = &yours
 	}
-	Broadcast(d, wire.NotifyEnvChanged, n)
+	project := ""
+	if folder != "" && !yours {
+		project = projectOfFolder(folder)
+	}
+	BroadcastIn(d, project, wire.NotifyEnvChanged, n)
 }
 
 func (d *Daemon) registerEnvironment() {
