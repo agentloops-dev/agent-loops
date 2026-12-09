@@ -171,29 +171,34 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		Override: person,
 	})
 	if err != nil {
-		if errors.Is(err, sessionadmission.ErrTotal) {
-			// Refused at the total limit (#8542): nothing waits.
-			_ = os.Remove(path)
-			if retry {
-				d.dropRefusedStart(pending)
-			}
-			return true, &Error{Code: wire.FailureNotAllowed, Message: err.Error() + "."}
-		}
-		if errors.Is(err, sessionadmission.ErrQueue) {
-			_ = os.Remove(path)
-			if retry {
-				// A start that waited and now has no place in the queue: its row goes.
-				d.pendingStartGone(pending.ID)
-			}
-		} else if pendingStartWait(err) {
-			d.notePendingWait(path, pending, err, retry)
-		}
-		return true, err
+		return true, d.unreservedStart(path, pending, err, retry)
 	}
 	if err := d.saveAdmissionState(scope, state); err != nil {
 		return true, err
 	}
 	return true, nil
+}
+
+// unreservedStart is what a pending start's refused reservation leaves: refused at the
+// total (#8542) or with no place in the queue, the intent goes, and a start that waited has
+// its row taken away (#9007); a wait keeps the intent and says why.
+func (d *Daemon) unreservedStart(path string, pending pendingAdmissionStart, err error, retry bool) error {
+	switch {
+	case errors.Is(err, sessionadmission.ErrTotal):
+		_ = os.Remove(path)
+		if retry {
+			d.dropRefusedStart(pending)
+		}
+		return &Error{Code: wire.FailureNotAllowed, Message: err.Error() + "."}
+	case errors.Is(err, sessionadmission.ErrQueue):
+		_ = os.Remove(path)
+		if retry {
+			d.pendingStartGone(pending.ID)
+		}
+	case pendingStartWait(err):
+		d.notePendingWait(path, pending, err, retry)
+	}
+	return err
 }
 
 // writePendingIntent writes one pending start's intent: reserveStart bounds their count.
