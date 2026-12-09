@@ -30,7 +30,7 @@ struct ResultWell: View {
                     .appText(.fine)
                     .foregroundStyle(Paper.secondary)
             } else {
-                ScrollView(showsAll ? .horizontal : [.horizontal, .vertical], showsIndicators: true) {
+                ScrollView(showsAll ? .horizontal : [.horizontal, .vertical], showsIndicators: false) {
                     CodeBlockText(text: text, language: structured ? .yaml : nil)
                         .appText(.code)
                         .textSelection(.enabled)
