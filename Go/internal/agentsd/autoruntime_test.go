@@ -529,6 +529,53 @@ func TestAnAgentsOwnPermissionRequests(t *testing.T) {
 	}
 }
 
+// A Grok, Cursor or OpenCode agent started by name is Approve for me when the app approves
+// its requests, by Settings or its own answer, and Ask when it shows request cards (#8988):
+// its Ask and Approve for me cells can differ only in that answer.
+func TestANamedAgentsLevelFollowsHowItsRequestsAreAnswered(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	d.SettingsDir = t.TempDir()
+	if err := d.writeSetting("client-permissions.json", map[string]string{"grok": "alwaysApprove"}); err != nil {
+		t.Fatal(err)
+	}
+	permission := func(id wire.UUID) wire.PermissionLevel {
+		t.Helper()
+		if l := d.Store.Agent(id).Levels; l != nil && l.Permission != nil {
+			return *l.Permission
+		}
+		return ""
+	}
+	var grok wire.UUID
+	mustUnmarshal(t, c.call(t, 1, "agents/start", map[string]any{"runtimeID": "grok", "cwd": "file://" + t.TempDir(), "prompt": "hello"}), &grok)
+	if p := permission(grok); p != wire.PermissionLevelApproveForMe {
+		t.Fatalf("follows Settings' Always Approve: %q", p)
+	}
+	var a wire.Agent
+	mustUnmarshal(t, c.call(t, 2, "agents/setClientPermission", map[string]any{"agentID": grok, "mode": "default"}), &a)
+	if p := permission(grok); p != wire.PermissionLevelAsk {
+		t.Fatalf("its own Request cards: %q", p)
+	}
+	mustUnmarshal(t, c.call(t, 3, "agents/setClientPermission", map[string]any{"agentID": grok}), &a)
+	if p := permission(grok); p != wire.PermissionLevelApproveForMe {
+		t.Fatalf("back to Settings: %q", p)
+	}
+	// Settings turned off: the agent that follows them now shows request cards.
+	c.call(t, 4, "clientPermissions/set", map[string]any{"cursor": "default", "grok": "default", "opencode": "default"})
+	waitFor(t, "Ask after Settings", func() bool { return permission(grok) == wire.PermissionLevelAsk })
+
+	// The start form's Ask with the agent's own Always Approve, as a helper gets it.
+	var cursor wire.UUID
+	mustUnmarshal(t, c.call(t, 5, "agents/start", map[string]any{"runtimeID": "cursor", "cwd": "file://" + t.TempDir(), "prompt": "hello",
+		"levels": map[string]any{"permission": "ask", "permissionRequests": "alwaysApprove"}}), &cursor)
+	if p := permission(cursor); p != wire.PermissionLevelApproveForMe {
+		t.Fatalf("its own Always Approve: %q", p)
+	}
+}
+
 // Story 5: workflows take the shared words; on Auto, only them.
 func TestWorkflowWordsOnAuto(t *testing.T) {
 	t.Parallel()
