@@ -302,7 +302,7 @@ func (d *Daemon) receiveIntoLocked(r wire.ReceiveRequest, path, bundle, patch st
 	}
 	if r.SessionOnly != nil && *r.SessionOnly {
 		if fresh {
-			if err := store.WriteAtomically(filepath.Join(path, sessionCheckoutMark), nil, 0o600); err != nil {
+			if err := markSessionCheckout(path); err != nil {
 				return result, err
 			}
 		}
@@ -315,8 +315,23 @@ func (d *Daemon) receiveIntoLocked(r wire.ReceiveRequest, path, bundle, patch st
 // inferred from session records. An explicit folder record takes precedence.
 const sessionCheckoutMark = ".git/agents-session-checkout"
 
+func markSessionCheckout(path string) error {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	// store-bounds: not a store: one empty marker in the checkout's Git metadata
+	return root.WriteFile(sessionCheckoutMark, nil, 0o600)
+}
+
 func isSessionCheckout(path string) bool {
-	_, err := os.Stat(filepath.Join(path, sessionCheckoutMark))
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	_, err = root.Stat(sessionCheckoutMark)
 	return err == nil
 }
 
