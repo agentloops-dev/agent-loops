@@ -11,6 +11,17 @@ public final class ObservedProjectGroup {
     fileprivate init(_ group: SidebarProjects.Group?) { self.group = group }
 }
 
+/// Every project's group, in the sidebar's order, observed as one (#8892): Welcome, Open
+/// Project, File ▸ Open Recent and the Dock menu read this, so none of them groups every
+/// folder again for each change.
+@MainActor
+@Observable
+public final class ObservedProjectList {
+    public fileprivate(set) var groups: [SidebarProjects.Group]
+
+    fileprivate init(_ groups: [SidebarProjects.Group]) { self.groups = groups }
+}
+
 /// One folder's summary, observed alone (#8883): a page of one folder reads this, so it
 /// draws again only for a change in that folder.
 @MainActor
@@ -38,6 +49,8 @@ public final class ProjectGroups {
     private var summaries: [FolderKey: DaemonAPI.FolderSummary] = [:]
     private var groupCells: [ProjectWindowKey: ObservedProjectGroup] = [:]
     private var folderCells: [FolderKey: ObservedFolder] = [:]
+    /// Every live project's group, in the sidebar's order (#8892).
+    public let all = ObservedProjectList([])
 
     public init() {}
 
@@ -45,8 +58,9 @@ public final class ProjectGroups {
     /// changed. The groups are of the live folders, in the sidebar's order.
     public func update(folders: [DaemonAPI.FolderSummary], servers: [MachineRef], here: MachineRef = .mac) {
         let live = folders.filter { !$0.folder.isArchived }
+        let ordered = SidebarProjects.groups(SidebarOrder.folders(live, servers: servers), here: here)
         var groups: [ProjectWindowKey: SidebarProjects.Group] = [:]
-        for group in SidebarProjects.groups(SidebarOrder.folders(live, servers: servers), here: here) {
+        for group in ordered {
             let key = ProjectWindowKey(group.main)
             // The first, as `ProjectWindowKey.group(in:)` takes it.
             if groups[key] == nil { groups[key] = group }
@@ -55,6 +69,7 @@ public final class ProjectGroups {
         for summary in folders where summaries[summary.key] == nil { summaries[summary.key] = summary }
         self.groups = groups
         self.summaries = summaries
+        if all.groups != ordered { all.groups = ordered }
         for (key, cell) in groupCells where cell.group != groups[key] { cell.group = groups[key] }
         for (key, cell) in folderCells where cell.summary != summaries[key] { cell.summary = summaries[key] }
     }

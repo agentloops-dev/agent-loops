@@ -14,9 +14,8 @@ extension AppModel {
     /// The Open Project window's two groups and File ▸ Open Recent (#8732): every project this
     /// Mac knows, and every recent one.
     var openProjectLists: OpenProjectList.Lists {
-        let groups = SidebarProjects.groups(SidebarOrder.folders(liveFolders, servers: hosts.servers))
-        return OpenProjectList.lists(
-            groups: groups,
+        OpenProjectList.lists(
+            groups: allProjectGroups,
             name: { [self] group in
                 projectNames.name(of: group.main.project)
                     ?? SidebarProjects.label(group, projectName: nil) { self.hosts.label($0) }

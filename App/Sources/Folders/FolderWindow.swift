@@ -953,9 +953,8 @@ final class AgentsAppDelegate: NSObject, NSApplicationDelegate {
     @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         guard !hasVisibleWindows, let model = Self.model,
               let openProjectWindow = model.openProjectWindow else { return true }
-        let groups = SidebarProjects.groups(SidebarOrder.folders(model.liveFolders, servers: model.hosts.servers))
         guard case .project(let key) = WelcomeWindow.reopen(last: model.lastProjectWindow,
-                                                             known: groups.map { ProjectWindowKey($0.main) }) else { return true }
+                                                             known: model.allProjectGroups.map { ProjectWindowKey($0.main) }) else { return true }
         openProjectWindow(key)
         return false
     }

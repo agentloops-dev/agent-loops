@@ -25,7 +25,7 @@ extension AppModel {
             window.pick = .folder(newSessionFolder(in: window))
             draftWorktree = nil
             window.requests.focusPrompt()
-        } else if let main = key.group(in: SidebarProjects.groups(SidebarOrder.folders(liveFolders, servers: hosts.servers)))?.main.key {
+        } else if let main = projectGroup(key)?.main.key {
             projectWindowPicks[key] = .folder(main)
         }
         openProjectWindow(key)
