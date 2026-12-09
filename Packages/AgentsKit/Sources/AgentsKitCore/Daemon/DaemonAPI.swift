@@ -4111,8 +4111,9 @@ public extension DaemonAPI {
         public var origin: String?
         /// The `folders/receiveSeed` (#7119) a new folder starts from.
         public var seed: UUID?
+        public var sessionOnly: Bool?
         public init(folder: String, bundle: UUID? = nil, patch: UUID? = nil, branches: [SentBranch],
-                    checkout: String, origin: String? = nil, seed: UUID? = nil) {
+                    checkout: String, origin: String? = nil, seed: UUID? = nil, sessionOnly: Bool? = nil) {
             self.folder = folder
             self.bundle = bundle
             self.patch = patch
@@ -4120,6 +4121,7 @@ public extension DaemonAPI {
             self.checkout = checkout
             self.origin = origin
             self.seed = seed
+            self.sessionOnly = sessionOnly
         }
     }
 

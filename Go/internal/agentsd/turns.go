@@ -2167,7 +2167,7 @@ func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) s
 	l.mu.Unlock()
 	d.record(l.id, wire.TranscriptEntryKind{PermissionAsked: &wire.TranscriptEntryKindPermissionAsked{Value: req}})
 	d.setState(l.id, wire.AgentStateWaitingOnUser)
-	Broadcast(d, wire.NotifyAgentPermission, wire.PermissionNotification{AgentID: l.id, Request: &req, RequestID: req.ID})
+	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentPermission, wire.PermissionNotification{AgentID: l.id, Request: &req, RequestID: req.ID})
 	d.raiseAgentEvent("agent.asked_permission", l.id, "is asking for permission.",
 		map[string]string{"request": string(req.ID), "tool": req.ToolCall.Title})
 	d.reconsider()
@@ -2183,7 +2183,7 @@ func (l *live) Permission(ctx context.Context, p sdk.RequestPermissionRequest) s
 	if option != "" {
 		l.recordPermissionAnswer(req, option, by)
 	}
-	Broadcast(d, wire.NotifyAgentPermission, wire.PermissionNotification{AgentID: l.id, RequestID: req.ID})
+	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentPermission, wire.PermissionNotification{AgentID: l.id, RequestID: req.ID})
 	d.reconsider()
 	// Only from the card: a stop can end the turn before this wakes, as the runtime's own
 	// session/cancel lets it go (#6367), and running would then outlive the turn.

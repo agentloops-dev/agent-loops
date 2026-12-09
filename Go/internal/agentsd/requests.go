@@ -424,7 +424,7 @@ func (d *Daemon) requestOpened(opened wire.Request) {
 	if cur := d.request(opened.ID); cur != nil {
 		c = *cur
 	}
-	Broadcast(d, wire.NotifyRequestsChanged, wire.RequestUpdate{Request: c})
+	tellRequestChanged(d, c)
 	d.raiseRequestEvent("request.opened", opened, nil, nil)
 }
 
@@ -450,7 +450,7 @@ func (d *Daemon) addRequestWaiter(id, agent wire.UUID) {
 	d.saveRequestLocked(r)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	Broadcast(d, wire.NotifyRequestsChanged, wire.RequestUpdate{Request: c})
+	tellRequestChanged(d, c)
 }
 
 // endRequest answers or drops an open request, once: its end raises the event that wakes
@@ -529,7 +529,7 @@ func (d *Daemon) endRequestKept(id wire.UUID, state wire.RequestState, answer *s
 	delete(d.requests.held, id)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	Broadcast(d, wire.NotifyRequestsChanged, wire.RequestUpdate{Request: c})
+	tellRequestChanged(d, c)
 	if state == wire.RequestStateAnswered {
 		d.raiseRequestEvent("request.answered", c, map[string]string{"answer": deref(answer), "answered_by": actorName(by)}, by)
 	} else {

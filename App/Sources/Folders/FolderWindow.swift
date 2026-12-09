@@ -373,6 +373,15 @@ struct FolderWindowColumns: View {
         })
         // The project's settings or the folder's, over this window (066, #3280).
         .settingsSheets(window.requests)
+        // New Meeting (#7585, #8759), behind meeting-mode: over the project's window, in its project.
+        .sheet(isPresented: Bindable(window.requests).newMeeting) {
+            NewMeetingSheet(folder: model.newSessionFolder(in: window))
+                .environment(\.windowFolder, window.key)
+                .paperSheet()
+        }
+        #if DEBUG
+        .walkSeesRequests(window.requests)
+        #endif
         // The folder last used, for New Session (#8736).
         .onChange(of: window.pick, initial: true) { _, pick in
             switch pick {
@@ -724,9 +733,17 @@ private struct FolderWindowSidebar: View {
                     id: \.self) { row in
                 SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
             }
-            // A project's folders are one group, as the main window's sidebar has them (#3278).
-            FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
-                       others: others, draft: draft, pagesInRail: hasRail)
+            if hasRail {
+                // A group for each folder, its header naming its machine (#8738).
+                ForEach(folders, id: \.key) { folder in
+                    FolderFold(summary: folder, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
+                               draft: draft?.key == folder.key ? draft : nil, pagesInRail: true)
+                }
+            } else {
+                // A project's folders are one group, as the main window's sidebar has them (#3278).
+                FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
+                           others: others, draft: draft)
+            }
         }
         // With the rail, the list's column searches (#8739): see `body`.
         .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
@@ -752,7 +769,19 @@ private struct FolderWindowSidebar: View {
         .onDeleteCommand {
             if hasRail, let card = pickedCard { model.dismissPicked(card, in: window) }
         }
+        // The rail's rows and headers are `PaperRow` and `PaperGroupHeader` (#8738), which draw
+        // their own selection; the note at the foot says what a drag's drop does.
+        .environment(\.paperSessionList, hasRail)
+        .environment(\.paperNewSession, hasRail ? PaperNewSession { [window, model] folder in
+            window.pick = .folder(folder ?? model.newSessionFolder(in: window))
+            window.requests.focusPrompt()
+        } : nil)
+        .background { if hasRail { SidebarHighlightOff() } }
+        .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)
+        // The rows draw the selection grey and keep their ink (#9004): without this the table's
+        // own accent fill lay over them in a focused window, black text on blue.
+        .background(SidebarHighlightOff())
         .focused($listFocused)
         .sectionListKeyboard(window, focused: $listFocused)
         .environment(\.sidebarPicks, SidebarPicks(items: picked, listFocused: listFocused))

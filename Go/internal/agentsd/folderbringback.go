@@ -105,7 +105,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 	d.bringMu.Lock()
 	d.bringing[s.ID] = n
 	d.bringMu.Unlock()
-	Broadcast(d, wire.NotifyBringBackChanged, *n)
+	BroadcastIn(d, projectOfFolder(path), wire.NotifyBringBackChanged, *n)
 
 	branches := slices.Clone(r.Branches)
 	d.goJob("bring back "+path+" from "+name, func() {
@@ -114,7 +114,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 			n.Read, n.Total = done, total
 			copied := *n
 			d.bringMu.Unlock()
-			Broadcast(d, wire.NotifyBringBackChanged, copied)
+			BroadcastIn(d, projectOfFolder(path), wire.NotifyBringBackChanged, copied)
 		})
 		d.bringMu.Lock()
 		delete(d.bringing, s.ID)
@@ -129,7 +129,7 @@ func (d *Daemon) startBringBack(r wire.BringBackFromRequest) (wire.BringBackSumm
 		}
 		copied := *n
 		d.bringMu.Unlock()
-		Broadcast(d, wire.NotifyBringBackChanged, copied)
+		BroadcastIn(d, projectOfFolder(path), wire.NotifyBringBackChanged, copied)
 	})
 	return s, nil
 }

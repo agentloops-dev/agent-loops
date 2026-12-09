@@ -255,7 +255,7 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 	}
 	if _, err := d.packThere(asker, order.machine,
 		wire.SendPackRequest{Folder: store.PathURL(b.path), Branches: []string{b.branch}, LeavingOut: b.heads, IncludeChanges: true},
-		wire.ReceiveRequest{Folder: order.folder, Checkout: b.branch, Origin: b.origin}, func(done, total int64) {
+		wire.ReceiveRequest{Folder: order.folder, Checkout: b.branch, Origin: b.origin, SessionOnly: new(true)}, func(done, total int64) {
 			d.moveChanged(m, func(n *wire.MoveNotification) { n.Sent, n.Total = done, total })
 		}); err != nil {
 		return err
@@ -321,7 +321,7 @@ func (d *Daemon) letGo(a *wire.Agent) error {
 	d.agentMu.Lock()
 	err := d.Store.Delete(a.ID)
 	d.agentMu.Unlock()
-	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
+	BroadcastIn(d, projectOfFolder(folderPath(a)), wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
 	d.takeActor(a.ID)
 	d.folderChanged(folderPath(a))
 	return err

@@ -83,7 +83,8 @@ struct FolderAgentsView: View {
         .onChange(of: folder) { _, folder in
             adopt(folder)
         }
-        // One draft for every window: it follows the one in front (#1089).
+        // One draft for every window: it follows the one in front (#1089), and the
+        // form of the one at the back is parked (#8888).
         .onChange(of: appearsActive) { _, active in
             if active { adopt(folder, again: true) }
         }
@@ -92,18 +93,10 @@ struct FolderAgentsView: View {
         }
     }
 
-    /// Point the prompt at this folder, so what you type starts an agent here.
+    /// Point the prompt at this folder, so what you type starts an agent here. A switch
+    /// back to this window takes back its parked form, with no call to the host (#8888).
     private func adopt(_ folder: URL?, again: Bool = false) {
-        let window = model.composingWindow
-        let host = model.draftHost
-        if model.draftCwd != folder { model.draftMachineOS = nil }
-        model.composingWindow = windowFolder
-        // The draft is this window's again, not New Session in Background's (#5798).
-        model.composingInBackground = false
-        guard let folder, model.draftCwd != folder || (again && window != windowFolder) else { return }
-        if model.draftCwd == folder, host != model.draftHost { model.reloadDraftFolderChoices() }
-        model.draftCwd = folder
-        Task { await model.loadDraftOptions() }
+        model.adoptDraft(folder: folder, window: windowFolder, again: again)
     }
 }
 

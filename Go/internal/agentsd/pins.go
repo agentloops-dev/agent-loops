@@ -360,7 +360,7 @@ func (d *Daemon) pinsChanged(folder string) {
 			return
 		}
 		pp := d.folderPins(folder)
-		Broadcast(d, wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
+		BroadcastIn(d, projectOfFolder(folder), wire.NotifyPinsChanged, wire.PinsChangedNotification{Folder: pp.Folder, Pins: pp.Pins,
 			Sessions: pp.Sessions, Workflows: pp.Workflows, Views: pp.Views, Reviews: pp.Reviews})
 	}))
 }

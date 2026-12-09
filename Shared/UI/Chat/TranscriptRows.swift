@@ -146,8 +146,10 @@ struct TurnView: View, Equatable {
                 }
                 if detail.showsSteps, stepCount != 0 {
                     if waiting, fetchFailed {
-                        RecordLine(detail: "These steps did not load.",
-                                   action: StripButton(title: "Retry") { Task { await fetch() } })
+                        // "Try Again" on the approved design (#8643, #8743).
+                        RecordLine(detail: sharpened ? "Failed: these steps did not load." : "These steps did not load.",
+                                   tone: sharpened ? .failure : .plain,
+                                   action: StripButton(title: sharpened ? "Try Again" : "Retry") { Task { await fetch() } })
                     } else if waiting {
                         ProgressView().controlSize(.small)
                     } else {
@@ -320,10 +322,13 @@ private extension View {
 /// A running turn's latest step, in one line, until the turn has its outcome.
 private struct LiveLine: View {
     let item: TranscriptItem
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         if case .toolRun(_, let calls) = item, let call = calls.last {
-            RecordLine(detail: call.transcriptWords(call.turnLine), tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
+            RecordLine(detail: call.transcriptWords(call.turnLine, sharpened: sharpened),
+                       tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
+                       busy: sharpened && call.isUnderway)
         } else {
             StepRow(item: item)
         }
@@ -337,10 +342,14 @@ private struct StepRow: View {
     var isFocused = false
     /// A run of calls is its last until it is clicked (#759).
     @State private var isUnrolled = false
+    /// The approved design (#8743): a run is its counts by kind, and opens to its calls.
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         Group {
             switch item {
+            case .toolRun(_, let calls) where sharpened && calls.count > 1:
+                ToolRunLines(calls: calls, isOpen: $isUnrolled, isFocused: isFocused)
             case .toolRun(_, let calls) where !isUnrolled && calls.count > 1:
                 if let last = calls.last {
                     ToolCallLine(call: last, lineText: last.turnLine, onClick: { isUnrolled = true })
@@ -443,7 +452,8 @@ private struct EntryRow: View {
 
         case .toolCall(let call), .toolCallUpdate(let call):
             // Reached only when something splits a run; a run is drawn by ToolRunRow.
-            RecordLine(detail: call.transcriptWords(call.line), tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
+            RecordLine(detail: call.transcriptWords(call.line, sharpened: sharpened),
+                       tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
 
         case .planUpdated(let plan):
             // One line that opens to the steps (#5033): the plan as it is now is in the top card.
@@ -526,7 +536,12 @@ private struct EntryRow: View {
             WorkReportLine(report: report)
 
         case .runtimeNote(let text):
-            RecordLine(detail: text)
+            // The head "Note" on the approved design (#8582): never yellow, never a box.
+            if sharpened {
+                RecordLine(head: "Note", detail: text)
+            } else {
+                RecordLine(detail: text)
+            }
 
         case .sandboxFailure(let record):
             SandboxFailureCard(record: record)
@@ -872,10 +887,13 @@ private struct ToolRunRow: View {
     let calls: [ToolCall]
     let isExpanded: Bool
     let toggle: () -> Void
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if isExpanded || calls.count == 1 {
+            if sharpened, calls.count > 1 {
+                ToolRunLines(calls: calls, isOpen: Binding(get: { isExpanded }, set: { _ in toggle() }))
+            } else if isExpanded || calls.count == 1 {
                 ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
                     ToolCallLine(call: call)
                 }
@@ -892,6 +910,42 @@ private extension ToolCall {
 
     func transcriptWords(_ words: String) -> String {
         transcriptFailed ? "Failed · \(words)" : words
+    }
+
+    /// On the approved design (#8743): "Failed: Run swift test · exit 1".
+    func transcriptWords(_ words: String, sharpened: Bool) -> String {
+        sharpened ? ChatLines.callLine(words, failed: transcriptFailed, exitCode: ChatLines.exitCode(self))
+            : transcriptWords(words)
+    }
+}
+
+/// A run of calls on the approved design (#8743, the chat spec #8582): one Line of its counts
+/// by kind ("Read 4 files, searched 2 times, ran 1 command") with a spinner while a call runs.
+/// It opens to its calls, indented 16. A failed call opens its run.
+private struct ToolRunLines: View {
+    let calls: [ToolCall]
+    @Binding var isOpen: Bool
+    var isFocused = false
+
+    private var failed: Bool { calls.contains(where: \.transcriptFailed) }
+    private var open: Bool { isOpen || failed }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            RecordLine(detail: ChatLines.counts(calls), oneLine: true,
+                       onClick: { isOpen = !open }, clickHelp: open ? "Hide the calls" : "Show the calls",
+                       busy: calls.contains(where: \.isUnderway))
+            if open {
+                VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                    ForEach(Array(calls.enumerated()), id: \.offset) { index, call in
+                        ToolCallLine(call: call, lineText: call.turnLine, isFocused: isFocused && index == 0)
+                    }
+                }
+                .padding(.leading, Paper.Space.l)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: isFocused, initial: true) { _, now in if now { isOpen = true } }
     }
 }
 
@@ -913,18 +967,31 @@ private struct ToolCallLine: View {
     /// What a click does instead of opening the call, where the line is standing in
     /// for a whole folded run.
     var onClick: (() -> Void)? = nil
+    /// The approved design (#8743): "Failed:" and the exit code, a spinner while it runs, a
+    /// result well of 260 and the diff's box.
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         if let onClick {
             RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
-                       onClick: onClick, clickHelp: "Show the whole run")
+                       onClick: onClick, clickHelp: "Show the whole run", busy: busy)
         } else if hasDetail {
             RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true,
-                       openHelp: ("Show the argument and the return", "Hide the argument and the return"),
-                       isFocused: isFocused) { detail }
+                       openHelp: sharpened ? ("Show the input and the output", "Hide the input and the output")
+                           : ("Show the argument and the return", "Hide the argument and the return"),
+                       isFocused: isFocused, busy: busy) { detail }
         } else {
-            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true)
+            RecordLine(detail: words, tone: call.transcriptFailed ? .failure : .plain, oneLine: true, busy: busy)
         }
+    }
+
+    private var busy: Bool { sharpened && call.isUnderway }
+
+    /// The diff's Open in Changes: the Changes pane at this edit, where the chat has one.
+    private func openInChanges(_ diff: ToolCallContent.Diff) -> (@MainActor () -> Void)? {
+        guard let show = actions.showEdit else { return nil }
+        let id = call.toolCallID
+        return { show(diff, id) }
     }
 
     // MARK: The line itself
@@ -933,7 +1000,7 @@ private struct ToolCallLine: View {
     /// sentences, one line each. A title with no description behind it is usually a command
     /// line or a path, and a path that wraps to three lines is three lines of a run that
     /// reads as one call per line; the whole of it is a click away in the detail.
-    private var words: String { call.transcriptWords(lineText ?? call.line) + runsOn }
+    private var words: String { call.transcriptWords(lineText ?? call.line, sharpened: sharpened) + runsOn }
 
     /// " · running in the background", while what this call started still runs (057).
     /// The call itself came back at once; without this it reads as done.
@@ -971,11 +1038,12 @@ private struct ToolCallLine: View {
                 }
             }
 
+            // "Input" and "Output" on the approved design (#8582), not "Argument" and "Return".
             if let argument = call.rawInput {
-                exchanged("Argument", argument)
+                exchanged(sharpened ? "Input" : "Argument", argument)
             }
             if let returned = call.rawOutput {
-                exchanged("Return", returned)
+                exchanged(sharpened ? ChatLines.outputLabel(exitCode: ChatLines.exitCode(call)) : "Return", returned)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -987,6 +1055,12 @@ private struct ToolCallLine: View {
     @ViewBuilder
     private func view(for piece: ToolCallContent) -> some View {
         switch piece {
+        case .diff(let diff) where sharpened:
+            // A raised box with its head and Open in Changes, folded after 40 lines (#8582).
+            ChatDiff(diff: diff, openInChanges: openInChanges(diff))
+        case .terminal(let id) where sharpened:
+            ResultWell(label: ChatLines.outputLabel(exitCode: ChatLines.exitCode(call)),
+                       text: actions.terminalOutput(id), openTerminal: actions.openTerminal)
         case .diff(let diff):
             VStack(alignment: .trailing, spacing: 4) {
                 DiffView(diff: diff)
@@ -1030,9 +1104,19 @@ private struct ToolCallLine: View {
     /// bytes — Grok sends a tool's output as a list of numbers — are read back into
     /// text here, because a page of integers is not what came back. Anything with a
     /// shape is YAML, coloured as YAML (#3569): a page of braces and quotes is hard to read.
+    @ViewBuilder
     private func exchanged(_ title: String, _ value: JSONValue) -> some View {
         let (text, structured) = Self.readable(value)
-        return VStack(alignment: .leading, spacing: 3) {
+        if sharpened {
+            // One height, 260, then it scrolls inside, with "Show all N lines" (#8582).
+            ResultWell(label: title, text: text, structured: structured)
+        } else {
+            exchangedWell(title, text: text, structured: structured)
+        }
+    }
+
+    private func exchangedWell(_ title: String, text: String, structured: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title).appText(.reading).foregroundStyle(.tertiary)
             ScrollView(.horizontal, showsIndicators: false) {
                 CodeBlockText(text: text, language: structured ? .yaml : nil)
@@ -1243,6 +1327,7 @@ private extension String {
 private struct StateLine: View {
     let state: AgentState
     let reason: EndedReason?
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         // The one place in the transcript a colour earns itself: something went wrong.
@@ -1250,10 +1335,12 @@ private struct StateLine: View {
     }
 
     /// A crash, and a cost or allowance limit that stopped the work: the design system says a
-    /// limit that stopped the work is a failure (#8618).
+    /// limit that stopped the work is a failure (#8618). On the approved design a cost or
+    /// allowance stop is a Strip, in orange, so its Line here is plain (#8582).
     private var isFailure: Bool {
         switch reason {
-        case .processDied, .daemonGone, .allowanceSpent, .costLimit: true
+        case .processDied, .daemonGone: true
+        case .allowanceSpent, .costLimit: !sharpened
         default: false
         }
     }

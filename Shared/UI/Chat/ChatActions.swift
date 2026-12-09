@@ -33,6 +33,9 @@ struct AllowanceAccountAction: Identifiable {
 struct ChatActions {
     var open: @MainActor (ToolCallLocation) -> Void = { _ in }
     var terminalOutput: @MainActor (String) -> String = { _ in "" }
+    /// The inspector's Terminal pane, for a result well's Open in Terminal (#8743). Nil where
+    /// there is none: a session's own window, the Remote.
+    var openTerminal: (@MainActor () -> Void)? = nil
     var unqueue: @MainActor (QueuedPrompt, UUID) async -> Void = { _, _ in }
     /// New words for the person's queued prompt, in its place (#1552). When it was sent
     /// first, the app puts the words in the prompt bar and says so.

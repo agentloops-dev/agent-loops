@@ -15864,7 +15864,7 @@ type ReadTokenRevoke struct {
 	ID string `json:"id"`
 }
 
-// Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, applies the `patch` upload (uncommitted changes), and adds the folder as a folder. It stops, and changes nothing, when the host has changes or commits of its own.
+// Makes or brings up to date a host's copy of a Mac's repository (#1123): fetches the `bundle` upload, moves `branches` forward only, checks out `checkout`, sets `origin`, and applies the `patch` upload (uncommitted changes). It stops, and changes nothing, when the host has changes or commits of its own.
 type ReceiveRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
@@ -15878,6 +15878,9 @@ type ReceiveRequest struct {
 	Branches []SentBranch `json:"branches"`
 
 	Checkout string `json:"checkout"`
+
+	// Prepare the checkout for a session without adding it to the machine's folders. When omitted or false, add the folder.
+	SessionOnly *bool `json:"sessionOnly,omitzero"`
 
 	Origin *string `json:"origin,omitzero"`
 

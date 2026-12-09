@@ -468,11 +468,20 @@ private struct PlanRow: View {
 /// that opens to the steps as they were then. The plan as it is now is in the top card.
 struct PlanLine: View {
     let plan: Plan
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
-        RecordLine(detail: NowWords.plan(plan),
-                   openHelp: ("Show the plan's steps", "Hide the plan's steps")) {
-            PlanView(plan: plan)
+        if sharpened {
+            // **Plan** · "2 of 4 done", opening to steps with an icon and a word each (#8743, #8582).
+            RecordLine(head: "Plan", detail: ChatLines.planDone(plan),
+                       openHelp: ("Show the plan's steps", "Hide the plan's steps")) {
+                PlanSteps(plan: plan)
+            }
+        } else {
+            RecordLine(detail: NowWords.plan(plan),
+                       openHelp: ("Show the plan's steps", "Hide the plan's steps")) {
+                PlanView(plan: plan)
+            }
         }
     }
 }
