@@ -503,7 +503,7 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 		offers = d.runtimeOffers(a.RuntimeID)
 	}
 	matches := func(m wire.AutoMapping, field wire.AutoField) bool {
-		return agentMatchesMapping(a, offers, m, field)
+		return agentMatchesMapping(a, offers, m, field, nil)
 	}
 	preferred := wire.Levels{}
 	if a.Levels != nil {
@@ -526,18 +526,7 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 			break
 		}
 	}
-	for _, l := range preferLevel(permissionLevels, preferred.Permission) {
-		m := cellMapping(a.RuntimeID, wire.AutoFieldPermission, l, settings, offers)
-		if m.Mark == wire.AutoMarkNearestSafer && l == string(wire.PermissionLevelPlan) {
-			// A runtime with no plan mode: its Ask cell is the same, and says it truly.
-			continue
-		}
-		if matches(m, wire.AutoFieldPermission) {
-			p := wire.PermissionLevel(l)
-			out.Permission = &p
-			break
-		}
-	}
+	out.Permission = matchPermission(a, offers, settings, preferred.Permission, d.agentAnswer(a))
 	if a.Auto != nil && a.Auto.Levels.Permission != nil && out.Permission != nil &&
 		*out.Permission == wire.PermissionLevelAsk && *a.Auto.Levels.Permission == wire.PermissionLevelPlan {
 		out.Permission = a.Auto.Levels.Permission
@@ -547,6 +536,33 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 		out.PermissionRequests = &c
 	}
 	return &out
+}
+
+// matchPermission is the permission level whose cell agent a has, the person's own level
+// first. Ask and Approve for me can differ only in how the app answers requests (Grok,
+// #8988), so the answer is compared first. When no cell has the agent's options and its
+// answer (a cell the person moved), the options alone decide, as before.
+func matchPermission(a *wire.Agent, offers []wire.ConfigOption, settings wire.AutoSettings, preferred *wire.PermissionLevel,
+	answer *wire.ClientPermissionMode) *wire.PermissionLevel {
+	for _, answer := range []*wire.ClientPermissionMode{answer, nil} {
+		for _, l := range preferLevel(permissionLevels, preferred) {
+			m := cellMapping(a.RuntimeID, wire.AutoFieldPermission, l, settings, offers)
+			if m.Mark == wire.AutoMarkNearestSafer && l == string(wire.PermissionLevelPlan) {
+				// A runtime with no plan mode: its Ask cell is the same, and says it truly.
+				continue
+			}
+			if answer != nil && m.Mark == wire.AutoMarkNearestSafer && (preferred == nil || string(*preferred) != l) {
+				// A cell that copies another (OpenCode's Bypass is its Approve for me) is not a
+				// level the person chose; the answer alone does not make it one.
+				continue
+			}
+			if agentMatchesMapping(a, offers, m, wire.AutoFieldPermission, answer) {
+				p := wire.PermissionLevel(l)
+				return &p
+			}
+		}
+	}
+	return nil
 }
 
 // preferLevel puts a kept level first in the order (#6822): two cells can set the same native
@@ -581,8 +597,24 @@ func agentOptionValue(a *wire.Agent, id string) string {
 	return ""
 }
 
+// agentAnswer is how the app answers agent a's permission requests now: its own answer, else
+// the person's in Settings, as agentAlwaysApproves says it. It is nil on a runtime whose
+// requests the app does not answer.
+func (d *Daemon) agentAnswer(a *wire.Agent) *wire.ClientPermissionMode {
+	if !clientAnswered[a.RuntimeID] {
+		return nil
+	}
+	if d.agentAlwaysApproves(a) {
+		return yesToAll
+	}
+	return requestCards
+}
+
 // agentMatchesMapping says if agent a has the native setting of cell mapping m for field.
-func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoMapping, field wire.AutoField) bool {
+// answer is how the app answers a's permission requests (agentAnswer); a permission cell
+// that sets an answer matches only that answer (#8988). With answer nil, the answer is not
+// compared.
+func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoMapping, field wire.AutoField, answer *wire.ClientPermissionMode) bool {
 	if m.Native == nil || m.Mark == wire.AutoMarkNotPossible {
 		return false
 	}
@@ -596,8 +628,8 @@ func agentMatchesMapping(a *wire.Agent, offers []wire.ConfigOption, m wire.AutoM
 			return false
 		}
 	}
-	if field == wire.AutoFieldPermission && m.Native.ClientPermission != nil && a.Auto != nil {
-		return a.ClientPermission != nil && *a.ClientPermission == *m.Native.ClientPermission
+	if field == wire.AutoFieldPermission && m.Native.ClientPermission != nil && answer != nil {
+		return *answer == *m.Native.ClientPermission
 	}
 	return true
 }
