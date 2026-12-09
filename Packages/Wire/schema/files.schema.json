@@ -2275,6 +2275,10 @@
         },
         "includeArchived": {
           "type": "boolean"
+        },
+        "unassigned": {
+          "type": "boolean",
+          "description": "Only the folders in no project (#8957): those whose .agents/folder.json cannot be read or names no valid project ID, so that Settings can repair them. A list for a project never has them. Leave project out with it. Optional; a server without it ignores the field and answers every folder."
         }
       },
       "required": [

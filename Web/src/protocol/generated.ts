@@ -7116,6 +7116,13 @@ export interface FoldersListRequest {
    */
   project?: string;
   includeArchived: boolean;
+  /**
+   * Only the folders in no project (#8957): those whose .agents/folder.json cannot be read or names
+   * no valid project ID, so that Settings can repair them. A list for a project never has them.
+   * Leave project out with it. Optional; a server without it ignores the field and answers every
+   * folder.
+   */
+  unassigned?: boolean;
 }
 
 /**
@@ -23269,7 +23276,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FolderSummary: { required: ["name", "exists", "lastActivityAt", "counts", "costToDate", "unmeasuredAgents", "folder"], optional: ["guardedChanges", "approvals", "project", "projectProblem", "machine", "effectiveHelperTotal", "helperLimitsSetBy", "projectLimits"] },
   FolderWorktrees: { required: ["worktrees", "folder"], optional: [] },
   FoldersFindRequest: { required: [], optional: ["paths", "folders"] },
-  FoldersListRequest: { required: ["includeArchived"], optional: ["project"] },
+  FoldersListRequest: { required: ["includeArchived"], optional: ["project", "unassigned"] },
   ForgeAddChildRequest: { required: ["node"], optional: ["project", "title", "level", "issue"] },
   ForgeApproveRequest: { required: ["node", "sha"], optional: ["project"] },
   ForgeAssignRequest: { required: ["node"], optional: ["project", "add", "remove"] },
