@@ -1306,6 +1306,10 @@
         "seqFrom": {
           "type": "string",
           "description": "Which run of the control plane counted seq (#9035): a count from another run is not compared."
+        },
+        "powerChange": {
+          "type": "integer",
+          "description": "On a machines/start or machines/stop answer (#9032): the key of the power change this call made (AgentMachinesMachine.power). Absent when the call made none: it joined a start or a stop under way, or the machine was in that state already."
         }
       },
       "required": [

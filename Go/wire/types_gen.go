@@ -553,6 +553,9 @@ type AgentMachinesMachine struct {
 
 	// Who asked the control plane for its last stop (#8712): a person's client (the window or the web page), an agent, or Dragon Rider after it was idle. Kept until the machine connects again or a start begins. Not there when the provider stopped it by itself (a spot reclaim, a crash, its own console), or when the control plane restarted after the stop.
 	StoppedThrough *string `json:"stoppedThrough,omitzero"`
+
+	// Its last power changes as the control plane saw them (#9032), the oldest first, at most 16: each start or stop, keyed by a number that only grows. The lifecycle watcher raises machine.started or machine.stopped once for each key, and a start_machine or stop_machine call raises the key its answer gives, so both give the same event id. Absent from an older control plane.
+	Power []MachinePowerChange `json:"power,omitzero"`
 }
 
 type AgentMachinesProvider struct {
@@ -3157,6 +3160,9 @@ type BusLease struct {
 
 	// The keys of the leases this machine lets go. One another machine holds is left as it is.
 	Release []string `json:"release,omitzero"`
+
+	// What the holder keeps with each poll's lease it holds (#9032), by poll, at most 16 KiB each, such as the lifecycle watcher's last look: a machine that takes the lease over goes on from it. Not written for a lease another machine holds.
+	Keep map[string]string `json:"keep,omitzero"`
 }
 
 // bus/lease's answer (#4731): who holds each poll's lease now, in the order asked.
@@ -3203,6 +3209,9 @@ type BusProducerLease struct {
 	Mine bool `json:"mine"`
 
 	Until string `json:"until"`
+
+	// What the lease's holders kept with it last (BusLease.keep), also when it moved to this machine (#9032). Absent when none was kept.
+	Kept *string `json:"kept,omitzero"`
 }
 
 // bus/publish (#4729): events a machine recorded, at most 100 at a time, oldest first. Best effort: one not sent when it happened is never sent later.
@@ -5021,6 +5030,9 @@ type ControlMachine struct {
 
 	// Which run of the control plane counted seq (#9035): a count from another run is not compared.
 	SeqFrom *string `json:"seqFrom,omitzero"`
+
+	// On a machines/start or machines/stop answer (#9032): the key of the power change this call made (AgentMachinesMachine.power). Absent when the call made none: it joined a start or a stop under way, or the machine was in that state already.
+	PowerChange *int64 `json:"powerChange,omitzero"`
 }
 
 // One move of the control plane to another machine (#6612, epic #6608), as v1/moves/<id>.json keeps it: at most 20, for 90 days. At most one runs at a time.
@@ -11680,6 +11692,14 @@ type MachinePolicy struct {
 	Signature *PolicySignature `json:"signature,omitzero"`
 
 	None *bool `json:"none,omitzero"`
+}
+
+// One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). "failed" and words it does not know are neither.
+type MachinePowerChange struct {
+	// The change's key. It only grows, also across a restart of the control plane.
+	Key int64 `json:"key"`
+
+	Type string `json:"type"`
 }
 
 // A machine's list price (#5525): amount in currency for each per, billed while it exists (also when off) or only while running. A list rate, not the invoice.

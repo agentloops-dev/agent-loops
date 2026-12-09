@@ -34,12 +34,17 @@ const (
 	busStandbyFor = 10 * time.Minute
 	// busLeaseKept is how long a lease file stays after it ended, for the sweep.
 	busLeaseKept = 24 * time.Hour
+	// busKeepMost bounds what a holder keeps with a lease (#9032).
+	busKeepMost = 16 << 10
 )
 
 // busLease is a lease file.
 type busLease struct {
 	Holder string    `json:"holder"`
 	Until  time.Time `json:"until"`
+	// What its holders keep with it (#9032), such as the lifecycle watcher's last look: it
+	// stays when the lease moves, so the next holder goes on from it.
+	Kept string `json:"kept,omitempty"`
 }
 
 func busLeaseKey(bus, poll string) string { return busPrefix + bus + "/leases/" + poll + ".json" }
@@ -65,6 +70,11 @@ func (s *Service) busLeaseCall(ctx context.Context, host string, p wire.BusLease
 			return wire.BusLeased{}, fail(invalidParams, "A poll: %v.", err)
 		}
 	}
+	for poll, kept := range p.Keep {
+		if len(kept) > busKeepMost {
+			return wire.BusLeased{}, fail(invalidParams, "Keep at most %d bytes with the lease of %s.", busKeepMost, poll)
+		}
+	}
 	bus := busOf(s.ownerOf(host))
 	for _, poll := range p.Release {
 		if err := s.busLetGo(ctx, bus, host, poll, now); err != nil {
@@ -74,7 +84,12 @@ func (s *Service) busLeaseCall(ctx context.Context, host string, p wire.BusLease
 	out := wire.BusLeased{Leases: []wire.BusProducerLease{}}
 	var standing []string
 	for _, poll := range p.Polls {
-		l, err := s.busTake(ctx, bus, host, poll, now)
+		keep, keeps := p.Keep[poll]
+		var kept *string
+		if keeps {
+			kept = &keep
+		}
+		l, err := s.busTake(ctx, bus, host, poll, kept, now)
 		if err != nil {
 			return wire.BusLeased{}, fail(storeUnavailable, "The lease could not be written: %v", err)
 		}
@@ -82,16 +97,21 @@ func (s *Service) busLeaseCall(ctx context.Context, host string, p wire.BusLease
 		if !mine {
 			standing = append(standing, poll)
 		}
-		out.Leases = append(out.Leases, wire.BusProducerLease{Poll: poll, Holder: l.Holder, Mine: mine,
-			Until: l.Until.UTC().Format(time.RFC3339)})
+		lease := wire.BusProducerLease{Poll: poll, Holder: l.Holder, Mine: mine,
+			Until: l.Until.UTC().Format(time.RFC3339)}
+		if l.Kept != "" {
+			lease.Kept = &l.Kept
+		}
+		out.Leases = append(out.Leases, lease)
 	}
 	s.busStandBy(host, p.Polls, standing, p.Release, now)
 	return out, nil
 }
 
 // busTake gives host the lease when nobody holds it, it is host's, or it ended; otherwise
-// it says who holds it. A race lost to another copy reads it again, once.
-func (s *Service) busTake(ctx context.Context, bus, host, poll string, now time.Time) (busLease, error) {
+// it says who holds it. A race lost to another copy reads it again, once. keep, when given,
+// is what host keeps with it now; otherwise what was kept stays, also when the lease moves.
+func (s *Service) busTake(ctx context.Context, bus, host, poll string, keep *string, now time.Time) (busLease, error) {
 	key := busLeaseKey(bus, poll)
 	for attempt := 0; ; attempt++ {
 		obj, err := s.cfg.Store.Get(ctx, key)
@@ -99,14 +119,17 @@ func (s *Service) busTake(ctx context.Context, bus, host, poll string, now time.
 			return busLease{}, err
 		}
 		when := store.Absent
+		var was busLease
 		if obj != nil {
-			var l busLease
-			if json.Unmarshal(obj.Data, &l) == nil && l.Holder != host && now.Before(l.Until) {
-				return l, nil
+			if json.Unmarshal(obj.Data, &was) == nil && was.Holder != host && now.Before(was.Until) {
+				return was, nil
 			}
 			when = store.Matching(obj.ETag)
 		}
-		l := busLease{Holder: host, Until: now.Add(busLeaseFor)}
+		l := busLease{Holder: host, Until: now.Add(busLeaseFor), Kept: was.Kept}
+		if keep != nil {
+			l.Kept = *keep
+		}
 		body, _ := json.Marshal(l)
 		if _, err := s.cfg.Store.Put(ctx, key, body, when); err == nil {
 			return l, nil
@@ -127,7 +150,7 @@ func (s *Service) busLetGo(ctx context.Context, bus, host, poll string, now time
 	if json.Unmarshal(obj.Data, &l) != nil || l.Holder != host || !now.Before(l.Until) {
 		return nil
 	}
-	body, _ := json.Marshal(busLease{Holder: host, Until: now})
+	body, _ := json.Marshal(busLease{Holder: host, Until: now, Kept: l.Kept})
 	if _, err := s.cfg.Store.Put(ctx, key, body, store.Matching(obj.ETag)); err != nil && !store.IsConflict(err) {
 		return err
 	}
