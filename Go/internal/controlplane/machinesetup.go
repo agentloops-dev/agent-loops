@@ -1137,14 +1137,11 @@ func (s *Service) setupChanged(ctx context.Context, host string) {
 		// A machine being made has not joined yet (#5765): its row comes with its join.
 		return
 	}
-	described := map[string]any{}
-	for k, v := range s.router.Described(host) {
-		described[k] = v
-	}
+	var extra map[string]any
 	if setup := s.machineSetup(ctx, host); setup != nil {
-		described["setup"] = setup
+		extra = map[string]any{"setup": setup}
 	}
-	s.router.BroadcastHost(host, "control/hostChanged", described)
+	s.router.HostChanged(host, extra)
 }
 
 // setupWantedPatience is how long the control plane waits for the sender's answer to

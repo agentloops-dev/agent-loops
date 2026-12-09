@@ -14,9 +14,9 @@
 (*   "always" before #8250 (#8205): the answer replaces the row;           *)
 (*   "notes"  #8250: the answer replaces the row unless a note came after  *)
 (*            the ask (a generation count of notes);                       *)
-(*   "version" the proposed fix: each row carries its version (the power   *)
-(*            gen of MachinePower.tla), and an older one never replaces a  *)
-(*            newer one, from an answer or a note.                         *)
+(*   "version" #9035: each row carries its version (seq, the control      *)
+(*            plane's count of host notes), and an older one never         *)
+(*            replaces a newer one, from an answer or a note.              *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences
 

@@ -26,7 +26,11 @@ import (
 //     and every set-up's ready and failed steps.
 //
 // Both give the same event id (the machine, the type and a key from the change), so the bus
-// keeps one copy. A machine that asks to join its person's lock raises join_requested itself.
+// keeps one copy. A start's or a stop's key is the control plane's key of the power change
+// (#9032, tla/MachinePower.tla): the caller raises it only when its call made the change, and
+// the watcher raises each change since its last look, which it keeps with its lease, so a
+// machine that takes the lease over goes on from it. A machine that asks to join its
+// person's lock raises join_requested itself.
 const (
 	machineCreated       = "machine.created"
 	machineReady         = "machine.ready"
@@ -46,15 +50,13 @@ func isMachineLifecycle(name string) bool { return slices.Contains(machineLifecy
 // machineEventsEvery is how often the lifecycle watcher looks: the servers' poll pace.
 var machineEventsEvery = mcpPollDefault
 
-// machineWindow is the key of a start or a stop: the provider gives no time for the change,
-// so the caller keys it by the 5-minute window it asked in, and the watcher by the one it saw
-// it in. When both fall in the same window the bus keeps one copy; across a window's edge it
-// may keep two, which the bus's best effort allows ("rarely twice").
+// machineWindow is the key of a start or a stop on an older control plane, whose rows have
+// no power changes: the 5-minute window the watcher saw it in.
 const machineWindow = 5 * time.Minute
 
-// machineAlreadyRaised is how far back the watcher looks in this machine's own log for a
-// start or a stop its caller raised, so that this machine's waits do not wake twice.
-const machineAlreadyRaised = 10 * time.Minute
+// machineKeptMost bounds the last look the watcher keeps with its lease (the control
+// plane's busKeepMost).
+const machineKeptMost = 16 << 10
 
 // machineErrorMost is how much of a failed step's error goes in the event: its tail, as a
 // log's.
@@ -67,6 +69,9 @@ const machineLeasePoll = "machines-lifecycle"
 func machineWindowKey(t time.Time) string {
 	return t.UTC().Truncate(machineWindow).Format(time.RFC3339)
 }
+
+// machinePowerKey is the change key of the control plane's power change n (#9032).
+func machinePowerKey(n int64) string { return "power-" + strconv.FormatInt(n, 10) }
 
 // machineSubject is the ref of the machine an event is about.
 func machineSubject(machine string) wire.Ref {
@@ -89,7 +94,7 @@ type lifecycleChange struct {
 }
 
 // raiseMachineChange raises c, unless this machine raised its id already (the caller, then
-// its own watcher), or, for a start or a stop, the same of the same machine lately.
+// its own watcher).
 func (d *Daemon) raiseMachineChange(c lifecycleChange) {
 	if d.machineEventRaised(c) {
 		return
@@ -107,16 +112,11 @@ func (d *Daemon) raiseMachineChange(c lifecycleChange) {
 // machineEventRaised says whether this machine's log has c already.
 func (d *Daemon) machineEventRaised(c lifecycleChange) bool {
 	id := machineEventID(c.name, c.machine, c.change)
-	since := nowFunc().Add(-machineAlreadyRaised)
-	window := c.name == machineStarted || c.name == machineStopped
 	d.eventMu.Lock()
 	defer d.eventMu.Unlock()
 	for i := len(d.eventList) - 1; i >= 0; i-- {
 		e := d.eventList[i]
 		if e.ID != nil && *e.ID == id {
-			return true
-		}
-		if window && e.Name == c.name && refTopic(e.Details["machine"]) == refTopic(c.machine) && !e.At.Time().Before(since) {
 			return true
 		}
 		if len(d.eventList)-i > eventMaximum/4 {
@@ -133,6 +133,17 @@ func (d *Daemon) raiseMachineByAgent(agent wire.UUID, name, machine, change, sen
 	}
 	details["by"], details["agent"] = "agent", d.agentWho(agent)
 	d.raiseMachineChange(lifecycleChange{name: name, machine: machine, change: change, sentence: sentence, details: details})
+}
+
+// raisePowerByAgent raises the started or stopped of the agent's own start or stop, keyed by
+// the power change its call made (#9032). A call that made none (it joined a start or a stop
+// under way, or an older control plane did not say) raises nothing: the lifecycle watcher
+// raises the change once.
+func (d *Daemon) raisePowerByAgent(agent wire.UUID, name, machine string, change int64, sentence string, details map[string]string) {
+	if change <= 0 {
+		return
+	}
+	d.raiseMachineByAgent(agent, name, machine, machinePowerKey(change), sentence, details)
 }
 
 // raiseMade is machine.created for make_machine: the machine made, at provider, with the
@@ -171,6 +182,8 @@ type machineSeen struct {
 	id, name, provider, state, host string
 	addresses                       []string
 	setup                           *wire.MachineSetup
+	// The control plane's power changes (#9032); nil from an older one.
+	power []wire.MachinePowerChange
 }
 
 // machinesSeen is a list's machines, by provider and the provider's id for them.
@@ -179,7 +192,7 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	for _, p := range listed.Providers {
 		for _, w := range p.Workspaces {
 			out[string(p.ID)+"/"+w.ID] = machineSeen{id: w.ID, name: w.Name, provider: p.Name, state: w.State,
-				host: deref(w.Host), addresses: w.Addresses, setup: w.Setup}
+				host: deref(w.Host), addresses: w.Addresses, setup: w.Setup, power: w.Power}
 		}
 	}
 	return out
@@ -197,9 +210,11 @@ func machinePower(state string) int {
 	return 0
 }
 
-// machineChanges is what changed between two looks, each a provider's change unless the
-// caller raised it already. Nothing was there before the first look.
-func lifecycleChanges(was, seen map[string]machineSeen, at time.Time) []lifecycleChange {
+// lifecycleChanges is what changed between two looks, each a provider's change unless the
+// caller raised it already. Nothing was there before the first look (was is nil): it raises
+// only the power changes since the keys kept with the lease. keys is each machine's last
+// power change raised: it is brought up to date, and a machine no longer listed goes.
+func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, at time.Time) []lifecycleChange {
 	var out []lifecycleChange
 	with := func(extra map[string]string) map[string]string {
 		m := map[string]string{"by": "provider"}
@@ -208,23 +223,28 @@ func lifecycleChanges(was, seen map[string]machineSeen, at time.Time) []lifecycl
 		}
 		return m
 	}
+	for key := range keys {
+		if _, still := seen[key]; !still {
+			delete(keys, key)
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(seen)) {
 		n := seen[key]
 		w, before := was[key]
-		switch {
 		// A make that failed never made a machine: its row is no machine.
-		case !before && n.state != "failed":
+		if was != nil && !before && n.state != "failed" {
 			out = append(out, lifecycleChange{name: machineCreated, machine: n.name, change: n.id,
 				sentence: n.provider + " made the machine " + n.name + ".",
 				details:  with(map[string]string{"id": n.id, "provider": n.provider, "addresses": strings.Join(n.addresses, ", ")})})
-		case before && machinePower(w.state) == -1 && machinePower(n.state) == 1:
-			out = append(out, lifecycleChange{name: machineStarted, machine: n.name, change: machineWindowKey(at),
-				sentence: "The machine " + n.name + " started.", details: with(map[string]string{"host": n.host})})
-		case before && machinePower(w.state) == 1 && machinePower(n.state) == -1:
-			out = append(out, lifecycleChange{name: machineStopped, machine: n.name, change: machineWindowKey(at),
-				sentence: "The machine " + n.name + " stopped.", details: with(map[string]string{"host": n.host})})
 		}
-		out = append(out, setupChanges(w.setup, n)...)
+		if n.power != nil {
+			out = append(out, powerChanges(n, keys, key, was != nil && !before)...)
+		} else if before {
+			out = append(out, windowChanges(w, n, at, with)...)
+		}
+		if was != nil {
+			out = append(out, setupChanges(w.setup, n)...)
+		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
 		w := was[key]
@@ -236,6 +256,49 @@ func lifecycleChanges(was, seen map[string]machineSeen, at time.Time) []lifecycl
 			details:  with(map[string]string{"id": w.id, "host": w.host})})
 	}
 	return out
+}
+
+// powerChanges is a machine's started and stopped for each power change after keys[key]
+// (#9032). With no key kept, a new machine raises all of them; one seen before (the first
+// look with nothing kept, or a row from an older control plane before) starts from now.
+// A machine being deleted raises none: its deleted covers them.
+func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
+	last, known := keys[key]
+	newest := last
+	for _, c := range n.power {
+		newest = max(newest, c.Key)
+	}
+	keys[key] = newest
+	if !known && !isNew || strings.EqualFold(strings.TrimSpace(n.state), "terminated") {
+		return nil
+	}
+	var out []lifecycleChange
+	for _, c := range n.power {
+		if c.Key <= last {
+			continue
+		}
+		name, sentence := machineStarted, "The machine "+n.name+" started."
+		if c.Type == "stopped" {
+			name, sentence = machineStopped, "The machine "+n.name+" stopped."
+		}
+		out = append(out, lifecycleChange{name: name, machine: n.name, change: machinePowerKey(c.Key),
+			sentence: sentence, details: map[string]string{"by": "provider", "host": n.host}})
+	}
+	return out
+}
+
+// windowChanges is a start or a stop between two looks at a row from an older control plane,
+// which has no power changes: keyed by the window it was seen in.
+func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
+	switch {
+	case machinePower(w.state) == -1 && machinePower(n.state) == 1:
+		return []lifecycleChange{{name: machineStarted, machine: n.name, change: machineWindowKey(at),
+			sentence: "The machine " + n.name + " started.", details: with(map[string]string{"host": n.host})}}
+	case machinePower(w.state) == 1 && machinePower(n.state) == -1:
+		return []lifecycleChange{{name: machineStopped, machine: n.name, change: machineWindowKey(at),
+			sentence: "The machine " + n.name + " stopped.", details: with(map[string]string{"host": n.host})}}
+	}
+	return nil
 }
 
 // setupChanges is a set-up's newly failed steps, and its ready when it just got there.
@@ -289,11 +352,28 @@ func setupStep(s *wire.MachineSetup, id wire.MachineSetupStepID) *wire.MachineSe
 
 func sameDate(a, b *wire.Date) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// machineWatch is the lifecycle watcher's memory: the last look, while it holds the lease.
+// machineWatch is the lifecycle watcher's memory: the last look, while it holds the lease,
+// and each machine's last power change raised, which it keeps with the lease (#9032).
 type machineWatch struct {
 	last map[string]machineSeen
+	keys map[string]int64
 	held bool
 }
+
+// keep is what the watcher keeps with its lease: its keys, while it holds the lease.
+func (w *machineWatch) keep() map[string]string {
+	if !w.held || w.keys == nil {
+		return nil
+	}
+	data, err := json.Marshal(w.keys)
+	if err != nil || len(data) > machineKeptMost {
+		return nil
+	}
+	return map[string]string{machineLeasePoll: string(data)}
+}
+
+// forget is the watcher's memory when it does not hold the lease: the holder's goes on.
+func (w *machineWatch) forget() { w.last, w.keys, w.held = nil, nil, false }
 
 // watchMachines starts the lifecycle watcher: a look every machineEventsEvery.
 func (d *Daemon) watchMachines() {
@@ -319,24 +399,32 @@ func (d *Daemon) watchMachines() {
 // saw, so a machine that takes it over starts from what is there then.
 func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 	if !d.leasesOn() {
-		w.last, w.held = nil, false
+		w.forget()
 		return
 	}
-	leased := d.askLease(ctx, []string{machineLeasePoll}, nil)
+	leased := d.askKeepingLease(ctx, []string{machineLeasePoll}, nil, w.keep())
 	if leased == nil {
 		return
 	}
 	mine := false
+	var kept *string
 	for _, l := range leased.Leases {
 		if l.Poll == machineLeasePoll && l.Mine {
-			mine = true
+			mine, kept = true, l.Kept
 		}
 	}
 	if !mine {
-		w.last, w.held = nil, false
+		w.forget()
 		return
 	}
 	w.held = true
+	if w.keys == nil {
+		// The lease's last look: this machine goes on from where the last holder was.
+		w.keys = map[string]int64{}
+		if kept != nil {
+			_ = json.Unmarshal([]byte(*kept), &w.keys)
+		}
+	}
 	out, err := d.askWorkspacesPatient("", machinesForAgent, map[string]any{}, cardCheckPatience)
 	if err != nil {
 		return
@@ -347,10 +435,8 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		return
 	}
 	seen := machinesSeen(listed)
-	if w.last != nil {
-		for _, c := range lifecycleChanges(w.last, seen, nowFunc()) {
-			d.raiseMachineChange(c)
-		}
+	for _, c := range lifecycleChanges(w.last, seen, w.keys, nowFunc()) {
+		d.raiseMachineChange(c)
 	}
 	w.last = seen
 }

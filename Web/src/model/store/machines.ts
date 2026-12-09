@@ -18,7 +18,7 @@ export const machinesMethods = {
     try {
       const row = await this.link.call("machines/start", { host: host as MachineRef });
       // A note heard while the start was out is newer than the snapshot it returns (#8205).
-      if (startReplaces(this.hostNotes, row.id, asked)) this.takeHostRow(row);
+      if (startReplaces(this.hostNotes, row, asked)) this.takeHostRow(row);
     } catch (error) {
       log("call.failed", error instanceof CallFailed ? error.code : undefined);
       this.say(describe(error));
