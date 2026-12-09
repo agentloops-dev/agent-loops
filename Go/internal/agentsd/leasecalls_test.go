@@ -272,7 +272,10 @@ func TestAGrantWakesOnlyItsSession(t *testing.T) {
 	if w := d.Store.Agent(queued.ID).EventWait; w == nil || w.ID != lineWait.ID || w.Ending != nil {
 		t.Fatalf("the first grant changed the second session's wait: %+v", w)
 	}
-	firstM.tool(3, "release_resource", map[string]any{"name": "screen"})
+	// A resumed turn changes the tool token. Release through the daemon after a grant.
+	screen := map[string]json.RawMessage{"name": json.RawMessage(`"screen"`)}
+	_, err := d.releaseResource(first.ID, screen)
+	must(t, err)
 	waitFor(t, "the queued session started", func() bool {
 		for _, u := range userMessages(d, queued.ID) {
 			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") {
@@ -284,8 +287,9 @@ func TestAGrantWakesOnlyItsSession(t *testing.T) {
 	if w := d.Store.Agent(watcher.ID).EventWait; w == nil || w.Ending != nil {
 		t.Fatalf("another session's grant ended the wait without agent: %+v", w)
 	}
-	inLine.tool(3, "release_resource", map[string]any{"name": "screen"})
-	_, err := d.leaseResource(watcher.ID, map[string]json.RawMessage{"name": json.RawMessage(`"screen"`)})
+	_, err = d.releaseResource(queued.ID, screen)
+	must(t, err)
+	_, err = d.leaseResource(watcher.ID, screen)
 	must(t, err)
 	select {
 	case a := <-answered:
