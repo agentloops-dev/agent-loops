@@ -160,7 +160,7 @@ struct AgentsCommands: Commands {
                 .needsProject(needsProject)
             // Meeting mode (#7585), behind its flag: a session that listens to a meeting.
             if meetingModeOn {
-                Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
+                Button(MeetingLines.sheetTitle + "…") { keyRequests.newMeeting = true }
                     .keyboardShortcut(MenuKeys.newMeeting)
                     .disabled(model.foldersInListOrder.isEmpty)
                     .needsProject(needsProject)
@@ -660,7 +660,7 @@ struct AgentsCommands: Commands {
         add(BackgroundStartScene.title, MenuKeys.newBackgroundSession, keywords: ["start", "window"],
             when: !model.foldersInListOrder.isEmpty) { openWindow(id: BackgroundStartScene.id) }
         add(MeetingLines.sheetTitle + "…", MenuKeys.newMeeting, keywords: ["meeting", "listen", "transcript"],
-            when: meetingModeOn && !model.foldersInListOrder.isEmpty) { requests.newMeeting = true }
+            when: meetingModeOn && !model.foldersInListOrder.isEmpty) { keyRequests.newMeeting = true }
         for summary in foldersInListOrder where summary.key != folder?.key {
             add("New session in \(summary.name)", keywords: ["start"]) {
                 model.showFolder(summary.key)
