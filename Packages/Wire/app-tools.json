@@ -1152,7 +1152,7 @@
     "title": "Stop a workspace"
   },
   {
-    "description": "Run a machine's failed set-up step again, as Try Again does on its set-up in the window. list_machines says which step failed and why. Fix the cause first: the step runs as it did before. The step's next end raises machine.ready or machine.setup_failed for the machine; wait for one of them. A machine that has not joined yet (its create or join step failed) cannot run its set-up again.",
+    "description": "Run a machine's failed or stuck set-up step again, as Try Again does on its set-up in the window. list_machines says which step failed and why, or which step is stuck (stuckSince: it said nothing for 30 minutes, machine.stuck). Fix the cause first: the step runs as it did before. The step's next end raises machine.ready or machine.setup_failed for the machine; wait for one of them. A machine that has not joined yet (its create or join step failed) cannot run its set-up again.",
     "inputSchema": {
       "properties": {
         "description": {

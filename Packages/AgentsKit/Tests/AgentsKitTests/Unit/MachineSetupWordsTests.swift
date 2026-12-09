@@ -29,6 +29,25 @@ struct MachineSetupWordsTests {
         #expect(MachineSetupWords.sidebarLine(setup(done: 2, failed: true)) == "Set-up failed · Install Agents")
     }
 
+    /// #9034: a step that said nothing for 30 minutes is stuck, not failed: the chip, the sidebar and
+    /// its line say so, and its line says since when and that Retry runs it again.
+    @Test func aStuckStepSaysSoAndSinceWhen() throws {
+        var stuck = setup(done: 4)
+        let since = start.addingTimeInterval(60)
+        stuck.steps[4].stuckSince = since
+        #expect(MachineSetupWords.stuckStep(stuck)?.id == "runtimes")
+        #expect(MachineSetupWords.chip(stuck) == "Set-up stuck · step 5 of 8")
+        #expect(MachineSetupWords.sidebarLine(stuck) == "Set-up stuck · Install runtimes")
+        let at = since.formatted(date: .omitted, time: .shortened)
+        #expect(MachineSetupWords.line(stuck.steps[4], now: since)
+            == "Stuck: no word from the machine since \(at). Retry runs it again.")
+        #expect(MachineSetupWords.failedStep(stuck) == nil)
+        #expect(MachineSetupWords.stuckStep(setup(done: 4)) == nil)
+        let decoded = try JSONDecoder.iso.decode(DaemonAPI.MachineSetupStep.self, from: Data(
+            #"{"id":"runtimes","state":"running","stuckSince":"2026-12-09T10:00:00Z"}"#.utf8))
+        #expect(decoded.stuckSince != nil)
+    }
+
     @Test func aReadyMachineIsNotSettingUp() {
         #expect(MachineSetupWords.isSettingUp(setup(done: 7)))
         #expect(!MachineSetupWords.isSettingUp(setup(done: 8, readyAfter: 5)))

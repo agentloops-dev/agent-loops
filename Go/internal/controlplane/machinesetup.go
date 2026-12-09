@@ -45,6 +45,10 @@ const (
 	// and at least 2 minutes.
 	slowFactor = 3
 	slowFloor  = 2 * time.Minute
+	// stuckPatience is how long a running step may say nothing while its machine is online
+	// before it is stuck (#9034, tla/MachineStartupStuck.cfg): longer than any wait the host
+	// keeps in a step (hostsetup.RootWait, 12 minutes; a script's or a runtime's, 10).
+	stuckPatience = 30 * time.Minute
 )
 
 // setupSteps are the eight steps that every set-up has, in order.
@@ -109,6 +113,9 @@ type storedSetupStep struct {
 	// warning in its words.
 	Hash    string `json:"hash,omitempty"`
 	Warning bool   `json:"warning,omitempty"`
+	// Heard is when the host last reported this step (#9034): a progress line, too. A record
+	// from before it has none, and the step's start is used.
+	Heard *time.Time `json:"heardAt,omitempty"`
 }
 
 type storedSetup struct {
@@ -432,6 +439,8 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 	if !st.acceptAttempt(step, r) {
 		return 0, false, nil
 	}
+	// A report that changes nothing (a refused one is not written) is still word from the host.
+	step.Heard = new(now)
 	detail, problem := deref(r.Detail), deref(r.Error)
 	if step.State == r.State {
 		step.mark(r)
@@ -899,6 +908,62 @@ func cutWords(words string) string {
 	return strings.ToValidUTF8(words[:setupWordsMost-len("…")], "") + "…"
 }
 
+// stuckSince is when step last said something, while it is stuck (#9034): it runs, its machine
+// has been online for stuckPatience, and it said nothing in that time. online and up say whether
+// the machine is online now and since when; known is false when this replica has no state for
+// it (another holds it), and the silence counts from the last report alone. Create and join
+// have their own deadline (JoinDeadline), and sign-in waits for keys or the person.
+func (step *storedSetupStep) stuckSince(now time.Time, known, online bool, up time.Time) *time.Time {
+	if step.State != wire.MachineSetupStateRunning || step.Started == nil || known && !online {
+		return nil
+	}
+	switch step.ID {
+	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDSignIn:
+		return nil
+	}
+	heard := *step.Started
+	if step.Heard != nil && step.Heard.After(heard) {
+		heard = *step.Heard
+	}
+	quiet := heard
+	if known && up.After(quiet) {
+		// A restart: the host had no chance to say anything while it was away.
+		quiet = up
+	}
+	if now.Sub(quiet) < stuckPatience {
+		return nil
+	}
+	return &heard
+}
+
+// stuckStep is the first step of this set-up that is stuck at now, or nil.
+func (st *storedSetup) stuckStep(now time.Time, known, online bool, up time.Time) *storedSetupStep {
+	for i := range st.Steps {
+		if st.Steps[i].stuckSince(now, known, online, up) != nil {
+			return &st.Steps[i]
+		}
+	}
+	return nil
+}
+
+// markStuck marks each stuck step of out, the wire of this set-up (#9034).
+func (st *storedSetup) markStuck(out *wire.MachineSetup, now time.Time, known, online bool, up time.Time) {
+	for i, step := range st.Steps {
+		if since := step.stuckSince(now, known, online, up); since != nil && i < len(out.Steps) && out.Steps[i].ID == step.ID {
+			out.Steps[i].StuckSince = new(wire.DateOf(*since))
+		}
+	}
+}
+
+// hostUp is whether this replica knows host's state, whether it is online, and since when.
+func (s *Service) hostUp(host string) (known, online bool, up time.Time) {
+	if s.router == nil {
+		return false, false, time.Time{}
+	}
+	state, ok := s.router.State(host)
+	return ok, ok && state.online(), state.Since
+}
+
 // ended says the set-up is ready or failed, so nothing runs it until Try Again or a claim.
 func (st *storedSetup) ended() bool { return st.Ready != nil || st.failed() }
 
@@ -1074,8 +1139,16 @@ func (s *Service) approvedWithoutPerson(ctx context.Context, host string) bool {
 // retrySetup is machines/retrySetup.
 func (s *Service) retrySetup(ctx context.Context, host string, selected ...wire.MachineSetupStepID) error {
 	askAgain := false
+	known, online, up := s.hostUp(host)
 	stored, err := s.changeMachineSetup(ctx, host, false, func(st *storedSetup) error {
 		step := st.failedStep()
+		if step == nil && len(selected) == 0 {
+			// Try Again on a stuck step (#9034) runs it again, as on a failed one.
+			if stuck := st.stuckStep(time.Now(), known, online, up); stuck != nil {
+				step = stuck
+				selected = []wire.MachineSetupStepID{stuck.ID}
+			}
+		}
 		if len(selected) != 0 {
 			step = st.step(selected[0])
 			if step == nil {
@@ -1083,7 +1156,7 @@ func (s *Service) retrySetup(ctx context.Context, host string, selected ...wire.
 			}
 		}
 		if step == nil {
-			return fail(invalidParams, "No step of this machine's set-up has failed.")
+			return fail(invalidParams, "No step of this machine's set-up has failed or is stuck.")
 		}
 		if (step.ID == wire.MachineSetupStepIDCreate || step.ID == wire.MachineSetupStepIDJoin) &&
 			(step.State != wire.MachineSetupStateDone && !step.Retry || s.records.Host(host) == nil) {
@@ -1128,7 +1201,11 @@ func (s *Service) machineSetup(ctx context.Context, host string) *wire.MachineSe
 	if err != nil || stored == nil {
 		return nil
 	}
-	return stored.wire(time.Now(), s.readSetupTimes(ctx, stored))
+	now := time.Now()
+	out := stored.wire(now, s.readSetupTimes(ctx, stored))
+	known, online, up := s.hostUp(host)
+	stored.markStuck(out, now, known, online, up)
+	return out
 }
 
 // setupChanged tells the clients, as any change of a machine is told.
