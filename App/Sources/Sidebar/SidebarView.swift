@@ -215,19 +215,16 @@ private struct InspectorPaneRow: View {
             frame.pane = pane
         } label: {
             Image(icon: pane.symbol)
-                .glyph(size: 16)
-                .foregroundStyle(chosen ? Paper.accent : Paper.secondary)
-                .frame(width: 30, height: 28)
-                .background(chosen ? Paper.selection : Color.clear,
-                            in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-                .overlay(alignment: .bottom) {
-                    if chosen {
-                        Rectangle().fill(Paper.accent).frame(height: 2).padding(.horizontal, 4)
-                    }
-                }
-                .contentShape(Rectangle())
+                .frame(width: 18, height: 16)
         }
-        .buttonStyle(.plain)
+        // `selection` and the accent icon when chosen (#8585), and the 2 pt accent line under it.
+        .paperIconButton(isOn: chosen)
+        .overlay(alignment: .bottom) {
+            if chosen {
+                Rectangle().fill(Paper.accent).frame(height: 2).padding(.horizontal, 4)
+                    .allowsHitTesting(false)
+            }
+        }
         .help(MenuKeys.pane(at: index, rail: rail).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
         .accessibilityLabel(pane.title)
         .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count))
