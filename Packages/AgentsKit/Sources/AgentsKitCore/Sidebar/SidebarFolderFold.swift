@@ -8,14 +8,14 @@ import Foundation
 /// and the Remote on an iPad or an iPhone. The views differ by platform; which row goes
 /// under which heading, in what order, does not.
 @MainActor
-public struct SidebarFolderFold {
+public struct SidebarFolderFold: Equatable {
     /// The most archived sessions the Archived page holds while open: a page from the host (#164).
     nonisolated public static let archivedShown = 50
     /// The most archived matches a fold shows before Show all (#176).
     public static let matchesShown = 10
 
     /// One live group's heading, and the rows under it.
-    public struct Group: Identifiable {
+    public struct Group: Identifiable, Equatable, Sendable {
         public let group: AgentGroup
         public let heading: AgentHeading
         public var id: AgentGroup { group }

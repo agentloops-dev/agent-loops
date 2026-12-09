@@ -22,9 +22,9 @@ public final class SessionPace {
     public var isLive: Bool {
         didSet {
             guard isLive != oldValue else { return }
-            // Behind again: each copy as the model is now, so a view that comes back to it
-            // draws nothing older than the window in front just did.
-            if !isLive { flush(all: true) }
+            // Behind again: each copy that changed while in front as the model is now, so a
+            // view that comes back to it draws nothing older than the window in front just did.
+            if !isLive { flush() }
         }
     }
 
@@ -68,52 +68,48 @@ public final class SessionPace {
                                          isGone: @escaping (Any) -> Bool) -> Value {
         let key = AnyHashable(key)
         if let cell = cells[key], let value = cell.value as? Value { return value }
-        let first = read()
-        let cell = Cell(first, read: read, same: { ($0 as? Value) == ($1 as? Value) },
-                        isGone: isGone)
-        cells[key] = cell
-        watch(key)
+        let first = watched(key, read)
+        cells[key] = Cell(first, read: read, same: { ($0 as? Value) == ($1 as? Value) }, isGone: isGone)
         return first
     }
 
-    /// Takes the next change to `key`'s value in the model, once.
-    private func watch(_ key: AnyHashable) {
-        guard let cell = cells[key] else { return }
+    /// `read`'s value now, and the next change to it in the model noted, once.
+    private func watched<Value>(_ key: AnyHashable, _ read: @MainActor () -> Value) -> Value {
         // Only handed back to the main actor: keys are ids and project keys, all values.
         nonisolated(unsafe) let key = key
-        withObservationTracking {
-            _ = cell.read()
+        return withObservationTracking {
+            read()
         } onChange: { [weak self] in
             // Called before the change is made, from whichever thread made it.
             Task { @MainActor [weak self] in self?.note(key) }
         }
     }
 
+    /// A change to `key`'s value. It is not read, nor watched, again until the burst is
+    /// taken (#8991): a smart group's list is long to read, and the changes after the
+    /// first in a burst change nothing that the take does not read.
     private func note(_ key: AnyHashable) {
         guard cells[key] != nil else { return }
         changed.insert(key)
-        // Watched again now, so a change after this one is noted too: noting is cheap,
-        // drawing is what waits.
-        watch(key)
         guard !isLive, waiting == nil else { return }
         let interval = interval, sleep = sleep
         waiting = Task { [weak self] in
             await sleep(interval)
             guard !Task.isCancelled else { return }
             self?.waiting = nil
-            self?.flush(all: false)
+            self?.flush()
         }
     }
 
-    /// Takes every noted change at once, or, with `all`, every value held.
-    private func flush(all: Bool) {
+    /// Takes every noted change at once, each read once, and watched again by that read.
+    private func flush() {
         waiting?.cancel()
         waiting = nil
-        let keys = all ? Set(cells.keys) : changed
+        let keys = changed
         changed = []
         for key in keys {
             guard let cell = cells[key] else { continue }
-            let now = cell.read()
+            let now = watched(key, cell.read)
             if cell.isGone(now) {
                 // Gone from the model: no view asks for it again, so the copy goes.
                 cells[key] = nil
