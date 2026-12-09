@@ -270,7 +270,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     private var accessibilityWords: String {
         var parts = [title]
         if let state { parts.append(state) }
-        if let detail { parts.append(detail) }
+        // The en dash that holds a session row's second line says nothing (#8914).
+        if let detail, detail != "\u{2013}" { parts.append(detail) }
         parts += marks.map(\.name)
         if let place { parts.append(place) }
         switch availability {

@@ -56,11 +56,23 @@ struct AgentRow: View {
     /// The dimmed row's state in words, for VoiceOver (#8620).
     static let lastKnown = "last known, its machine is not answering"
 
+    /// The section rail's Sessions list (#8738): the row is a `PaperRow`.
+    @Environment(\.paperSessionList) private var paperList
+    @Environment(\.sidebarPicks) private var picks
+    private var drawsPaper: Bool { paperList && isCompact && model.renaming != Renaming(id: agent.id, place: .row(rowID)) }
+
     var body: some View {
-        rowContent
-            // Last known, not current: its host is not answering (037), or the control
-            // plane that would carry the answer is away (058, frame H).
-            .opacity(model.hostUnreachable(agent.host) ? 0.55 : 1)
+        Group {
+            if drawsPaper {
+                // Words and an icon say an offline machine, never opacity (#8620).
+                paperRow.contextMenu { paperMenu }
+            } else {
+                rowContent
+                    // Last known, not current: its host is not answering (037), or the control
+                    // plane that would carry the answer is away (058, frame H).
+                    .opacity(model.hostUnreachable(agent.host) ? 0.55 : 1)
+            }
+        }
             // A lead asks for its epic's progress again each time it wakes (#3270).
             .task(id: LeadProgress.turn(agent)) {
                 await model.loadLeadProgress(agent)
@@ -101,18 +113,7 @@ struct AgentRow: View {
             } else if isCompact, let mark = SessionMark(agent: markAgent, group: model.work.group(of: markAgent)) {
                 mark.padding(.top, 1)
             } else {
-            StatusIcon(state: agent.state, isComingBack: isComingBack,
-                       outcome: agent.report?.outcome,
-                       isWaiting: agent.isWaiting,
-                       isUnaccountedFor: agent.endingIsUnaccountedFor,
-                       ending: agent.endingSummary,
-                       endedReason: agent.endedReason,
-                       isUnread: agent.isUnread,
-                       isWaitingForPerson: agent.isWaitingForPerson,
-                       personLine: agent.eventWait?.personLine,
-                       placeWait: agent.isWaitingForPlace ? agent.capacityWait : nil,
-                       tool: RunningToolWords.tool(agent),
-                       waitKind: WaitKind.of(agent))
+            statusIcon
                 .frame(width: isCompact ? Paper.SidebarRow.mark : nil)
                 .padding(.top, 1)
             }
@@ -447,25 +448,7 @@ struct AgentRow: View {
                 PinSessionButton(agent: agent)
                 // Branching leaves the original alone and carries the history so far.
                 Button("Branch") { Task { await model.fork(agent.id) } }
-                // Under a lead (#7539): the sheet with every placement, and the top at once.
-                // The issues and pull requests it works on (#7938, flag session-refs).
-                if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
-                    Button("Charge to…") { model.chargingSession = agent.id }
-                }
-                if model.canEditRefs(agent) {
-                    Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
-                }
-                if model.canSetParent(agent) {
-                    Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
-                    if SessionParents.effectiveParent(of: agent) != nil {
-                        Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
-                    }
-                }
-                // To another of the person's machines, with its unpushed work (#3790).
-                if model.moveTargets(for: agent) != nil {
-                    Button(MoveToMachineWords.menu) { movingToMachine = true }
-                        .disabled(isActing)
-                }
+                organiseItems
                 Button("Archive") { Task { await model.archive(agent.id, andLeave: true) } }
                     .keyboardShortcut(ListKey.archive.shortcut)
                     .disabled(isActing)
@@ -485,6 +468,206 @@ struct AgentRow: View {
                     model.reveal(agent.cwd, on: agent.host)
                 }
             }
+        }
+    }
+
+    // MARK: The section rail's row (#8738)
+
+    /// The rail's session row (#8583, #8914): the title and always a second line, so a row never
+    /// changes height. The second line is what the row waits on, a move, an action on its way, a
+    /// search match, or else what the agent said ("–" when it said nothing).
+    private var paperRow: some View {
+        PaperRow(agent.title ?? "Untitled", place: place, detail: paperLine.text, marks: paperMarks,
+                 isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
+                 state: paperState, startsWithState: needsYouLine != nil) {
+            paperLead
+        } trailing: {
+            HStack(spacing: Paper.Space.xs) {
+                if let tree, tree.children > 0 {
+                    FoldCount(tree: tree, toggle: toggleFold)
+                }
+                if showsArchivedTime {
+                    ArchivedTime(date: agent.archivedOrder)
+                } else {
+                    ActivityTime(date: ActivityWords.lastActivity(of: agent))
+                }
+            }
+        }
+        .paperRowSelected(picks.items.contains(.session(agent.id)))
+    }
+
+    /// The second line's words, and whether VoiceOver says them (the "–" it does not).
+    private var paperLine: SessionRowLine {
+        if let move = model.moves[agent.id] {
+            return SessionRowLine(move.problem ?? MoveToMachineWords.moving(
+                to: move.machineName, sent: move.sent, total: move.total, branchSent: move.branchSent))
+        }
+        if let acting = model.acting(agent.id) {
+            return SessionRowLine(Telling.words(doing: acting.doing, host: model.answerRecipient(agent.id)))
+        }
+        if let line = model.queuedLine(agent) ?? needsYouLine { return SessionRowLine(line) }
+        if let meeting { return SessionRowLine(MeetingLines.rowLine(meeting, now: .now)) }
+        if agent.missingFolder != nil, agent.state != .archived { return SessionRowLine(MissingFolderWords.label) }
+        if let said = model.work.saidLines[agent.id] { return SessionRowLine(said) }
+        return SessionRowLine(FileToSeeWords.reportLine(agent))
+    }
+
+    /// The marks after the title (at most 3 shown, the rest in the help tag): pinned, muted,
+    /// listening, started by a workflow or an agent, a file to see, a high or low priority.
+    private var paperMarks: [PaperRowMark] {
+        var marks: [PaperRowMark] = []
+        if model.isPinned(agent) { marks.append(PaperRowMark(icon: "pin", name: "Pinned")) }
+        if agent.isMuted { marks.append(PaperRowMark(icon: MuteWords.symbol, name: MuteWords.muted)) }
+        if let file = FileToSeeWords.line(agent) { marks.append(PaperRowMark(icon: FileToSeeWords.symbol, name: file)) }
+        if let chip = SessionPriorityWords.chip(agent) {
+            marks.append(PaperRowMark(icon: chip == "Low" ? "arrow.down" : "arrow.up",
+                                      name: SessionPriorityWords.help(agent) ?? "Priority \(chip.lowercased())"))
+        }
+        if let workflowName = startedByWorkflowName {
+            marks.append(PaperRowMark(icon: "flowchart", name: "Started by the workflow \(workflowName)"))
+        }
+        if let starter = model.startedByAgentLabel(agent) {
+            marks.append(PaperRowMark(icon: AgentsModel.startedByAgentSymbol, name: starter))
+        }
+        return marks
+    }
+
+    private var paperAvailability: PaperRowAvailability {
+        if model.hostUnreachable(agent.host) { return .offline(machine: model.hosts.label(agent.host)) }
+        return .available
+    }
+
+    /// What VoiceOver says after the title.
+    private var paperState: String {
+        var words = [StatusShape.words(row: agent, isComingBack: isComingBack)]
+        if let progress = model.leadProgress[agent.id] { words.append(LeadProgress.spoken(progress)) }
+        if let level = tree?.spokenLevel { words.append(level) }
+        return words.joined(separator: ", ")
+    }
+
+    /// The lead mark: the session's state, as the sidebar's row has it.
+    @ViewBuilder private var paperLead: some View {
+        if agent.state == .archived {
+            PaperRowIcon(icon: "archivebox")
+        } else if meeting != nil, ![.needsAttention, .blocked].contains(model.work.group(of: markAgent)) {
+            PaperRowIcon(icon: "waveform", tint: Paper.accent)
+        } else if let mark = SessionMark(agent: markAgent, group: model.work.group(of: markAgent)) {
+            mark
+        } else {
+            statusIcon
+        }
+    }
+
+    /// The state's icon, where the sidebar's marks do not say it.
+    private var statusIcon: StatusIcon {
+        StatusIcon(state: agent.state, isComingBack: isComingBack, outcome: agent.report?.outcome,
+                   isWaiting: agent.isWaiting, isUnaccountedFor: agent.endingIsUnaccountedFor,
+                   ending: agent.endingSummary, endedReason: agent.endedReason, isUnread: agent.isUnread,
+                   isWaitingForPerson: agent.isWaitingForPerson, personLine: agent.eventWait?.personLine,
+                   placeWait: agent.isWaitingForPlace ? agent.capacityWait : nil,
+                   tool: RunningToolWords.tool(agent), waitKind: WaitKind.of(agent))
+    }
+
+    /// Where it sits and what it is charged to: both menus' organise items after Branch.
+    @ViewBuilder private var organiseItems: some View {
+        // The issues and pull requests it works on (#7938, flag session-refs).
+        if agent.canAssignCharge, model.agent(agent.id, has: Capability.agentsCharge1) {
+            Button("Charge to…") { model.chargingSession = agent.id }
+        }
+        if model.canEditRefs(agent) {
+            Button(SessionWorkRefs.editTitle) { model.editingRefs = agent.id }
+        }
+        // Under a lead (#7539): the sheet with every placement, and the top at once.
+        if model.canSetParent(agent) {
+            Button(model.parentMenuTitle) { model.movingUnderLead = agent.id }
+            if SessionParents.effectiveParent(of: agent) != nil {
+                Button(SessionParents.moveToTop) { Task { await model.setParent(agent.id, .top) } }
+            }
+        }
+        // To another of the person's machines, with its unpushed work (#3790).
+        if model.moveTargets(for: agent) != nil {
+            Button(MoveToMachineWords.menu) { movingToMachine = true }
+                .disabled(isActing)
+        }
+    }
+
+    /// The rail's session menu (#8583): open · state · how it shows · organise · archive · files.
+    /// Mark as Unread is there for every session, not only a finished one.
+    @ViewBuilder private var paperMenu: some View {
+        // Open
+        Button("Open in New Window") { openWindow(id: MainWindow.poppedSceneID, value: agent.id) }
+        Divider()
+        // State
+        if model.isBlocked(agent) {
+            Button(AgentsModel.carryOnLabel) { Task { await model.carryOn(agent.id) } }
+        }
+        if model.canStartNow(agent) {
+            Button(HelperLimit.startNowLabel) { Task { await model.startNow(agent.id) } }
+                .help(HelperLimit.startNowHelp)
+                .disabled(isActing)
+        }
+        if model.canStop(agent) {
+            Button("Stop") { Task { await model.stop(agent.id) } }
+                .disabled(isActing)
+        }
+        if agent.state != .archived, model.work.liveDescendants(of: agent.id).contains(where: model.canStop) {
+            Button("Stop All") { Task { await model.stopAll(agent.id) } }
+                .disabled(isActing)
+        }
+        if agent.state != .archived, let request = model.work.laterRequest(askedBy: agent.id) {
+            Button(ListKey.laterWord) {
+                Task { await model.deferRequest(request, ListKey.laterTime.params(id: request.id)) }
+            }
+            .keyboardShortcut(ListKey.later.shortcut)
+        }
+        if let move = model.moves[agent.id], move.problem != nil {
+            Button(MoveToMachineWords.putAway) { model.putAwayMove(move.agentID) }
+        }
+        Divider()
+        // How it shows
+        if agent.isUnread {
+            Button("Mark as Read", icon: "envelope.open") { Task { await model.setUnread(agent.id, false) } }
+        } else {
+            Button("Mark as Unread", icon: "envelope.badge") { Task { await model.setUnread(agent.id, true) } }
+        }
+        if agent.state != .archived {
+            PinSessionButton(agent: agent)
+            if model.canMute(agent) {
+                Button(MuteWords.label(muted: agent.isMuted), icon: MuteWords.symbol(muted: agent.isMuted)) {
+                    Task { await model.setMuted(agent.id, !agent.isMuted) }
+                }
+                .help(MuteWords.help(muted: agent.isMuted))
+            }
+            Button("Rename…") { model.renaming = Renaming(id: agent.id, place: .row(rowID)) }
+                .keyboardShortcut(ListKey.rename.shortcut)
+            Divider()
+            // Organise
+            SessionPriorityMenu(agent: agent) { priority in
+                Task { await model.setPriority(agent.id, priority) }
+            }
+            Button("Branch") { Task { await model.fork(agent.id) } }
+            organiseItems
+        }
+        Divider()
+        // Archive
+        if agent.state == .archived {
+            Button("Unarchive") { Task { await model.unarchive(agent.id) } }
+            Button("Delete…", role: .destructive) { deleting = true }
+        } else {
+            Button("Archive") { Task { await model.archive(agent.id, andLeave: true) } }
+                .keyboardShortcut(ListKey.archive.shortcut)
+                .disabled(isActing)
+            if agent.asksToArchive {
+                Button(ArchiveRequestWords.keep) { Task { await model.keepSession(agent) } }
+                    .disabled(isActing)
+            }
+        }
+        Divider()
+        // Files
+        Button("Export…") { Task { await model.exportAgent(agent) } }
+            .disabled(model.hostUnreachable(agent.host) || model.exportImport != nil)
+        if model.isOnThisMac(agent.host) {
+            Button("Show in Finder") { model.reveal(agent.cwd, on: agent.host) }
         }
     }
 

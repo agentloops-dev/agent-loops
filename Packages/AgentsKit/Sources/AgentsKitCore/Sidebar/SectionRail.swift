@@ -214,3 +214,26 @@ public enum MachinesSectionList {
         return names.prefix(shown).joined(separator: ", ") + " and \(names.count - shown) more"
     }
 }
+
+/// Sessions' list in the rail (#8738): the smart groups, then a group for each folder, each
+/// drawn with `PaperGroupHeader` (#8583).
+public enum SessionsSectionList {
+    /// A folder's header names its machine: "web · This Mac".
+    public static func folderTitle(folder: String, machine: String) -> String {
+        "\(folder) · \(machine)"
+    }
+
+    /// A folded group's contents on one line: "1 working · 1 unread", or nil with neither.
+    /// What needs you is the header's hand and number, not these words.
+    public static func foldedLine(working: Int, unread: Int) -> String? {
+        let parts = [working > 0 ? "\(working) working" : nil, unread > 0 ? "\(unread) unread" : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// What the defaults keep under `SidebarSmartRow.offDefaultsKey` once a smart group's
+    /// menu hides `row`; the same when the group is one that is always on.
+    public static func hiding(_ row: SidebarSmartRow, off raw: String) -> String {
+        guard row.canTurnOff else { return raw }
+        return SidebarSmartRow.off(on: SidebarSmartRow.on(off: raw).subtracting([row]))
+    }
+}
