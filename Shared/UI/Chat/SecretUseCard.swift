@@ -15,6 +15,9 @@ struct SecretUseCard: View {
     var isDisabled = false
 
     @State private var busy = false
+    /// The answer on its way, for the sharpened chat's spinner and verb (#8744, #8581).
+    @State private var verb: String?
+    @Environment(\.chatSharpened) private var sharpened
 
     private var title: String { request.title(asker: nil) }
 
@@ -53,10 +56,20 @@ struct SecretUseCard: View {
                 if let primary = approving.first {
                     Button(primary.word) { send(primary) }
                         .buttonStyle(.paperProminent)
+                        .askPrimaryKey()
                 }
             }
             .disabled(busy || isDisabled)
         }
+        .askAnswer(sharpened ? verb.map { AskCardAnswer.answering(verb: $0) } ?? .loaded : .loaded)
+        .askVoiceOverActions(sharpened ? use.actions.sorted { order($0) < order($1) }
+            .map { action in AskCardAction(action.word) { send(action) } } : [])
+    }
+
+    /// The foot's order: Deny, then the answers that allow, the primary last.
+    private func order(_ action: NeedRequest.Action) -> Int {
+        if action == .deny { return Int.min }
+        return -(approving.firstIndex(of: action) ?? 0)
     }
 
     /// The answers that allow, the primary first.
@@ -65,10 +78,13 @@ struct SecretUseCard: View {
     private var more: [NeedRequest.Action] { Array(approving.dropFirst(2)) }
 
     private func send(_ action: NeedRequest.Action) {
+        guard !busy else { return }
         busy = true
+        verb = action == .deny ? "Denying…" : "Approving…"
         Task {
             await answer(action)
             busy = false
+            verb = nil
         }
     }
 }
