@@ -215,7 +215,8 @@ extension AppModel {
     func heardHostChange(_ params: JSONValue?) async {
         hostCameOnline(params)
         guard let note = HostChange.read(params) else { return }
-        hostNotes.heard(host: note.host, state: note.state)
+        // An older note than the row's (#9035) changes nothing.
+        guard hostNotes.heard(note) else { return }
         guard note.state != "removed" else {
             MachinePins.drop(WindowDefaults.store, host: note.host)
             await forgetControlHost(note.host)

@@ -170,7 +170,7 @@ func (d *Daemon) cancelAdmissionStart(id wire.UUID, folder string) error {
 		return err
 	}
 	d.admission.mu.Unlock()
-	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: id})
+	d.pendingStartGone(id)
 	// A wait on the start ends with it: the session will never run (#8080).
 	// Close synchronously so a wait recorded just before cancel is never missed under load (#8791).
 	d.closeWaits(start.ID, wire.WaitEndingHow{Gone: &struct{}{}})

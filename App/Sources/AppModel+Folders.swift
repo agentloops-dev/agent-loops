@@ -20,6 +20,10 @@ extension AppModel {
         projectGroups.cell(key).group
     }
 
+    /// Every live project's group, in the sidebar's order, grouped once for each change of the
+    /// folders (#8892). Welcome, Open Project, Open Recent and the Dock menu read it.
+    var allProjectGroups: [SidebarProjects.Group] { projectGroups.all.groups }
+
     /// The folder `key`, archived or not (#8883). A view that reads it draws again only for a
     /// change in that folder, where `liveFolders` draws it again for every folder's.
     func observedFolder(_ key: FolderKey?) -> DaemonAPI.FolderSummary? {
@@ -218,8 +222,12 @@ extension AppModel {
     }
 
     /// Agent status on the Dock tile (#1317), from the same groups the sidebar shows.
+    /// With windows open, only their projects' (Alex, 2026-12-08, #8960): the hosts tell
+    /// this Mac nothing of a project with no window, so its sessions here are as they were.
     var iconMood: IconMood {
-        IconMood(counts: liveFolders.lazy.map { self.work.counts(in: $0.key) })
+        let watched = watchedProjects.map(Set.init)
+        return IconMood(counts: liveFolders.lazy.filter { self.countsOnDock($0, watched: watched) }
+            .map { self.work.counts(in: $0.key) })
     }
 
     /// Whether the daemon is bringing this chat back by itself after a restart.

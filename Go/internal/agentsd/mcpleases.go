@@ -71,13 +71,18 @@ func (d *Daemon) leasesOn() bool {
 
 // askLease is one bus/lease; nil when it could not be asked.
 func (d *Daemon) askLease(ctx context.Context, polls, release []string) *wire.BusLeased {
+	return d.askKeepingLease(ctx, polls, release, nil)
+}
+
+// askKeepingLease is askLease that keeps keep with the leases this machine holds (#9032).
+func (d *Daemon) askKeepingLease(ctx context.Context, polls, release []string, keep map[string]string) *wire.BusLeased {
 	ask := d.askControl.Load()
 	if ask == nil {
 		return nil
 	}
 	c, cancel := context.WithTimeout(ctx, reportPatience)
 	defer cancel()
-	raw, err := (*ask)(c, wire.CallBusLease.Name, wire.BusLease{Polls: polls, Release: release})
+	raw, err := (*ask)(c, wire.CallBusLease.Name, wire.BusLease{Polls: polls, Release: release, Keep: keep})
 	if err != nil {
 		log.Printf("bus/lease: %v", err)
 		return nil

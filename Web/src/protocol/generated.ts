@@ -637,6 +637,14 @@ export interface AgentMachinesMachine {
    * own console), or when the control plane restarted after the stop.
    */
   stoppedThrough?: string;
+  /**
+   * Its last power changes as the control plane saw them (#9032), the oldest first, at most 16:
+   * each start or stop, keyed by a number that only grows. The lifecycle watcher raises
+   * machine.started or machine.stopped once for each key, and a start_machine or stop_machine call
+   * raises the key its answer gives, so both give the same event id. Absent from an older control
+   * plane.
+   */
+  power?: MachinePowerChange[];
 }
 
 export interface AgentMachinesProvider {
@@ -3056,6 +3064,12 @@ export interface BusLease {
   polls: string[];
   /** The keys of the leases this machine lets go. One another machine holds is left as it is. */
   release?: string[];
+  /**
+   * What the holder keeps with each poll's lease it holds (#9032), by poll, at most 16 KiB each,
+   * such as the lifecycle watcher's last look: a machine that takes the lease over goes on from it.
+   * Not written for a lease another machine holds.
+   */
+  keep?: Record<string, string>;
 }
 
 /** bus/lease's answer (#4731): who holds each poll's lease now, in the order asked. */
@@ -3103,6 +3117,11 @@ export interface BusProducerLease {
   holder: string;
   mine: boolean;
   until: string;
+  /**
+   * What the lease's holders kept with it last (BusLease.keep), also when it moved to this machine
+   * (#9032). Absent when none was kept.
+   */
+  kept?: string;
 }
 
 /**
@@ -4877,6 +4896,23 @@ export interface ControlMachine {
   labels?: string[];
   /** The labels its provider sets itself (os=, arch=, provider=): a person cannot change them. */
   autoLabels?: string[];
+  /**
+   * The control plane's count of control/hostChanged notes when it read this row (#9035). Each note
+   * carries the same count: a client keeps a machine's newest row, so an older note or list answer
+   * never replaces a newer one. Compared only when seqFrom is the same. Absent from an older
+   * control plane.
+   */
+  seq?: number;
+  /**
+   * Which run of the control plane counted seq (#9035): a count from another run is not compared.
+   */
+  seqFrom?: string;
+  /**
+   * On a machines/start or machines/stop answer (#9032): the key of the power change this call made
+   * (AgentMachinesMachine.power). Absent when the call made none: it joined a start or a stop under
+   * way, or the machine was in that state already.
+   */
+  powerChange?: number;
 }
 
 /**
@@ -11430,6 +11466,17 @@ export interface MachinePolicy {
   policy?: OrgPolicy;
   signature?: PolicySignature;
   none?: boolean;
+}
+
+/**
+ * One start or stop of a machine as the control plane saw it (#9032): a change of its provider's
+ * state from down to up (started) or from up to down (stopped). "failed" and words it does not know
+ * are neither.
+ */
+export interface MachinePowerChange {
+  /** The change's key. It only grows, also across a restart of the control plane. */
+  key: number;
+  type: "started" | "stopped";
 }
 
 /**
@@ -18586,6 +18633,12 @@ export interface ShellAttachResponse {
    * host, which must be sent one input at a time.
    */
   ordered?: boolean;
+  /**
+   * The name of the shell the host started (#9029), such as zsh, bash or fish: a client that runs a
+   * command from a reply asks it for the command's exit status in that shell's words. Left out by
+   * an older host.
+   */
+  program?: string;
 }
 
 export interface ShellInputRequest {
@@ -22832,7 +22885,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentConfigFiles: { required: ["files"], optional: ["updated"] },
   AgentMachines: { required: ["providers"], optional: ["hosts"] },
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
-  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough"] },
+  AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough", "power"] },
   AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
   AgentRemovedNotification: { required: ["agentID"], optional: ["project"] },
   AgentRequest: { required: ["agentID"], optional: ["project"] },
@@ -22992,11 +23045,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BuildsSyncDay: { required: ["day", "runs"], optional: [] },
   BusDelivery: { required: ["event", "subscriptions"], optional: [] },
   BusEvent: { required: ["specversion", "id", "type", "provider", "topic", "source", "time", "producer"], optional: ["subject", "sealed", "poll"] },
-  BusLease: { required: ["polls"], optional: ["release"] },
+  BusLease: { required: ["polls"], optional: ["release", "keep"] },
   BusLeased: { required: ["leases"], optional: [] },
   BusLogPage: { required: ["events", "hasMore"], optional: ["next"] },
   BusLogQuery: { required: [], optional: ["before", "limit", "provider", "type", "topic"] },
-  BusProducerLease: { required: ["poll", "holder", "mine", "until"], optional: [] },
+  BusProducerLease: { required: ["poll", "holder", "mine", "until"], optional: ["kept"] },
   BusPublish: { required: ["events"], optional: [] },
   BusPublished: { required: ["kept", "dropped"], optional: [] },
   BusSealedData: { required: ["machine", "sealed"], optional: [] },
@@ -23113,7 +23166,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ControlEndpoint: { required: ["url"], optional: ["pin"] },
   ControlHello: { required: ["v", "name", "control", "nonce", "copy"], optional: ["previous"] },
   ControlInstallProgress: { required: ["name", "step"], optional: [] },
-  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels"] },
+  ControlMachine: { required: ["id", "name", "platform", "version", "state", "reach"], optional: ["group", "environment", "os", "arch", "provider", "machineID", "tunnel", "workspace", "implementation", "capabilities", "maturity", "missing", "owner", "updateTo", "capacity", "loadPerCore5", "capacityAt", "setup", "roles", "labels", "autoLabels", "seq", "seqFrom", "powerChange"] },
   ControlMove: { required: ["id", "from", "to", "toName", "phase", "startedAt", "updatedAt", "by"], optional: ["failedPhase", "address", "copied", "total", "forwardingUntil", "error"] },
   ControlMoveRequest: { required: ["machine"], optional: [] },
   ControlMoveResult: { required: ["move"], optional: [] },
@@ -23588,6 +23641,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
+  MachinePowerChange: { required: ["key", "type"], optional: [] },
   MachinePrice: { required: ["amount", "currency", "per", "while"], optional: [] },
   MachineProjects: { required: ["projects"], optional: [] },
   MachineRelease: { required: ["version"], optional: [] },
@@ -24116,7 +24170,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   SharedSkill: { required: ["name", "path", "source", "reach"], optional: ["description", "clash", "managed"] },
   SharedSnapshot: { required: ["home", "laidOut", "runtimes", "skills", "mcp", "plugins", "otherFiles", "needsALook"], optional: ["instructions"] },
   ShellAttachRequest: { required: ["agentID"], optional: ["project", "shell", "rows", "cols", "since", "startedAt", "folder"] },
-  ShellAttachResponse: { required: ["state", "scrollback", "dropped", "startedAt", "folder"], optional: ["offset", "ordered"] },
+  ShellAttachResponse: { required: ["state", "scrollback", "dropped", "startedAt", "folder"], optional: ["offset", "ordered", "program"] },
   ShellInputRequest: { required: ["agentID", "bytes"], optional: ["project", "shell", "rows", "cols", "stream", "seq"] },
   ShellListResponse: { required: ["shells"], optional: [] },
   ShellOpenResponse: { required: ["shell"], optional: [] },

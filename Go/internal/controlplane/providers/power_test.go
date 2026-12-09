@@ -1,0 +1,155 @@
+package providers
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
+)
+
+func powerWords(cs []wire.MachinePowerChange) string {
+	out := ""
+	for _, c := range cs {
+		out += fmt.Sprintf("%d %s;", c.Key, c.Type)
+	}
+	return out
+}
+
+func TestPowerListDuringStartDoesNotCountAStop(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.add()
+	const workspace = "agents-devbox"
+	other := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
+	t.Cleanup(other.Stop)
+	listed := []MachineInfo{{ID: workspace, State: "stopped"}, {ID: "scratch-1", State: "running"}}
+	key := h.providers.callPower(id, workspace, 1)
+	if key != 1 {
+		t.Fatalf("start change key = %d, want 1", key)
+	}
+	during := time.Now()
+	other.seePower(id, listed, during)
+	if got := powerWords(other.powerOf(id, workspace)); got != "1 started;" {
+		t.Fatalf("power changes while starting = %q, want one start", got)
+	}
+	h.providers.finishPower(id, workspace, key, false)
+	other.seePower(id, listed, during)
+	if got := powerWords(other.powerOf(id, workspace)); got != "1 started;" {
+		t.Fatalf("power changes after the late list = %q, want one start", got)
+	}
+	other.seePower(id, listed, time.Now())
+	if got := powerWords(other.powerOf(id, workspace)); got != "1 started;2 stopped;" {
+		t.Fatalf("power changes after the fresh list = %q, want one start and one stop", got)
+	}
+}
+
+// #9032 (tla/MachinePower.tla, MachinePowerFixed): each start and each stop of a machine is one
+// power change with one key, whoever made it and whichever copy of the control plane saw it,
+// also after a restart. A start that joins one under way makes none, a start that ends
+// "failed" is still one start, and a start the provider refused is taken back.
+func TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.add()
+	h.link(id, devbox, "agents-devbox")
+	other := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
+	t.Cleanup(other.Stop)
+	must := func(p *Providers, want string) {
+		t.Helper()
+		if got := powerWords(p.powerOf(id, "agents-devbox")); got != want {
+			t.Fatalf("power changes %q, want %q", got, want)
+		}
+	}
+	listed := func(state string) []MachineInfo {
+		return []MachineInfo{{ID: "agents-devbox", State: state}, {ID: "scratch-1", State: "running"}}
+	}
+
+	// The machine was stopped when the provider was added: no change yet.
+	must(h.providers, "")
+	// An agent's start makes change 1, and says so; a second start joins it and makes none.
+	if r := h.must(MethodHostsStart, map[string]string{"host": devbox}).(row); r.PowerChange != 1 {
+		t.Fatalf("the start's answer %+v", r)
+	}
+	if r := h.must(MethodHostsStart, map[string]string{"host": devbox}).(row); r.PowerChange != 0 {
+		t.Fatalf("a start that joined one said %+v", r)
+	}
+	must(h.providers, "1 started;")
+	// The start's own list, after the provider started it, makes none either.
+	deadline := time.Now().Add(5 * time.Second)
+	for state, _ := h.providers.listedStateAt(id, "agents-devbox"); state != "running"; state, _ = h.providers.listedStateAt(id, "agents-devbox") {
+		if time.Now().After(deadline) {
+			t.Fatalf("the start's list says %q", state)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	must(h.providers, "1 started;")
+	// Another copy lists it starting, then running: the same change, no new one.
+	other.seePower(id, listed("starting"), time.Now())
+	other.seePower(id, listed("running"), time.Now())
+	must(other, "1 started;")
+
+	// A person stops and starts it between two of this copy's looks: the other copy sees both.
+	other.seePower(id, listed("stopped"), time.Now())
+	other.seePower(id, listed("running"), time.Now())
+	// This copy lists it running again: it reads the record and adds nothing.
+	h.providers.seePower(id, listed("running"), time.Now())
+	must(h.providers, "1 started;2 stopped;3 started;")
+
+	// A stop, a start, and a stop again in a few minutes: three changes, none dropped.
+	other.seePower(id, listed("stopping"), time.Now())
+	other.seePower(id, listed("starting"), time.Now())
+	other.seePower(id, listed("stopped"), time.Now())
+	must(other, "1 started;2 stopped;3 started;4 stopped;5 started;6 stopped;")
+
+	// A start that ends "failed" is one start: failed is neither up nor down.
+	h.providers.seePower(id, listed("starting"), time.Now())
+	h.providers.seePower(id, listed("failed"), time.Now())
+	must(h.providers, "1 started;2 stopped;3 started;4 stopped;5 started;6 stopped;7 started;")
+
+	// A list asked for before the last change says what was: it makes none.
+	h.providers.seePower(id, listed("stopped"), time.Now().Add(-time.Hour))
+	must(h.providers, "1 started;2 stopped;3 started;4 stopped;5 started;6 stopped;7 started;")
+
+	// A restart of the control plane goes on from the store: the next key is 8.
+	again := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
+	t.Cleanup(again.Stop)
+	again.seePower(id, listed("stopped"), time.Now())
+	must(again, "1 started;2 stopped;3 started;4 stopped;5 started;6 stopped;7 started;8 stopped;")
+
+	// A change past the last 16 drops the oldest.
+	for i := range 20 {
+		state := "running"
+		if i%2 == 1 {
+			state = "stopped"
+		}
+		again.seePower(id, listed(state), time.Now())
+	}
+	if got := again.powerOf(id, "agents-devbox"); len(got) != powerChangesMost || got[len(got)-1].Key != 28 {
+		t.Fatalf("kept %q", powerWords(got))
+	}
+}
+
+// A start the provider refused made no change: it is taken back, and the list that says the
+// machine is still stopped adds none.
+func TestPowerChangeOfARefusedStartIsTakenBack(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.add()
+	h.link(id, devbox, "agents-devbox")
+	h.provider.set("", "the provider is out of machines", 0)
+	if r := h.must(MethodHostsStart, map[string]string{"host": devbox}).(row); r.PowerChange != 1 {
+		t.Fatalf("the start's answer %+v", r)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(h.providers.powerOf(id, "agents-devbox")) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the refused start's change stayed: %q", powerWords(h.providers.powerOf(id, "agents-devbox")))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.providers.seePower(id, []MachineInfo{{ID: "agents-devbox", State: "stopped"}}, time.Now())
+	if got := powerWords(h.providers.powerOf(id, "agents-devbox")); got != "" {
+		t.Fatalf("power changes %q after the refused start", got)
+	}
+}

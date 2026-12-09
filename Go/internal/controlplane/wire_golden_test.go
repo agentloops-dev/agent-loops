@@ -154,6 +154,9 @@ var (
 	// Base64 keys and codes, which are new each run.
 	secrets = regexp.MustCompile(`"(publicKey|text|command)":( ?)"[^"]*"`)
 	ports   = regexp.MustCompile(`"port":( ?)[0-9]+`)
+	// A host note's count and the run that counted it (#9035), which follow the order of
+	// a run's notes and are new each run.
+	seqs = regexp.MustCompile(`"(seq)":( ?)[0-9]+|"(seqFrom)":( ?)"[^"]*"`)
 )
 
 func mask(s string, p *plane, hosts ...string) string {
@@ -165,5 +168,6 @@ func mask(s string, p *plane, hosts ...string) string {
 	s = lowerUUID.ReplaceAllString(s, "<uuid>")
 	s = dates.ReplaceAllString(s, `"$1":$2<date>`)
 	s = secrets.ReplaceAllString(s, `"$1":$2"<secret>"`)
+	s = seqs.ReplaceAllString(s, `"$1$3":$2$4<seq>`)
 	return ports.ReplaceAllString(s, `"port":$1<port>`)
 }

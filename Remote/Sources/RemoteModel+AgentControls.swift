@@ -651,6 +651,9 @@ extension RemoteModel {
             // that host is away (#208).
             try await sendOnce(method, request)
             return true
+        } catch where work.dropGoneQueued(agentID, after: act, failed: error) {
+            // A queued start that went while the Remote did not hear it (#9007): gone.
+            return true
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.folderGone
                     || error.code == DaemonAPI.Failure.notAllowed {
             // The Mac's own reason: a folder gone, or Start now past the total (#5156).

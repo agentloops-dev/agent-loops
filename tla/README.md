@@ -113,12 +113,24 @@ lease, which compares each machine list with its last look. The bus keeps one co
 | `MachinePowerBugFailedStart` | `NoneLost` | A person starts a stopped machine and the start ends `failed`, which is neither up nor down: no `started`. |
 | `MachinePowerBugStopAfterDelete` | `DeletedLast` | An agent deletes it (`deleted` at once); the watcher sees `terminated`, a down state, and raises `stopped` after `deleted`. |
 
-**The proposed fix (`Fixed = TRUE`).** The control plane counts the machine's power changes
+**The fix (`Fixed = TRUE`).** The control plane counts the machine's power changes
 (a power generation): each call and each list reads the provider's state, and a change of class
 (up or down) adds one. The key of a start or a stop is its generation, so both raisers give the
 same id in any window, and the "lately" check goes. A caller raises only when its call made a
 change. The watcher raises one event for each generation since its last look. The producer
 lease keeps the last look. `terminated` begins `deleted`, and nothing follows `deleted`.
+
+In the code (#9032): `Go/internal/controlplane/providers/power.go` keeps each provider's
+power changes in the store (`v1/machine-power/`), so every copy of the control plane and a
+restart give the same keys; rows carry them (`AgentMachinesMachine.power`), and a start or stop
+answer the key its call made (`ControlMachine.powerChange`). The watcher keeps its last keys
+with the lease (`BusLease.keep`, `BusProducerLease.kept`) and raises no start or stop for a
+`terminated` row. Go tests: `TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts`,
+`TestPowerChangesGiveOneEventEachAcrossLooksAndHolders`,
+`TestAStopByAnAgentAndTheWatchersLookGiveOneEvent` and
+`TestProducerLeaseKeepsTheHoldersNoteAcrossAMove`. A start or stop call reads a machine's state from
+the provider's last list, not at once: a list older than the last change is not used
+(`MachinePower.at`).
 
 ### MachineStartup: set-up with no progress against power
 
@@ -168,8 +180,8 @@ time and can come before or after notes sent later.
 | Config | Rule | Result |
 | --- | --- | --- |
 | `MachineRowsBug8205` | `always` (before #8250) | `NeverOlder` fails: a list asked before a note comes after it and puts the older row back (#8205). |
-| `MachineRowsNotes` | `notes` (#8250, today) | `NeverOlder` fails: a list answer with version 2 comes before note 1, and note 1 then puts version 1 back, until note 2 comes (#9035). Only when an answer can overtake a note. |
-| `MachineRowsVersion` | `version` (proposed) | passes: rows and notes carry their version (the power generation), and the client keeps the newest. |
+| `MachineRowsNotes` | `notes` (#8250, before #9035) | `NeverOlder` fails: a list answer with version 2 comes before note 1, and note 1 then puts version 1 back, until note 2 comes (#9035). Only when an answer can overtake a note. |
+| `MachineRowsVersion` | `version` (#9035, today) | passes: rows and notes carry their version, and the client keeps the newest. The version is `seq`, the control plane's count of `control/hostChanged` notes, read with the row's state under one lock. A count from another run of the control plane (`seqFrom`) is not compared: that case, a restart or another copy, is not modelled. |
 
 ## Configs and results
 
