@@ -53,7 +53,7 @@ struct AgentRow: View {
     /// Reading the model here makes this row observe the agent itself. By id, from the
     /// model's index rather than a pass over every agent held: `agent` is read dozens of
     /// times a row (#135).
-    /// In a window that is not in front, the copy it takes at most once a second (#8946).
+    /// In a window that is not in front, the copy it takes at most once every 3 s (#8946).
     private var agent: Agent { model.work.agent(given.id, pace: pace) ?? given }
 
     /// The dimmed row's state in words, for VoiceOver (#8620).

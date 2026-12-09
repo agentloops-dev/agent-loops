@@ -656,7 +656,7 @@ struct FolderFold: View {
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
 
     /// Its sessions' places, and what else it holds. In a window that is not in front taken at
-    /// most once a second (#8991): a session that starts there, and moves under another, is
+    /// most once every 3 s (#8991): a session that starts there, and moves under another, is
     /// one update of the list in each window at the back, not one for each change.
     private func fold(on: Set<SidebarSmartRow>) -> SidebarFolderFold {
         let isOpen = folds.isOpen(key)
@@ -932,7 +932,7 @@ private struct ConnectorsRead: Equatable {
 /// session draws this row and no other, and the list above it is not drawn again.
 struct TreeSessionRow: View {
     @Environment(AppModel.self) private var model
-    /// In a window that is not in front, its session's changes at most once a second (#8946).
+    /// In a window that is not in front, its session's changes at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     let tree: SidebarTree.Row
     /// The project's folders are on more than one machine: the row says which its session

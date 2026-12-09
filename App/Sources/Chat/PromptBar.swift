@@ -16,7 +16,7 @@ struct PromptBar: View {
     /// In New Session in Background's window (#5798): always a new session, in that window's folder.
     @Environment(\.startsInBackground) private var startsInBackground
     @Environment(\.windowFolder) private var windowFolder
-    /// Behind, its folder's summary at most once a second (#8946).
+    /// Behind, its folder's summary at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
     @Environment(\.openSettings) private var openSettings

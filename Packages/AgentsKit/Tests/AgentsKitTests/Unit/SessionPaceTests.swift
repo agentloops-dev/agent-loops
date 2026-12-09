@@ -3,7 +3,7 @@ import Observation
 import Testing
 @testable import AgentsKitCore
 
-/// A window that is not in front takes its sessions' changes at most once a second (#8946).
+/// A window that is not in front takes its sessions' changes at most once every 3 s (#8946).
 @MainActor
 @Suite("A back window's pace")
 struct SessionPaceTests {

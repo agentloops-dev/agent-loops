@@ -37,7 +37,7 @@ struct SmartFold: View {
         }
     }
 
-    /// What it lists in a window that is not in front (#8991): taken at most once a second,
+    /// What it lists in a window that is not in front (#8991): taken at most once every 3 s,
     /// so a session that starts and moves through its states and groups is one update of
     /// this list, not one for each change. Nil in the window in front, which reads the model.
     private var paced: SidebarSmartList? {

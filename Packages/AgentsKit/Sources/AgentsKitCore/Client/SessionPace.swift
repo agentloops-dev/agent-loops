@@ -15,8 +15,10 @@ import Observation
 @MainActor
 @Observable
 public final class SessionPace {
-    /// The most often a window that is not in front takes a change (Alex, 2026-12-08).
-    nonisolated public static let backInterval: Duration = .seconds(1)
+    /// The most often a window that is not in front takes a change: once a second (Alex,
+    /// 2026-12-08), then once every 3 s, so a session that starts is one burst (Alex,
+    /// 2026-12-09, #8991).
+    nonisolated public static let backInterval: Duration = .seconds(3)
 
     /// The window is in front: its views read the model, not this.
     public var isLive: Bool {

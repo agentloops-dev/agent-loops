@@ -17,7 +17,7 @@ import SwiftUI
 struct FolderAgentsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearsActive) private var appearsActive
-    /// Behind, its folder's summary at most once a second (#8946).
+    /// Behind, its folder's summary at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(WindowRequests.self) private var requests
     /// The folder of the window this is in, when that is a folder's own (#1089): its
