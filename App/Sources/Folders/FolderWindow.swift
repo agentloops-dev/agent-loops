@@ -342,6 +342,8 @@ struct FolderWindowColumns: View {
     @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
     /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
     @State private var toastLift: CGFloat = 0
+    /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
+    @State private var startInNarrow = false
 
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
@@ -354,6 +356,9 @@ struct FolderWindowColumns: View {
         .environment(window.states)
         .environment(window.webHolders)
         .environment(\.windowFolder, draftFolder ?? window.key)
+        .environment(\.startIn, startIn)
+        // The window's own width, not the pane's: only the pill's words follow it.
+        .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's
@@ -516,6 +521,13 @@ struct FolderWindowColumns: View {
         guard window.project != nil, case .folder(let key)? = window.pick,
               ([summary] + others).contains(where: { $0.key == key }) else { return nil }
         return key
+    }
+
+    /// Start in (#8746): a project's window, its folders on every machine. From its own group,
+    /// not every live folder, so another project's change does not draw it again (#8883).
+    private var startIn: StartInPlace? {
+        guard window.project != nil else { return nil }
+        return StartInPlace(window: window, folders: ([summary] + others).map(\.key), isNarrow: startInNarrow)
     }
 
     @ViewBuilder
