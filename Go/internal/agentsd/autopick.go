@@ -537,6 +537,12 @@ func (d *Daemon) matchLevelsWith(a *wire.Agent, settings wire.AutoSettings, choo
 				// A runtime with no plan mode: its Ask cell is the same, and says it truly.
 				continue
 			}
+			if answer != nil && m.Mark == wire.AutoMarkNearestSafer &&
+				(preferred.Permission == nil || string(*preferred.Permission) != l) {
+				// A cell that copies another (OpenCode's Bypass is its Approve for me) is not a
+				// level the person chose; the answer alone does not make it one.
+				continue
+			}
 			if agentMatchesMapping(a, offers, m, wire.AutoFieldPermission, answer) {
 				p := wire.PermissionLevel(l)
 				out.Permission = &p
