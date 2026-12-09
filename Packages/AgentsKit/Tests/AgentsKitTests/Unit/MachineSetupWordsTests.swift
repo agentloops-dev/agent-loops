@@ -43,7 +43,9 @@ struct MachineSetupWordsTests {
             == "Stuck: no word from the machine since \(at). Retry runs it again.")
         #expect(MachineSetupWords.failedStep(stuck) == nil)
         #expect(MachineSetupWords.stuckStep(setup(done: 4)) == nil)
-        let decoded = try JSONDecoder.iso.decode(DaemonAPI.MachineSetupStep.self, from: Data(
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(DaemonAPI.MachineSetupStep.self, from: Data(
             #"{"id":"runtimes","state":"running","stuckSince":"2026-12-09T10:00:00Z"}"#.utf8))
         #expect(decoded.stuckSince != nil)
     }
