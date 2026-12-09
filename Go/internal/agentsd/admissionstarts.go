@@ -181,6 +181,10 @@ func (d *Daemon) reserveStart(folder string, pending pendingAdmissionStart, retr
 		}
 		if errors.Is(err, sessionadmission.ErrQueue) {
 			_ = os.Remove(path)
+			if retry {
+				// A start that waited and now has no place in the queue: its row goes.
+				d.pendingStartGone(pending.ID)
+			}
 		} else if pendingStartWait(err) {
 			d.notePendingWait(path, pending, err, retry)
 		}
@@ -230,8 +234,16 @@ func (p pendingAdmissionStart) byPerson() bool {
 // dropRefusedStart takes away the row of a start that waited from before #8542 and is
 // refused now at the total limit, and ends the waits on it: it will never run.
 func (d *Daemon) dropRefusedStart(pending pendingAdmissionStart) {
-	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: pending.ID})
+	d.pendingStartGone(pending.ID)
 	d.goAfterTurn("close waits", func() { d.closeWaits(pending.ID, wire.WaitEndingHow{Gone: &struct{}{}}) })
+}
+
+// pendingStartGone tells the clients that a pending start's row went (#9007): live by
+// agent/removed, and in the store's removal log for a client that was away, so its next
+// catch-up names it.
+func (d *Daemon) pendingStartGone(id wire.UUID) {
+	d.Store.NoteGone(id)
+	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: id})
 }
 
 // pendingStartWait is a start that waits and tries again. The total limit is a refusal,

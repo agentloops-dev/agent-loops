@@ -5394,7 +5394,16 @@ final class AppModel {
         guard work.begin(act, on: id) else { return false }
         defer { work.end(act, on: id) }
         let host = work.agent(id)?.host ?? .mac
-        return await optimistic(act.write, on: id) { await attempt(on: host, call) }
+        return await optimistic(act.write, on: id) {
+            await attempt(on: host) {
+                do {
+                    try await call()
+                } catch {
+                    // A queued start that went while this Mac did not hear it (#9007): gone.
+                    if !self.work.dropGoneQueued(id, after: act, failed: error) { throw error }
+                }
+            }
+        }
     }
 
     /// A change drawn on the agent's record at once, before its host answers (#4786):

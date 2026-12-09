@@ -1695,6 +1695,18 @@ public final class AgentsModel {
         return sent
     }
 
+    /// Stop or Archive on a queued row came back "no such session" (#9007): the start it
+    /// shows went while this client did not hear it go. The row goes, as `agent/removed`
+    /// would have taken it, and the press counts as done. True when it went.
+    @discardableResult
+    public func dropGoneQueued(_ agentID: UUID, after act: AgentAct, failed error: any Error) -> Bool {
+        guard act == .stop || act == .archive,
+              (error as? JSONRPCError)?.code == DaemonAPI.Failure.noSuchAgent,
+              (hostRecords[agentID] ?? byID[agentID])?.state == .queued else { return false }
+        unfile(agentID)
+        return true
+    }
+
     /// Whether a change is drawn on this agent that its host has not confirmed.
     public func hasPendingWrite(on agentID: UUID) -> Bool { pendingWrites[agentID] != nil }
 
