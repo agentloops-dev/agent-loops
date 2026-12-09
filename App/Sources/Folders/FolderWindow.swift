@@ -369,6 +369,15 @@ struct FolderWindowColumns: View {
         })
         // The project's settings or the folder's, over this window (066, #3280).
         .settingsSheets(window.requests)
+        // New Meeting (#7585, #8759), behind meeting-mode: over the project's window, in its project.
+        .sheet(isPresented: Bindable(window.requests).newMeeting) {
+            NewMeetingSheet(folder: model.newSessionFolder(in: window))
+                .environment(\.windowFolder, window.key)
+                .paperSheet()
+        }
+        #if DEBUG
+        .walkSeesRequests(window.requests)
+        #endif
         // The folder last used, for New Session (#8736).
         .onChange(of: window.pick, initial: true) { _, pick in
             switch pick {
