@@ -113,9 +113,14 @@ private struct ProjectWorktreesFolder: View {
 
     var body: some View {
         let candidates = ProjectWorktrees.cleanUpCandidates(group.worktrees)
-        PaperRow(name, detail: ProjectWorktrees.folderSummary(group.worktrees), size: .reading) {
-            PaperRowIcon(icon: "folder")
-        } trailing: {
+        // The button is beside the row, not in it: a row is one element to VoiceOver, so a
+        // control inside it could not be reached.
+        HStack(spacing: 8) {
+            PaperRow(name, detail: ProjectWorktrees.folderSummary(group.worktrees), size: .reading) {
+                PaperRowIcon(icon: "folder")
+            } trailing: {
+                EmptyView()
+            }
             Button("Clean Up…") { cleaningUp = true }
                 .buttonStyle(.paper)
                 .appText(.fine)
@@ -156,27 +161,28 @@ private struct ProjectWorktreeRow: View {
     }
 
     var body: some View {
-        PaperRow(worktree.name, detail: detail, size: .reading,
-                 availability: worktree.exists ? .available : .folderMissing, trailingWords: sizeWords) {
-            PaperRowIcon(icon: "arrow.triangle.branch")
-        } trailing: {
-            HStack(spacing: 8) {
+        // The … menu is beside the row, not in it, so VoiceOver reaches it (a row is one element).
+        HStack(spacing: 8) {
+            PaperRow(worktree.name, detail: detail, size: .reading,
+                     availability: worktree.exists ? .available : .folderMissing, trailingWords: sizeWords) {
+                PaperRowIcon(icon: "arrow.triangle.branch")
+            } trailing: {
                 if let sizeWords {
                     Text(sizeWords)
                         .appText(.supporting)
                         .monospacedDigit()
                         .foregroundStyle(worktree.size == nil ? .tertiary : .secondary)
                 }
-                if ownsIt || canBringBack { menu }
+            } footer: {
+                if let freed {
+                    Text(freed)
+                        .appText(.fine)
+                        .foregroundStyle(.secondary)
+                }
             }
-        } footer: {
-            if let freed {
-                Text(freed)
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-            }
+            .help(worktree.root.path(percentEncoded: false))
+            if ownsIt || canBringBack { menu }
         }
-        .help(worktree.root.path(percentEncoded: false))
         .machinePickerSheet($picking)
         .sheet(item: $bringingBack) { BringBackSheet(request: $0).paperSheet() }
         // It cannot be undone, so it is an alert; with a destructive button, Return is Cancel (#8585).
