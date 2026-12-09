@@ -55,6 +55,15 @@ struct ProjectWindowRestoreTests {
         #expect(state(.folder(api)) == .removed)
     }
 
+    /// `projects/list` answers before `folders/list` at start-up: the window waits, and
+    /// does not close as removed (#8887).
+    @Test func aProjectNotListedBeforeThisMacsFoldersLoadIsNotRemoved() {
+        #expect(state(.project("p1"), projects: ["p2"], loaded: false) == .loading)
+        #expect(state(.project("p1"), projects: [], loaded: false, hosts: [.mac]) == .loading)
+        // Then this Mac's folders come, and none names the project: now it is gone.
+        #expect(state(.project("p1"), projects: ["p2"], loaded: true) == .removed)
+    }
+
     @Test func aProjectWhoseMachinesAreAllOfflineShowsItsLastRows() {
         #expect(state(.project("p1"), projects: ["p1"], hosts: [devbox], offline: [devbox]) == .offline)
         #expect(state(.project("p1"), hosts: [.mac, devbox], offline: [.mac, devbox]) == .offline)
