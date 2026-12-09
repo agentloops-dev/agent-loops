@@ -73,7 +73,7 @@ struct SidebarView: View {
     private func panePicker(iconsOnly: Bool) -> some View {
         Picker("", selection: Binding(get: { frame.pane },
                                       set: { frame.pane = $0 })) {
-            ForEach(panes) { pane in
+            ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Group {
                     if iconsOnly {
                         Image(icon: pane.symbol)
@@ -82,7 +82,9 @@ struct SidebarView: View {
                         Text(pane.title)
                     }
                 }
-                .help(pane.title)
+                // With its key, as the View menu has it: ⌥⌘1… with the section rail (#8740).
+                .help(MenuKeys.pane(at: index, rail: model.flags.isOn(.sectionRail))
+                    .map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
                 .tag(pane)
             }
         }
@@ -224,6 +226,7 @@ private struct ResizeHandle: View {
 /// body, and the toolbar changes only when the button changes.
 struct SidebarToggle: View {
     @Environment(SidebarFrame.self) private var frame
+    @Environment(AppModel.self) private var model
 
     private var fits: Bool { SidebarFrame.fits(inWindowOf: frame.windowWidth) }
 
@@ -237,6 +240,7 @@ struct SidebarToggle: View {
         .disabled(!fits && !frame.isOpen)
         .help(fits
               ? (frame.isOpen ? "Hide inspector" : "Show inspector")
+                + " (\(MenuKeys.inspector(rail: model.flags.isOn(.sectionRail)).glyphs))"
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
         .paperToolbarButton(isOn: frame.isOpen)
     }

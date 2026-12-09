@@ -19,6 +19,29 @@ struct SectionRailTests {
         #expect(SectionRail.position(of: .sessions) == "tab 1 of 8")
     }
 
+    @Test func theSectionKeysAreOneToEightInTheRailsOrder() {
+        #expect(SectionRail.Section.allCases.map(SectionRail.keyNumber(of:)) == Array(1...8))
+        #expect(SectionRail.keyNumber(of: .machines) == 6)
+    }
+
+    @Test func controlTabGoesRoundTheSections() {
+        #expect(SectionRail.section(from: .sessions, by: 1) == .work)
+        #expect(SectionRail.section(from: .status, by: 1) == .sessions)
+        #expect(SectionRail.section(from: .sessions, by: -1) == .status)
+        #expect(SectionRail.section(from: .machines, by: -1) == .connectors)
+    }
+
+    @Test func questionOptionsTakeOptionKeysWithTheRailFromThree() {
+        // Without the rail: ⌘1…⌘9 for the first nine, however many.
+        #expect(AskOptionKeys.hasKey(index: 0, of: 2, rail: false))
+        #expect(AskOptionKeys.hasKey(index: 8, of: 12, rail: false))
+        #expect(!AskOptionKeys.hasKey(index: 9, of: 12, rail: false))
+        // With it: ⌥1…⌥9 only from 3 options, so ⌥1 types in the prompt otherwise.
+        #expect(!AskOptionKeys.hasKey(index: 0, of: 2, rail: true))
+        #expect(AskOptionKeys.hasKey(index: 2, of: 3, rail: true))
+        #expect(!AskOptionKeys.hasKey(index: 9, of: 12, rail: true))
+    }
+
     @Test func aWindowUnder860IsNarrow() {
         #expect(SectionRail.isNarrow(859))
         #expect(!SectionRail.isNarrow(860))

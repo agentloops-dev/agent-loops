@@ -119,6 +119,11 @@ struct AgentsCommands: Commands {
     private var panes: [SidebarPane] {
         meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
     }
+    /// The section rail (#8564) is on: ⌘1–⌘8 are its sections and the inspector panes are ⌥⌘1…
+    /// (#8740).
+    private var rail: Bool { model.flags.isOn(.sectionRail) }
+    /// The project's window in front, with the rail.
+    private var railWindow: FolderWindowState? { rail && folderWindow?.project != nil ? folderWindow : nil }
     /// The items that need a project are off while no project's window is in front
     /// (closing the last window, #8733): the help tag says why.
     private var needsProject: Bool { folderWindow?.project == nil }
@@ -215,16 +220,32 @@ struct AgentsCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
+            // The rail's sections (#8740), ⌘1–⌘8 in its order, in the project's window in front.
+            if rail {
+                ForEach(SectionRail.Section.allCases, id: \.self) { section in
+                    Button(section.rawValue) { railWindow?.sectionAsked = section }
+                        .keyboardShortcut(MenuKeys.section(section))
+                        .disabled(railWindow == nil)
+                        .needsProject(needsProject)
+                }
+                Button("Next Section") { railWindow?.stepSection(by: 1) }
+                    .keyboardShortcut(MenuKeys.nextSection)
+                    .disabled(railWindow?.listHasKeyboard != true)
+                Button("Previous Section") { railWindow?.stepSection(by: -1) }
+                    .keyboardShortcut(MenuKeys.previousSection)
+                    .disabled(railWindow?.listHasKeyboard != true)
+                Divider()
+            }
             Button(keyFrame.isOpen ? "Hide inspector" : "Show inspector") { toggleInspector() }
-                .keyboardShortcut(MenuKeys.inspector)
+                .keyboardShortcut(MenuKeys.inspector(rail: rail))
                 .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
             Divider()
             ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                 Button(pane.title) { show(pane) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
-                    // Off while a question card is up: ⌘1…n answer that card instead. A
-                    // session's own window has no inspector (#826).
-                    .disabled(sessionAgent == nil || !inspectorFits || answeringCard || popped != nil)
+                    .keyboardShortcut(MenuKeys.pane(at: index, rail: rail))
+                    // Off while a question card is up: ⌘1…n answer that card instead; with the
+                    // rail its options are ⌥1…n (#8740). A session's own window has no inspector (#826).
+                    .disabled(sessionAgent == nil || !inspectorFits || (answeringCard && !rail) || popped != nil)
             }
             // The folder's own shell (#418), the editor's key for a terminal. ⌘J,
             // the usual panel key, is Next session that needs you.
@@ -289,9 +310,10 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.findInChat)
                 .disabled(!find.isEnabled)
                 .help(find == .needsUpdate ? UpdateWords.hostNeedsUpdate : "Find words in this chat's prompts and replies")
-            Button("Find session") { inMain { requests.focusSessionSearch() } }
+            // With the rail (#8740): Sessions and its search field, in the project's window in front.
+            Button("Find session") { findSession() }
                 .keyboardShortcut(MenuKeys.findSession)
-                .disabled(model.selectedFolderSummary == nil)
+                .disabled(railWindow == nil && model.selectedFolderSummary == nil)
         }
 
         CommandMenu("Session") {
@@ -431,7 +453,9 @@ struct AgentsCommands: Commands {
             }
             .keyboardShortcut(MenuKeys.previousSession)
             .disabled(ownWindow || (item == nil ? sessionsHere.isEmpty : item?.previous == nil))
-            Button("Next session that needs you") { inMain { nextNeedingAttention() } }
+            Button("Next session that needs you") {
+                if railWindow != nil { nextNeedingAttention() } else { inMain { nextNeedingAttention() } }
+            }
                 .keyboardShortcut(MenuKeys.nextNeedingAttention)
                 // Each folder's count, not the list itself: the menu bar is drawn again
                 // whenever what it reads changes, and the list reads every session (#165).
@@ -677,7 +701,7 @@ struct AgentsCommands: Commands {
         add("Open file…", MenuKeys.openFile, when: model.selectedAgent != nil) { requests.showsFileSearch = true }
         add("Next session that needs you", MenuKeys.nextNeedingAttention,
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
-        add(keyFrame.isOpen ? "Hide inspector" : "Show inspector", MenuKeys.inspector,
+        add(keyFrame.isOpen ? "Hide inspector" : "Show inspector", MenuKeys.inspector(rail: rail),
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
@@ -729,8 +753,10 @@ struct AgentsCommands: Commands {
 
     /// Every session needing the person, folder by folder in the list's order, and
     /// after each folder's Needs you, its unread finishes (#70).
-    private var needingAttention: [UUID] {
-        foldersInListOrder.flatMap { summary in
+    private var needingAttention: [UUID] { needingAttention(in: foldersInListOrder) }
+
+    private func needingAttention(in folders: [DaemonAPI.FolderSummary]) -> [UUID] {
+        folders.flatMap { summary in
             model.agents(in: summary.key, group: .needsAttention)
                 + AgentGroup.live.filter { $0 != .needsAttention }
                     .flatMap { model.agents(in: summary.key, group: $0) }
@@ -738,9 +764,30 @@ struct AgentsCommands: Commands {
         }.map(\.id)
     }
 
+    /// Find Session (⌥⌘F): the main window's search field; with the rail (#8740), the project's
+    /// window shows Sessions and puts the keyboard in its search field.
+    private func findSession() {
+        if let window = railWindow {
+            window.sectionAsked = .sessions
+            window.requests.focusSessionSearch()
+        } else {
+            inMain { requests.focusSessionSearch() }
+        }
+    }
+
     /// The one after the chat that is open, round to the first; so pressing it again
-    /// and again visits each in turn.
+    /// and again visits each in turn. With the rail (#8740), the project's window in front
+    /// shows Sessions first, then its next session that needs you.
     private func nextNeedingAttention() {
+        if let window = railWindow, let project = window.project {
+            let ids = needingAttention(in: foldersInListOrder.filter(project.holds))
+            guard !ids.isEmpty else { return }
+            let current: UUID? = if case .session(let id)? = window.pick { id } else { nil }
+            let next = current.flatMap { ids.firstIndex(of: $0) }.map { ($0 + 1) % ids.count } ?? 0
+            window.sectionAsked = .sessions
+            window.pick = .session(ids[next])
+            return
+        }
         let ids = needingAttention
         guard !ids.isEmpty else { return }
         let next = model.selection.flatMap { ids.firstIndex(of: $0) }.map { ($0 + 1) % ids.count } ?? 0

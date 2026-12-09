@@ -249,10 +249,10 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 | Key | Does |
 |---|---|
-| ⌘1–⌘5 | Sessions, Work, Machines, Reports, Status |
+| ⌘1–⌘8 | Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports, Status (#8909) |
 | ⌃Tab, ⌃⇧Tab | Next or previous section, when the list has focus |
 | ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
-| ⌥1–⌥9 | A chat question's options (as on the web; replaces ⌘1–⌘9) |
+| ⌥1–⌥9 | A chat question's options, when it has 3 or more (as on the web; replaces ⌘1–⌘9) |
 | ⌥⌘F | Show Sessions and its search field |
 | ⌘J | Show Sessions first |
 | ⌘K | Search everything in the project |
