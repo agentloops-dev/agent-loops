@@ -321,7 +321,7 @@ func (d *Daemon) letGo(a *wire.Agent) error {
 	d.agentMu.Lock()
 	err := d.Store.Delete(a.ID)
 	d.agentMu.Unlock()
-	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
+	BroadcastIn(d, projectOfFolder(folderPath(a)), wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
 	d.takeActor(a.ID)
 	d.folderChanged(folderPath(a))
 	return err

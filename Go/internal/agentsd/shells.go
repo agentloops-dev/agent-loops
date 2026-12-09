@@ -21,6 +21,9 @@ type shell struct {
 	agentID wire.UUID
 	number  int64
 	folder  string
+	// project is the folder's project when the shell opened: shell/output goes only to
+	// the connections that watch it (#8956), with no lookup for each chunk.
+	project string
 	mu      sync.Mutex
 	cmd     *exec.Cmd
 	pty     *os.File
@@ -75,7 +78,7 @@ func (d *Daemon) startShell(agentID wire.UUID, number int64, folder string, rows
 	if err != nil {
 		return nil, &Error{Code: wire.FailureShellWillNotStart, Message: "The shell would not start: " + err.Error()}
 	}
-	s := &shell{agentID: agentID, number: number, folder: folder, cmd: cmd, pty: f, started: now(), state: liveState()}
+	s := &shell{agentID: agentID, number: number, folder: folder, project: projectOfFolder(folder), cmd: cmd, pty: f, started: now(), state: liveState()}
 	d.goJob("shell pump", func() { s.pump(d) })
 	return s, nil
 }
@@ -93,7 +96,7 @@ func (s *shell) pump(d *Daemon) {
 				s.buf = append([]byte(nil), s.buf[over:]...)
 				s.dropped += int64(over)
 			}
-			Broadcast(d, wire.NotifyShellOutput, wire.ShellOutputNotification{
+			BroadcastIn(d, s.project, wire.NotifyShellOutput, wire.ShellOutputNotification{
 				AgentID: s.agentID, Shell: s.number, Bytes: wire.Data(b[:n]), Offset: &offset})
 			s.mu.Unlock()
 		}
@@ -112,7 +115,7 @@ func (s *shell) pump(d *Daemon) {
 	}
 	state := s.state
 	s.mu.Unlock()
-	Broadcast(d, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: s.agentID, Shell: s.number, State: state})
+	BroadcastIn(d, s.project, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: s.agentID, Shell: s.number, State: state})
 }
 
 func (s *shell) isLive() bool {
@@ -208,7 +211,7 @@ func (d *Daemon) registerShells() {
 		if err != nil {
 			return wire.ShellAttachResponse{}, err
 		}
-		Broadcast(d, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: r.AgentID, Shell: number(r.Shell), State: liveState()})
+		BroadcastIn(d, s.project, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: r.AgentID, Shell: number(r.Shell), State: liveState()})
 		return s.replay(nil, nil), nil
 	})
 	On(d, wire.CallShellOpen, func(ctx context.Context, c *Client, r wire.ShellAttachRequest) (wire.ShellOpenResponse, error) {
