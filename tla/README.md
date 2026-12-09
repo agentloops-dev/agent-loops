@@ -168,8 +168,8 @@ time and can come before or after notes sent later.
 | Config | Rule | Result |
 | --- | --- | --- |
 | `MachineRowsBug8205` | `always` (before #8250) | `NeverOlder` fails: a list asked before a note comes after it and puts the older row back (#8205). |
-| `MachineRowsNotes` | `notes` (#8250, today) | `NeverOlder` fails: a list answer with version 2 comes before note 1, and note 1 then puts version 1 back, until note 2 comes (#9035). Only when an answer can overtake a note. |
-| `MachineRowsVersion` | `version` (proposed) | passes: rows and notes carry their version (the power generation), and the client keeps the newest. |
+| `MachineRowsNotes` | `notes` (#8250, before #9035) | `NeverOlder` fails: a list answer with version 2 comes before note 1, and note 1 then puts version 1 back, until note 2 comes (#9035). Only when an answer can overtake a note. |
+| `MachineRowsVersion` | `version` (#9035, today) | passes: rows and notes carry their version, and the client keeps the newest. The version is `seq`, the control plane's count of `control/hostChanged` notes, read with the row's state under one lock. A count from another run of the control plane (`seqFrom`) is not compared: that case, a restart or another copy, is not modelled. |
 
 ## Configs and results
 

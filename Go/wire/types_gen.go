@@ -5015,6 +5015,12 @@ type ControlMachine struct {
 
 	// The labels its provider sets itself (os=, arch=, provider=): a person cannot change them.
 	AutoLabels []string `json:"autoLabels,omitzero"`
+
+	// The control plane's count of control/hostChanged notes when it read this row (#9035). Each note carries the same count: a client keeps a machine's newest row, so an older note or list answer never replaces a newer one. Compared only when seqFrom is the same. Absent from an older control plane.
+	Seq *int64 `json:"seq,omitzero"`
+
+	// Which run of the control plane counted seq (#9035): a count from another run is not compared.
+	SeqFrom *string `json:"seqFrom,omitzero"`
 }
 
 // One move of the control plane to another machine (#6612, epic #6608), as v1/moves/<id>.json keeps it: at most 20, for 90 days. At most one runs at a time.

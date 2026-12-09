@@ -369,6 +369,10 @@ public extension DaemonAPI {
         public var autoLabels: [String]?
         /// What it does (#6609): `agents`, `control` or both; nil from an older control plane, which means agents.
         public var roles: [String]?
+        /// The control plane's count of host notes when it read this row (#9035), and the run
+        /// that counted it: `HostRowNotes` keeps the newest. Nil from an older control plane.
+        public var seq: Int?
+        public var seqFrom: String?
 
         /// The labels a person set: all of them but the provider's.
         public var ownLabels: [String] {
