@@ -345,6 +345,8 @@ struct FolderWindowColumns: View {
     /// The window is under 1060 pt (#8748): with `chat-sharpened`, the inspector opens over the
     /// chat rather than beside it.
     @State private var inspectorOver = false
+    /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
+    @State private var startInNarrow = false
 
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
@@ -358,6 +360,9 @@ struct FolderWindowColumns: View {
         .environment(window.states)
         .environment(window.webHolders)
         .environment(\.windowFolder, draftFolder ?? window.key)
+        .environment(\.startIn, startIn)
+        // The window's own width, not the pane's: only the pill's words follow it.
+        .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's
@@ -524,6 +529,12 @@ struct FolderWindowColumns: View {
 
     /// The inspector opens over the chat (#8748): `chat-sharpened`, and a window under 1060 pt.
     private var overChat: Bool { inspectorOver && model.flags.isOn(.chatSharpened) }
+    /// Start in (#8746): a project's window, its folders on every machine. From its own group,
+    /// not every live folder, so another project's change does not draw it again (#8883).
+    private var startIn: StartInPlace? {
+        guard window.project != nil else { return nil }
+        return StartInPlace(window: window, folders: ([summary] + others).map(\.key), isNarrow: startInNarrow)
+    }
 
     @ViewBuilder
     private func detail(inPaneOf width: CGFloat) -> some View {

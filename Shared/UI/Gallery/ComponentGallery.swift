@@ -492,7 +492,7 @@ extension ComponentGallery {
                     notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
             preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
             preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ] + settings + toolbar + chatLines
+        ] + settings + toolbar + chatLines + startIn
         #else
         return []
         #endif
@@ -751,6 +751,37 @@ extension ComponentGallery {
 
     /// The chat's Lines on the approved design, behind `chat-sharpened` (#8743): Mac only until
     /// the chat's port epic.
+    /// Start in (#8746): the folder pill and its list, for project `shop` with `web` on this Mac
+    /// and build-01, `api` on build-01 and `docs` on build-02, offline (#8586).
+    @MainActor private static var startIn: [GalleryEntry] {
+        let name = "Start in picker"
+        let build01 = MachineRef(rawValue: "build-01"), build02 = MachineRef(rawValue: "build-02")
+        let web = FolderKey(folder: URL(filePath: "/Users/me/code/shop/web"))
+        func row(_ key: FolderKey, _ machine: String, offline: Bool = false) -> StartIn.Row {
+            StartIn.Row(key: key, machine: machine, path: key.host == .mac ? "~/code/shop/web" : key.folder.path(percentEncoded: false),
+                        isOffline: offline)
+        }
+        let folders = [
+            StartIn.Folder(name: "web", rows: [row(web, "This Mac"),
+                                                row(FolderKey(host: build01, folder: URL(filePath: "/srv/shop/web")), "build-01")]),
+            StartIn.Folder(name: "api", rows: [row(FolderKey(host: build01, folder: URL(filePath: "/srv/shop/api")), "build-01")]),
+            StartIn.Folder(name: "docs", rows: [row(FolderKey(host: build02, folder: URL(filePath: "/srv/shop/docs")), "build-02",
+                                                    offline: true)]),
+        ]
+        func pill(_ title: String, hasMenu: Bool) -> some View {
+            StartInPillLabel(title: title, hasMenu: hasMenu).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        return [
+            GalleryEntry(name, "one place", width: 200, height: 40) { pill("web · This Mac", hasMenu: false) },
+            GalleryEntry(name, "pill", width: 200, height: 40) { pill("web · This Mac", hasMenu: true) },
+            GalleryEntry(name, "narrow", width: 200, height: 40) { pill("web", hasMenu: true) },
+            GalleryEntry(name, "open", width: StartInList.width + 20, height: 330) {
+                StartInList(folders: folders, current: web, project: "shop", choose: { _ in }, addFolder: nothing)
+                    .background(Paper.raised)
+            },
+        ]
+    }
+
     @MainActor private static var chatLines: [GalleryEntry] {
         func call(_ title: String, _ kind: String, _ status: String = "completed", output: JSONValue? = nil) -> ToolCall {
             ToolCall(toolCallID: title, title: title, kind: kind, status: status, rawOutput: output)
