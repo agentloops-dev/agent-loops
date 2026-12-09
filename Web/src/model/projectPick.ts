@@ -57,9 +57,10 @@ export function inProject(host: string, folder: { folder: { folder: string }; pr
 const pickedKey = "agents.pickedProject";
 const pickedBytes = 2048;
 
+/** This browser's storage; none off a page (a test), whose Node would warn on reading it. */
 function storage(): Storage | undefined {
   try {
-    return globalThis.localStorage;
+    return typeof document === "undefined" ? undefined : globalThis.localStorage;
   } catch {
     return undefined;
   }
