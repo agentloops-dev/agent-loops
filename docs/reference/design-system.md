@@ -296,7 +296,7 @@ a button style that is not a Paper one, a toggle style that is not `.switch`, a
 count only goes down: CI fails when a count goes up or a new file has one, and when a count goes
 down, until you lower it in the same pull request with `scripts/lint.sh --baseline design-tokens`.
 Each child of #8607 lowers it for what it moves. A `design-token-ignore <rule>: <reason>` comment
-lets one use through; it is a design-system change, so Alex reviews it (#8626).
+lets one use through.
 
 <!-- design.sh gen: components -->
 | Component | For | Mac and Remote | Web | States | Tier |
@@ -1007,7 +1007,8 @@ Use `FieldNote` for a field error and `SheetNote` for a sheet or card action.
 2. Run `scripts/design.sh gen`, and commit the files that it writes.
 3. Run `DesignTokensTests`, and change the Swift files or the AccentColor assets that it
    names.
-4. A change under `design/review-paths.txt` waits for Alex's Approve review (#8626).
+4. The pull request auto-merges when CI is green, like any other (#9184). Alex chooses a
+   design at the design epic's gates (`epic-lifecycle` gates 1 and 2), not in a PR review.
 
 ## How fresh the data is
 
