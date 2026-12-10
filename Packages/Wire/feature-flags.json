@@ -22,7 +22,7 @@
     {
       "name": "section-rail",
       "title": "Section rail",
-      "about": "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time.",
+      "about": "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time; in Welcome to Dragon Rider, a rail of three for the whole app (Projects, Machines and Status).",
       "issue": 8559
     },
     {
