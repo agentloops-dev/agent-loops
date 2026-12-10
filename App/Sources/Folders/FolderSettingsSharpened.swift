@@ -264,21 +264,25 @@ private struct FolderGeneralSharpenedPane: View {
 }
 
 /// Move…: a narrow sheet with the project picker, the only one in the app (#8585). A pick moves
-/// the folder at once; the folder and its sessions then show in the other project's window.
+/// the folder at once; the folder and its sessions then show under the other project. While a
+/// pick or New Project… runs, Cancel is off and says Moving… (#9169): the calls cannot be
+/// stopped, so a Cancel that closed the sheet let the folder move behind it.
 struct FolderMoveSheet: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
     /// Closes the sheet: true when the folder moved.
     let close: (Bool) -> Void
 
+    @State private var moving = false
+
     var body: some View {
-        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name)) {
+        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name), busy: moving) {
             VStack(alignment: .leading, spacing: Paper.Space.s) {
                 Text(FolderSettingsWords.moveNote)
                     .appText(.supporting)
                     .foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ProjectPicker(control: model.controlRequests, summary: summary) { id in
+                ProjectPicker(control: model.controlRequests, summary: summary, busy: $moving) { id in
                     let why = await model.setProject(id, for: summary.key)
                     if why == nil { close(true) }
                     return why
@@ -287,6 +291,7 @@ struct FolderMoveSheet: View {
         } actions: {
             Button("Cancel") { close(false) }
                 .keyboardShortcut(.cancelAction)
+                .paperBusy(moving, verb: FolderSettingsWords.moving)
         }
         .frame(width: Paper.SheetWidth.narrow)
     }

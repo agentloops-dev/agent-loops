@@ -8,6 +8,9 @@ struct ProjectPicker: View {
     /// The control plane, which keeps the projects; nil when there is none.
     let control: DaemonClient?
     let summary: DaemonAPI.FolderSummary
+    /// Set while a pick or New Project… runs (#9169), so the sheet that holds the picker can
+    /// turn off its Cancel and say what it does.
+    var busy: Binding<Bool>?
     /// Puts the folder in the project, through its own machine: nil, or why not.
     let join: (String) async -> String?
 
@@ -133,7 +136,8 @@ struct ProjectPicker: View {
     private func asking(_ content: some View) -> some View {
         content
             .task(id: summary.project) { await load() }
-            .heldAlert({ if case .new = $0 { ProjectWords.newProject } else { ProjectWords.rename } },
+            .onChange(of: isAsking) { _, asking in busy?.wrappedValue = asking }
+            .heldAlert({ if case .new = $0 { ProjectWords.newProjectTitle } else { ProjectWords.renameTitle } },
                        item: { naming }, dismiss: { if naming?.id == $0.id { naming = nil } }) { asked in
                 TextField(ProjectWords.namePrompt, text: $name)
                 Button("Save") { Task { await save(asked) } }
@@ -145,7 +149,8 @@ struct ProjectPicker: View {
 
     private func ask(_ asked: Naming) {
         switch asked {
-        case .new: name = summary.name
+        // An empty field (#9169): a new project is not named after the folder.
+        case .new: name = ""
         case .rename(let project): name = project.name
         }
         problem = nil

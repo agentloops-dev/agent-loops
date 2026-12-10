@@ -64,7 +64,10 @@ public enum FolderSettingsWords {
     /// The narrow sheet's title.
     public static func moveTitle(_ folder: String) -> String { "Move \(folder) to another project" }
 
-    /// What a move does.
+    /// What a move does (#9169): no window opens; the folder shows under the other project.
     public static let moveNote =
-        "The folder and its sessions leave this window and open in the other project's window."
+        "The folder and its sessions leave this project and go to the project you choose."
+
+    /// Cancel's busy verb while the move runs: Cancel is off then, because the move goes on.
+    public static let moving = "Moving…"
 }
