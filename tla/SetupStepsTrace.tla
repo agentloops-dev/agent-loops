@@ -16,7 +16,7 @@ Rows == IF InvalidControl
         THEN Append(Observed, [Observed[Len(Observed)] EXCEPT !.ready = ~@])
         ELSE Observed
 
-Seen(r) == [st |-> r.st, att |-> r.att, retry |-> r.retry, now |-> r.now, next |-> r.next,
+Seen(r) == [st |-> r.st, att |-> r.att, retry |-> r.retry, kept |-> r.kept, now |-> r.now, next |-> r.next,
             inst |-> r.inst, ready |-> r.ready, targeted |-> r.targeted]
 
 AsReport(r) == [step |-> r.step, st |-> r.rst, att |-> r.ratt, next |-> r.rnext, inst |-> r.rinst]

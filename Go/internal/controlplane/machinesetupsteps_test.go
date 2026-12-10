@@ -504,6 +504,38 @@ func TestRetrySelectedSetupStep(t *testing.T) {
 	}
 }
 
+// #9083: a retry of sign-in asked while the installer waits for the person is still queued when
+// that wait fails, and the host runs it at a new attempt. A failure of the attempt that the
+// retry started ends it.
+func TestRetryOfSignInWhileItWaitsRunsAfterTheWaitFails(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	id := wire.MachineSetupStepIDSignIn
+	st := newStoredSetup(now)
+	runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+	say := func(state wire.MachineSetupState, attempt int64) {
+		t.Helper()
+		_, _, err := st.report(wire.MachineSetupReport{Step: id, State: state, Attempt: &attempt}, now)
+		must(t, err)
+	}
+	say(wire.MachineSetupStateRunning, 1)
+	say(wire.MachineSetupStateNeedsYou, 1)
+	if !st.retry(id) || deref(st.retryNext()) != id {
+		t.Fatalf("the retry was not queued: %+v", st.step(id))
+	}
+
+	say(wire.MachineSetupStateFailed, 1) // the person did not come in 24 h
+	if step := st.step(id); step.State != wire.MachineSetupStateFailed || !step.Retry || deref(st.retryNext()) != id {
+		t.Fatalf("the failed wait dropped the retry: %+v", step)
+	}
+
+	say(wire.MachineSetupStateRunning, 2) // the host takes the queued retry
+	say(wire.MachineSetupStateFailed, 2)
+	if step := st.step(id); step.State != wire.MachineSetupStateFailed || step.Retry || step.RetryKept || st.retryNext() != nil {
+		t.Fatalf("the retry's own failure did not end it: %+v", step)
+	}
+}
+
 // #9077: a retried step resumes from the host's backoff without another Retry request.
 func TestRetriedSetupStepEndsAfterBackoff(t *testing.T) {
 	t.Parallel()
