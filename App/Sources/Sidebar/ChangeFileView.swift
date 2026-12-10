@@ -38,8 +38,6 @@ struct ChangeFileView: View {
     /// id to scroll to (#8748).
     @State private var editStop: Int?
     @State private var editTarget: String?
-    /// The inspector on the approved design (#8748): `chat-sharpened`.
-    @Environment(\.chatSharpened) private var sharpened
 
     /// More changed lines than this and the edits wait to be asked for.
     static let drawLimit = 2_000
@@ -76,7 +74,7 @@ struct ChangeFileView: View {
             if file?.beyondReported == true {
                 beyondReported
             }
-            if sharpened { changeSteps }
+            changeSteps
             Divider()
             if view == .whole { wholeFile } else { content }
         }
@@ -85,7 +83,7 @@ struct ChangeFileView: View {
         // ⌥↑ and ⌥↓ step between changes while the focus is in this file (#8582), not window-wide:
         // in the prompt field they move the caret.
         .onKeyPress(keys: [.upArrow, .downArrow], phases: .down) { press in
-            guard sharpened, press.modifiers == .option else { return .ignored }
+            guard press.modifiers == .option else { return .ignored }
             let steps = ChangeSteps(count: stepCount, current: stepCurrent)
             if press.key == .upArrow, steps.hasPrevious { step(to: steps.previous) }
             if press.key == .downArrow, steps.hasNext { step(to: steps.next) }
@@ -198,31 +196,6 @@ struct ChangeFileView: View {
         }
     }
 
-    /// Previous and Next change, in Whole file (041 FR-012). Folds only ever hide
-    /// unchanged lines, so a change is never inside one and is always there to go to.
-    private func stepButtons(_ stops: [Int]) -> some View {
-        let current = stop.flatMap { stops.firstIndex(of: $0) }
-        return HStack(spacing: 2) {
-            Button {
-                go(to: current.map { stops[max($0 - 1, 0)] } ?? stops[0])
-            } label: {
-                Image(icon: "chevron.up")
-            }
-            .help("Previous change")
-            .accessibilityLabel("Previous change")
-            .disabled(current == nil || current == 0)
-            Button {
-                go(to: current.map { stops[min($0 + 1, stops.count - 1)] } ?? stops[0])
-            } label: {
-                Image(icon: "chevron.down")
-            }
-            .help("Next change")
-            .accessibilityLabel("Next change")
-            .disabled(current == stops.count - 1)
-        }
-        .paperIconButton(.borderless)
-    }
-
     /// The approved stepper (#8582, #8748): Previous Change and Next Change in words, with
     /// "Change 1 of 3" between them, in Edits and in Whole file. ⌥↑ and ⌥↓ press them while the
     /// focus is in the file.
@@ -307,9 +280,6 @@ struct ChangeFileView: View {
                 }
             }
             Spacer(minLength: 8)
-            if !sharpened, view == .whole, let stops = wholeRows?.stops, !stops.isEmpty {
-                stepButtons(stops)
-            }
             if file?.state != .deleted {
                 Button("Open in Files") { openInFiles() }
                     .buttonStyle(.paper)

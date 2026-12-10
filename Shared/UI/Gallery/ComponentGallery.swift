@@ -749,7 +749,7 @@ extension ComponentGallery {
         ]
     }
 
-    /// The chat's Lines on the approved design, behind `chat-sharpened` (#8743): Mac only until
+    /// The chat's Lines on the approved design (#8743): Mac only until
     /// the chat's port epic.
     /// Start in (#8746): the folder pill and its list, for project `shop` with `web` on this Mac
     /// and build-01, `api` on build-01 and `docs` on build-02, offline (#8586).

@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-// Start in (#8746, behind `chat-sharpened`): the folder pill of a new session in a project's
+// Start in (#8746): the folder pill of a new session in a project's
 // window and its list, from the approved chat window wireframes (#8586 in #8556). The App's
 // `StartInPill` gives them the window's project; the gallery draws them with made-up data.
 

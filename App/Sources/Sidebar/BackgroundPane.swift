@@ -13,8 +13,6 @@ struct BackgroundPane: View {
     @Environment(\.poppedChat) private var popped
     let agent: Agent
     let state: AgentPaneState
-    /// The inspector on the approved design (#8748): `chat-sharpened`.
-    @Environment(\.chatSharpened) private var sharpened
 
     private var chosen: BackgroundItem? {
         state.subagent.flatMap { id in agent.background.first { $0.id == id } }
@@ -26,27 +24,15 @@ struct BackgroundPane: View {
                 SubagentStepsView(item: chosen,
                                   entries: popped?.id == agent.id ? popped?.work.entries ?? [] : model.selection == agent.id ? model.entries : [],
                                   back: { state.subagent = nil })
-            } else if sharpened {
-                sharpenedList
-            } else if agent.background.isEmpty {
-                ContentUnavailableView("Nothing in the background", icon: SidebarPane.background.symbol,
-                                       description: Text("Shells and subagents the agent starts while it works are listed here."))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List {
-                    ForEach(agent.background.reversed()) { item in
-                        BackgroundItemRow(item: item, actions: actions, stacked: true)
-                    }
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
+                list
             }
         }
     }
 
     /// The approved pane (#8748): the title row with how many run, then a 46 pt `PaperRow` for
     /// each, newest first; one empty state when there are none.
-    private var sharpenedList: some View {
+    private var list: some View {
         VStack(spacing: 0) {
             InspectorTitleRow(SidebarPane.background.title,
                               count: agent.background.isEmpty ? nil : BackgroundPaneWords.count(agent.background))

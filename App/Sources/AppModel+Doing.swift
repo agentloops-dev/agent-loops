@@ -515,8 +515,7 @@ extension AppModel {
         // A refusal said elsewhere (the folder's strip, a sign-in sheet) sets no problem, and
         // its bubble goes as before.
         var failure: String?
-        if !sent, drawn != nil, attachments.isEmpty, flags.isOn(.chatSharpened),
-           let said = problem, said != problemBefore {
+        if !sent, drawn != nil, attachments.isEmpty, let said = problem, said != problemBefore {
             failure = said
             problem = problemBefore
         }

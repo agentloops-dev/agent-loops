@@ -1,6 +1,6 @@
 import Foundation
 
-/// The quiet line at the foot of a finished turn (#8742, behind `chat-sharpened`; the chat
+/// The quiet line at the foot of a finished turn (#8742; the chat
 /// spec #8582): how it ended, the time it took, its steps and its changes. No cost: the
 /// cost of a turn is shown where money is looked for. The live turn has no foot, because
 /// the Now card says what happens.

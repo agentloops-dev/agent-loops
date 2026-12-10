@@ -8,8 +8,6 @@ import SwiftUI
 /// sent, because the agent asked for something specific and half of it is worse than
 /// none.
 struct ElicitationView: View {
-    /// The chat on the approved design (#8744): Later as a link.
-    @Environment(\.chatSharpened) private var sharpened
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.inTakeOver) private var inTakeOver
@@ -45,7 +43,7 @@ struct ElicitationView: View {
     }
 
     var body: some View {
-        if sharpened, request.handOff == nil, request.secret == nil,
+        if request.handOff == nil, request.secret == nil,
            case .form(let schema) = request.mode, let single = schema.singleChoice {
             sharpQuestion(schema, single)
         } else {
@@ -123,10 +121,8 @@ struct ElicitationView: View {
         // card that is a request to the person.
         let needRequest = model.work.requests.first { $0.id == request.id }
         AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID),
-                accessory: needRequest.map { sharpened
-                    // The sharpened chat (#8744, #8581): Later is a link, ⌘L.
-                    ? AnyView(RequestLaterLink(request: $0).appText(.fine).frame(maxWidth: .infinity, alignment: .leading))
-                    : AnyView(RequestCardLater(request: $0)) }) {
+                // Later is a link, ⌘L (#8744, #8581).
+                accessory: needRequest.map { AnyView(RequestLaterLink(request: $0).appText(.fine).frame(maxWidth: .infinity, alignment: .leading)) }) {
             VStack(alignment: .leading, spacing: 12) {
                 if let handOff = request.handOff {
                     // A step on the page in the machine's browser (#3529): Open the page
