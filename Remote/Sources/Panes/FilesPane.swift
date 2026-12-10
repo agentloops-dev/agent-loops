@@ -191,8 +191,8 @@ struct FilesPane: View {
             }
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
 
     /// An HTML file's two ways of being read (#67), as on the Mac: the page or its
@@ -523,8 +523,8 @@ struct FilesPane: View {
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, Paper.Space.m)
+                        .padding(.vertical, Paper.Space.s)
                     Divider()
                 }
                 if isTruncated {
@@ -764,10 +764,10 @@ private struct Said: View {
                 .multilineTextAlignment(.center)
             if let retry {
                 Button("Retry", action: retry)
-                    .padding(.top, 4)
+                    .padding(.top, Paper.Space.xs)
             }
         }
-        .padding(20)
+        .padding(Paper.Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

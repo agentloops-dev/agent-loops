@@ -22,14 +22,14 @@ struct PairingView: View {
         VStack(spacing: 12) {
             // The mark of a team (#1007), above the words; it hides itself from VoiceOver.
             Huddle(promptFocused: false, pointer: nil, height: 64)
-                .padding(.bottom, 4)
+                .padding(.bottom, Paper.Space.xs)
             Text("Connect to your agents")
                 .appText(.reading).fontWeight(.semibold)
                 .multilineTextAlignment(.center)
             if usingCode { code } else { signIn }
             outcome
         }
-        .padding(32)
+        .padding(Paper.Space.xxxl)
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $scanning) {
@@ -58,13 +58,13 @@ struct PairingView: View {
             }
             return words ?? PairingAttempt.sentence(for: error, device: "this \(device)")
         }, done: {})
-        .padding(.top, 8)
+        .padding(.top, Paper.Space.s)
         Button(SignInWords.useCode) {
             noneOn = false
             usingCode = true
         }
         .disabled(model.pairing == .pairing)
-        .padding(.top, 4)
+        .padding(.top, Paper.Space.xs)
     }
 
     @ViewBuilder private var code: some View {
@@ -83,7 +83,7 @@ struct PairingView: View {
         }
         .buttonStyle(.paperProminent)
         .disabled(model.pairing == .pairing)
-        .padding(.top, 8)
+        .padding(.top, Paper.Space.s)
         // A code sent as text, as App Review is given one (058, T092).
         PasteButton(payloadType: String.self) { strings in
             guard let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
@@ -93,7 +93,7 @@ struct PairingView: View {
         .disabled(model.pairing == .pairing)
         Button(SignInWords.useSignIn) { usingCode = false }
             .disabled(model.pairing == .pairing)
-            .padding(.top, 4)
+            .padding(.top, Paper.Space.xs)
     }
 
     @ViewBuilder private var outcome: some View {

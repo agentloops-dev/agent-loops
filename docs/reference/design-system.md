@@ -334,6 +334,12 @@ Remote's values. The Mac and the web use the token without `-touch`.
 | Rail (iPad) | 56, items 40 × 44 | **72**, items **60 × 56** | `size.rail.width-touch`, `size.rail.item-width-touch`, `size.rail.item-height-touch` |
 | Section's list (iPad) | 290 (240–360) | **320** | `size.list.width-touch` |
 
+In code (#9233): shared views read `Paper.Metrics.current` (`pointer` on the Mac, `touch` on
+iPhone and iPad) for a row's height and radius, a pill's height and a button's size. A pill or
+a small button that you press takes `paperHitArea()` inside its label, so the space round it
+takes the press. A Remote page puts `paperPageEdge()` on its content. A padding is a
+`Paper.Space` step, not a number of the screen's own.
+
 ### Navigation
 
 - **iPhone (#9124):** four tabs, **Sessions, Work, Machines, More**, and the iOS 26

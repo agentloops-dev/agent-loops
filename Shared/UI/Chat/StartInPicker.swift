@@ -32,6 +32,7 @@ struct StartInPillLabel: View {
         .appText(.fine)
         .fixedSize()
         .paperPill()
+        .paperHitArea()
     }
 }
 

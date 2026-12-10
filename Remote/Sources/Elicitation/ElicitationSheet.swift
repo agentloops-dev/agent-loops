@@ -256,6 +256,6 @@ private struct Sending: View {
                 .foregroundStyle(Paper.secondary)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Paper.Space.s)
     }
 }

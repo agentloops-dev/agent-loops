@@ -42,7 +42,7 @@ struct ChangesView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(Paper.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .readableWidth()
         }
@@ -119,10 +119,10 @@ private struct AfterTheEdit: View {
                 Text("\(lines.count - Self.limit) more lines, on your Mac")
                     .appText(.fine)
                     .foregroundStyle(Paper.tertiary)
-                    .padding(.top, 8)
+                    .padding(.top, Paper.Space.s)
             }
         }
-        .padding(12)
+        .padding(Paper.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
     }

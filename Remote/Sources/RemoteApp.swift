@@ -460,7 +460,7 @@ struct RemoteView: View {
                                    loadSpend: { await model.usageSpend($0) },
                                    projectName: { model.projectNames.name(of: $0) ?? $0 })
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+                    .padding(Paper.Space.l)
             }
             .staleBanner()
             .paperGround()
@@ -582,7 +582,7 @@ struct RemoteVelocityPage: View {
         ScrollView {
             VelocityChartsSection(load: { await model.velocityHistory() }, refresh: model.work.multiplier)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(sizeClass == .compact ? 16 : 24)
+                .paperPageEdge(.all)
         }
         .staleBanner()
         .navigationTitle("Velocity")
@@ -598,7 +598,7 @@ struct RemoteCycleTimePage: View {
         ScrollView {
             CycleTimeChartsSection(load: { await model.cycleTimeHistory() }, refresh: model.work.multiplier)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(sizeClass == .compact ? 16 : 24)
+                .paperPageEdge(.all)
         }
         .staleBanner()
         .navigationTitle("Cycle time")
