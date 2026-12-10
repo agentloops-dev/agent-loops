@@ -35,7 +35,13 @@ extension AppModel {
         case .project(let id)?: projectNames.name(of: id) ?? id
         default: window.key.folder.lastPathComponent
         }
-        return WorkList.Project(id: window.project?.stored ?? "folder:\(window.key.stored)", name: name,
+        // The id New Session and the daemon know the project by (#8765): Goals and Lanes send it in their reads.
+        let id: String = switch window.project {
+        case .project(let id)?: id
+        case .folder(let key)?: "folder:\(key.stored)"
+        case nil: "folder:\(window.key.stored)"
+        }
+        return WorkList.Project(id: id, name: name,
                                 folders: Set(keys.map {
                                     WorkList.folderKey(host: $0.host == .mac ? mine : $0.host,
                                                        path: $0.folder.path(percentEncoded: false))
