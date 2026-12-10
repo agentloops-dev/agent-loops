@@ -490,7 +490,7 @@ struct ChatTranscript: View {
     /// away the reader is (#723). `last` is the last turn, from the rows `body` folded
     /// once: the Now card and the quiet line read it, not the rows again (#9203).
     private func foot(_ column: ChatMetrics?, last: ChatTurn?) -> some View {
-        let card = nowCard(last: last)
+        let nowCard = makeNowCard(last: last)
         return VStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
                 // Sent and on its way (#4814): the person's bubble at once, until its entry lands.
@@ -521,9 +521,9 @@ struct ChatTranscript: View {
             }
             // What it does or waits on now, the last thing before the prompt bar (#5033): the
             // working line, the wait or the live picture, with its leases and background work.
-            card.inColumn(column)
+            nowCard.inColumn(column)
             VStack(alignment: .leading, spacing: 0) {
-                if let quietSince = quietSince(card) {
+                if let quietSince = quietSince(nowCard) {
                     QuietLine(since: quietSince, startedAt: agent.createdAt)
                         .inColumn(column)
                 }
@@ -546,7 +546,7 @@ struct ChatTranscript: View {
     /// The cards that are Asks (#5031); the rest are parts of the Now card (#5033).
     private var askCards: [WaitingCard] { cards.filter(\.asks) }
 
-    private func nowCard(last: ChatTurn?) -> NowCard {
+    private func makeNowCard(last: ChatTurn?) -> NowCard {
         guard sharpened, isWorking, let live = last else {
             return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions)
         }
