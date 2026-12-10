@@ -211,9 +211,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   window with the rail is at least as high as its eight items under the toolbar (448); should
   the rail be shorter, its items scroll and none is cut. The chosen
   item has `selection` and the 3 pt accent bar. The window's close, minimise and zoom
-  buttons are wider than the rail: in the title bar the rail's colour runs on under them to
-  clear space past the zoom button, and the rule to the list starts under the title bar
-  (#9005). Number badges (Sessions, Machines) are a
+  buttons are wider than the rail, so the title bar is one band in the rail's colour with
+  the buttons on it, and the list and the page start under it, with a rule (#9005). Number badges (Sessions, Machines) are a
   ring in `tint.attention`, "99+" over 99. A dot badge (Status) is in the failure or
   warning tint, with the words in the help tag and VoiceOver. Reports has no dot: the daily
   limit is app-wide, so its warning is the Status dot. A badge or a dot always has its

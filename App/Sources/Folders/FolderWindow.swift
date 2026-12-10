@@ -408,11 +408,17 @@ struct FolderWindowColumns: View {
         if hasRail {
             HStack(spacing: 0) {
                 SectionRailView(window: window, folders: [summary] + others, press: press)
-                content
-                    .overlay(alignment: .leading) { listOverPage }
+                // The list and the page start under the title bar, with a rule (#9005): the
+                // list's glass ran up under the title bar from the rail's edge and hid the zoom
+                // button, as the three buttons are wider than the rail.
+                VStack(spacing: 0) {
+                    // The title bar is one band in the rail's colour, the buttons on it.
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                        .background(Paper.rail.ignoresSafeArea(edges: .top))
+                    content
+                        .overlay(alignment: .leading) { listOverPage }
+                }
             }
-            // Over the list's top too: the window's buttons are wider than the rail (#9005).
-            .overlay(alignment: .topLeading) { SectionRailTitleBand() }
             .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
             // A pick from outside the list (a notification, a menu, a link) shows its section;
             // any pick puts the list over the page away.
