@@ -2526,16 +2526,25 @@ final class AppModel {
     /// The PRs that landed (#4597), for the Velocity page: this Mac's lineage alone, as the
     /// Multiplier is (#4595, v1), since two hosts that worked on one PR would count it twice.
     /// Nil when the host does not know the method, and the page keeps its progress wheel.
-    func velocityHistory() async -> VelocityHistory? {
-        guard let history = try? await macClient.call(DaemonAPI.Method.velocityHistory, Optional<String>.none,
+    /// With a project (#8773), only the PRs in the repos of that project's folders.
+    func velocityHistory(project: String? = nil) async -> VelocityHistory? {
+        guard let history = try? await macClient.call(DaemonAPI.Method.velocityHistory, DaemonAPI.ProjectScope(project: project),
                                                     returning: VelocityHistory.self) else { return nil }
         return .merged([history])
     }
 
-    func cycleTimeHistory() async -> CycleTimeHistory? {
-        guard let history = try? await macClient.call(DaemonAPI.Method.cycletimeHistory, Optional<String>.none,
+    /// With a project (#8773), only the PRs in the repos of that project's folders.
+    func cycleTimeHistory(project: String? = nil) async -> CycleTimeHistory? {
+        guard let history = try? await macClient.call(DaemonAPI.Method.cycletimeHistory, DaemonAPI.ProjectScope(project: project),
                                                     returning: CycleTimeHistory.self) else { return nil }
         return .merged([history])
+    }
+
+    /// The Multiplier of one project (#8773), for its window's Achievements: this Mac's merges in the
+    /// project's repos and its agents working there. Nil when the host could not say.
+    func projectMultiplier(project: String) async -> DaemonAPI.Multiplier? {
+        try? await macClient.call(DaemonAPI.Method.multiplierState, DaemonAPI.ProjectScope(project: project),
+                                  returning: DaemonAPI.Multiplier.self)
     }
 
     /// This Mac first, then every server that has said what it spends.

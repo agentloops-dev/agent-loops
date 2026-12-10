@@ -1,0 +1,181 @@
+import Foundation
+
+public extension DaemonAPI {
+    /// The params of a read that takes only the project it asks about (#8952): `velocity/history`,
+    /// `cycletime/history` and `multiplier/state` in a project's window (#8773). Nil asks for every
+    /// project, as an older client does.
+    struct ProjectScope: Codable, Sendable, Equatable {
+        public let project: String?
+
+        public init(project: String?) { self.project = project }
+    }
+}
+
+/// The words of Velocity and Cycle time in a project's window (#8773, the #8588 wireframes): the
+/// bars as one `BarSeries`, the tiles, and the scope line. A picked bar (a click, the accent
+/// outline) puts that bar's figures in the tiles.
+public enum ProjectReports {
+    /// The ranges the pages offer, the weeks first: a click picks a week.
+    public static let defaultRange: UsageChart.Range = .threeMonths
+
+    /// The bar's name on the axis and in the table: "9 AM", "Dec 7", "Nov 17" (a week's first day).
+    public static func barName(_ start: Date, range: UsageChart.Range) -> String {
+        switch range {
+        case .day: start.formatted(.dateTime.hour())
+        case .week, .month, .threeMonths: start.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+
+    /// What one bar is: "Week of Nov 17", "Mon, Dec 7", "9 AM".
+    public static func barWhen(_ start: Date, range: UsageChart.Range) -> String {
+        switch range {
+        case .day: start.formatted(.dateTime.hour())
+        case .week, .month: start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        case .threeMonths: "Week of " + start.formatted(.dateTime.month(.abbreviated).day())
+        }
+    }
+
+    /// The range in words, for a tile's detail: "today", "7 days", "30 days", "13 weeks".
+    public static func rangeWords(_ range: UsageChart.Range, bars: Int) -> String {
+        switch range {
+        case .day: "today"
+        case .week, .month: bars == 1 ? "1 day" : "\(bars) days"
+        case .threeMonths: bars == 1 ? "1 week" : "\(bars) weeks"
+        }
+    }
+
+    /// The page's scope line: "shop · 2 repos · pull requests merged".
+    public static func scope(project: String, repos: Int, what: String) -> String {
+        [project, repos == 1 ? "1 repo" : "\(repos) repos", what].joined(separator: " · ")
+    }
+
+    /// A count a bar, to one place under 10: "9.8", "12", "0".
+    public static func figure(_ value: Double) -> String {
+        value >= 10 || value == value.rounded() ? Int(value.rounded()).formatted()
+            : value.formatted(.number.precision(.fractionLength(1)))
+    }
+
+    /// "1 PR", "4 PRs".
+    public static func prs(_ count: Int) -> String { count == 1 ? "1 PR" : "\(count.formatted()) PRs" }
+
+    // MARK: Velocity
+
+    /// Velocity's bars: PRs merged in each.
+    public static func series(_ chart: VelocityChart) -> BarSeries {
+        BarSeries(title: velocityTitle(chart.range), barName: barKind(chart.range), valueName: "PRs merged",
+                  bars: chart.bars.map { BarSeries.Bar(barName($0.start, range: chart.range), value: $0.value,
+                                                       valueText: $0.merged.formatted()) },
+                  rule: chart.range == .day ? nil : .average)
+    }
+
+    static func velocityTitle(_ range: UsageChart.Range) -> String {
+        switch range {
+        case .day: "Pull requests merged an hour"
+        case .week, .month: "Pull requests merged a day"
+        case .threeMonths: "Pull requests merged a week"
+        }
+    }
+
+    static func barKind(_ range: UsageChart.Range) -> String {
+        switch range {
+        case .day: "Hour"
+        case .week, .month: "Day"
+        case .threeMonths: "Week"
+        }
+    }
+
+    /// The bar a pick names, by its name in the series.
+    public static func picked(_ chart: VelocityChart, _ name: String?) -> VelocityChart.Bar? {
+        guard let name else { return nil }
+        return chart.bars.first { barName($0.start, range: chart.range) == name }
+    }
+
+    /// Velocity's tiles: the average a bar, the picked bar (else the last) with its PRs by repo,
+    /// the reverts, and the repos.
+    public static func velocityTiles(_ chart: VelocityChart, picked: VelocityChart.Bar?,
+                                     byRepo: [(name: String, merged: Int)]) -> [StatTileWords] {
+        let span = rangeWords(chart.range, bars: chart.bars.count)
+        let perBar = chart.range == .threeMonths ? chart.average * 7 : chart.average
+        let unit = chart.range == .threeMonths ? "PRs a week" : chart.range == .day ? "PRs today" : "PRs a day"
+        var tiles = [StatTileWords(key: unit, value: chart.range == .day ? chart.total.formatted() : figure(perBar),
+                                   detail: span)]
+        if let bar = picked ?? chart.bars.last {
+            let repos = byRepo.filter { $0.merged > 0 }.map { "\($0.merged) \($0.name)" }.joined(separator: ", ")
+            let detail = [picked == nil ? "latest" : "picked", repos.isEmpty ? nil : repos]
+                .compactMap { $0 }.joined(separator: " · ")
+            tiles.append(StatTileWords(key: barWhen(bar.start, range: chart.range), value: bar.merged.formatted(),
+                                       detail: detail))
+        }
+        tiles.append(StatTileWords(key: "Reverts", value: chart.reverted.formatted(), detail: "in \(span)"))
+        tiles.append(StatTileWords(key: "Repos", value: chart.shares.count.formatted(),
+                                   detail: chart.shares.prefix(3).map(\.name).joined(separator: ", ")))
+        return tiles
+    }
+
+    // MARK: Cycle time
+
+    /// Cycle time's bars: the median in each.
+    public static func series(_ chart: CycleTimeChart) -> BarSeries {
+        BarSeries(title: cycleTitle(chart.range), barName: barKind(chart.range), valueName: "Median",
+                  bars: chart.bars.map { BarSeries.Bar(barName($0.start, range: chart.range), value: $0.value,
+                                                       valueText: CycleTimeChart.words($0.value)) },
+                  rule: chart.range == .day ? nil : .p85)
+    }
+
+    static func cycleTitle(_ range: UsageChart.Range) -> String {
+        switch range {
+        case .day: "Median cycle time an hour"
+        case .week, .month: "Median cycle time a day"
+        case .threeMonths: "Median cycle time a week"
+        }
+    }
+
+    public static func picked(_ chart: CycleTimeChart, _ name: String?) -> CycleTimeChart.Bar? {
+        guard let name else { return nil }
+        return chart.bars.first { barName($0.start, range: chart.range) == name }
+    }
+
+    /// Cycle time's tiles: the median (of the picked bar, else of the range), the P85, the
+    /// coding and PR time, and the PRs with no start.
+    public static func cycleTiles(_ chart: CycleTimeChart, picked: CycleTimeChart.Bar?) -> [StatTileWords] {
+        let span = rangeWords(chart.range, bars: chart.bars.count)
+        var tiles: [StatTileWords] = []
+        if let picked {
+            tiles.append(StatTileWords(key: barWhen(picked.start, range: chart.range),
+                                       value: CycleTimeChart.words(picked.value),
+                                       detail: "picked · median of \(prs(picked.count))"))
+        } else {
+            tiles.append(StatTileWords(key: "Median", value: CycleTimeChart.words(chart.median),
+                                       detail: "\(prs(chart.count)) · \(span)"))
+        }
+        tiles.append(StatTileWords(key: "P85", value: CycleTimeChart.words(chart.p85),
+                                   detail: "85 of 100 land in this or less"))
+        tiles.append(StatTileWords(key: "Coding", value: chart.coding.map(CycleTimeChart.words) ?? "—",
+                                   detail: chart.pr.map { "then \(CycleTimeChart.words($0)) in review" } ?? "start to pull request"))
+        tiles.append(StatTileWords(key: "No start", value: chart.noStart.formatted(),
+                                   detail: "PRs with no first commit: not drawn"))
+        return tiles
+    }
+
+    // MARK: Achievements
+
+    /// The project's figures over the achievements: the last 7 days in the project.
+    public static func achievementTiles(_ multiplier: DaemonAPI.Multiplier?) -> [StatTileWords] {
+        guard let multiplier else { return [] }
+        return [
+            StatTileWords(key: "Multiplier", value: multiplier.multiplier.map { "\($0.formatted(.number.precision(.fractionLength(1))))×" } ?? "—",
+                          detail: "last 7 days"),
+            StatTileWords(key: "PRs merged", value: multiplier.prsMerged.formatted(), detail: "last 7 days"),
+            StatTileWords(key: "Engineer-hours", value: multiplier.engineerHours.map { Int($0.rounded()).formatted() } ?? "—",
+                          detail: "last 7 days"),
+            StatTileWords(key: "Agents now", value: multiplier.agentsWorking.formatted(),
+                          detail: "working in this project"),
+        ]
+    }
+
+    /// "5 of 7 earned".
+    public static func earnedWords(_ achievements: Achievements?) -> String {
+        let earned = Achievement.allCases.filter { achievements?.has($0) ?? false }.count
+        return "\(earned) of \(Achievement.allCases.count) earned"
+    }
+}
