@@ -1670,14 +1670,6 @@ final class AppModel {
         }
     }
 
-    /// Whether `host` is one of the control plane's, reached through it.
-    func reachesThroughControl(_ host: MachineRef) -> Bool { controlHosts[host] != nil }
-
-    /// A connection to the control plane's own methods, for one call (T091); nil with none.
-    func controlPlaneClient() -> DaemonClient? {
-        controlLink.map { DaemonClient(link: $0.controlLink) }
-    }
-
     /// The host on this Mac, when there is one. `.mac` until the window has a control plane.
     var thisMacHostID: MachineRef? {
         if !controlPlaneListed, let kept = keptHost { return kept.id }
