@@ -73,4 +73,20 @@ struct ArchiveActionsTests {
         #expect(denial.approval.actions == [.deny])
         #expect(denial.folder == FolderKey(host: archived.host, folder: archived.folderPath))
     }
+
+    /// A chat toolbar's button (#9230): Archive for a live session, Unarchive for an archived one.
+    @Test func toolbarActionFollowsTheSessionsState() {
+        for state in AgentState.allCases where state != .archived {
+            let action = ArchiveToolbarAction(state: state)
+            #expect(action == .archive)
+            #expect(action.title == "Archive")
+            #expect(action.icon == "archivebox")
+            #expect(action.help == "Archive this session (⌥⌘⌫)")
+        }
+        let action = ArchiveToolbarAction(state: .archived)
+        #expect(action == .unarchive)
+        #expect(action.title == "Unarchive")
+        #expect(action.icon == "tray.and.arrow.up")
+        #expect(action.help == "Unarchive this session (⌥⌘⌫)")
+    }
 }
