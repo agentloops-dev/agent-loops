@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -39,7 +40,7 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv("AGENTS_FAKE_ACP") == "1" {
 		f := &fakeRuntime{ready: make(chan struct{}), env: os.Environ()}
-		f.conn = sdk.NewAgentSideConnection(f, os.Stdout, os.Stdin)
+		f.conn = sdk.NewAgentSideConnection(f, answerWriter{os.Stdout, f}, os.Stdin)
 		close(f.ready)
 		<-f.conn.Done()
 		return
@@ -204,6 +205,40 @@ type fakeRuntime struct {
 	// that is a process, the launch's for one in the test's process (#6143).
 	env      []string
 	onPrompt func(sdk.PromptRequest)
+	// answers is closed, and replaced, as each prompt's answer is written (answerWriter).
+	answersMu sync.Mutex
+	answers   chan struct{}
+}
+
+// nextAnswer is closed once the next prompt answer is written to the daemon: a cycle the
+// runtime begins after its answer begins there, as Claude's does, not after a time.
+func (f *fakeRuntime) nextAnswer() <-chan struct{} {
+	f.answersMu.Lock()
+	defer f.answersMu.Unlock()
+	if f.answers == nil {
+		f.answers = make(chan struct{})
+	}
+	return f.answers
+}
+
+// answerWriter is the fake's output: it tells nextAnswer's waiters once a prompt's answer
+// (a line with a stopReason) is written. The SDK writes each message whole, in one Write.
+type answerWriter struct {
+	w io.Writer
+	f *fakeRuntime
+}
+
+func (a answerWriter) Write(p []byte) (int, error) {
+	n, err := a.w.Write(p)
+	if bytes.Contains(p, []byte(`"stopReason"`)) {
+		a.f.answersMu.Lock()
+		if a.f.answers != nil {
+			close(a.f.answers)
+			a.f.answers = nil
+		}
+		a.f.answersMu.Unlock()
+	}
+	return n, err
 }
 
 // getenv is a variable of the fake's environment, "" when it has none.
@@ -620,9 +655,14 @@ func (f *fakeRuntime) promptTypedLimit(ctx context.Context, session sdk.SessionI
 func (f *fakeRuntime) promptBackgroundBuild(session sdk.SessionId, path string, say func(string)) (sdk.PromptResponse, error) {
 	path = strings.Fields(path)[0]
 	say("Started the build in the background.")
+	answered := f.nextAnswer()
 	go func() {
 		bg := context.Background()
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-f.conn.Done():
+			return
+		case <-answered:
+		}
 		f.send(bg, sdk.SessionNotification{SessionId: session, Update: sdk.UpdateAgentMessageText("The build finished. ")})
 		// The poll of a file the test makes, not a wait for a time: it ends with the
 		// connection too, so no goroutine outlives the run in the test's process.
@@ -773,7 +813,7 @@ func attachObservedFakeRuntime(l acp.Launch, onPrompt func(sdk.PromptRequest)) (
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	f := &fakeRuntime{ready: make(chan struct{}), env: l.Env, onPrompt: onPrompt}
-	f.conn = sdk.NewAgentSideConnection(f, outW, inR)
+	f.conn = sdk.NewAgentSideConnection(f, answerWriter{outW, f}, inR)
 	close(f.ready)
 	done := make(chan struct{})
 	end := func() {
