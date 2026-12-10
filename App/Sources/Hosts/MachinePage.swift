@@ -134,7 +134,7 @@ struct MachinePage: View {
                 Text(name).appText(.title).fontWeight(.semibold).foregroundStyle(Paper.ink)
                 let status = model.machineShownStatus(host)
                 HStack(spacing: Paper.Space.s) {
-                    Text(MachinePageWords.headLine(status: status.text, version: row?.version))
+                    Text(MachinePageWords.headLine(status: status.text, version: row?.version ?? model.controlRecord(host)?.version))
                         .foregroundStyle(status.isFailure ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
                     if let readAt { LastUpdateText(read: readAt) }
                 }
