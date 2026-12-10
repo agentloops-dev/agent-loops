@@ -497,6 +497,8 @@ extension RemoteModel {
             let other = otherHosts[host.id] ?? DaemonClient(link: LockedLink(link.link(for: host.id), host: host.id) { await lock.channelSigner() },
                                                          machine: host.id)
             otherHosts[host.id] = other
+            // The shown project's ID on its project-scoped calls too (#8961).
+            await other.setProject(sentProject, projectOf: projectOfCall)
             if await other.isConnected { continue }
             reachableHosts.remove(host.id)
             guard (try? await other.connect(startIfNeeded: false, timeout: .seconds(5))) != nil else { continue }

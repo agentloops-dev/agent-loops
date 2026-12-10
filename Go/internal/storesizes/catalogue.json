@@ -48,6 +48,7 @@
   {"id": "client.web-page-zoom", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/pageZoom.ts"]},
   {"id": "client.web-paired-key", "owner": "client", "scope": "person", "kind": "secret", "maxRecords": 2, "atLimit": "write", "sources": ["Web/src/wire/keys.ts"]},
   {"id": "client.web-pending-sign-in", "owner": "client", "scope": "person", "kind": "secret", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/wire/signIn.ts"]},
+  {"id": "client.web-picked-project", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["Web/src/model/projectPick.ts"]},
   {"id": "client.web-pinned-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/machinePicker.ts"]},
   {"id": "client.web-recent-machines", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 5, "atLimit": "write", "sources": ["Web/src/model/machinePicker.ts"]},
   {"id": "client.web-start-form", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["Web/src/model/startForm.ts"]},
