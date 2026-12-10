@@ -5048,8 +5048,12 @@ final class AppModel {
 
     /// A session's transcript in a window of its own (#826), loaded as the main window's
     /// is, into that window's own page of it.
-    func loadTranscript(of chat: PoppedChat) async {
+    func loadTranscript(of chat: PoppedChat, timing: Perf.Interval? = nil) async {
         let id = chat.id
+        var drewOpening = false
+        defer {
+            if let timing, !drewOpening { Perf.end(timing, "transcript did not open") }
+        }
         let load = chat.work.beginTranscriptLoad()
         async let whole = loadWholeAgent(id)
         let host = host(ofAgent: id)
@@ -5076,8 +5080,11 @@ final class AppModel {
                     },
                     describe: { self.describe($0) })
                 // A window closed while it loaded has nothing to put it in.
-                guard self.popouts[id] === chat else { return }
-                _ = chat.work.takeOpening(opening, load: load)
+                guard self.popouts[id] === chat, chat.work.takeOpening(opening, load: load) else { return }
+                if let timing {
+                    drewOpening = true
+                    Perf.endWhenDrawn(timing, "\(opening.turns.turns.count) turns, \(opening.page.entries.count) entries")
+                }
             } catch {
                 // A server that went: the strip says so, and this says what is shown (#963).
                 reason = host != .mac && OfflineWords.hostDown(error) ? OfflineWords.lastHeard : self.describe(error)

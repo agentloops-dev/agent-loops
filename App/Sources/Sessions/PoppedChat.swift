@@ -57,7 +57,8 @@ extension AppModel {
         }
         popouts[id] = chat
         popoutsChanged()
-        Task { await loadTranscript(of: chat) }
+        let timing = Perf.begin("chat-open")
+        Task { await loadTranscript(of: chat, timing: timing) }
         return chat
     }
 
