@@ -318,9 +318,10 @@ struct WorkTimelinePane: View {
     private var listed: Bool { widthClass == .compact && heightClass == .regular }
     #else
     /// A window under 860 pt (#8764): today's list of cards, not the plot.
-    @Environment(\.narrowWindow) private var narrow
     private var listed: Bool { narrow }
     #endif
+    /// A window under 860 pt (#8764): the filter bar leaves out the key.
+    @Environment(\.narrowWindow) private var narrow
 
     @State private var position = ScrollPosition(edge: .leading)
     @State private var offset: Double = 0
