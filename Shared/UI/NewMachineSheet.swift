@@ -93,7 +93,8 @@ struct NewMachineSheet: View {
     @State private var selectedProjects: Set<String> = []
     @State private var projectList: Result<MachineProjectList, NewMachineRefusal>?
     @State private var readingProjects = false
-    @State private var working = false
+    @State private var work = OneAtATime()
+    private var working: Bool { work.isOn }
     @State private var problem: String?
     /// The person's warm pools, and whether Start from is on a pool (#5366).
     @State private var pools: [DaemonAPI.WarmPool] = []
@@ -171,7 +172,7 @@ struct NewMachineSheet: View {
                 Button(problem == nil ? "Create machine" : "Try Again") { press() }
                     .buttonStyle(.paperProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!ready && !working)
+                    .disabled(!ready)
                     .paperBusy(working, verb: "Creating…")
             }
             .frame(width: Paper.SheetWidth.regular)
@@ -508,10 +509,11 @@ struct NewMachineSheet: View {
     /// new machines is reviewed before the make (#7157). Nothing changed shows nothing.
     private func press() {
         guard let setup = choices?.scripts(provider), setup.canSign else { return makeNow() }
-        working = true
+        // One make at a time: a second Return or click while it works does nothing (#9143).
+        guard work.begin() else { return }
         Task {
             await readScripts()
-            working = false
+            work.end()
             let asks = (scripts ?? []).filter(\.needsApprovalForMade)
             if rootProblem != nil { return }
             if asks.isEmpty { makeNow() } else { review = NewMachineReview(scripts: asks) }
@@ -519,8 +521,7 @@ struct NewMachineSheet: View {
     }
 
     private func makeNow() {
-        guard let provider else { return }
-        working = true
+        guard let provider, work.begin() else { return }
         problem = nil
         let urls = clones.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var draft = NewMachineDraft(provider: provider, name: trimmedName, values: chosen, clones: urls)
@@ -531,8 +532,24 @@ struct NewMachineSheet: View {
         }
         Task {
             let refused = await make(draft)
-            working = false
+            work.end()
             if let refused { problem = refused } else { dismiss() }
         }
     }
+}
+
+/// A piece of work a sheet does one at a time (#9143): `begin` starts it only when none is
+/// working, so a second Return or click while a machine is made makes no second machine, which
+/// a provider can charge for.
+struct OneAtATime: Equatable, Sendable {
+    private(set) var isOn = false
+
+    /// Starts the work and says true, or says false when one is working already.
+    mutating func begin() -> Bool {
+        guard !isOn else { return false }
+        isOn = true
+        return true
+    }
+
+    mutating func end() { isOn = false }
 }
