@@ -18,7 +18,7 @@ extension RemoteModel {
     /// choice is on the control as the menu closes.
     func setOption(agentID: UUID, optionID: String, value: JSONValue) {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         let sequence = work.beginOption(agentID: agentID, optionID: optionID, value: value)
@@ -27,7 +27,7 @@ extension RemoteModel {
                 let request = DaemonAPI.SetOptionRequest(agentID: agentID, optionID: optionID, value: value)
                 try await client(for: request).call(DaemonAPI.Method.agentsSetOption, request)
             } catch {
-                problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+                problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
             }
             work.settleOption(agentID: agentID, optionID: optionID, sequence: sequence)
         }
@@ -49,7 +49,7 @@ extension RemoteModel {
     /// same step the Mac takes. No other agent is changed.
     func letThisAgentGoOn(_ agent: Agent) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
@@ -58,7 +58,7 @@ extension RemoteModel {
                                                               returning: Agent.self)
             work.upsert(changed)
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
         }
     }
 
@@ -76,14 +76,14 @@ extension RemoteModel {
     /// makes; the row goes on both when the daemon says the agent changed.
     func unqueue(_ prompt: QueuedPrompt, from agentID: UUID) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be taken back."
+            problem = "\(macNameAtStart) is not answering, so that could not be taken back."
             return
         }
         do {
             let request = DaemonAPI.UnqueueRequest(agentID: agentID, promptID: prompt.id)
             try await client(for: request).call(DaemonAPI.Method.agentsUnqueue, request)
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
         }
     }
 
@@ -92,7 +92,7 @@ extension RemoteModel {
     func editQueued(_ prompt: QueuedPrompt, text: String, of agentID: UUID) async {
         guard !isStale else {
             offeredPrompt = PromptOffer(agentID: agentID, words: text)
-            problem = "Your Mac is not answering, so that could not be changed. Your words are in the prompt bar."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed. Your words are in the prompt bar."
             return
         }
         do {
@@ -104,7 +104,7 @@ extension RemoteModel {
             problem = QueuedPrompt.sentBeforeEdit
         } catch {
             offeredPrompt = PromptOffer(agentID: agentID, words: text)
-            problem = "That did not reach your Mac. Your words are in the prompt bar."
+            problem = "That did not reach \(macName). Your words are in the prompt bar."
         }
     }
 
@@ -112,14 +112,14 @@ extension RemoteModel {
     /// row goes when the daemon says the agent changed.
     func stopBackground(_ item: BackgroundItem, of agentID: UUID) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be stopped."
+            problem = "\(macNameAtStart) is not answering, so that could not be stopped."
             return
         }
         do {
             let request = DaemonAPI.StopBackgroundRequest(agentID: agentID, itemID: item.id)
             try await client(for: request).call(DaemonAPI.Method.agentsStopBackground, request)
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
         }
     }
 
@@ -220,7 +220,7 @@ extension RemoteModel {
     @discardableResult
     func continueInNew(_ agentID: UUID, onAuto: Bool = false) async -> Bool {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return false
         }
         do {
@@ -234,7 +234,7 @@ extension RemoteModel {
             problem = error.message
             return false
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
             return false
         }
     }
@@ -244,7 +244,7 @@ extension RemoteModel {
     @discardableResult
     func continueInFolder(_ agentID: UUID, text: String = "", attachments: [Attachment] = []) async -> Bool {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return false
         }
         let folder = work.agent(agentID).map { FolderKey(host: $0.host, folder: $0.folderPath) }
@@ -263,7 +263,7 @@ extension RemoteModel {
             problem = error.message
             return false
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
             return false
         }
     }
@@ -271,7 +271,7 @@ extension RemoteModel {
     /// Recreate the worktree from its branch (#119).
     func recreateWorktree(_ agentID: UUID) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return
         }
         let refused = folderGone
@@ -282,7 +282,7 @@ extension RemoteModel {
         } catch let error as JSONRPCError {
             problem = error.message
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
         }
     }
 
@@ -291,7 +291,7 @@ extension RemoteModel {
     @discardableResult
     func continueInNewSession(_ agentID: UUID) async -> Bool {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return false
         }
         do {
@@ -305,7 +305,7 @@ extension RemoteModel {
             problem = error.message
             return false
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
             return false
         }
     }
@@ -323,7 +323,7 @@ extension RemoteModel {
     @discardableResult
     func continueOnAccount(_ agentID: UUID, accountID: String) async -> Bool {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return false
         }
         do {
@@ -337,7 +337,7 @@ extension RemoteModel {
             problem = error.message
             return false
         } catch {
-            problem = "That did not reach your Mac."
+            problem = "That did not reach \(macName)."
             return false
         }
     }
@@ -354,7 +354,7 @@ extension RemoteModel {
 
     func waitForAllowance(_ agentID: UUID, _ method: String) async {
         guard !isStale(on: work.agent(agentID)?.host ?? .mac) else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return
         }
         do {
@@ -363,7 +363,7 @@ extension RemoteModel {
         } catch let error as JSONRPCError {
             problem = error.message
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
     }
 
@@ -371,7 +371,7 @@ extension RemoteModel {
     /// alone, as the Mac's row has it. Opened once its host has started it.
     func fork(_ agentID: UUID) async {
         guard !isStale(on: work.agent(agentID)?.host ?? .mac) else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return
         }
         let folder = work.agent(agentID).map { FolderKey(host: $0.host, folder: $0.folderPath) }
@@ -384,7 +384,7 @@ extension RemoteModel {
         } catch let error as JSONRPCError {
             problem = error.message
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
     }
 
@@ -471,7 +471,7 @@ extension RemoteModel {
 
     func branch(from entryID: UUID, of agentID: UUID, text: String) async {
         guard !isStale(on: work.agent(agentID)?.host ?? .mac) else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return
         }
         let folder = work.agent(agentID).map { FolderKey(host: $0.host, folder: $0.folderPath) }
@@ -486,7 +486,7 @@ extension RemoteModel {
         } catch let error as JSONRPCError {
             problem = error.message
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
     }
 
@@ -517,7 +517,7 @@ extension RemoteModel {
                 try await client(for: request).call(DaemonAPI.Method.agentsRename, request)
                 return true
             } catch {
-                problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+                problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
                 return false
             }
         }
@@ -527,7 +527,7 @@ extension RemoteModel {
     /// Delete an archived session (#398), once asked. A refusal says why it cannot go yet.
     func delete(_ agentID: UUID) async {
         guard !isStale(on: work.agent(agentID)?.host ?? .mac) else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return
         }
         do {
@@ -536,7 +536,7 @@ extension RemoteModel {
         } catch let error as JSONRPCError {
             problem = error.message
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
     }
 
@@ -571,7 +571,7 @@ extension RemoteModel {
             let request = DaemonAPI.SetUnreadRequest(agentID: agentID, unread: unread)
             try await client(for: request).call(DaemonAPI.Method.agentsSetUnread, request)
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
     }
 
@@ -590,7 +590,7 @@ extension RemoteModel {
                 try await client(for: request).call(DaemonAPI.Method.agentsSetMuted, request)
                 return true
             } catch {
-                problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+                problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
                 return false
             }
         }
@@ -609,7 +609,7 @@ extension RemoteModel {
             let request = DaemonAPI.SetPriorityRequest(agentID: agentID, priority: priority)
             try await client(for: request).call(DaemonAPI.Method.agentsSetPriority, request)
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
         }
     }
 
@@ -641,7 +641,7 @@ extension RemoteModel {
     func sendAct(_ act: AgentAct, on agentID: UUID, _ method: String,
                          _ request: some Encodable & Sendable) async -> Bool {
         guard !isStale(on: work.agent(agentID)?.host ?? .mac) else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return false
         }
         guard work.begin(act, on: agentID) else { return false }
@@ -660,14 +660,14 @@ extension RemoteModel {
             problem = error.message
             return false
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
             return false
         }
     }
 
     func act(_ method: String, _ agentID: UUID) async -> Bool {
         guard !isStale(on: work.agent(agentID)?.host ?? .mac) else {
-            problem = "Your Mac is not answering, so that could not be sent."
+            problem = "\(macNameAtStart) is not answering, so that could not be sent."
             return false
         }
         do {
@@ -677,7 +677,7 @@ extension RemoteModel {
             try await sendOnce(method, request)
             return true
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach your Mac."
+            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
             return false
         }
     }
@@ -693,7 +693,7 @@ extension RemoteModel {
     /// "… is not answering, so …", naming the host: the home host as the Mac, another
     /// by its name (#238).
     func notAnswering(_ host: MachineRef, _ outcome: String) -> String {
-        "\(host == .mac ? "Your Mac" : hostName(host)) is not answering, so \(outcome)"
+        "\(host == .mac ? macNameAtStart : hostName(host)) is not answering, so \(outcome)"
     }
 
     /// Another of the control plane's hosts, by the name it was given.

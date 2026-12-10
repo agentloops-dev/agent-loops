@@ -64,7 +64,7 @@ struct MoreSheet: View {
             case .failed(let reason):
                 VStack(alignment: .leading, spacing: 6) {
                     SheetNote(text: reason, reservesSpace: false)
-                    Button("Retry") { Task { await model.retryStartChoices() } }
+                    Button("Try Again") { Task { await model.retryStartChoices() } }
                         .appText(.supporting)
                         .accessibilityHint("Asks \(runtimeName) again what it offers")
                 }

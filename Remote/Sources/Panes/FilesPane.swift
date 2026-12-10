@@ -309,7 +309,7 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(Paper.secondary)
-                                Button("Retry") {
+                                Button("Try Again") {
                                     reads.read(folder, agentID: agent.id, files: model.files) { readUnread() }
                                 }
                                 .appText(.fine)
@@ -486,7 +486,7 @@ struct FilesPane: View {
         case .problem(let message):
             Said(message: message, symbol: "doc.questionmark") { Task { await reopen() } }
         case .other(let description):
-            Said(message: "\(description). It can't be shown here.", symbol: "doc")
+            Said(message: "\(description). It cannot be shown here.", symbol: "doc")
         case .image(let box, let describedAs, _):
             Picture(image: box.image, description: describedAs)
         case .text(let text, _, _, _) where canDrawPage(url) && !state.htmlShowsSource:
@@ -763,7 +763,7 @@ private struct Said: View {
                 .foregroundStyle(Paper.secondary)
                 .multilineTextAlignment(.center)
             if let retry {
-                Button("Retry", action: retry)
+                Button("Try Again", action: retry)
                     .padding(.top, 4)
             }
         }

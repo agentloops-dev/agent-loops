@@ -81,7 +81,7 @@ struct MachineSetupSection<SignIn: View>: View {
                     .foregroundStyle(StateTint.failure.style(or: .primary))
             }
             HStack {
-                if onRetryStep == nil { Button("Retry", action: onRetry) }
+                if onRetryStep == nil { Button("Try Again", action: onRetry) }
                 if failed.id == "root" {
                     if let onRootCommand { Button("Copy Root Command…", action: onRootCommand) }
                     if let onRootLog { Button("Show Log", action: onRootLog) }
@@ -93,7 +93,7 @@ struct MachineSetupSection<SignIn: View>: View {
             #endif
         } else if onRetryStep == nil, MachineSetupWords.stuckStep(setup) != nil {
             // A stuck step still runs (#9034): Retry runs it again, and it can still end well.
-            Button("Retry", action: onRetry)
+            Button("Try Again", action: onRetry)
             #if os(iOS)
             .buttonStyle(.paper)
             #endif
@@ -134,7 +134,7 @@ struct MachineSetupSection<SignIn: View>: View {
                     .accessibilityLabel("Edit \(script).sh")
             }
             if let onRetryStep, MachineSetupWords.showsRetry(step) {
-                Button("Retry") {
+                Button("Try Again") {
                     requestingRetry = true
                     Task {
                         defer { requestingRetry = false }
@@ -144,7 +144,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 .buttonStyle(.paper)
                 .controlSize(.small)
                 .disabled(requestingRetry)
-                .accessibilityLabel("Retry \(MachineSetupWords.name(step))")
+                .accessibilityLabel("Try Again: \(MachineSetupWords.name(step))")
             }
         }
     }

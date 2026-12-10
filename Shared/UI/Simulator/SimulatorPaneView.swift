@@ -189,7 +189,7 @@ struct SimulatorPaneView: View {
                     .appText(.supporting)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Retry") { Task { await reload() } }
+                Button("Try Again") { Task { await reload() } }
             }
         } else if list == nil {
             ProgressView().controlSize(.small)
