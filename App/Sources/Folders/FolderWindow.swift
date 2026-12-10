@@ -377,7 +377,7 @@ struct FolderWindowColumns: View {
             return .handled
         })
         // The project's settings or the folder's, over this window (066, #3280).
-        .settingsSheets(window.requests)
+        .settingsSheets(window.requests, folder: window.key)
         // New Meeting (#7585, #8759), behind meeting-mode: over the project's window, in its project.
         .sheet(isPresented: Bindable(window.requests).newMeeting) {
             NewMeetingSheet(folder: model.newSessionFolder(in: window))
