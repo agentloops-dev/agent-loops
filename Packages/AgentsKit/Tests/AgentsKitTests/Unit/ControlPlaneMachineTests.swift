@@ -169,3 +169,60 @@ struct ControlPlaneMachineTests {
         #expect(ControlPlaneMachine.sentence(look("a", machine: "h-2", reason: "disk is busy"), on: "eu-2") == "eu-2: Disk is busy.")
     }
 }
+
+/// #9093: the control plane row's dot comes from the connection, not from the capacity reading.
+struct ControlPlaneRowStatusTests {
+    private func look(_ copy: String, machine: String?, level: DaemonAPI.CapacityLevel = .ok) -> DaemonAPI.ControlCapacityCopy {
+        DaemonAPI.ControlCapacityCopy(copy: copy, machine: machine, level: level, reason: "", loadPerCore: 0.2,
+                                      loadPerCore5: 0.2, pressureMemoryFullAvg60: 0, pressureIOFullAvg60: 0,
+                                      memoryAvailableBytes: 1_048_576, swapUsedPercent: 0, heapInuseBytes: 1_048_576,
+                                      goroutines: 10, openFiles: 10, storeFiles: 10, storeBytes: 1_048_576,
+                                      at: Date(timeIntervalSince1970: 1000))
+    }
+
+    /// The row the window draws for a reached control plane with no look for its machine.
+    private func expectOnlineWithNoReading(_ found: DaemonAPI.ControlCapacityCopy?, noReading: String) {
+        #expect(found == nil)
+        #expect(ControlPlaneMachine.icon(found, reached: true) == .accent)
+        #expect(ControlPlaneMachine.statusLine(found, reached: true, noReading: noReading) == noReading)
+    }
+
+    /// Case 1: no read has worked yet, or the last read failed: no copies.
+    @Test func noReadYetIsOnlineWhenReached() {
+        let found = ControlPlaneMachine.look(for: MachineRef(rawValue: "control"), in: [], controlMachines: 1)
+        expectOnlineWithNoReading(found, noReading: ControlPlaneMachine.noReadingWords(failed: true, emptyFor: nil).line)
+        expectOnlineWithNoReading(found, noReading: ControlPlaneMachine.noReadingWords(failed: false, emptyFor: nil).line)
+    }
+
+    /// Case 2: the read worked and gave no copies.
+    @Test func emptyReadIsOnlineWhenReached() {
+        let found = ControlPlaneMachine.look(for: MachineRef(rawValue: "control"), in: [], controlMachines: 1)
+        let words = ControlPlaneMachine.noReadingWords(failed: false, emptyFor: Double(ControlPlaneMachine.lookSeconds))
+        expectOnlineWithNoReading(found, noReading: words.line)
+    }
+
+    /// Case 3: no copy names this machine, and there is not exactly one control machine and one copy.
+    @Test func copyForAnotherMachineIsOnlineWhenReached() {
+        let none = ControlPlaneMachine.noReading
+        let unnamedTwoMachines = ControlPlaneMachine.look(for: MachineRef(rawValue: "control"), in: [look("c1", machine: nil)], controlMachines: 2)
+        expectOnlineWithNoReading(unnamedTwoMachines, noReading: none)
+        let twoUnnamed = ControlPlaneMachine.look(for: MachineRef(rawValue: "control"),
+                                                  in: [look("c1", machine: nil), look("c2", machine: nil)], controlMachines: 1)
+        expectOnlineWithNoReading(twoUnnamed, noReading: none)
+        let other = ControlPlaneMachine.look(for: MachineRef(rawValue: "control"), in: [look("c1", machine: "box")], controlMachines: 1)
+        expectOnlineWithNoReading(other, noReading: none)
+    }
+
+    /// A reached row keeps its level's tint; only a row the window cannot reach is offline.
+    @Test func levelTintsAndOfflineOnlyWhenNotReached() {
+        #expect(ControlPlaneMachine.icon(look("c1", machine: "control", level: .near), reached: true) == .attention)
+        #expect(ControlPlaneMachine.icon(look("c1", machine: "control", level: .full), reached: true) == .failure)
+        #expect(ControlPlaneMachine.icon(look("c1", machine: "control"), reached: true) == .accent)
+        #expect(ControlPlaneMachine.icon(nil, reached: false) == .failure)
+        #expect(ControlPlaneMachine.icon(look("c1", machine: "control"), reached: false) == .failure)
+        #expect(ControlPlaneMachine.statusLine(look("c1", machine: "control", level: .near), reached: true, noReading: "-")
+            == "Near capacity")
+        #expect(ControlPlaneMachine.statusLine(nil, reached: false, noReading: ControlPlaneMachine.noReading)
+            == "Offline \u{00B7} No capacity reading yet")
+    }
+}

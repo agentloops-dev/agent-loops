@@ -1,7 +1,7 @@
 // Part of the Store (#5384): hostLifecycle.
 import { preferencesSaid } from "../preferences";
 import { batch } from "@preact/signals";
-import type { MachineLastHeard, MachineRef, MachineWorkspace } from "../../protocol/generated";
+import type { MachineLastHeard, MachineRef, MachineSetup, MachineWorkspace } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
 import { log } from "../../log";
 import { folderKey } from "../groups";
@@ -50,7 +50,7 @@ export const hostLifecycleMethods = {
    * it (the control plane says it twice per connect). A control plane naming no host loads all (#170).
    */
   hostChanged(this: Store, params: unknown): void {
-    const said = params as { host?: unknown; state?: unknown; workspace?: MachineWorkspace; seq?: unknown; seqFrom?: unknown } | null;
+    const said = params as { host?: unknown; state?: unknown; workspace?: MachineWorkspace; setup?: MachineSetup; seq?: unknown; seqFrom?: unknown } | null;
     const host = said?.host;
     if (typeof host !== "string") {
       void this.load();
@@ -63,7 +63,7 @@ export const hostLifecycleMethods = {
     // Counted first, so a list already out does not put this note's older row back (#8205).
     if (typeof said?.state === "string") {
       this.hostNoteGeneration = noteHost(this.hostNotes, this.hostNoteGeneration, host, said.state, seq);
-      if (said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace });
+      if (said.state !== "removed") this.takeHostRow({ id: host, state: said.state, workspace: said.workspace, setup: said.setup });
     }
     clearTimeout(this.settling.get(host));
     this.settling.set(host, setTimeout(() => {

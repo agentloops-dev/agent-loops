@@ -49,9 +49,12 @@ struct RemoteMachineRow: View {
     var body: some View {
         let name = model.machineName(host)
         let row = model.machineRow(host)
-        let words = model.need(of: host).map { MachineNeedWords.line($0, name: name, row: row) }
+        let status = MachineSetupWords.status(row?.setup, online: !model.machineOffline(host))
+        let words = status.kind == .online
+            ? model.need(of: host).map { MachineNeedWords.line($0, name: name, row: row) }
+            : status.text
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
-        let dot = MachineDot.of(row, online: !model.machineOffline(host), starting: model.hostsBeingStarted.contains(host))
+        let dot = status.dot(online: MachineDot.of(row, online: true, starting: model.hostsBeingStarted.contains(host)))
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
                             icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
@@ -70,7 +73,7 @@ struct RemoteMachineRow: View {
         .appText(.supporting)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue(words ?? (dot == .online ? "Online" : ""))
+        .accessibilityValue(words ?? status.text)
         .accessibilityHint("Opens \(name)’s page: its CPU, memory, disks and runtimes")
         .swipeActions(edge: .leading) {
             if actions.start {

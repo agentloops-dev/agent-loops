@@ -278,8 +278,10 @@ when it does not come back, it asks for help.
      (`machines/forAgent`; the control plane keeps what each provider says a new machine could be for 5 minutes, so the watcher does not ask a slow provider every time)
      and compares them with its last look. It raises what changed: a new or a gone machine,
      a state that went from stopped to running or back, a set-up step that failed, a set-up
-     that got to ready. Its first look, and the first look after it takes the lease over,
-     raises nothing: what happened before is missed. A control plane without
+     that got to ready. A new holder reads the prior machine rows and power keys from the
+     lease note. If a machine left its provider's list during handover, the new holder raises
+     its deletion (#9088). A note from an older watcher or a note too small for the rows
+     carries only power keys. A control plane without
      `events.leases/1` has no watcher, so only the caller's events come.
   3. **The machine that asks to join** raises `machine.join_requested` itself, once per
      request. It is in no lock yet, so the other machines get its envelope only.

@@ -8,8 +8,8 @@ import type { ComponentChildren } from "preact";
 import type { Store } from "../model/store";
 import { deleteQuestion, machineActions, machineDot, machineIcon, machineKind, machineSwipes, removeQuestion, swipeDistance,
   type MachineIconTone, type MachineJoin, type MachineKind, type MachineMaking, joinHint, makingCanDelete, makingFailed,
-  makingLine, makingTone } from "../model/machineRow";
-import { capacityReasons, levelReasonsWords } from "../model/capacity";
+  makingLine, makingTone, shownStatusDot } from "../model/machineRow";
+import { machineShownStatus } from "../model/machineSetup";
 import { machineSheets } from "../model/machineSheets";
 import { pickerWords } from "../model/machinePicker";
 import { machinesGroupWords, sidebarPins, toggleSidebarPin } from "../model/machinesGroup";
@@ -77,9 +77,6 @@ export function MachineIcon({ kind, tone }: { kind: MachineKind; tone: MachineIc
 }
 
 /** The state in words, for a screen reader, as the window's row says it: the icon's colour is never the only sign. */
-const toneWords: Record<MachineIconTone, string> = {
-  accent: "Online", busy: "Changing", failure: "Needs attention", attention: "Needs an update", stopped: "Stopped",
-};
 
 export function MachineRow({ store, host, on, open, children }: {
   store: Store; host: string; on: boolean; open: () => void; children: ComponentChildren;
@@ -94,13 +91,11 @@ export function MachineRow({ store, host, on, open, children }: {
   const actions = machineActions(row, store.macHostID.value);
   const swipes = machineSwipes(actions);
   const sheets = machineSheets(row, store.macHostID.value, store.hostIsOnline(host));
-  const dot = machineDot(row, store.hostIsOnline(host), store.hostsBeingStarted.value.includes(host));
+  const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+  const dot = shownStatusDot(status, machineDot(row, true, store.hostsBeingStarted.value.includes(host)));
   const diskLow = (store.disk.value[host]?.alarms ?? []).some((a) => a.level !== "ok");
   const capacity = store.hostIsOnline(host) ? store.capacity.value[host]?.level : undefined;
-  const reasons = capacity ? capacityReasons(store.capacity.value[host]) : [];
   const tone = machineIcon(dot, diskLow, capacity);
-  const stateWords = tone === "failure" && dot !== "offline" ? (diskLow ? "A disk is low" : levelReasonsWords("full", reasons))
-    : tone === "attention" && capacity === "near" ? levelReasonsWords("near", reasons) : toneWords[tone];
 
   const stop = async () => {
     const asked = await store.providers.stop(host);
@@ -159,7 +154,7 @@ export function MachineRow({ store, host, on, open, children }: {
             onContextMenu={(e) => openContextMenu(e, items())}
             onKeyDown={(e) => { if (isMenuKey(e)) openContextMenu(e, items()); }}>
             <span class="machine-name"><MachineIcon kind={machineKind(row, store.macHostID.value)} tone={tone} />{name}
-              <span class="visually-hidden">, {stateWords}</span></span>
+              <span class="visually-hidden">, {status.text}</span></span>
           </button>
           {!mac && <button type="button" class="machine-more" aria-label={`More for ${name}`}
             onClick={(e) => openContextMenu(e, items())}>···</button>}
