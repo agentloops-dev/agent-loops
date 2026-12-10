@@ -156,6 +156,17 @@ struct WorkLookTests {
         #expect(WorkLook.loadingMore(shown: 50, total: 128) == "Loading more… · 50 of 128 shown")
     }
 
+    /// A failed update (#8767): Try Again, never "Retry"; the banner says what failed, then the age of the rows kept.
+    @Test func failedUpdateSaysWhatFailedAndTheAgeOfTheRows() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(WorkLook.tryAgain == "Try Again")
+        #expect(WorkLook.couldNotUpdate(.pr) == "Could not update pull requests")
+        #expect(WorkLook.failedUpdateDetail(["build-01: GitHub said 502."], read: now.addingTimeInterval(-300), now: now)
+            == "build-01: GitHub said 502.\nLast update 5 min ago")
+        #expect(WorkLook.failedUpdateDetail(["GitHub said 502."], read: nil, now: now) == "GitHub said 502.")
+        #expect(WorkLook.failedUpdateDetail([], read: nil, now: now) == nil)
+    }
+
     /// Work's cache (#6353): the forge was asked the label and the assignee, so its total counts them; the words do not.
     @Test func aCachedListCountsWhatTheForgeWasAsked() {
         var f = WorkList.Filter()

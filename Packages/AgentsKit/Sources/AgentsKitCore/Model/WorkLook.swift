@@ -401,7 +401,8 @@ public enum WorkLook {
     }
 
     public static let clearFilters = "Clear filters"
-    public static let tryAgain = "Retry"
+    /// The button that reads a failed page again: never "Retry" (#8767, design-system.md "States on every page").
+    public static let tryAgain = "Try Again"
     /// A page drawn from this device's copy (#4930) while its machine is asked again; the web page says the same.
     public static let fromDevice = "From this device. Reading it again."
 
@@ -567,6 +568,19 @@ public enum WorkLook {
 
     /// The middle of a list that read nothing: "Could not read issues", then what the forge said.
     public static func couldNotRead(_ kind: WorkList.Kind) -> String { "Could not read \(kind.title.lowercased())" }
+
+    /// The banner over a list whose rows stay after a read failed (#8767): "Could not update issues".
+    public static func couldNotUpdate(_ kind: WorkList.Kind) -> String { "Could not update \(kind.title.lowercased())" }
+
+    /// The banner over a page that is not a list whose values stay after a read failed (#8767).
+    public static let couldNotUpdatePage = "Could not update this page"
+
+    /// A failed update's banner (#8767): what failed, one line each (the machine is named where there are several),
+    /// then how old the values on screen are. Never a raw error alone and never a rail badge.
+    public static func failedUpdateDetail(_ lines: [String], read: Date?, now: Date = Date()) -> String? {
+        let all = lines + [read.map { LastUpdate.line(since: $0, now: now) }].compactMap { $0 }
+        return all.isEmpty ? nil : all.joined(separator: "\n")
+    }
 
     /// Where a person connects a forge, or gives it a new token.
     public static let connectors = "Settings ▸ Connectors"
