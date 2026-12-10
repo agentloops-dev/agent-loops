@@ -1406,12 +1406,20 @@ public final class AgentsModel {
     }
 
     /// A host's worktrees as `worktrees/all` answered (#790). The sizes heard since are
-    /// kept apart, and win: `size(of:on:)`.
-    public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac) {
-        worktrees[host] = listed
+    /// kept apart, and win: `size(of:on:)`. A read for one project (#9171) answers only for
+    /// its folders: the folders `kept` says it did not read stay as they were, with their sizes.
+    public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac,
+                                 keeping kept: (URL) -> Bool = { _ in false }) {
+        let read = Set(listed.map(\.folder.standardizedFileURL))
+        let stays = (worktrees[host] ?? []).filter {
+            let folder = $0.folder.standardizedFileURL
+            return kept(folder) && !read.contains(folder)
+        }
+        worktrees[host] = listed + stays
         worktreesReadAt[host] = Date()
         // What the list now says is as new as anything heard before it.
-        worktreeSizes[host] = nil
+        let staying = Set(stays.flatMap { $0.worktrees.map(\.root) })
+        worktreeSizes[host] = worktreeSizes[host]?.filter { staying.contains($0.key) }
     }
 
     /// A worktree's size, the newest heard: from `worktrees/sized`, else its list's.

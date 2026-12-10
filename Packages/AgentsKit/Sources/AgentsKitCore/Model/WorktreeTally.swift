@@ -176,4 +176,10 @@ public struct ProjectWorktrees: Hashable, Sendable {
     public static func cleanUpButton(_ count: Int) -> String {
         count == 1 ? "Remove 1 Worktree" : "Remove \(count) Worktrees"
     }
+
+    /// Clean Up…'s busy verb while it removes the ticked worktrees one at a time (#9171):
+    /// "Removing 2 of 3…", counting from 1; "Removing…" for one.
+    public static func cleanUpRemoving(_ number: Int, of count: Int) -> String {
+        count <= 1 ? "Removing…" : "Removing \(min(max(number, 1), count)) of \(count)…"
+    }
 }
