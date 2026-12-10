@@ -46,17 +46,14 @@ struct ChatView: View {
                         .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
                 })
     }
-    /// The chat on the approved design (#8742, epic #8741): `chat-sharpened`.
-    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
     /// Meeting mode (#7585): a meeting's session opens on its transcript.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
 
-    /// Find in Chat (#1532) is in the main window's chat and, on the approved design, in a
-    /// project's window (#8747); not in a session's own window, which shares the main
+    /// Find in Chat (#1532) is in the main window's chat and in a project's window (#8747); not in a session's own window, which shares the main
     /// window's requests.
-    private var findsHere: Bool { popped == nil || (sharpenedOn && windowFolder != nil) }
+    private var findsHere: Bool { popped == nil || windowFolder != nil }
 
     var body: some View {
         Group {
@@ -79,23 +76,18 @@ struct ChatView: View {
                             frame.pane = .artifacts
                             if !frame.isOpen, SidebarFrame.fits(inWindowOf: frame.windowWidth) { frame.open() }
                         }, hide: { frame.isOpen = false })
-                        // On the approved design a Strip lies over the transcript and never
-                        // pushes it (#8743, #8582, #5189): not in the inset, whose height the
-                        // transcript reads.
+                        // A Strip lies over the transcript and never pushes it (#8743, #8582,
+                        // #5189): not in the inset, whose height the transcript reads.
                         .overlay(alignment: .top) {
-                            if sharpenedOn {
-                                strips(for: agent)
-                                    .accessibilityElement(children: .contain)
-                                    .accessibilityLabel("Session status")
-                            }
+                            strips(for: agent)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityLabel("Session status")
                         }
                         // Over the chat rather than in the toolbar, whose trailing end
                         // is above the sidebar whenever the sidebar is open. The
                         // transcript scrolls on under it, as it does under the prompt.
                         .safeAreaInset(edge: .top, spacing: 0) {
                             VStack(spacing: 0) {
-                                // What is wrong with the session's place, one strip at a time (#5034).
-                                if !sharpenedOn { strips(for: agent) }
                                 actions(for: agent)
                                 if finding, findsHere {
                                     ChatFindBar(agentID: agent.id,
@@ -144,7 +136,7 @@ struct ChatView: View {
         }
         // Title stays on ContentView's detail: one owner for the window title.
         .environment(\.chatActions, chatActions)
-        .environment(\.chatSharpened, sharpenedOn)
+        .environment(\.chatSharpened, true)
         .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         .environment(\.appViewStore, views)
         .environment(\.appViewActions, agent.map(appViewActions))

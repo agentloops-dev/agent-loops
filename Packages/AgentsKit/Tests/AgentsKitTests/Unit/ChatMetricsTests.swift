@@ -9,7 +9,7 @@ struct ChatMetricsTests {
     /// chat; 2,000 is wider than any display this runs on.
     private let widths = stride(from: 200.0, through: 2_000.0, by: 1)
 
-    // MARK: The approved column (#8742, chat-sharpened)
+    // MARK: The approved column (#8742)
 
     @Test func theSharpenedColumnIsCentredAt760WithSpaceXL() {
         let wide = ChatMetrics.forPane(width: 1_400, sharpened: true)

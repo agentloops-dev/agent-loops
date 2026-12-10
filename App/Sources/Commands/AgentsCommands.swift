@@ -109,7 +109,6 @@ struct AgentsCommands: Commands {
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
     /// Meeting mode's New Meeting (#7585), behind its flag.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
-    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var chatSharpenedOn = false
 
     private var folderWindow: FolderWindowState? {
         if let focusedFolderWindow { return focusedFolderWindow }
@@ -142,15 +141,15 @@ struct AgentsCommands: Commands {
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
     /// Open file searches the session picked in the active project or folder window.
     private var canSearchFiles: Bool { folderWindow != nil && sessionAgent != nil }
-    /// The chat Find in transcript searches: the main window's, or on the approved design
-    /// (`chat-sharpened`) a project's window's (#8747). Never a session's own window's.
+    /// The chat Find in transcript searches: the main window's, or a project's window's (#8747).
+    /// Never a session's own window's.
     private var findChat: Agent? {
         guard popped == nil, workWindow == nil else { return nil }
-        if folderWindow != nil { return model.flags.isOn(.chatSharpened) ? sessionAgent : nil }
+        if folderWindow != nil { return sessionAgent }
         return model.selectedAgent
     }
     private var panes: [SidebarPane] {
-        SidebarPane.shown(meeting: meetingModeOn, sharpened: chatSharpenedOn)
+        SidebarPane.shown(meeting: meetingModeOn)
     }
     /// The section rail (#8564) is on: ⌘1–⌘8 are its sections and the inspector panes are ⌥⌘1…
     /// (#8740).
@@ -192,12 +191,10 @@ struct AgentsCommands: Commands {
                 .disabled(model.foldersInListOrder.isEmpty)
                 .needsProject(needsProject)
             // Start in (⌃⌘P, #8746): the new session's folder and machine, in a project's window.
-            if chatSharpenedOn {
-                Button(StartIn.menuItem) { startIn() }
-                    .keyboardShortcut(MenuKeys.startIn)
-                    .disabled(startInWindow == nil)
-                    .needsProject(needsProject)
-            }
+            Button(StartIn.menuItem) { startIn() }
+                .keyboardShortcut(MenuKeys.startIn)
+                .disabled(startInWindow == nil)
+                .needsProject(needsProject)
             // Meeting mode (#7585), behind its flag: a session that listens to a meeting.
             if meetingModeOn {
                 Button(MeetingLines.sheetTitle + "…") { keyRequests.newMeeting = true }
@@ -647,12 +644,9 @@ struct AgentsCommands: Commands {
 
     // MARK: View
 
-    /// "Show Inspector" in title case on the approved design (#8748), as the menu bar's other items.
+    /// "Show Inspector" in title case (#8748), as the menu bar's other items.
     private var inspectorWords: String {
-        if model.flags.isOn(.chatSharpened) {
-            return keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
-        }
-        return keyFrame.isOpen ? "Hide inspector" : "Show inspector"
+        keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
     }
 
     private var inspectorFits: Bool { SidebarFrame.fits(inWindowOf: keyFrame.windowWidth) }
@@ -743,7 +737,7 @@ struct AgentsCommands: Commands {
         add(BackgroundStartScene.title, MenuKeys.newBackgroundSession, keywords: ["start", "window"],
             when: !model.foldersInListOrder.isEmpty) { newBackgroundSession() }
         add(StartIn.menuItem, MenuKeys.startIn, keywords: ["folder", "machine", "start"],
-            when: chatSharpenedOn && startInWindow != nil) { startIn() }
+            when: startInWindow != nil) { startIn() }
         add(MeetingLines.sheetTitle + "…", MenuKeys.newMeeting, keywords: ["meeting", "listen", "transcript"],
             when: meetingModeOn && !model.foldersInListOrder.isEmpty) { keyRequests.newMeeting = true }
         for summary in foldersInListOrder where summary.key != folder?.key {

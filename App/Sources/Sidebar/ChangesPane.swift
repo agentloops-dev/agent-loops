@@ -16,13 +16,10 @@ struct ChangesPane: View {
     let state: AgentPaneState
 
     @State private var list: ChangesList?
-    @State private var problem: String?
     /// The last read that failed, and when the pane last read: the approved pane says so in a
     /// banner over the rows it still has (#8748).
     @State private var failed = false
     @State private var read: Date?
-    /// The inspector on the approved design (#8748): `chat-sharpened`.
-    @Environment(\.chatSharpened) private var sharpened
     /// Bumped when something happened that could have changed the list: an edit
     /// finished, or the agent's turn moved on. Asking is keyed on it, so a burst of
     /// them while a request is out collapses into one more request, not many.
@@ -66,18 +63,9 @@ struct ChangesPane: View {
         .onAppear { seenEntries = model.work.firstEntryIndex + model.entries.count }
     }
 
-    @ViewBuilder
-    private var listView: some View {
-        if sharpened {
-            sharpenedList
-        } else {
-            plainList
-        }
-    }
-
     /// The approved pane (#8748): the title row with +N −N, a failed read's banner over the
     /// rows it still has, the shape of the rows while it first loads, and one empty state.
-    private var sharpenedList: some View {
+    private var listView: some View {
         VStack(spacing: 0) {
             InspectorTitleRow(SidebarPane.changes.title, count: list.flatMap { $0.files.isEmpty ? nil : Self.counts($0.files) })
             if failed {
@@ -104,29 +92,6 @@ struct ChangesPane: View {
         }
     }
 
-    @ViewBuilder
-    private var plainList: some View {
-        Group {
-            if let list {
-                if list.files.isEmpty, !list.reportsEdits, case .unavailable(let why) = list.git {
-                    NothingToShow(runtime: agent.runtimeID, why: why)
-                } else if list.files.isEmpty {
-                    NothingChanged()
-                } else {
-                    files(list)
-                }
-            } else if let problem {
-                Text(problem)
-                    .appText(.supporting)
-                    .foregroundStyle(.secondary)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                Color.clear
-            }
-        }
-    }
-
     private struct Ask: Equatable {
         var shown: Bool
         var revision: Int
@@ -138,11 +103,9 @@ struct ChangesPane: View {
             // Only replaced when it differs, so a refresh that found nothing new does
             // not redraw the rows under the reader.
             if answer != list { list = answer }
-            problem = nil
             failed = false
             read = Date()
         } catch {
-            if list == nil { problem = "What this agent changed could not be read." }
             failed = true
         }
     }
@@ -182,34 +145,18 @@ struct ChangesPane: View {
     private func files(_ list: ChangesList) -> some View {
         let lines = ChangeTree.lines(ChangeTree.build(list.files), collapsed: state.changesCollapsed)
         return List {
-            // The approved pane has the total in its title row (#8748), so only the source.
-            if !sharpened || Self.source(list.git) != nil {
-                VStack(alignment: .leading, spacing: 4) {
-                    if !sharpened {
-                        Text(total(list.files))
-                            .appText(.fine)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let source = Self.source(list.git) {
-                        Text(source)
-                            .appText(.fine)
-                            .foregroundStyle(.tertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+            // The total is in the title row (#8748), so only the source.
+            if let source = Self.source(list.git) {
+                Text(source)
+                    .appText(.fine)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(lines) { line in
                 row(line)
-                    .paperRowSelected(sharpened && line.isFile(state.changesMarked))
-                    .listRowInsets(sharpened ? EdgeInsets(top: 0, leading: Paper.Space.s, bottom: 0, trailing: Paper.Space.s) : nil)
-                    .listRowSeparator(sharpened ? .hidden : .automatic)
-                    .listRowBackground(Group {
-                        if !sharpened, case .file(let file) = line.node, file.path == state.changesMarked {
-                            RoundedRectangle(cornerRadius: Paper.Radius.code)
-                                .fill(Paper.selection)
-                                .padding(.horizontal, 10)
-                        }
-                    })
+                    .paperRowSelected(line.isFile(state.changesMarked))
+                    .listRowInsets(EdgeInsets(top: 0, leading: Paper.Space.s, bottom: 0, trailing: Paper.Space.s))
+                    .listRowSeparator(.hidden)
             }
             // The daemon names at most 500 files and counts the rest (#210).
             if let more = list.more, more > 0 {
@@ -261,13 +208,6 @@ struct ChangesPane: View {
         let count = files.count == 1 ? "1 file" : "\(files.count) files"
         return "\(count) · +\(added) −\(removed)"
     }
-
-    private func total(_ files: [ChangedFile]) -> String {
-        let added = files.reduce(0) { $0 + ($1.added ?? 0) }
-        let removed = files.reduce(0) { $0 + ($1.removed ?? 0) }
-        let count = files.count == 1 ? "1 file" : "\(files.count) files"
-        return "\(count) · +\(added) −\(removed)"
-    }
 }
 
 /// The one word a change needs beyond its counts, if it needs one.
@@ -281,15 +221,6 @@ enum ChangeMark {
         case .untracked: return "untracked"
         case .modified: return nil
         }
-    }
-}
-
-/// The pane before the agent has changed anything. A statement, not an empty space.
-private struct NothingChanged: View {
-    var body: some View {
-        ContentUnavailableView("Nothing changed yet", icon: "plusminus",
-                               description: Text("Each file this agent edits appears here, with what changed in it, as soon as the edit is made."))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

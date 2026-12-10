@@ -62,7 +62,7 @@ struct ChatTranscript: View {
     /// go only while it is, so nothing leaves from above somebody reading back.
     var onFollowing: (Bool) -> Void = { _ in }
 
-    /// The chat on the approved design (#8742): the Mac's `chat-sharpened`.
+    /// The chat on the approved design (#8742): the Mac's.
     @Environment(\.chatSharpened) private var sharpened
     /// Whether the agent's thoughts are drawn (#1725), from Settings ▸ Appearance.
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst

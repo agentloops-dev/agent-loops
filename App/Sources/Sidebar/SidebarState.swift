@@ -2,8 +2,7 @@ import AgentsKitCore
 import Foundation
 import Observation
 
-/// Which pane the column is showing: seven, plus Meeting when its flag is on, and Tasks on
-/// the approved design (`chat-sharpened`, #9094).
+/// Which pane the column is showing: eight, plus Meeting when its flag is on (Tasks: #9094).
 ///
 /// One column, panes taking turns. The spec's assumption, and the reason a pane
 /// is a single case rather than a set.
@@ -12,16 +11,10 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// The panes in the row and the View menu, in order: Meeting only with its flag, Tasks only
-    /// on the approved design (#9094), last, so the keys of the others stay where they were.
-    static func shown(meeting: Bool, sharpened: Bool) -> [SidebarPane] {
-        allCases.filter { pane in
-            switch pane {
-            case .meeting: meeting
-            case .tasks: sharpened
-            default: true
-            }
-        }
+    /// The panes in the row and the View menu, in order: Meeting only with its flag; Tasks
+    /// (#9094) last, so the keys of the others stay where they were.
+    static func shown(meeting: Bool) -> [SidebarPane] {
+        allCases.filter { $0 != .meeting || meeting }
     }
 
     var title: String {
@@ -119,7 +112,6 @@ final class SidebarFrame {
         width = max(0, (defaults.object(forKey: widthKey) as? Double) ?? 0)
         pane = (defaults.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
         if pane == .meeting, !FeatureFlag.meetingMode.isOn(in: WindowDefaults.store) { pane = .files }
-        if pane == .tasks, !FeatureFlag.chatSharpened.isOn(in: WindowDefaults.store) { pane = .files }
     }
 
     /// The column's width as drawn: the width kept, inside the room's limits.

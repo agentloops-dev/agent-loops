@@ -48,7 +48,7 @@ struct SimulatorPaneView: View {
     @State private var windowVisible = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
-    /// The inspector on the approved design (#8748): the Mac's `chat-sharpened`.
+    /// The inspector on the approved design (#8748): the Mac's.
     @Environment(\.chatSharpened) private var sharpened
 
     /// The screen is read only while someone can see it (#1650).

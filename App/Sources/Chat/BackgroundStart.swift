@@ -52,7 +52,6 @@ struct BackgroundStartWindow: View {
     @Environment(\.appearsActive) private var appearsActive
     /// Its own, so the prompt takes the keyboard here and the main window's sheets stay there.
     @State private var requests = WindowRequests()
-    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var chatSharpened = false
 
     private var key: FolderKey? { model.backgroundStartKey }
     @State private var addingMachine: ControlSettingsModel?
@@ -126,10 +125,7 @@ struct BackgroundStartWindow: View {
                             noRuntime(summary.host)
                         }
                         KeptStarts(folder: summary.key)
-                        // The pill is in the bar's tools on the approved prompt bar (#8746); over it before.
-                        if !chatSharpened, let startIn {
-                            StartInPill(place: startIn, current: summary.key)
-                        }
+                        // The Start in pill is in the bar's tools (#8746).
                         PromptBar(folderIsFixed: true)
                     }
                     .padding(.top, Paper.Space.l)

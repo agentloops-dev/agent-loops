@@ -557,7 +557,7 @@ public final class AgentsModel {
         /// The host took it. The next entry it sends is the prompt, whatever its words.
         var answered = false
         /// Why it did not go, when the chat keeps it as **Not sent** with Try Again and Edit
-        /// (#8742, `chat-sharpened`). Nil while it is on its way.
+        /// (#8742). Nil while it is on its way.
         public internal(set) var failure: String?
     }
     /// The prompts on their way, by agent, oldest first.

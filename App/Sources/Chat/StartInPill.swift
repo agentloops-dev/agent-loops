@@ -22,7 +22,7 @@ extension EnvironmentValues {
     @Entry var startIn: StartInPlace? = nil
 }
 
-/// The folder pill of a new session in a project's window (#8746, behind `chat-sharpened`):
+/// The folder pill of a new session in a project's window (#8746):
 /// "web · This Mac". With more than one folder or machine it opens **Start in** (⌃⌘P,
 /// `StartInList`); one choice sets the folder and the machine. With one folder on one machine
 /// it is the pill alone, with no menu.

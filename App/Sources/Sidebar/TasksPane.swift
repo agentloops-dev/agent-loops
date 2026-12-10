@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The agent's plan as it is now (#9094, behind `chat-sharpened`): its task list, moved out of
+/// The agent's plan as it is now (#9094): its task list, moved out of
 /// the chat's Now card. The title row says "2 of 5 done", then every step with its state's icon
 /// and word, a done step dimmed. It follows the agent live. The transcript keeps a one-line
 /// record each time the plan changed, which opens to the steps as they were then.
