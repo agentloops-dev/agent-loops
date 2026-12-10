@@ -122,7 +122,7 @@ public struct SidebarFolderFold: Equatable {
         self.key = key
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         self.query = words
-        let matcher = words.isEmpty ? nil : SessionLabelQuery(words, said: work.saidLines, onIssue: work.issueSessions)
+        let matcher = work.searchMatcher(for: words)
         isUnfolded = isOpen || matcher != nil
         if matcher != nil { nameMatches = label.localizedCaseInsensitiveContains(words) }
         guard isUnfolded else { return }
@@ -173,7 +173,7 @@ public struct SidebarFolderFold: Equatable {
         // heading, so each is listed here once, under it.
         if matcher != nil, SidebarIssueGroup.isOn(query: words, in: work) {
             let found = sessions + self.archived
-            issueGroups = SidebarIssueGroup.groups(found, in: work)
+            issueGroups = SidebarIssueGroup.groups(found, in: work, query: words)
             (self.pinned, sessions, members, self.archived) = ([], [], [], [])
         }
     }

@@ -50,6 +50,9 @@ final class FolderWindowState {
     /// The words in the rail's search field (#8739): kept when the section changes, so a
     /// click on another section that matches shows it with the same search.
     var search = ""
+    /// Names its session search to the model (#9213): what the hosts found for it is its own,
+    /// and a search in another window leaves it as it is.
+    let searchID = UUID()
     /// The Needs you card whose primary ⌘↩ pressed (#8951), until the card has opened what it holds.
     var pressedCard: String?
     /// The Notice dismissed last here, while its toast offers Undo (#8951).
@@ -88,6 +91,7 @@ extension AppModel {
     func closeFolderWindowState(_ window: FolderWindowState) {
         window.windows -= 1
         guard window.windows <= 0 else { return }
+        endSessionSearch(in: window.searchID)
         if let project = window.project {
             guard projectWindows[project] === window else { return }
             projectWindows[project] = nil
@@ -740,7 +744,7 @@ private struct FolderWindowSidebar: View {
 
                     SectionListFoot(window: window, folders: folders)
                 }
-                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
+                .modifier(ProjectSearch(isOn: true, field: false, searcher: window.searchID,
                                         query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
@@ -802,6 +806,7 @@ private struct FolderWindowSidebar: View {
         // With the rail, the list's column searches (#8739): see `body`.
         .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
         .paperRowMatch(hasRail ? searched : "")
+        .environment(\.sessionSearchWords, searched)
         // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
         .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
             guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
@@ -876,9 +881,9 @@ private struct ProjectSearch: ViewModifier {
     /// The system's field at the top of the column; with the rail (#8564) the list draws its
     /// own under its top line (`SectionSearchField`), so this only filters.
     var field = true
-    /// Asks every machine for the archived sessions and what was said that match (#8739), as
-    /// the main window's search does.
-    var asksHosts = false
+    /// When set, asks every machine for the archived sessions and what was said that match
+    /// (#8739), as the main window's search does, as this window's own search (#9213).
+    var searcher: UUID?
     @Binding var query: String
     @Binding var searched: String
     @Environment(AppModel.self) private var model
@@ -900,8 +905,8 @@ private struct ProjectSearch: ViewModifier {
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
             searched = words
-            // The words cleared leave the main window's matches as they are.
-            if asksHosts, !words.isEmpty { await model.searchSessions(words) }
+            // The words cleared end this window's search; another window's stays (#9213).
+            if let searcher { await model.searchSessions(words, in: searcher) }
         }
     }
 }

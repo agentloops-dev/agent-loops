@@ -1920,10 +1920,9 @@ final class AppModel {
 
     /// The most a search brings back from each host, a page at a time.
     static let searchShown = 200
-    /// Archived sessions a search brought in, let go when the search ends.
-    @ObservationIgnored var searched: Set<UUID> = []
-    /// The next page of matches, for each host whose last page was full (#176).
-    var searchNext: [MachineRef: DaemonAPI.ListRequest] = [:]
+    /// Each window's session search on its own (#9213): its words, the archived sessions its
+    /// pages brought in, and the next page from each host whose last page was full (#176).
+    var sessionSearches = SessionSearchWindows()
 
     /// Archived agents a History page introduced, by the workflow they belong to.
     @ObservationIgnored var runsIntroduced: [RunsKey: Set<UUID>] = [:]
