@@ -1751,6 +1751,9 @@ type AutoMachineRequest struct {
 
 	// Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches.
 	Os *string `json:"os,omitzero"`
+
+	// Machine IDs already tried for this start.
+	ExcludeMachines []MachineRef `json:"excludeMachines,omitzero"`
 }
 
 // One cell of Settings ▸ Agent Runtimes ▸ Auto ▸ Mappings (#2658): what a level is on one runtime. native is absent when the runtime cannot honour the level.
@@ -10927,6 +10930,15 @@ type MachineArch string
 
 const MachineArchArm64 MachineArch = "arm64"
 const MachineArchAmd64 MachineArch = "amd64"
+
+// Start an Autopilot lead in a folder of the project on the destination machine.
+type MachineAutopilotLeadStart struct {
+	Host string `json:"host"`
+
+	Project string `json:"project"`
+
+	Start StartRequest `json:"start"`
+}
 
 // machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's key, sealed, to another of theirs (copy), or tells it to forget it (drop). Exactly one of them.
 type MachineBotKey struct {

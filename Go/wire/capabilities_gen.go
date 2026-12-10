@@ -31,6 +31,7 @@ const CapAutoMachine1 = "auto-machine/1"
 const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
+const CapAutopilotLeadPlacement1 = "autopilot.lead-placement/1"
 const CapAutopilot1 = "autopilot/1"
 const CapBackupsStore1 = "backups.store/1"
 const CapBackups1 = "backups/1"
@@ -364,6 +365,7 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setSandbox", "agents/1"},
 	{"agents/setUnread", "agents/1"},
 	{"agents/start", "agents/1"},
+	{"agents/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"agents/startNow", "agents.start-now/1"},
 	{"agents/stop", "agents/1"},
 	{"agents/stopBackground", "agents/1"},
@@ -1075,6 +1077,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/setupDeliver", "machines.setup-deliver/1"},
 	{"machines/sshHosts", "machines/1"},
 	{"machines/start", "machines/1"},
+	{"machines/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"machines/startEnroll", "machines/1"},
 	{"machines/startSession", "sessions.on-machine/1"},
 	{"machines/stop", "machines/1"},

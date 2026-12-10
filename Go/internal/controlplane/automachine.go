@@ -281,7 +281,7 @@ func (m *Methods) previewStart(ctx context.Context, request wire.AutoMachineRequ
 	now := time.Now()
 	var machines []autoMachine
 	for _, h := range m.records.Hosts() {
-		if !m.owns(from, h.ID) {
+		if !m.owns(from, h.ID) || slices.Contains(request.ExcludeMachines, wire.MachineRef(h.ID)) {
 			continue
 		}
 		am := autoMachine{ID: h.ID, Name: h.Name}

@@ -584,6 +584,8 @@ func (p *Providers) AgentCall(host, agent, method string, params json.RawMessage
 	switch method {
 	case MethodSessionOnMachine:
 		return p.startSessionOn(hostName, agent, rawOf(given), caller, deliver)
+	case wire.CallMachinesStartAutopilotLead.Name:
+		return p.startAutopilotLeadOn(host, rawOf(given), caller, deliver)
 	case MethodSessionCall:
 		return p.sessionCall(host, hostName, agent, rawOf(given), caller, deliver)
 	case MethodSessionEnded:

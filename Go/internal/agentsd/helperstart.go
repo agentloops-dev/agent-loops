@@ -986,7 +986,7 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 	// Autopilot starts nothing near or at capacity, nor at the total (#8555), also under
 	// project admission, which would keep the start pending until the machine has room.
 	if why := d.autopilotCapacityRefusal(); why != "" {
-		return "", Invalid("%s", why)
+		return "", &Error{Code: wire.FailureBusy, Message: why}
 	}
 	admitted := d.hasProjectAdmission(folder)
 	if admitted {
