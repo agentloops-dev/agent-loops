@@ -224,7 +224,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
     needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
     sessions that need you, newest first, pinned or not (#9214); then the pinned sessions in
-    their own order; then every other session by last activity, newest first. No smart groups, no folder groups, no page rows. When the project has more than
+    their own order; then every other session by creation time, newest first, so a row does not
+    move when its session writes a line (#9217). No smart groups, no folder groups, no page rows. When the project has more than
     one folder, a row's second line starts with its folder ("api · …"). A row that waits on
     you says so on its second line.
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
@@ -367,7 +368,7 @@ Remote's values. The Mac and the web use the token without `-touch`.
 
 - **Sessions is one flat list** (#9131): the Needs you card first (**one** card on a phone
   and on a compact list, then "N more"), then the sessions that need you (#9214), then pinned
-  sessions (a pin mark, no header), then newest. Rows have two lines, with "–" when the agent wrote none (#8914). A folder chip
+  sessions (a pin mark, no header), then newest created (#9217). Rows have two lines, with "–" when the agent wrote none (#8914). A folder chip
   shows only when the project has more than one folder.
 - **Selection:** on iPhone a press is `selection` grey and no selection stays. On iPad the
   rail and the list keep the Mac's grey and 3 pt accent bar.
