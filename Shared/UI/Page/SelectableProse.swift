@@ -53,9 +53,7 @@ struct SelectableProse: View {
         let code = ProseCode(spans: colours.spans(sources), commands: commands,
                              barHeight: ProseCode.barHeight(style))
         // Built here, once per change, so the text view and the bars' layout read one text.
-        let version = measure.set(ProseMeasure.Key(blocks: blocks, style: style, code: code)) {
-            ProseString.make(blocks, style: style, code: code)
-        }
+        let version = measure.set(ProseMeasure.Key(blocks: blocks, style: style, code: code))
         ProseBarsLayout(measure: measure) {
             ProseTextRepresentable(measure: measure, version: version,
                                    fillsWidth: fillsWidth || !sources.isEmpty)
@@ -107,8 +105,16 @@ private struct ProseTextRepresentable: NSViewRepresentable {
     private func update(_ view: ProseTextView, context: Context) {
         context.coordinator.openURL = openURL
         guard context.coordinator.version != version else { return }
+        let old = context.coordinator.version
         context.coordinator.version = version
-        view.textStorage?.setAttributedString(measure.text)
+        let text = measure.text
+        if let storage = view.textStorage, let old, let keep = measure.kept(since: old), keep <= storage.length {
+            // Only what changed, so a streamed reply lays out its new lines (#9165).
+            storage.replaceCharacters(in: NSRange(location: keep, length: storage.length - keep),
+                                      with: text.attributedSubstring(from: NSRange(location: keep, length: text.length - keep)))
+        } else {
+            view.textStorage?.setAttributedString(text)
+        }
         view.topInset = measure.insets.top
         view.needsDisplay = true
     }
@@ -148,9 +154,24 @@ final class ProseMeasure {
         let code: ProseCode
     }
 
+    #if os(macOS)
+    /// The text, which is the measure's own storage: it is edited where it changed.
+    var text: NSAttributedString { storage }
+    #else
     private(set) var text = NSAttributedString()
+    /// The text, edited where it changed; `text` is a copy of it for the views.
+    private let whole = NSMutableAttributedString()
+    #endif
     private var key: Key?
     private var version = 0
+    /// Each block's length in the text, and how many paragraphs it made.
+    private var lengths: [Int] = []
+    private var pieces: [Int] = []
+    /// For each of the last versions, how much of the text before it it kept.
+    private var history: [(version: Int, length: Int)] = []
+    /// The characters it has made since it was made (#9165): a reply that grows at its end
+    /// makes its new blocks, not the whole reply again.
+    private(set) var made = 0
     private let container = NSTextContainer(size: .zero)
     private var sizes: [CGFloat: CGSize] = [:]
     #if os(macOS)
@@ -173,18 +194,59 @@ final class ProseMeasure {
     }
 
     /// Takes the text for `key`, made only when the key changed, and says its version.
-    func set(_ key: Key, make: () -> NSAttributedString) -> Int {
+    ///
+    /// A streamed reply changes at its end, so only the blocks from the last one that is
+    /// the same are made again, and the text is edited from there (#9165). Making it all
+    /// on each chunk cost O(reply) a chunk, and the chat fell behind the agent.
+    @discardableResult
+    func set(_ key: Key) -> Int {
         guard self.key != key else { return version }
-        self.key = key
-        text = make()
+        let from = reusable(key)
+        let keep = lengths[..<from].reduce(0, +)
+        let codeIndex = key.blocks[..<from].count(where: \.isTextCode)
+        let built = ProseString.build(key.blocks[from...], codeIndex: codeIndex, style: key.style, code: key.code)
         #if os(macOS)
-        storage.setAttributedString(text)
+        storage.replaceCharacters(in: NSRange(location: keep, length: storage.length - keep), with: built.text)
         #else
+        whole.replaceCharacters(in: NSRange(location: keep, length: whole.length - keep), with: built.text)
+        text = NSAttributedString(attributedString: whole)
         content.attributedString = text
         #endif
+        made += built.text.length
+        lengths = Array(lengths[..<from]) + built.lengths
+        pieces = Array(pieces[..<from]) + built.pieces
+        self.key = key
         sizes = [:]
         version += 1
+        history.append((version, keep))
+        if history.count > 8 { history.removeFirst() }
         return version
+    }
+
+    /// How many of the first blocks keep their text: those before the last block that is
+    /// the same. That block is made again, as what follows it says whether its last line
+    /// ends and how far below it the next block is. None when the style or the code of
+    /// those blocks changed, or that block made no paragraph.
+    private func reusable(_ new: Key) -> Int {
+        guard let old = key, old.style == new.style, old.code.barHeight == new.code.barHeight else { return 0 }
+        var same = 0
+        while same < min(old.blocks.count, new.blocks.count), old.blocks[same] == new.blocks[same] { same += 1 }
+        guard same > 0 else { return 0 }
+        let from = same - 1
+        guard pieces[from] > 0 else { return 0 }
+        let codes = new.blocks[...from].count(where: \.isTextCode)
+        guard old.code.spans.prefix(codes) == new.code.spans.prefix(codes),
+              old.code.commands.prefix(codes) == new.code.commands.prefix(codes) else { return 0 }
+        return from
+    }
+
+    /// How much of the text a view holding version `old` keeps to hold this one: nil when
+    /// it must take the whole text.
+    func kept(since old: Int) -> Int? {
+        guard old < version else { return nil }
+        let since = history.filter { $0.version > old }
+        guard since.count == version - old else { return nil }
+        return since.map(\.length).min()
     }
 
     /// The room above the first line and below the last one, when the text starts or
@@ -571,9 +633,28 @@ enum ProseString {
     /// Remote #5234), with `code` saying their colours and Run, in the order of the code
     /// blocks.
     static func make(_ blocks: [MarkdownBlock], style: ProseStyle, code: ProseCode = ProseCode()) -> NSAttributedString {
+        build(blocks[...], codeIndex: 0, style: style, code: code).text
+    }
+
+    /// The text of some blocks, and how long each block's part of it is and how many
+    /// paragraphs it made, so a text whose last blocks changed is made again from the
+    /// first that changed (`ProseMeasure`, #9165).
+    struct Built {
+        let text: NSMutableAttributedString
+        let lengths: [Int]
+        let pieces: [Int]
+    }
+
+    /// The text of `blocks`, which are the end of the run: everything before them is
+    /// made already, with the same blocks and the same code. `codeIndex` is the run's code
+    /// block that their first code block is.
+    static func build(_ blocks: ArraySlice<MarkdownBlock>, codeIndex first: Int, style: ProseStyle,
+                      code: ProseCode) -> Built {
         var pieces: [Piece] = []
-        var codeIndex = 0
+        var counts: [Int] = []
+        var codeIndex = first
         for block in blocks {
+            let before = pieces.count
             if block.isTextCode, case .code(let language, let text) = block {
                 codeLines(language: language, text: text, spans: code.spans[safe: codeIndex] ?? nil,
                           barHeight: (code.commands[safe: codeIndex] ?? nil) == nil ? 0 : code.barHeight,
@@ -582,12 +663,22 @@ enum ProseString {
             } else {
                 emit([block], Context(secondary: style.quiet), style, into: &pieces)
             }
+            counts.append(pieces.count - before)
         }
-        return join(pieces, style)
+        let (text, pieceLengths) = join(pieces, style)
+        var lengths: [Int] = []
+        var at = 0
+        for count in counts {
+            lengths.append(pieceLengths[at..<at + count].reduce(0, +))
+            at += count
+        }
+        return Built(text: text, lengths: lengths, pieces: counts)
     }
 
-    private static func join(_ pieces: [Piece], _ style: ProseStyle) -> NSAttributedString {
+    /// The pieces as one text, and how long each piece is in it, its line end included.
+    private static func join(_ pieces: [Piece], _ style: ProseStyle) -> (NSMutableAttributedString, [Int]) {
         let result = NSMutableAttributedString()
+        var lengths: [Int] = []
         for (index, piece) in pieces.enumerated() {
             let paragraph = NSMutableParagraphStyle()
             paragraph.headIndent = piece.indent
@@ -609,8 +700,9 @@ enum ProseString {
             if !piece.bars.isEmpty { text.addAttribute(.proseQuoteBars, value: piece.bars, range: whole) }
             if let code = piece.code { text.addAttribute(.proseCode, value: code, range: whole) }
             result.append(text)
+            lengths.append(text.length)
         }
-        return result
+        return (result, lengths)
     }
 
     /// A code block as its lines, each a paragraph in the block's well, coloured by its
@@ -761,6 +853,10 @@ enum ProseString {
     /// The font's family at a weight. By family, not by name, as `UIFont.paper` does: a
     /// variable font's default instance is not its regular one, and drew every word bold.
     private static func weighted(_ font: ProseFont, _ weight: ProseFont.Weight) -> ProseFont {
+        ProseFonts.shared.font(font, "w\(weight.rawValue)") { makeWeighted(font, weight) }
+    }
+
+    private static func makeWeighted(_ font: ProseFont, _ weight: ProseFont.Weight) -> ProseFont {
         guard let family = font.familyName as String? else { return font }
         let descriptor = ProseFontDescriptor(fontAttributes: [
             .family: family,
@@ -774,6 +870,10 @@ enum ProseString {
     }
 
     private static func italic(_ font: ProseFont) -> ProseFont {
+        ProseFonts.shared.font(font, "i") { makeItalic(font) }
+    }
+
+    private static func makeItalic(_ font: ProseFont) -> ProseFont {
         #if os(macOS)
         let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic))
         return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
@@ -793,6 +893,36 @@ enum ProseString {
         let font = step.uiFont(dynamicType: style.dynamicType)
         return style.zoom == 1 ? font : font.withSize(font.pointSize * style.zoom)
         #endif
+    }
+}
+
+/// The weights and slants of the text's fonts, each looked up once (#9165). A font from a
+/// descriptor is found by its family and traits, and the text asked for one for each run
+/// of each paragraph, on each chunk of a streamed reply. Keyed by the font's name and size,
+/// so a change of the system's text size asks for new ones. A few faces at a few sizes:
+/// cleared when it holds more than `limit`.
+final class ProseFonts: @unchecked Sendable {
+    static let shared = ProseFonts()
+    private static let limit = 256
+
+    private struct Key: Hashable {
+        let name: String
+        let size: CGFloat
+        let change: String
+    }
+
+    private let lock = NSLock()
+    private var known: [Key: ProseFont] = [:]
+
+    func font(_ font: ProseFont, _ change: String, make: () -> ProseFont) -> ProseFont {
+        let key = Key(name: font.fontName, size: font.pointSize, change: change)
+        lock.lock()
+        defer { lock.unlock() }
+        if let found = known[key] { return found }
+        let made = make()
+        if known.count >= Self.limit { known.removeAll() }
+        known[key] = made
+        return made
     }
 }
 
