@@ -47,8 +47,9 @@ struct SectionRailView: View {
         .frame(maxHeight: .infinity)
         // The rail's colour runs up under the title bar, as the sidebar's does.
         .background(Paper.rail.ignoresSafeArea())
+        // The rule starts under the title bar, so it never cuts the window's buttons (#9005).
         .overlay(alignment: .trailing) {
-            Rectangle().fill(Paper.rule).frame(width: 1).ignoresSafeArea()
+            Rectangle().fill(Paper.rule).frame(width: 1).ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sections")
