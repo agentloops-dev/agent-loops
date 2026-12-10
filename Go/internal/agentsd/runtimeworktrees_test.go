@@ -18,10 +18,10 @@ import (
 func runtimeWorktree(t *testing.T, d *Daemon, dir, name string) string {
 	t.Helper()
 	root := filepath.Join(d.Store.Loc.Root, "runtimes", "opencode", "data", "opencode", "worktree", "abc123", name)
-	must(t, os.MkdirAll(filepath.Dir(root), 0o755))
+	must(t, os.MkdirAll(filepath.Dir(root), 0o750))
 	sweepGit(t, dir, "worktree", "add", "-q", "-b", name, root, "HEAD")
 	root = canonical(root)
-	must(t, os.MkdirAll(filepath.Join(root, "build", "DD"), 0o755))
+	must(t, os.MkdirAll(filepath.Join(root, "build", "DD"), 0o750))
 	must(t, os.WriteFile(filepath.Join(root, "build", "DD", "app"), []byte("binary"), 0o600))
 	return root
 }
