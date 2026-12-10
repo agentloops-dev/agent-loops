@@ -4,11 +4,11 @@ Proofs of the contracts in Controlplane.
 go2lean made this file. `go2lean gen` adds a proof for each new
 function; it does not change the proofs that are here.
 -/
-import Verify.Gen.Controlplane
+import internal.verified.controlplane.controlplane_gen
 
 open Go2Lean Std.WP
 
-namespace Verify.Controlplane
+namespace internal.verified.controlplane
 
 -- vc8, vc9, vc18 and vc19 (the step that adds a size, and its break) are by hand:
 -- `go_auto` times out on them. The size added is at most 1 TB, by the precondition at i.
@@ -30,4 +30,4 @@ theorem FanTook.correct : FanTook.spec := by
   go_verify [FanTook]
 go_spec FanTook.correct
 
-end Verify.Controlplane
+end internal.verified.controlplane

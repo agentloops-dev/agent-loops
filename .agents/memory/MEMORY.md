@@ -107,5 +107,5 @@ What agents learnt about this repo: its code, tools, process and decisions. One 
 - [wait_for_event names its subject](wait-for-event-names-its-subject.md) — a wait needs `where` for each event (`pr`, `branch`, `fixes`, `agent`, `issue`) or `any: true`; `agent.ended` alone
 - [Docs pages cannot link the repo](docs-pages-cannot-link-the-repo.md) — docs-check refuses github.com/agentloops-dev/agent-loops links (#1064); cite "#N comment <id>" as text
 - [TLA+ Java is in the build cache](tla-java-in-build-cache.md) — no system Java; JAVA=…/Agents-build/tla/jre/…/java TLA2TOOLS_JAR=…/tla/tla2tools.jar
-- [go2lean proofs](go2lean-proofs.md) — contracts in Go/internal/verified/<pkg>; v0.4.0 panics on controlplane; gen ./... then check under "build"
+- [go2lean proofs](go2lean-proofs.md) — Lean sits next to Go source; gen ./... then check under "build"
 - [Runtime-made worktrees](runtime-made-worktrees.md) — OpenCode worktrees live in runtimes/opencode/data/opencode/worktree, not .agents/worktrees; swept on archive since #9185

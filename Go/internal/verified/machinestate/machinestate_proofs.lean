@@ -4,11 +4,11 @@ Proofs of the contracts in Machinestate.
 go2lean made this file. `go2lean gen` adds a proof for each new
 function; it does not change the proofs that are here.
 -/
-import Verify.Gen.Machinestate
+import internal.verified.machinestate.machinestate_gen
 
 open Go2Lean Std.WP
 
-namespace Verify.Machinestate
+namespace internal.verified.machinestate
 
 theorem Power.correct : Power.spec := by
   intro state
@@ -100,4 +100,4 @@ theorem MadeAndCompared.correct : MadeAndCompared.spec := by
   go_verify [MadeAndCompared]
 go_spec MadeAndCompared.correct
 
-end Verify.Machinestate
+end internal.verified.machinestate
