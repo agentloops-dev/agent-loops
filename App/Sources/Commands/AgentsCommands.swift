@@ -148,7 +148,7 @@ struct AgentsCommands: Commands {
         return model.selectedAgent
     }
     private var panes: [SidebarPane] {
-        meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
+        SidebarPane.shown(meeting: meetingModeOn, sharpened: chatSharpenedOn)
     }
     /// The section rail (#8564) is on: ⌘1–⌘8 are its sections and the inspector panes are ⌥⌘1…
     /// (#8740).
