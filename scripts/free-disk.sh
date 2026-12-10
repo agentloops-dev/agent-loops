@@ -16,6 +16,8 @@
 #   free-disk.sh simulators [--dry-run]   erase the walk simulators that are shut down
 #   free-disk.sh colima [--dry-run] [--days N]  Colima data disks no instance has
 #   free-disk.sh caches [--dry-run]    uv's and npm's package caches
+#   free-disk.sh docker [--dry-run]    Docker images no container uses, and the build cache
+#   free-disk.sh spotlight [--dry-run] keep Spotlight out of the worktrees and the build cache
 #   free-disk.sh gocache [--dry-run] [--max-gb N]  Go's default build cache, over N GB
 #   free-disk.sh hidden                what du cannot see: fseventsd's logs, local snapshots
 #
@@ -35,8 +37,16 @@
 # (#6953), so a run ends well past the line and not on it.
 # It exits 0 when free space is at the target or over it, and 1 when it is under.
 #
-# worktrees: the worktrees under <main checkout>/.agents/worktrees that nobody has changed
-# for a while (Alex, 2026-11-11, #4699). It needs no session list, so a person can run it.
+# Runtime worktrees (#9185): a runtime can make git worktrees of its own, outside
+# .agents/worktrees. OpenCode makes them under <runtimes>/<runtime>/data/<runtime>/worktree/
+# <hash>/<name> (<runtimes> is AGENTS_RUNTIMES_HOME, default ~/Library/Application Support/
+# Agents/runtimes); one was 15.5 GB of build output on 2026-12-10. worktrees and buildoutput
+# look at each of them too, with the same rules. Each must be a linked worktree of the repo
+# its .git names (its main checkout), and is removed only with that repo's
+# `git worktree remove --force`.
+#
+# worktrees: the worktrees under <main checkout>/.agents/worktrees, and the runtime
+# worktrees, that nobody has changed for a while (Alex, 2026-11-11, #4699). It needs no session list, so a person can run it.
 # The last change is the newest file's mtime, leaving out .git and build output (build,
 # .build, DerivedData, node_modules). A worktree goes, with `git worktree remove --force`,
 # when one of these is true:
@@ -48,7 +58,7 @@
 # main checkout. The branch stays, with every commit. --dry-run says what it would remove.
 #
 # buildoutput: the build output (build, .build, DerivedData, node_modules) of each
-# worktree under <main checkout>/.agents/worktrees, and of the nightly runtime check's
+# worktree under <main checkout>/.agents/worktrees, of each runtime worktree, and of the nightly runtime check's
 # tree ($AGENTS_NIGHTLY_HOME/tree, default ~/Library/Caches/Agents Nightly Runtimes/tree;
 # #6461), that the worktrees checks below keep for no other reason, when no process works in it and no file in it, build output too,
 # changed for N hours (--hours, 1). A folder goes only when git ignores it and tracks
@@ -65,6 +75,19 @@
 # and no limactl or colima process runs, a disk that nothing changed for N days
 # (--days, 1) is removed. The next `colima start` makes a new one, and its images are
 # pulled or built again.
+#
+# docker: `docker image prune -a -f` (every image no container uses, stopped ones too)
+# and `docker builder prune -f` (the build cache). Only when `docker info` answers in 10
+# seconds and no `docker build`, `docker buildx`, `docker compose` or `docker-compose`
+# runs. It prints what Docker says it reclaimed. The next build or run pulls or builds the
+# images again. Colima's disk grows to hold them and does not shrink on its own, so this
+# stops it growing more; `colima` (above) removes a disk no instance has.
+#
+# spotlight: Spotlight indexes every file a build writes. A .metadata_never_index file
+# keeps it out of a folder: this makes one in <main checkout>/.agents/worktrees and in the
+# build cache (AGENTS_BUILD_CACHE, default ~/Library/Caches/Agents-build) when it is
+# missing (#9185). scripts/build-cache.sh makes them too. worktrees and buildoutput run it
+# first.
 #
 # caches: `uv cache prune` (the entries no package uses) and `npm cache clean --force`.
 # Both caches are filled again by the next install.
@@ -308,11 +331,68 @@ main_checkout() {
 # Every process's working folder: a session or a build in a worktree keeps it.
 working_folders() { lsof -a -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true; }
 
+# The worktrees runtimes made outside .agents/worktrees (#9185), one a line.
+runtime_worktrees() {
+	local rt=${AGENTS_RUNTIMES_HOME:-"$HOME/Library/Application Support/Agents/runtimes"} d
+	for d in "$rt"/*/data/*/worktree/*/*/; do
+		[ -d "$d" ] && echo "${d%/}"
+	done
+}
+
+# The main checkout of the repo whose linked worktree $1 is: the folder that holds the
+# common .git. Fails when $1 is not in a repo, or the repo has no main checkout (bare).
+owner() {
+	local c
+	c=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+	case $c in */.git) (cd "$(dirname "$c")" && pwd -P) ;; *) return 1 ;; esac
+}
+
+# The folders worktrees and buildoutput look at, one a line as "<main checkout><tab><folder>":
+# the main checkout's .agents/worktrees, then the runtime worktrees with their own main
+# checkout. A runtime folder that is not in a repo gets "-" (read drops an empty field
+# before a tab).
+trees() {
+	local main=$1 w m
+	if [ -d "$main/.agents/worktrees" ]; then
+		for w in "$main"/.agents/worktrees/*/; do
+			[ -d "$w" ] && printf '%s\t%s\n' "$main" "${w%/}"
+		done
+	fi
+	while IFS= read -r w; do
+		m=$(owner "$w") || m=-
+		printf '%s\t%s\n' "$m" "$w"
+	done < <(runtime_worktrees)
+}
+
+# Spotlight keeps out of a folder with a .metadata_never_index file (#9185).
+spotlight() {
+	local dry=0 main d
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--dry-run) dry=1 ;;
+		*) die "spotlight [--dry-run]" ;;
+		esac
+		shift
+	done
+	main=$(main_checkout)
+	for d in "$main/.agents/worktrees" "${AGENTS_BUILD_CACHE:-$HOME/Library/Caches/Agents-build}"; do
+		[ -d "$d" ] || continue
+		[ ! -e "$d/.metadata_never_index" ] || continue
+		if [ "$dry" = 1 ]; then
+			echo "would make $d/.metadata_never_index: Spotlight indexes $d"
+		else
+			touch "$d/.metadata_never_index"
+			echo "made $d/.metadata_never_index: Spotlight leaves $d alone now"
+		fi
+	done
+}
+
 # The checks a worktree must pass before anything in it goes. It sets W (the path with
 # its links resolved) and NAME; when the worktree is kept, it says why and fails.
 # $1 is the folder, $2 the main checkout, $3 `git worktree list --porcelain` and $4 every
 # process's working folder.
 movable() {
+	[ -n "$1" ] || return 1
 	W=$(cd "$1" && pwd -P) || return 1
 	NAME=$(basename "$W")
 	if [ "$W" = "$2" ] || ! grep -qxF "worktree $W" <<<"$3"; then
@@ -345,16 +425,22 @@ worktrees() {
 		esac
 		shift
 	done
-	local main
+	local main all
 	main=$(main_checkout)
-	[ -d "$main/.agents/worktrees" ] || { echo "no worktrees"; return 0; }
-	local listed cwds now w last hours dirty limit k freed=0 removed=0 verb=removing
+	if [ "$dry" = 1 ]; then spotlight --dry-run; else spotlight; fi
+	all=$(trees "$main")
+	[ -n "$all" ] || { echo "no worktrees"; return 0; }
+	local listed cwds now m w last hours dirty limit k freed=0 removed=0 verb=removing
 	[ "$dry" = 0 ] || verb="would remove"
-	listed=$(git -C "$main" worktree list --porcelain)
 	cwds=$(working_folders)
 	now=$(date +%s)
-	for w in "$main"/.agents/worktrees/*/; do
-		movable "$w" "$main" "$listed" "$cwds" || continue
+	while IFS=$'\t' read -r -u 3 m w; do
+		if [ "$m" = - ]; then
+			echo "kept $(basename "$w"): not a linked worktree of a repo"
+			continue
+		fi
+		listed=$(git -C "$m" worktree list --porcelain)
+		movable "$w" "$m" "$listed" "$cwds" || continue
 		w=$W
 		if ! git -C "$w" symbolic-ref -q HEAD >/dev/null &&
 			[ -n "$(git -C "$w" rev-list -n 1 HEAD --not --branches --remotes)" ]; then
@@ -371,13 +457,13 @@ worktrees() {
 		fi
 		k=$(du -sk "$w" | cut -f1)
 		echo "$verb $NAME ($(gb "$k") GB): unchanged for ${hours}h, $dirty uncommitted, branch $(git -C "$w" symbolic-ref -q --short HEAD || echo detached) kept"
-		if [ "$dry" = 0 ] && ! git -C "$main" worktree remove --force "$w"; then
+		if [ "$dry" = 0 ] && ! git -C "$m" worktree remove --force "$w"; then
 			echo "kept $NAME: git worktree remove failed"
 			continue
 		fi
 		freed=$((freed + k))
 		removed=$((removed + 1))
-	done
+	done 3<<<"$all"
 	[ "$dry" = 1 ] || git -C "$main" worktree prune
 	if [ "$dry" = 1 ]; then
 		echo "would remove $removed worktree(s), $(gb "$freed") GB"
@@ -396,20 +482,26 @@ buildoutput() {
 		esac
 		shift
 	done
-	local main nightly
+	local main nightly all
 	main=$(main_checkout)
+	if [ "$dry" = 1 ]; then spotlight --dry-run; else spotlight; fi
 	nightly=${AGENTS_NIGHTLY_HOME:-"$HOME/Library/Caches/Agents Nightly Runtimes"}/tree
-	local trees=()
-	[ ! -d "$main/.agents/worktrees" ] || trees+=("$main"/.agents/worktrees/*/)
-	[ ! -d "$nightly" ] || trees+=("$nightly/")
-	[ ${#trees[@]} -gt 0 ] || { echo "no worktrees"; return 0; }
-	local listed cwds w d r k freed=0 verb=freed
+	all=$(
+		trees "$main"
+		[ ! -d "$nightly" ] || printf '%s\t%s\n' "$main" "$nightly"
+	)
+	[ -n "$all" ] || { echo "no worktrees"; return 0; }
+	local listed cwds m w d r k freed=0 verb=freed
 	[ "$dry" = 0 ] || verb="would free"
-	listed=$(git -C "$main" worktree list --porcelain)
 	cwds=$(working_folders)
-	for w in "${trees[@]}"; do
+	while IFS=$'\t' read -r -u 3 m w; do
 		[ -d "$w" ] || continue
-		movable "$w" "$main" "$listed" "$cwds" || continue
+		if [ "$m" = - ]; then
+			echo "kept $(basename "$w"): not a linked worktree of a repo"
+			continue
+		fi
+		listed=$(git -C "$m" worktree list --porcelain)
+		movable "$w" "$m" "$listed" "$cwds" || continue
 		w=$W
 		# Build output counts here: a build started from another folder writes in it.
 		if [ -n "$(find "$w" -name .git -prune -o -mmin -$((hours * 60)) -print -quit 2>/dev/null)" ]; then
@@ -428,7 +520,7 @@ buildoutput() {
 			fi
 		done < <(find "$w" -name .git -prune -o -type d \
 			\( -name build -o -name .build -o -name DerivedData -o -name node_modules \) -print -prune)
-	done
+	done 3<<<"$all"
 	echo "$verb $(gb "$freed") GB of build output"
 }
 
@@ -580,6 +672,53 @@ gocache() {
 	fi
 }
 
+# docker_answers: `docker info` answers in 10 seconds (a stopped Colima VM makes it hang).
+docker_answers() {
+	local p
+	command docker info >/dev/null 2>&1 &
+	p=$!
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		kill -0 "$p" 2>/dev/null || break
+		sleep 1
+	done
+	if kill -0 "$p" 2>/dev/null; then
+		kill "$p" 2>/dev/null || true
+		wait "$p" 2>/dev/null || true
+		return 1
+	fi
+	wait "$p"
+}
+
+docker_images() {
+	local dry=0
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--dry-run) dry=1 ;;
+		*) die "docker [--dry-run]" ;;
+		esac
+		shift
+	done
+	command -v docker >/dev/null 2>&1 || { echo "no docker command: no Docker images"; return 0; }
+	if ! docker_answers; then
+		echo "kept the Docker images: docker does not answer"
+		return 0
+	fi
+	if pgrep -qf '(^|/)(docker (buildx |image )?build|docker compose|docker-compose|docker-buildx)( |$)'; then
+		echo "kept the Docker images: a docker build or docker compose runs"
+		return 0
+	fi
+	if [ "$dry" = 1 ]; then
+		command docker system df --format '{{.Type}}\t{{.Reclaimable}}' 2>/dev/null |
+			awk -F'\t' '$1 == "Images" || $1 == "Build Cache" { print "would reclaim " $2 " of " $1 }'
+		return 0
+	fi
+	local out
+	out=$(command docker image prune -a -f 2>&1) || { echo "docker image prune failed: $out"; return 0; }
+	echo "images no container uses: $(grep -i 'reclaimed space' <<<"$out" | tail -n 1 || echo 'nothing reclaimed')"
+	out=$(command docker builder prune -f 2>&1) || { echo "docker builder prune failed: $out"; return 0; }
+	echo "build cache: $(grep -iE '^total' <<<"$out" | tail -n 1 || echo 'nothing reclaimed')"
+}
+
 coredevice() {
 	local dry=0
 	while [ $# -gt 0 ]; do
@@ -617,5 +756,7 @@ simulators) shift; simulators "$@" ;;
 colima) shift; colima "$@" ;;
 caches) shift; caches "$@" ;;
 gocache) shift; gocache "$@" ;;
+docker) shift; docker_images "$@" ;;
+spotlight) shift; spotlight "$@" ;;
 *) awk 'NR > 1 && /^set -euo/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
