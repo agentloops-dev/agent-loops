@@ -217,6 +217,28 @@ what its attempt installed, and a late report of an older attempt does not chang
 that installed none fails, and nothing after it runs. Ready never shows with a step not done or a
 retry queued.
 
+### Go proofs of machine transitions
+
+Run `go tool go2lean check ./...` from `Go/`. The contracts in
+`Go/internal/verified/machinestate` name the model definitions they check.
+
+| Model | Go decisions |
+| --- | --- |
+| `SetupSteps` | `Apply` checks the attempt and decides if a new attempt resets the step. `Accepted` gives the new state and decides if the step ended. `AllDone` combines the step states for Ready. `Touched`, `DoRetry` and `RetryNext` decide which steps a retry changes and which are eligible to run. |
+| `MachineLock` | `ApprovedWithoutPerson` and `ShowsCompared` decide what to show and when a signer can approve a made machine. |
+| `MachinePower` | `Class` groups normalized provider states. `TodayList` gives the legacy power edge. `FixedList` selects unseen power keys and gives deletion priority. |
+| `MachineStartup` | `Deliver` and `Deadline` select ready, failed and stuck events from changes in the set-up record. |
+
+Lean checks the decisions on one step or machine row at a time. Go supplies
+the prerequisite and prior-row facts, scans rows in order, and writes the
+timestamps, records and events. The existing trace check connects the set-up
+record to the model. TLC checks the protocol across reports, retries and lease
+handovers.
+
+The set-up proof uses the current attempt rule (`Fixed9077 = FALSE`). For
+power, the Go code only has the prior list in the current watcher. If a
+machine disappears during handover, its deletion can be lost (#9088).
+
 ### MachineRows: a client's row from lists and notes out of order
 
 `Web/src/model/hostNotes.ts` and `Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/HostRowNotes.swift`
