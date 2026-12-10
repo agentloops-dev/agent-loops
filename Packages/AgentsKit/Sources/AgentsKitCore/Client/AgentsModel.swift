@@ -103,6 +103,9 @@ public final class AgentsModel {
     /// prompt whatever is trimmed, as on the web page (#3249, #3948).
     private var leadAsk: TranscriptEntry?
     public var hasMoreTurns: Bool { firstTurn > 0 }
+    /// How many of the person's prompts come before what is in hand: what the chat's "#n"
+    /// counts from (#9202). Nil when there is more before and the host did not say how much.
+    public var promptsBefore: Int? { firstPrompt ?? (hasMoreTurns || hasMoreBefore ? nil : 0) }
     /// The line drawn above the first turn kept, once nothing is before it in hand: the trim
     /// took the chat's start (#7405).
     public var removedStartLine: String? { hasMoreBefore || hasMoreTurns ? nil : startRemoved }
