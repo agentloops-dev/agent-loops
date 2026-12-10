@@ -323,7 +323,7 @@ struct ChatTranscript: View {
                     }
                     .environment(\.backgroundWork, agent.background)
                     .environment(\.chatSurplus, paneWidth > 0 ? ChatMetrics.surplus(pane: paneWidth, sharpened: sharpened) : 0)
-                    foot(column)
+                    foot(column, last: rows.last)
                         .layoutValue(key: TranscriptRowID.self, value: Self.foot)
                 }
                 // Out of the slack: the rows less the empty space above them. Not a negative
@@ -487,9 +487,11 @@ struct ChatTranscript: View {
 
     /// After the last turn, always drawn: what waits to be sent, the working line, and what
     /// waits on the person, whose half-filled answers and ⌘1…9 stay with it however far
-    /// away the reader is (#723).
-    private func foot(_ column: ChatMetrics?) -> some View {
-        VStack(spacing: 14) {
+    /// away the reader is (#723). `last` is the last turn, from the rows `body` folded
+    /// once: the Now card and the quiet line read it, not the rows again (#9203).
+    private func foot(_ column: ChatMetrics?, last: ChatTurn?) -> some View {
+        let card = nowCard(last: last)
+        return VStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
                 // Sent and on its way (#4814): the person's bubble at once, until its entry lands.
                 ForEach(actions.sending(agent.id)) { sending in
@@ -519,9 +521,9 @@ struct ChatTranscript: View {
             }
             // What it does or waits on now, the last thing before the prompt bar (#5033): the
             // working line, the wait or the live picture, with its leases and background work.
-            nowCard.inColumn(column)
+            card.inColumn(column)
             VStack(alignment: .leading, spacing: 0) {
-                if let quietSince {
+                if let quietSince = quietSince(card) {
                     QuietLine(since: quietSince, startedAt: agent.createdAt)
                         .inColumn(column)
                 }
@@ -544,8 +546,8 @@ struct ChatTranscript: View {
     /// The cards that are Asks (#5031); the rest are parts of the Now card (#5033).
     private var askCards: [WaitingCard] { cards.filter(\.asks) }
 
-    private var nowCard: NowCard {
-        guard sharpened, isWorking, let live = rows.last else {
+    private func nowCard(last: ChatTurn?) -> NowCard {
+        guard sharpened, isWorking, let live = last else {
             return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions)
         }
         // The approved design (#8742): "Writing a reply" while the live turn's last words are
@@ -654,7 +656,7 @@ struct ChatTranscript: View {
     /// moment its sidebar row says too (#8545). None while the agent is at work or coming
     /// back, where the foot says so already (#1564). The quiet line takes the Now card's
     /// place, never sits under it (#5033).
-    private var quietSince: Date? {
+    private func quietSince(_ nowCard: NowCard) -> Date? {
         ActivityWords.quietSince(agent, footTaken: isComingBack || nowCard.isShown)
     }
 
