@@ -163,14 +163,6 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
       <p class="sheet-note">A session started by a session waits for the allowance and carries on when it is back, as if
         you had chosen Continue. Off, it stops until you do.</p>
     </dd>
-    <dt>Other machines</dt>
-    <dd>
-      <Switch label="Agents may start sessions on my other machines without asking" disabled={off}
-        on={limits?.agentsMayStartOnMachines === true}
-        set={(on) => void setLimits(withLimit(limits, "agentsMayStartOnMachines", on || undefined, undefined))} />
-      <p class="sheet-note">On, a session here may start a session on another of your machines without asking you first.
-        The new session's chat still says which session started it, and from which machine. Off, it asks you each time.</p>
-    </dd>
   </dl>;
 
   const sessions = <dl class="settings-grid">

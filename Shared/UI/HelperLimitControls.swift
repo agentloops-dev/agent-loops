@@ -24,12 +24,6 @@ enum HelperLimitWords {
     static let allowanceNote = "A session started by a session waits for the allowance and carries on "
         + "when it is back, as if you had chosen Continue. Off, it stops until you do."
 
-    static let otherMachines = "Other machines"
-    static let otherMachinesSwitch = "Agents may start sessions on my other machines without asking"
-    static let otherMachinesNote = "On, a session here may start a session on another of your machines without "
-        + "asking you first. The new session's chat still says which session started it, "
-        + "and from which machine. Off, it asks you each time."
-
     static let archived = "Helpers archived"
     static let archivedSwitch = "Sessions may archive the sessions they started"
     static let archivedNote = "A session may archive only sessions it started, once their turn has ended, "

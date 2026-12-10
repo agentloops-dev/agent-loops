@@ -52,7 +52,6 @@ func (d *Daemon) moveSessionTool(caller wire.UUID, args map[string]json.RawMessa
 	if machine == "" {
 		return "", Invalid("Nothing was moved: say which machine, by its name as list_machines gives it.")
 	}
-	// Checked before the card: the person is never asked about what can't be done (#855).
 	if d.askControl.Load() == nil {
 		return "", &Error{Code: wire.FailureNotSupported, Message: "Nothing was moved: this machine isn’t on a control plane, so it has no other machines."}
 	}
@@ -90,16 +89,6 @@ func (d *Daemon) moveSessionTool(caller wire.UUID, args map[string]json.RawMessa
 			msg += " Start it with start_machine, then try again."
 		}
 		return "", &Error{Code: code, Message: "Nothing was moved to " + machine + ": " + msg}
-	}
-	if !d.agentsMayStartOnMachines(folderPath(me)) {
-		ask := fmt.Sprintf("Move %s to %s, with %s and its uncommitted changes, into %s there? It goes on there with this conversation.",
-			sessionWords(target, self), machine, b.branch, folder)
-		return d.personSaysYes(caller, d.agentWho(caller)+" wants to move a session to "+machine, ask, "Move it", func(yes bool) (string, error) {
-			if !yes {
-				return "Nothing was moved: the person said no, or didn’t answer.", nil
-			}
-			return d.moveThere(caller, target, self, machine, folder, b)
-		})
 	}
 	return d.moveThere(caller, target, self, machine, folder, b)
 }
@@ -139,7 +128,7 @@ func (d *Daemon) moveSessionFolder(me *wire.Agent, machine string, args map[stri
 	return filepath.Clean(folder), nil
 }
 
-// moveThere is move_session once it may move (#4261: also after a late yes).
+// moveThere schedules a self-move or moves a helper to another machine.
 func (d *Daemon) moveThere(caller wire.UUID, target *wire.Agent, self bool, machine, folder string, b sendingBranch) (string, error) {
 	order := machineMove{machine: machine, folder: folder, asker: caller}
 	if self {
@@ -169,14 +158,6 @@ func (d *Daemon) moveThere(caller wire.UUID, target *wire.Agent, self bool, mach
 	return fmt.Sprintf("Moved %s to %s, in %s, with %s and its uncommitted changes (id %s). %s list_sessions, read_session, message_session, wait_for_event on agent.ended, "+
 		"stop_session and archive_session reach it there by its id; the person sees it under %s.",
 		quotedTitle(target.Title), machine, folder, b.branch, target.ID, carries, machine), nil
-}
-
-// sessionWords is the session a move_session card names.
-func sessionWords(a *wire.Agent, self bool) string {
-	if self {
-		return "this session (" + quotedTitle(a.Title) + ")"
-	}
-	return "the session " + quotedTitle(a.Title)
 }
 
 // movedWords is a refusal from a step start_session shares, in move_session's words.
