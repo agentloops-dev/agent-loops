@@ -58,6 +58,8 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
 # One app since #4225: the window, and the helpers this script runs as its launch agents would.
 APP="$REPO/build/DD/Build/Products/$CONFIG/Dragon Rider.app"
 HOSTAPP="$APP"
@@ -292,6 +294,11 @@ if [ "$WINDOW" = 1 ]; then
     [ -n "$APP_PID" ] && break
     sleep 0.1
   done
+  # `open` registered this copy with Launch Services, under the bundle id of the person's
+  # own window. Opened by bundle id later (a restart after an outage, a login, a link), the
+  # Mac could start this copy in place of ~/Applications/Dragon Rider.app (#9064). The
+  # running window keeps running; a later `open <path>` registers it again.
+  "$LSREGISTER" -u "$APP" 2>/dev/null || echo "could not remove $APP from Launch Services" >&2
   # Wait for its window, on any Space. Opened behind while the person's front app is full
   # screen, it goes to the desktop's Space and is "off" (#1131): screenshots still work,
   # AX presses do not. A process with no window at all is the other failure, said apart.
@@ -316,6 +323,10 @@ if [ "$WINDOW" = 1 ]; then
     fi
   fi
 fi
+
+# And every other build and scratch copy that Xcode or an earlier walk registered, behind:
+# reading Launch Services takes some seconds (#9064).
+nohup "$(dirname "${BASH_SOURCE[0]}")/forget-copies.sh" >"$ROOT/forget-copies.log" 2>&1 &
 
 cat <<EOF
 ROOT=$ROOT
