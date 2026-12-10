@@ -10,13 +10,18 @@ public struct SessionLabelQuery: Hashable, Sendable {
     /// The sessions whose prompts or replies hold the words, as their hosts found them
     /// (`agents/said`, #1585): they match as their title would.
     public var said: [UUID: String] = [:]
+    /// The sessions a host matched for these words (`SessionSearchFinds.found`, #9212): they
+    /// match as their title would.
+    public var found: Set<UUID> = []
     /// The sessions Lineage links to the issue, to its sub-issues or to their PRs, as their hosts
     /// found them (`lineage/sessions`, #3899): they match as its `#<n>` label would.
     public var onIssue: [UUID: DaemonAPI.LineageNode] = [:]
 
-    public init(_ input: String, said: [UUID: String], onIssue: [UUID: DaemonAPI.LineageNode] = [:]) {
+    public init(_ input: String, said: [UUID: String], found: Set<UUID> = [],
+                onIssue: [UUID: DaemonAPI.LineageNode] = [:]) {
         self.init(input)
         self.said = said
+        self.found = found
         self.onIssue = onIssue
     }
 
@@ -70,7 +75,7 @@ public struct SessionLabelQuery: Hashable, Sendable {
         }
         guard !text.isEmpty else { return true }
         return [agent.title, agent.report?.message].compactMap { $0 }
-            .contains { $0.localizedCaseInsensitiveContains(text) } || said[agent.id] != nil
+            .contains { $0.localizedCaseInsensitiveContains(text) } || said[agent.id] != nil || found.contains(agent.id)
     }
 
     /// Whether text holds `#<n>` as a number of its own: `#38` is not in "#3899".

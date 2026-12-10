@@ -124,15 +124,24 @@ extension AppModel {
     /// page each (#165): the sidebar holds the live ones and filters those itself. Every host
     /// is asked at once, and each answer shows as it comes (#5572): a slow or far machine does
     /// not hold back the others' matches. Each window searches on its own (#9213): `window`
-    /// names the search, and another window's matches stay as they are.
-    func searchSessions(_ words: String, in window: UUID) async {
+    /// names the search, and another window's matches stay as they are. A project's window
+    /// asks for its project's sessions only (`scope`, #9212), so its page is not filled with
+    /// other projects' matches; a folder's window asks its folder's host for that folder's.
+    func searchSessions(_ words: String, in window: UUID, scope: ProjectWindowKey? = nil) async {
         // Let the last page go before the next is asked, including a refinement.
         // Forgetting only when the field was cleared left every query's matches held (#285).
         letGoOfSearched(sessionSearches.begin(window, words: words, in: work))
         guard !words.isEmpty else { return }
-        let request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
-        let hosts: [MachineRef] = (hasMacHost ? [.mac] : []) + self.hosts.servers.filter { !hostUnreachable($0) }
-        await SessionSearch.askEveryHost(hosts, words: words, into: work,
+        var request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
+        var hosts: [MachineRef] = (hasMacHost ? [.mac] : []) + self.hosts.servers.filter { !hostUnreachable($0) }
+        switch scope {
+        case .project(let id): request.project = id
+        case .folder(let key):
+            request.folder = key.folder
+            hosts = hosts.filter { $0 == key.host }
+        case nil: break
+        }
+        await SessionSearch.askEveryHost(hosts, words: words, project: request.project, into: work,
                                          has: { self.host($0, has: $1) },
                                          client: { self.client(for: $0) },
                                          page: { await self.search(request, on: $0, in: window) })
@@ -166,6 +175,7 @@ extension AppModel {
         guard sessionSearches.took(page.agents.map(\.id), fresh: fresh, next: page.next,
                                    on: host, for: window, words: request.query) else { return }
         work.takeListed(page.agents)
+        SessionSearch.noteFound(page.agents, words: request.query, into: work)
     }
 
     /// Whether an archived session is on show in its folder's open Archived fold.

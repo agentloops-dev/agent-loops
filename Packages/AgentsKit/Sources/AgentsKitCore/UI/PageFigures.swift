@@ -1,0 +1,181 @@
+import Foundation
+
+/// The words and numbers of the pages' figures (#8770, `docs/reference/design-system.md`,
+/// "Pages (Approved, #8584, #8587, #8588)"): the stat tile, the bar chart and the allowance
+/// meter. The views in `Shared/UI` draw them; this says what they say.
+
+/// A stat tile: a key, the value, a detail. "This month", "$612", "30 days · Nov 6 to Dec 5".
+public struct StatTileWords: Sendable, Equatable {
+    public let key: String
+    public let value: String
+    public let detail: String?
+
+    public init(key: String, value: String, detail: String? = nil) {
+        self.key = key
+        self.value = value
+        self.detail = detail
+    }
+
+    /// What VoiceOver reads, as one sentence: "This month, $612, 30 days, Nov 6 to Dec 5".
+    public var spoken: String {
+        ([key, value] + (detail.map { $0.components(separatedBy: " · ") } ?? []))
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    /// Tiles go 2 across under this width (pt), else all in one line.
+    public static let narrowWidth: Double = 860
+
+    /// How many tiles go across in `width`.
+    public static func columns(count: Int, width: Double) -> Int {
+        guard count > 0 else { return 1 }
+        return width < narrowWidth ? min(2, count) : count
+    }
+}
+
+/// The one bar chart shape: bars of one series, and a dashed rule at the average or the P85.
+public struct BarSeries: Sendable, Equatable {
+    public struct Bar: Sendable, Equatable, Identifiable {
+        /// The bar's x value, unique in the series: "Mon", "Dec 5", "#8770".
+        public let id: String
+        public let value: Double
+        /// The value in the series' unit: "$12.40", "3 h 5 min".
+        public let valueText: String
+
+        public init(_ id: String, value: Double, valueText: String) {
+            self.id = id
+            self.value = value
+            self.valueText = valueText
+        }
+    }
+
+    /// Which line the dashed rule draws.
+    public enum Rule: Sendable, Equatable {
+        case average
+        /// The 85th percentile, for times: 85 of 100 take this long or less.
+        case p85
+
+        public var name: String {
+            switch self {
+            case .average: "Average"
+            case .p85: "P85"
+            }
+        }
+    }
+
+    /// What the chart shows: "Spend by day".
+    public let title: String
+    /// What the values are, for the table's head: "Spend".
+    public let valueName: String
+    /// What the bars are, for the table's head: "Day".
+    public let barName: String
+    public let bars: [Bar]
+    public let rule: Rule?
+
+    public init(title: String, barName: String, valueName: String, bars: [Bar], rule: Rule? = .average) {
+        self.title = title
+        self.barName = barName
+        self.valueName = valueName
+        self.bars = bars
+        self.rule = rule
+    }
+
+    /// The rule's value, or nil with no rule or no bars.
+    public var ruleValue: Double? {
+        guard let rule, !bars.isEmpty else { return nil }
+        let values = bars.map(\.value)
+        switch rule {
+        case .average:
+            return values.reduce(0, +) / Double(values.count)
+        case .p85:
+            return Self.percentile(85, of: values)
+        }
+    }
+
+    /// The nearest-rank percentile: the smallest value that `p` of 100 are at or under.
+    public static func percentile(_ p: Double, of values: [Double]) -> Double? {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else { return nil }
+        let rank = Int((p / 100 * Double(sorted.count)).rounded(.up))
+        return sorted[min(max(rank, 1), sorted.count) - 1]
+    }
+
+    /// The words on the rule: "Average $8.20", in the series' unit.
+    public func ruleWords(_ format: (Double) -> String) -> String? {
+        guard let rule, let value = ruleValue else { return nil }
+        return "\(rule.name) \(format(value))"
+    }
+
+    /// What VoiceOver reads for the whole chart: "Spend by day, 7 bars, Mon to Sun. Highest
+    /// Wed, $14.00. Lowest Sun, $1.00. Average $6.20."
+    public func summary(_ format: (Double) -> String) -> String {
+        guard let first = bars.first, let last = bars.last,
+              let high = bars.max(by: { $0.value < $1.value }),
+              let low = bars.min(by: { $0.value < $1.value }) else {
+            return "\(title), no bars."
+        }
+        var words = bars.count == 1
+            ? "\(title), 1 bar, \(first.id), \(first.valueText)."
+            : "\(title), \(bars.count) bars, \(first.id) to \(last.id). Highest \(high.id), \(high.valueText). Lowest \(low.id), \(low.valueText)."
+        if let rule = ruleWords(format) { words += " \(rule)." }
+        return words
+    }
+
+    /// The bar after (`by` 1) or before (`by` -1) the one with `id`, for ← and →; the first
+    /// with no bar picked.
+    public func step(from id: String?, by offset: Int) -> String? {
+        guard !bars.isEmpty else { return nil }
+        guard let id, let index = bars.firstIndex(where: { $0.id == id }) else {
+            return offset < 0 ? bars.last?.id : bars.first?.id
+        }
+        return bars[min(max(index + offset, 0), bars.count - 1)].id
+    }
+}
+
+/// An allowance meter: it fills with what is used, and the words say what is left.
+public struct AllowanceMeterWords: Sendable, Equatable {
+    public enum Level: Sendable, Equatable {
+        /// Under 80 % used: the accent.
+        case normal
+        /// 80 % or more used: `tint.warning`.
+        case nearlyOut
+        /// All used: `tint.failure`.
+        case out
+    }
+
+    /// What the allowance is: "Claude Max, 5-hour window".
+    public let title: String
+    /// How much is used, 0 to 1. More than 1 fills the meter.
+    public let used: Double
+    /// What is left, in words: "$38 left of $50", "Resets at 4:00 PM".
+    public let left: String
+
+    public init(title: String, used: Double, left: String) {
+        self.title = title
+        self.used = used
+        self.left = left
+    }
+
+    /// The share of the meter that is filled, 0 to 1.
+    public var fill: Double { min(max(used, 0), 1) }
+
+    public var level: Level {
+        if used >= 1 { return .out }
+        if used >= 0.8 { return .nearlyOut }
+        return .normal
+    }
+
+    /// The icon beside the words, so colour is never the only mark (SF name; Lucide drawn).
+    public var icon: String {
+        switch level {
+        case .normal: "checkmark.circle"
+        case .nearlyOut: "exclamationmark.triangle"
+        case .out: "xmark.circle"
+        }
+    }
+
+    /// What VoiceOver reads after the title: "62 % used, $38 left of $50".
+    public var spoken: String {
+        "\(Int((fill * 100).rounded())) % used, \(left)"
+    }
+}

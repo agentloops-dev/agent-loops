@@ -139,7 +139,10 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			epics = append(epics, e)
 		}
 	}
-	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(), mainRed: red}
+	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", mainRed: red}
+	if !d.canPlaceAutopilotLead(folder, cut) {
+		room.capacity = d.capacityLevel()
+	}
 	// The open-PR count is read only when an epic could start.
 	if !red && autopilotCanStart(epics, mode) {
 		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
@@ -195,20 +198,23 @@ func (d *Daemon) autopilotStartRow(folder string, o autopilotOutcome, cut bool, 
 	if o.prev != "" {
 		d.autopilotRestarted(folder, o.epic.Node.Ref, at, true)
 	}
-	id, fresh, err := d.autopilotStartLead(folder, o.epic, o.prev, cut)
+	id, fresh, machine, err := d.autopilotStartLead(folder, o.epic, o.prev, cut)
 	if (err != nil || !fresh) && o.prev != "" {
 		d.autopilotRestarted(folder, o.epic.Node.Ref, at, false)
 	}
 	switch {
 	case err != nil:
-		_, row.Reason = errMessage(err)
-		row.Reason = "start failed: " + row.Reason
+		code, reason := errMessage(err)
+		row.Reason = reason
+		if code != wire.FailureBusy {
+			row.Reason = "start failed: " + reason
+		}
 		return autopilotStartFailed
 	case !fresh:
 		return autopilotLedFirst
 	}
 	row.State, row.Reason, row.Session = wire.AutopilotRowStateStarted, "", &id
-	d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLead, o.epic.Node.Ref, wire.AutopilotRowKindLead, id, o.place, "")
+	d.autopilotRecordStart(folder, wire.AutopilotLogKindStartedLead, o.epic.Node.Ref, wire.AutopilotRowKindLead, id, o.place, machine)
 	return autopilotLeadStarted
 }
 
@@ -224,16 +230,6 @@ func (d *Daemon) autopilotEpicFor(folder string, r wire.ForgeNextRow, targets ma
 		return autopilotEpic{}, false
 	}
 	return d.autopilotTargetEpicOf(folder, r, rec, ledger, restarts, at), true
-}
-
-// autopilotStartLead starts the epic's lead: through its target after the cutover (fresh is
-// false when another start led it first), as before until then.
-func (d *Daemon) autopilotStartLead(folder string, epic wire.ForgeItem, before wire.UUID, cut bool) (id wire.UUID, fresh bool, err error) {
-	if cut {
-		return d.autopilotStartTarget(folder, epic, before)
-	}
-	id, err = d.startWithinLimits(folder, autopilotLeadRequest(folder, epic, before))
-	return id, true, err
 }
 
 // autopilotPausedRow marks a row paused, with its last lead, so Next can open it beside Resume (#8278).

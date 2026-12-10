@@ -107,4 +107,24 @@ struct SessionSearchTests {
         _ = searches.end(windowA, in: work)
         #expect(work.searchFinds.isEmpty)
     }
+
+    // A host matched these sessions by what was said (#9212), past the lines agents/said sent:
+    // they list as matches. A label's or an issue's search is the client's to match.
+    @Test func aHostsPlainMatchesListAsMatches() {
+        let work = AgentsModel()
+        var searches = SessionSearchWindows()
+        let said = Agent(id: UUID(), runtimeID: "claude", cwd: URL(filePath: "/tmp/atlas"), title: "Other work",
+                         state: .archived, lastActivityAt: .now)
+        _ = searches.begin(UUID(), words: "zebra3", in: work)
+        SessionSearch.noteFound([said], words: "label:bug zebra3", into: work)
+        SessionSearch.noteFound([said], words: "#12", into: work)
+        #expect(work.finds(for: "zebra3").found.isEmpty)
+        #expect(work.searchMatcher(for: "zebra3")?.matches(said) == false)
+        SessionSearch.noteFound([said], words: "zebra3", into: work)
+        #expect(work.finds(for: "zebra3").found == [said.id])
+        #expect(work.searchMatcher(for: "zebra3")?.matches(said) == true)
+        // Words no search holds note nothing.
+        SessionSearch.noteFound([said], words: "gone", into: work)
+        #expect(work.searchFinds["gone"] == nil)
+    }
 }

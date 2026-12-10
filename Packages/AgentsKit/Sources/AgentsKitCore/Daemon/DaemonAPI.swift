@@ -1766,10 +1766,14 @@ public enum DaemonAPI {
         public var text: String
         public var folder: URL?
         public var limit: Int?
-        public init(text: String, folder: URL? = nil, limit: Int? = nil) {
+        /// Only this project's sessions (#9212): a project's window searches its own, so the
+        /// host reads the project's newest, not the machine's. A host from before ignores it.
+        public var project: String?
+        public init(text: String, folder: URL? = nil, limit: Int? = nil, project: String? = nil) {
             self.text = text
             self.folder = folder
             self.limit = limit
+            self.project = project
         }
     }
 
@@ -2332,6 +2336,9 @@ public enum DaemonAPI {
         /// fails `agents/list` with `Failure.revisionGone`; `client/catchUp` then answers as
         /// without it, with `agentChanges.all`. A host that predates it answers everything.
         public var changedSince: ListRevision?
+        /// Only this project's sessions (#8955): a project window's search asks for its own
+        /// (#9212). A host from before ignores it.
+        public var project: String?
 
         /// How many come back when `limit` is not said, and the most that ever do (#164).
         /// A whole list is pages: ask again `after` the last until fewer than asked come.
@@ -2342,7 +2349,8 @@ public enum DaemonAPI {
                     archivedOnly: Bool = false, folder: URL? = nil,
                     startedByWorkflow: String? = nil, limit: Int? = nil,
                     lean: Bool = false, agentID: UUID? = nil,
-                    after: ListCursor? = nil, query: String? = nil, changedSince: ListRevision? = nil) {
+                    after: ListCursor? = nil, query: String? = nil, changedSince: ListRevision? = nil,
+                    project: String? = nil) {
             self.includeArchived = includeArchived
             self.archivedCommands = archivedCommands
             self.archivedOnly = archivedOnly
@@ -2354,6 +2362,7 @@ public enum DaemonAPI {
             self.after = after
             self.query = query
             self.changedSince = changedSince
+            self.project = project
         }
 
         /// One agent's whole record, archived or not (#107).
@@ -2386,6 +2395,7 @@ public enum DaemonAPI {
             after = try c.decodeIfPresent(ListCursor.self, forKey: .after)
             query = try c.decodeIfPresent(String.self, forKey: .query)
             changedSince = try c.decodeIfPresent(ListRevision.self, forKey: .changedSince)
+            project = try c.decodeIfPresent(String.self, forKey: .project)
         }
     }
 

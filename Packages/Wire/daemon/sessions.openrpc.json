@@ -1405,6 +1405,27 @@
       }
     },
     {
+      "name": "agents/startAutopilotLead",
+      "x-capability": "autopilot.lead-placement/1",
+      "description": "Start an Autopilot lead after checking this machine’s capacity and reserving its issue target.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineAutopilotLeadStart"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/reports.schema.json#/definitions/WorkStartLead"
+        }
+      }
+    },
+    {
       "name": "agents/startNow",
       "x-capability": "agents.start-now/1",
       "description": "A person starts a queued session at once (#5156): past the folder's running limit, never past its total. Not an agent's: the agent role cannot call it, and no app tool does.",

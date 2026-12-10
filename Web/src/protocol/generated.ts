@@ -1711,6 +1711,8 @@ export interface AutoMachineRequest {
    * matches.
    */
   os?: string;
+  /** Machine IDs already tried for this start. */
+  excludeMachines?: MachineRef[];
 }
 
 /**
@@ -10759,6 +10761,13 @@ export interface MachineAnnounce {
 export type MachineArch =
   | "arm64"
   | "amd64";
+
+/** Start an Autopilot lead in a folder of the project on the destination machine. */
+export interface MachineAutopilotLeadStart {
+  host: string;
+  project: string;
+  start: StartRequest;
+}
 
 /**
  * machines/botKey through machine/machines (#3950): one of the person's machines gives the bot's
@@ -22966,7 +22975,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AuthStatus: { required: ["kind", "label"], optional: [] },
   AuthenticateRequest: { required: ["runtimeID", "methodID"], optional: ["accountID"] },
   AutoMachinePick: { required: [], optional: ["machine", "machineName", "os", "tier", "reason", "loadPerCore", "commit", "text", "none", "offline", "single"] },
-  AutoMachineRequest: { required: ["project", "runtimeID"], optional: ["os"] },
+  AutoMachineRequest: { required: ["project", "runtimeID"], optional: ["os", "excludeMachines"] },
   AutoMapping: { required: ["runtimeID", "field", "level", "words", "mark"], optional: ["native", "note"] },
   AutoMappings: { required: ["cells", "choices"], optional: [] },
   AutoNativeChoice: { required: ["runtimeID", "field", "native", "words"], optional: [] },
@@ -23587,6 +23596,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineAgentsOther: { required: ["host", "name", "version"], optional: ["since", "ahead", "behind"] },
   MachineAgentsVersion: { required: ["version"], optional: ["since"] },
   MachineAnnounce: { required: ["publicKey", "name", "platform", "version", "machineID"], optional: ["os", "arch", "implementation", "roles"] },
+  MachineAutopilotLeadStart: { required: ["host", "project", "start"], optional: [] },
   MachineBotKey: { required: ["host"], optional: ["copy", "drop"] },
   MachineCatalog: { required: ["items"], optional: [] },
   MachineClient: { required: ["id", "kind", "publicKey"], optional: ["person"] },

@@ -429,6 +429,10 @@ func (d *Daemon) launchOn(ctx context.Context, r *runtimeDef, dir string, accoun
 		env = withAccount(env, account)
 	}
 	env = append(env, d.startOpts().runtimeEnv...)
+	if agent != "" {
+		const name = "AGENTS_SESSION_RECORD"
+		env = append(without(env, name), name+"="+d.Store.Loc.Record(string(agent)))
+	}
 	// A runtime and its children do not own the host's launchd service (#8840).
 	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "XPC_") })
 	l := withToolPolicy(acp.Launch{Command: path, Args: args, Env: env, Dir: dir, Name: r.Name, Attach: d.startOpts().attach}, r.ID)

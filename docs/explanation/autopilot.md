@@ -71,9 +71,14 @@ Owner sets the priority with care.
 
 Autopilot starts a lead or a lane only when all of these are true:
 
-- **The machine has room.** Its capacity level is `ok`. At `near` or `full` the row waits with
-  `capacity near` or `capacity full`. The level is measured when the daemon starts and every
-  15 s after, so a run never reads a level that was not measured.
+- **The destination machine has room.** Its capacity level is `ok`. For a lead in a project
+  that uses shared lead targets, Auto checks the online machines that have a project folder
+  and can run the lead. That lets a lead start when the dispatch machine is busy. The
+  destination checks its capacity again and reserves the issue's lead before it starts.
+  If the destination loses capacity or becomes unavailable before it starts, Autopilot
+  checks the remaining machines. When none has room, the row shows a capacity wait.
+  Standalone folders use their own machine. The daemon measures capacity at startup and
+  every 15 s.
 - **The project is below its total.** The total is `helpers.mostNotArchived`, one number for
   the project (#8541). There is no working or pending limit. Where project admission governs,
   its ledger counts every session that is not archived. Elsewhere the folder's helper limits
@@ -81,10 +86,9 @@ Autopilot starts a lead or a lane only when all of these are true:
   count too. At the total the row waits with `limit running`.
 - **The open pull requests are below their limit** (`limit open-prs`).
 
-It checks these twice: once when the run picks what to start, and again just before the start.
-A start that came in between does not take Autopilot past a limit. In that case the row says
-`start failed:` and the reason. Under project admission, a start near capacity is refused. It
-is not kept pending until the machine has room.
+Autopilot checks project space when it plans the run and again at start. Project admission
+reserves a session place in the project ledger. A capacity refusal leaves the lead waiting
+for a future Autopilot run. Other start errors show `start failed:` and the reason.
 
 A session that is archived, or asked to be archived, holds no place and is never shown as
 Running.
@@ -103,3 +107,10 @@ does not add a line every ten minutes. The daemon keeps the last 200 runs in `au
 Work ▸ Next shows them under **Autopilot activity**, with *Last update*. Project Settings ▸ Autopilot
 adds one line under the choices: *Last run 3 min ago: started nothing: capacity near*.
 Turning Autopilot off clears the status and leaves the log.
+
+On the Mac, a project window's Work ▸ Next has the Autopilot card on top (#8763): On, On with
+high priority only, Paused (with **Resume**) or Off (with **Turn Autopilot on…**). Its control
+(On · High only · Off) sets the mode at once. Under it is one row per epic of that project only:
+its place, title, detail, its state with the reason, and at most one fix. When an epic waits for
+an item of another project, the row links to it (`ops#88 ↗`), and the link opens that project's
+window at the item.

@@ -7,7 +7,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/sessionadmission"
 )
 
-// Autopilot starts nothing while the machine is near or at capacity, or while the project is at
+// Autopilot starts nothing on a machine that is near or at capacity, or while the project is at
 // its total limit (#8555, docs/explanation/autopilot.md, "How Autopilot's starts are limited").
 // The run reads the room before it picks (autopilotRoom), and the start reads it again
 // (startWithinLimitsBy), so a start between the two cannot take Autopilot over.
@@ -30,10 +30,11 @@ func (d *Daemon) autopilotLimitRefusal(folder string) string {
 // autopilotCapacityRefusal is "capacity near" or "capacity full" with the machine's words, or ""
 // when it has room.
 func (d *Daemon) autopilotCapacityRefusal() string {
-	if capacity.Rank(d.capacityLevel()) == 0 {
+	level := d.capacityLevel()
+	if capacity.Rank(level) == 0 {
 		return ""
 	}
-	return "capacity " + string(d.capacityLevel()) + ": " + d.capacityHold()
+	return "capacity " + string(level) + ": " + d.capacityHold()
 }
 
 // admissionTotalRefusal is why the project's ledger has no place, as Reserve refuses one at the
