@@ -117,3 +117,46 @@ func TestSaidSearchKeepsTheOpenChatsLineIndex(t *testing.T) {
 		t.Fatalf("the search pushed the open chat's line index out: %d lines on a fresh scan", ends.Total())
 	}
 }
+
+// A project's search reads the project's sessions (#9212): with `project`, agents/said and
+// agents/list{query} find a session older than the machine's newest saidSessions, which
+// another project's newer sessions would push out of a search of the whole machine.
+func TestSaidSearchReadsTheAskedProject(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	one, other := wire.NewProjectID(), wire.NewProjectID()
+	dirOne, dirOther := t.TempDir(), t.TempDir()
+	c.call(t, 1, "folders/add", map[string]any{"folder": store.FolderURL(dirOne), "project": one})
+	c.call(t, 2, "folders/add", map[string]any{"folder": store.FolderURL(dirOther), "project": other})
+	say := func(id wire.UUID, text string) {
+		must(t, errOnly(d.Store.Append(id, wire.TranscriptEntry{ID: store.NewUUID(), At: now(),
+			Kind: wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: text}}})))
+	}
+	old := seeded(t, d, dirOne, func(a *wire.Agent) { a.LastActivityAt = now() - 3600 }).ID
+	say(old, "Look at zebra3 again")
+	for range saidSessions {
+		say(seeded(t, d, dirOther, nil).ID, "Nothing here")
+	}
+
+	var said wire.SaidSearchResult
+	mustUnmarshal(t, c.call(t, 3, "agents/said", map[string]any{"text": "zebra3"}), &said)
+	if len(said.Matches) != 0 {
+		t.Fatalf("the machine's newest %d hold no zebra3: %+v", saidSessions, said)
+	}
+	mustUnmarshal(t, c.call(t, 4, "agents/said", wire.SaidSearchRequest{Text: "zebra3", Project: &one}), &said)
+	if len(said.Matches) != 1 || said.Matches[0].AgentID != old {
+		t.Fatalf("the project's search: %+v", said)
+	}
+	mustUnmarshal(t, c.call(t, 5, "agents/said", wire.SaidSearchRequest{Text: "nothing here", Project: &one}), &said)
+	if len(said.Matches) != 0 {
+		t.Fatalf("another project's sessions: %+v", said)
+	}
+	query := "zebra3"
+	var listed []wire.Agent
+	mustUnmarshal(t, c.call(t, 6, "agents/list", wire.ListRequest{IncludeArchived: true, Lean: true, Query: &query, Project: &one}), &listed)
+	if len(listed) != 1 || listed[0].ID != old {
+		t.Fatalf("agents/list for the project: %+v", listed)
+	}
+}

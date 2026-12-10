@@ -127,6 +127,10 @@ public final class AgentsModel {
     /// While the sidebar searches: the sessions whose prompts or replies hold the words, and
     /// the line, as their hosts found them (`agents/said`, #1585). Empty otherwise.
     public var saidLines: [UUID: String] = [:]
+    /// While the sidebar searches for plain words: the sessions a host's `agents/list{query}`
+    /// sent, which it matched by what was said too (#9212). A page past `agents/said`'s
+    /// lines still lists them.
+    public var searchFound: Set<UUID> = []
     /// While the sidebar searches for `#<n>`: the sessions on that issue, its sub-issues and their
     /// PRs, and the issue each is on, as their hosts found them (`lineage/sessions`, #3899).
     public var issueSessions: [UUID: DaemonAPI.LineageNode] = [:]

@@ -740,7 +740,7 @@ private struct FolderWindowSidebar: View {
 
                     SectionListFoot(window: window, folders: folders)
                 }
-                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
+                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true, scope: window.project,
                                         query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
@@ -879,6 +879,8 @@ private struct ProjectSearch: ViewModifier {
     /// Asks every machine for the archived sessions and what was said that match (#8739), as
     /// the main window's search does.
     var asksHosts = false
+    /// The project (or lone folder) whose sessions the hosts are asked for (#9212).
+    var scope: ProjectWindowKey?
     @Binding var query: String
     @Binding var searched: String
     @Environment(AppModel.self) private var model
@@ -901,7 +903,7 @@ private struct ProjectSearch: ViewModifier {
             guard !Task.isCancelled, words != searched else { return }
             searched = words
             // The words cleared leave the main window's matches as they are.
-            if asksHosts, !words.isEmpty { await model.searchSessions(words) }
+            if asksHosts, !words.isEmpty { await model.searchSessions(words, in: scope) }
         }
     }
 }

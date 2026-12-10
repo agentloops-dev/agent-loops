@@ -230,6 +230,7 @@ extension RemoteModel {
             work.forget(earlier.filter { unseen.contains($0) })
         }
         work.saidLines = [:]
+        work.searchFound = []
         work.issueSessions = [:]
         work.issueHeadings = []
         guard !words.isEmpty else { return }
@@ -257,6 +258,7 @@ extension RemoteModel {
         }), !Task.isCancelled else { return }
         searched.formUnion(page.agents.filter { work.agent($0.id) == nil }.map(\.id))
         work.takeListed(page.agents)
+        SessionSearch.noteFound(page.agents, words: request.query, into: work)
         searchNext[host] = page.next
     }
 

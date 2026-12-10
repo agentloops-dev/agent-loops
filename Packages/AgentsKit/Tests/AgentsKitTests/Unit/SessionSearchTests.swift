@@ -60,4 +60,19 @@ struct SessionSearchTests {
         #expect(Set(asked.hosts) == [slow, fast])
         #expect(asked.queries == [slow: "a", fast: "b"])
     }
+
+    // A host matched these sessions by what was said (#9212), past the lines agents/said sent:
+    // they list as matches. A label's or an issue's search is the client's to match.
+    @Test func aHostsPlainMatchesListAsMatches() {
+        let work = AgentsModel()
+        let said = Agent(id: UUID(), runtimeID: "claude", cwd: URL(filePath: "/tmp/atlas"), title: "Other work",
+                         state: .archived, lastActivityAt: .now)
+        SessionSearch.noteFound([said], words: "label:bug zebra3", into: work)
+        SessionSearch.noteFound([said], words: "#12", into: work)
+        #expect(work.searchFound.isEmpty)
+        #expect(!SessionLabelQuery("zebra3", said: work.saidLines, found: work.searchFound).matches(said))
+        SessionSearch.noteFound([said], words: "zebra3", into: work)
+        #expect(work.searchFound == [said.id])
+        #expect(SessionLabelQuery("zebra3", said: work.saidLines, found: work.searchFound).matches(said))
+    }
 }

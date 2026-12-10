@@ -77,6 +77,12 @@ struct RailSessionRows: View {
                 .paperLink()
                 .appText(.fine)
                 .foregroundStyle(Paper.secondary)
+        } else if list.isSearching, model.searchHasMore {
+            // A host had more of the project's matches than its page (#9212): the next page.
+            Button("More matches…") { Task { await model.searchMore() } }
+                .paperLink()
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
         }
     }
 

@@ -11,9 +11,12 @@ public enum SessionSearch {
     ///   - has: whether a host has a capability, so a host too old to say is not asked.
     ///   - client: the host's client, or nil when it cannot be reached.
     ///   - page: asks one host for its page of matches and keeps it.
+    ///   - project: the project a window searches (#9212): each host reads that project's
+    ///     sessions only. Nil searches every project.
     public static func askEveryHost(
         _ hosts: [MachineRef],
         words: String,
+        project: String? = nil,
         into work: AgentsModel,
         has: @escaping @MainActor @Sendable (MachineRef, String) -> Bool,
         client: @escaping @MainActor @Sendable (MachineRef) -> DaemonClient?,
@@ -26,7 +29,7 @@ public enum SessionSearch {
                 if let issue {
                     group.addTask { await askIssue(issue, on: host, into: work, has: has, client: client) }
                 }
-                group.addTask { await askSaid(words, on: host, into: work, has: has, client: client) }
+                group.addTask { await askSaid(words, project: project, on: host, into: work, has: has, client: client) }
             }
         }
     }
@@ -60,13 +63,23 @@ public enum SessionSearch {
     /// What was said (#1585): the sessions whose prompts or replies hold the words. Not asked of
     /// a host too old to say (#1748).
     static func askSaid(
-        _ words: String, on host: MachineRef, into work: AgentsModel,
+        _ words: String, project: String? = nil, on host: MachineRef, into work: AgentsModel,
         has: @MainActor (MachineRef, String) -> Bool, client: @MainActor (MachineRef) -> DaemonClient?
     ) async {
         guard has(host, Capability.agentsSaid1), let target = client(host),
-              let said = try? await target.call(DaemonAPI.Method.agentsSaid, DaemonAPI.SaidSearchRequest(text: words),
+              let said = try? await target.call(DaemonAPI.Method.agentsSaid, DaemonAPI.SaidSearchRequest(text: words, project: project),
                                                 returning: DaemonAPI.SaidSearchResult.self),
               !Task.isCancelled else { return }
         for match in said.matches { work.saidLines[match.agentID] = match.line }
+    }
+
+    /// The sessions a host's page sent for plain words, which it matched by title, report or
+    /// what was said (#9212): they list as matches, also past the lines `agents/said` sent. A
+    /// search for a label or an issue is the client's to match, so it notes none.
+    public static func noteFound(_ agents: [Agent], words: String?, into work: AgentsModel) {
+        guard let words, !words.isEmpty else { return }
+        let query = SessionLabelQuery(words)
+        guard query.label == nil, query.issue == nil, !query.text.isEmpty else { return }
+        work.searchFound.formUnion(agents.map(\.id))
     }
 }
