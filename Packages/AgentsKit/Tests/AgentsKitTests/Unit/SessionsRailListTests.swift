@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import AgentsKitCore
 
-/// The rail's Sessions list (#9131): pinned first, then newest activity, no groups.
+/// The rail's Sessions list (#9131): the sessions that need you (#9214), then pinned, then newest
+/// activity, no groups.
 @MainActor
 @Suite("The rail's Sessions list")
 struct SessionsRailListTests {
@@ -25,13 +26,13 @@ struct SessionsRailListTests {
         let model = AgentsModel()
         // Started first, but busiest: last activity orders the list, not the start.
         let busy = agent(api, .running, "busy", started: 1, active: 50)
-        let asking = agent(web, .waitingOnUser, "asking", started: 2, active: 40)
+        let quiet = agent(web, .finished, "quiet", started: 2, active: 40)
         let done = agent(api, .finished, "done", started: 3, active: 30)
         let pinA = agent(api, .finished, "pin a", started: 4, active: 10)
         let pinB = agent(api, .running, "pin b", started: 5, active: 60)
         let pinWeb = agent(web, .finished, "pin web", started: 6, active: 5)
         let gone = agent(api, .archived, "gone", started: 7, active: 70)
-        model.replaceAgents([busy, asking, done, pinA, pinB, pinWeb, gone])
+        model.replaceAgents([busy, quiet, done, pinA, pinB, pinWeb, gone])
         model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinB.id, pinA.id]),
                            FolderPins(folder: web, pins: [], sessions: [pinWeb.id])])
 
@@ -39,9 +40,35 @@ struct SessionsRailListTests {
         // Each folder's pins in their own order, the project's folders in theirs.
         #expect(list.pinned == [.init(folder: keys[0], ids: [pinB.id, pinA.id]), .init(folder: keys[1], ids: [pinWeb.id])])
         // Across folders, no groups, no pinned session twice, never an archived one.
-        #expect(list.recent == [busy.id, asking.id, done.id])
+        #expect(list.waiting.isEmpty)
+        #expect(list.recent == [busy.id, quiet.id, done.id])
         #expect(list.archived.isEmpty)
         #expect(list.count == 6)
+    }
+
+    @Test func theSessionsThatNeedYouComeFirstNewestFirstPinnedOrNot() {
+        let model = AgentsModel()
+        let busy = agent(api, .running, "busy", started: 1, active: 90)
+        let askedLong = agent(api, .waitingOnUser, "asked long ago", started: 2, active: 10)
+        let askedNow = agent(web, .waitingOnUser, "asked now", started: 3, active: 50)
+        let pinnedAsking = agent(api, .waitingOnUser, "pinned asking", started: 4, active: 30)
+        let pin = agent(api, .finished, "pin", started: 5, active: 5)
+        let gone = agent(api, .archived, "gone", started: 6, active: 99)
+        model.replaceAgents([busy, askedLong, askedNow, pinnedAsking, pin, gone])
+        model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinnedAsking.id, pin.id])])
+
+        let list = SessionsRailList(keys, in: model)
+        // Across folders, newest first; a pinned one that asks is here, not in Pinned.
+        #expect(list.waiting == [askedNow.id, pinnedAsking.id, askedLong.id])
+        #expect(list.pinned == [.init(folder: FolderKey(host: .mac, folder: api), ids: [pin.id])])
+        #expect(list.recent == [busy.id])
+        #expect(list.count == 5)
+
+        // A search keeps the order and what matches.
+        let searched = SessionsRailList(keys, in: model, query: "asked")
+        #expect(searched.waiting == [askedNow.id, askedLong.id])
+        #expect(searched.pinned.isEmpty)
+        #expect(searched.recent.isEmpty)
     }
 
     @Test func aSearchKeepsWhatMatchesAndAddsTheArchivedMatchesLast() {
