@@ -9,7 +9,7 @@ struct WorkGoalsPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
 
     var body: some View {
-        WorkPlanningPage(projects: model.timelineProjects, selection: selection,
+        WorkPlanningPage(projects: planningProjects(model), selection: selection,
                          machines: model.goalStripMachines, kind: .goals, title: \.title,
                          empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
                          read: { try await readWorkGoals(model: model, project: $0, host: $1) },
@@ -27,6 +27,13 @@ struct WorkGoalsPage: View {
     }
 }
 
+/// The projects Goals and Lanes read (#8765): a project window's own project only, so the page has no Project menu
+/// and every read sends that project (epic #8761); the Timeline's projects where Work has no project of its own.
+@MainActor
+func planningProjects(_ model: any WorkModel) -> [WorkList.Project] {
+    model.workLists.project.map { [$0] } ?? model.timelineProjects
+}
+
 /// The machine whose forge an issue row's menu writes to (#8239): the first that takes writes, in machine order.
 @MainActor
 func planningEdit(_ model: any WorkModel, hosts: [MachineRef], refresh: @escaping () -> Void) -> WorkPlanningEdit? {
@@ -41,7 +48,7 @@ struct WorkLanesPage: View {
     @Environment(\.openWorkWindow) private var openWorkWindow
 
     var body: some View {
-        WorkPlanningPage(projects: model.timelineProjects, selection: selection,
+        WorkPlanningPage(projects: planningProjects(model), selection: selection,
                          machines: model.laneBoardMachines, kind: .lanes, title: \.title,
                          empty: "No lanes", unavailable: "Lanes unavailable", problem: "Some machines could not read lanes.",
                          read: { try await readWorkLanes(model: model, project: $0, host: $1) },
