@@ -23,7 +23,9 @@ enum MenuKeys {
     static let findInChat = KeyboardShortcut("f")
     /// Find Session stays on ⌥⌘F for one release, then goes: ⌘K finds sessions (#4787).
     static let findSession = KeyboardShortcut("f", modifiers: [.command, .option])
-    static let inspector = KeyboardShortcut("i", modifiers: [.command, .option])
+    /// Show or hide the inspector: ⌥⌘0 (#8740), beside its panes' ⌥⌘1…, as the section rail's
+    /// sections have ⌘1–⌘8.
+    static let inspector = KeyboardShortcut("0", modifiers: [.command, .option])
     static let terminal = KeyboardShortcut("`", modifiers: .control)
     static let events = KeyboardShortcut("e", modifiers: [.command, .option])
     static let resources = KeyboardShortcut("l", modifiers: [.command, .option])
@@ -41,11 +43,6 @@ enum MenuKeys {
     static let back = KeyboardShortcut("[")
     static let forward = KeyboardShortcut("]")
 
-    /// Show or hide the inspector: ⌥⌘I, or ⌥⌘0 with the section rail (#8740), beside its panes.
-    static func inspector(rail: Bool) -> KeyboardShortcut {
-        rail ? KeyboardShortcut("0", modifiers: [.command, .option]) : inspector
-    }
-
     /// A rail section's key (#8740): ⌘1 for Sessions to ⌘8 for Status, in the rail's order.
     static func section(_ section: SectionRail.Section) -> KeyboardShortcut {
         KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section))")))
@@ -61,18 +58,18 @@ enum MenuKeys {
     static let nextSection = KeyboardShortcut(.tab, modifiers: .control)
     static let previousSection = KeyboardShortcut(.tab, modifiers: [.control, .shift])
 
-    /// An inspector pane's key by its place: ⌘1…, or ⌥⌘1… with the section rail (#8740),
-    /// whose sections have ⌘1–⌘8. Nil after the ninth.
-    static func pane(at index: Int, rail: Bool) -> KeyboardShortcut? {
+    /// An inspector pane's key by its place: ⌥⌘1… (#8740), as the section rail's sections have
+    /// ⌘1–⌘8. Nil after the ninth.
+    static func pane(at index: Int) -> KeyboardShortcut? {
         guard (0..<9).contains(index) else { return nil }
-        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: rail ? [.command, .option] : .command)
+        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
     }
 
-    /// A chat question's option by its place (#8740): ⌘1…⌘9, or ⌥1…⌥9 with the section rail
-    /// on a question of 3 or more options (`AskOptionKeys`). Nil for none.
-    static func option(at index: Int, of count: Int, rail: Bool) -> KeyboardShortcut? {
-        guard AskOptionKeys.hasKey(index: index, of: count, rail: rail) else { return nil }
-        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: rail ? .option : .command)
+    /// A chat question's option by its place (#8740): ⌥1…⌥9 on a question of 3 or more options
+    /// (`AskOptionKeys`). Nil for none.
+    static func option(at index: Int, of count: Int) -> KeyboardShortcut? {
+        guard AskOptionKeys.hasKey(index: index, of: count) else { return nil }
+        return KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .option)
     }
 
     /// A folder's key in Go, ⌃⌘1 to ⌃⌘9, by its place in the list; nil after the ninth.

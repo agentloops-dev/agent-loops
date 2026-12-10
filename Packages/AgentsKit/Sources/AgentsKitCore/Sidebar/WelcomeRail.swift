@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rail of Welcome to Dragon Rider (#9092, epic #8559), behind `section-rail`: the same 56 pt
+/// The rail of Welcome to Dragon Rider (#9092, epic #8559): the same 56 pt
 /// rail as a project's window (#8564), with three sections for the whole app. Projects lists
 /// every project, Machines every machine of every project, and Status the App-wide pages and
 /// each project's Autopilot and connector health. Its badges count across all projects, by
