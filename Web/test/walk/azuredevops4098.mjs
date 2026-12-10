@@ -1,7 +1,7 @@
 // The #4098 walk: the azuredevops server's views on the web page, against the fixture Azure
 // DevOps (.agents/skills/run-app/scripts/fake-azure-devops.py). Pairs, opens the folder's pinned
 // Pull requests, opens a pull request's page in the view, its tabs, a failed build's log, Retry
-// Failed Jobs, its Merge question, its Lineage tab and its diff in the page's own diff
+// Failed Jobs, its Merge question and its diff in the page's own diff
 // (agents/open-diff); then the list at a phone's width. Merges, approves, retries and comments
 // nothing. The browser joins the scratch root's lock with the recovery key its window showed
 // (RECOVERY_KEY).
@@ -150,10 +150,6 @@ try {
   check(await inView(pulls, `!!document.querySelector("#page .confirm")`), "Merge asks again first");
   await page.shot(`${out}/web-pr-merge-question.png`);
   await pressInView(pulls, "Cancel");
-  await pressInView(pulls, "Lineage");
-  await waitInView(pulls, `document.querySelector("#page .lineage") && !document.querySelector("#page .lineage").textContent.includes("loading")`);
-  const lineage = await inView(pulls, `document.querySelector("#page .lineage").textContent`);
-  check(lineage.startsWith("Lineage") && !lineage.includes("keeps none"), `the host answers the Lineage tab: ${js(lineage.slice(0, 120))}`);
 
   // Its diff, drawn by the page with the Review page's diff.
   await pressInView(pulls, "Files");
