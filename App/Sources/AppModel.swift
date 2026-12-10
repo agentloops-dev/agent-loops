@@ -6095,6 +6095,7 @@ extension AppModel: WorkModel {
         case let .machine(host): machinePage = host
         case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .policy)
         case let .autopilot(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .autopilot)
+        case let .projectWindow(key, place): return showWork(place, inProjectOf: key)
         }
         return true
     }

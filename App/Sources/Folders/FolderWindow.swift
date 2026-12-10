@@ -174,6 +174,22 @@ extension AppModel {
         show(pick ?? .folder(key), inProjectWindow: projectWindowKey(of: key))
     }
 
+    /// Another project's item (#8763): the window of the project `key` is in, brought forward or
+    /// opened, at Work's place. False with the window's action not known yet.
+    @discardableResult
+    func showWork(_ place: WorkPlace, inProjectOf key: FolderKey) -> Bool {
+        // Matched as Work matches a folder (`host|path`): a forge source names its folder by its path.
+        let mine = thisMacHostID ?? .mac
+        func named(_ k: FolderKey) -> String {
+            WorkList.folderKey(host: k.host == .mac ? mine : k.host, path: k.folder.path(percentEncoded: false))
+        }
+        let want = named(key)
+        guard let summary = liveFolders.first(where: { named($0.key) == want }),
+              show(.work(place.kind), inProjectWindow: ProjectWindowKey(summary)) else { return false }
+        showWork(place)
+        return true
+    }
+
     /// The last-used project window, at `pick` when given (#8735): where a machine's or an
     /// account's notification opens. False with none used yet.
     @discardableResult
@@ -368,6 +384,8 @@ struct FolderWindowColumns: View {
         .environment(\.startIn, startIn)
         // The window's own width, not the pane's: only the pill's words follow it.
         .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
+        // Work ▸ Next lays its rows out for it (#8763).
+        .environment(\.narrowWindow, startInNarrow)
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's

@@ -12,6 +12,8 @@ enum WorkOutside: Equatable, Sendable {
     case autopilot(FolderKey)
     /// The machine's page: what uses it now.
     case machine(MachineRef)
+    /// Another project's item (#8763): that project's window, by one of its folders, at the place.
+    case projectWindow(FolderKey, WorkPlace)
 }
 
 @MainActor

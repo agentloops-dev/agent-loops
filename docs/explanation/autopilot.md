@@ -103,3 +103,10 @@ does not add a line every ten minutes. The daemon keeps the last 200 runs in `au
 Work ▸ Next shows them under **Autopilot activity**, with *Last update*. Project Settings ▸ Autopilot
 adds one line under the choices: *Last run 3 min ago: started nothing: capacity near*.
 Turning Autopilot off clears the status and leaves the log.
+
+On the Mac, a project window's Work ▸ Next has the Autopilot card on top (#8763): On, On with
+high priority only, Paused (with **Resume**) or Off (with **Turn Autopilot on…**). Its control
+(On · High only · Off) sets the mode at once. Under it is one row per epic of that project only:
+its place, title, detail, its state with the reason, and at most one fix. When an epic waits for
+an item of another project, the row links to it (`ops#88 ↗`), and the link opens that project's
+window at the item.
