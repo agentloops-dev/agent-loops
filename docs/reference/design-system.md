@@ -218,8 +218,9 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   limit is app-wide, so its warning is the Status dot. A badge or a dot always has its
   reason in words on a row. VoiceOver says the name and count ("Sessions, 2 need you"). The
   rail is behind the `section-rail` flag until the build ends (#8557).
-- **The list:** a top line with the section's name, New Session (+) and the menu (…), the
-  search field, the rows, and a foot line ("shop · 2 folders · 40 sessions").
+- **The list:** a top line with the section's name and New Session (+), the search field, the
+  rows, and a foot line ("shop · 2 folders · 40 sessions") with the Project Settings cog, as
+  with the rail off (#9178).
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
     needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
     pinned sessions in their own order, then every other session by last activity, newest
