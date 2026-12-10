@@ -19,7 +19,7 @@ struct SidebarView: View {
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
     private var panes: [SidebarPane] {
-        meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
+        SidebarPane.shown(meeting: meetingModeOn, sharpened: sharpenedOn)
     }
 
     /// The width of the whole window, so the column can refuse to take more than its
@@ -45,7 +45,7 @@ struct SidebarView: View {
     private var content: some View {
         VStack(spacing: 0) {
             if sharpenedOn {
-                InspectorPaneRow(panes: panes, rail: model.flags.isOn(.sectionRail))
+                InspectorPaneRow(panes: panes, rail: model.flags.isOn(.sectionRail), badges: badges)
             } else {
                 header
             }
@@ -60,6 +60,14 @@ struct SidebarView: View {
                 NoAgent()
             }
         }
+    }
+
+    /// A tab's badge, for what changed in a pane the person is not looking at: the Tasks
+    /// pane's when the plan changed (#9094). Nothing opens on its own.
+    private var badges: [SidebarPane: String] {
+        guard let agent, frame.pane != .tasks else { return [:] }
+        let seen = states.state(for: agent.id).seenPlan
+        return agent.tasksBadge(seen: seen).map { [.tasks: $0] } ?? [:]
     }
 
     private var header: some View {
@@ -144,6 +152,12 @@ struct SidebarView: View {
                     .opacity(frame.pane == .background ? 1 : 0)
                     .allowsHitTesting(frame.pane == .background)
             }
+            // The agent's plan as it is now (#9094), on the approved design.
+            if sharpenedOn, shows(.tasks, state) {
+                TasksPane(agent: agent, state: state, isVisible: frame.pane == .tasks)
+                    .opacity(frame.pane == .tasks ? 1 : 0)
+                    .allowsHitTesting(frame.pane == .tasks)
+            }
             // The session's Mac's simulators (#842): its screen is read only while shown.
             if shows(.simulator, state) {
                 // Not on a host too old to have them (#1748).
@@ -172,6 +186,12 @@ struct SidebarView: View {
                 if frame.pane == .meeting { frame.pane = .files }
             }
         }
+        .onChange(of: sharpenedOn) { _, on in
+            if !on {
+                state.opened.remove(.tasks)
+                if frame.pane == .tasks { frame.pane = .files }
+            }
+        }
     }
 
     private func shows(_ pane: SidebarPane, _ state: AgentPaneState) -> Bool {
@@ -189,6 +209,8 @@ private struct InspectorPaneRow: View {
     let panes: [SidebarPane]
     /// The section rail is on, so the keys are ⌥⌘1… and ⌥⌘0 (#8740).
     let rail: Bool
+    /// A small count on a pane's tab when something changed there out of sight (#9094).
+    var badges: [SidebarPane: String] = [:]
 
     var body: some View {
         HStack(spacing: 2) {
@@ -225,9 +247,23 @@ private struct InspectorPaneRow: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if let badge = badges[pane] {
+                Text(badge)
+                    .appText(.fine)
+                    .monospacedDigit()
+                    .foregroundStyle(Paper.onAccent)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 14, minHeight: 14)
+                    .background(Paper.accent, in: Capsule())
+                    .offset(x: 4, y: -2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .help(MenuKeys.pane(at: index, rail: rail).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
         .accessibilityLabel(pane.title)
-        .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count))
+        .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count, badge: badges[pane]))
         .accessibilityAddTraits(chosen ? [.isSelected] : [])
     }
 }

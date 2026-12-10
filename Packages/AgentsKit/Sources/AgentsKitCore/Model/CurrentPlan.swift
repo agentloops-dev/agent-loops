@@ -37,3 +37,14 @@ extension Plan {
         entries.filter { $0.status == .completed }.count
     }
 }
+
+extension Agent {
+    /// The badge on the Mac's Tasks tab (#9094): the steps left of a plan in force that the
+    /// person has not seen in the pane yet (`seen`), or a check mark when all of its steps are
+    /// done. Nil when there is nothing new to see.
+    public func tasksBadge(seen: Plan?) -> String? {
+        guard let plan = planInForce, plan != seen else { return nil }
+        let left = plan.entries.count - plan.stripDone
+        return left > 0 ? "\(left)" : "✓"
+    }
+}
