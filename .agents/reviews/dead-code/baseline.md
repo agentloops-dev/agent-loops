@@ -215,3 +215,12 @@ Added 2026-12-08:
   `Paper.Size.railWidth`, `railItemWidth`, `railItemHeight`,
   `sidebarWidthMin` and `sidebarWidthMax` are named in
   `design/tokens.json` for the design-token contract.
+- `Go/internal/controlplane/fanall.go` `forge/boardsAll` ("took no params
+  before #8954"). The current Mac sends `Empty` and the web sends `{}`. Both
+  decode as no project. The path is live (added 2026-12-10).
+- `DaemonAPI.swift` `ShellAttach.ordered` and `ShellAttach.program` ("An older
+  host leaves it out"). These are optional fields for a host on another
+  version. They are live in v0.x (added 2026-12-10).
+- `git log -S olderHost` also matches `folderHost`. Use
+  `-G '[^f]olderHost'` when tracing the AgentsKit `olderHost` words
+  (added 2026-12-10).
