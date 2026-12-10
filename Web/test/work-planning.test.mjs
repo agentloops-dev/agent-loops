@@ -62,3 +62,26 @@ test("a paged lane names departed issues with leads and clears the note when the
   const returned = readLaneItem({ ...lane, issues: [], missingMembers: [issue.ref] }, "host", false, departed);
   assert.deepEqual(returned.left.map((member) => member.ref), [issue.ref]);
 });
+
+test("New goal or New lane starts in the project's folder on the first machine that has one (#9101)", async () => {
+  const { planningFolder, planningStartPrompt } = await load("src/model/work.ts");
+  const project = { id: "project:1", name: "Shop", folders: new Set(["mac|/Users/alex/Shop", "studio|/Users/alex/Builds/Shop"]) };
+  assert.deepEqual(planningFolder(project, [{ id: "mac" }, { id: "studio" }]), { host: "mac", folder: "/Users/alex/Shop" });
+  assert.deepEqual(planningFolder(project, [{ id: "studio" }]), { host: "studio", folder: "/Users/alex/Builds/Shop" });
+  assert.deepEqual(planningFolder(project, [{ id: "studio" }, { id: "mac" }]), { host: "studio", folder: "/Users/alex/Builds/Shop" });
+  assert.equal(planningFolder(project, [{ id: "laptop" }]), undefined);
+  assert.equal(planningFolder({ ...project, folders: new Set(["/Users/alex/Shop"]) }, [{ id: "mac" }]), undefined);
+
+  const goal = planningStartPrompt("goals");
+  assert.match(goal, /docs\/goals\//);
+  assert.match(goal, /type: goal/);
+  assert.match(goal, /## Intended outcome/);
+  assert.match(goal, /## Success criteria/);
+  assert.doesNotMatch(goal, /forge: github/);
+  const lane = planningStartPrompt("lanes");
+  assert.match(lane, /docs\/lanes\//);
+  assert.match(lane, /type: lane/);
+  assert.match(lane, /forge: github/);
+  assert.match(lane, /order: forge-next/);
+  assert.match(lane, /## Rationale/);
+});

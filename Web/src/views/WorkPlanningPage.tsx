@@ -3,7 +3,9 @@ import { useState } from "preact/hooks";
 import { pageFooterState } from "../model/workFooter";
 import { forgeHosts } from "../model/workLists";
 import { choiceFrom, remembered } from "../model/workRemembered";
+import { planningFolder, planningStartPrompt } from "../model/work";
 import { Capability } from "../protocol/capabilities.generated";
+import { offerStart } from "./NewAgent";
 import { workProjects } from "./Work";
 import { EmptyState, FilterMenu, RefreshButton, WorkFooter } from "./WorkParts";
 import type { Store } from "../model/store";
@@ -29,6 +31,7 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
   render: (items: Item[], edit: PlanningEdit) => ComponentChildren;
 }) {
   const [refresh, setRefresh] = useState(0);
+  const [problem, setProblem] = useState<string>();
   const projects = workProjects(store);
   const selected = projects.find((item) => item.id === planningProject.value) ?? projects[0];
   const selectedHosts = new Set([...selected?.folders ?? []].map((folder) => folder.split("|", 1)[0]));
@@ -39,6 +42,14 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
   const failed = rows.answered !== undefined && rows.answered < hosts.length;
   const footer = pageFooterState(rows.readAt !== undefined, rows.reading, false,
     failed ? [`Some machines could not read ${kind}.`] : []);
+  // A new goal or lane (#9101): the new-session form in the project's folder, filled in. Nothing starts.
+  const folder = selected ? planningFolder(selected, hosts) : undefined;
+  const startNew = () => {
+    if (!folder) { setProblem("No folder of this project is here."); return; }
+    setProblem(undefined);
+    const why = offerStart(store, folder.host, folder.folder, { prompt: planningStartPrompt(kind), labels: [] });
+    if (why) setProblem(why);
+  };
   return (
     <div class="work-list work-footed">
       <div class="work-filters timeline-bar" role="group" aria-label={kind === "goals" ? "Goals" : "Lanes"}>
@@ -48,8 +59,12 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
               onPick={(id) => { planningProject.value = id; }} />
           )}
         </div>
-        <RefreshButton busy={rows.reading} onClick={reload} />
+        <div class="timeline-trailing">
+          {selected && <button type="button" class="work-new-button" onClick={startNew}>{kind === "goals" ? "New goal" : "New lane"}</button>}
+          <RefreshButton busy={rows.reading} onClick={reload} />
+        </div>
       </div>
+      {problem && <p class="work-planning-note" role="alert">{problem}</p>}
       {rows.items.length > 0 ? render(rows.items, { store, host: writer, reload, project: selected?.id ?? "", reading: rows.reading, at: rows.readAt })
         : !selected ? <EmptyState kind={kind} title="No project to show" />
         : hosts.length === 0 || rows.answered === 0 ? <EmptyState kind={kind} title={kind === "goals" ? "Goals unavailable" : "Lanes unavailable"} />

@@ -69,6 +69,9 @@
 .timeline-bar .work-menus { gap: 8px; }
 .timeline-trailing { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
 .timeline-now-button { padding: 2px 10px; font-size: var(--type-fine); border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); background: none; }
+/* New goal or New lane (#9101): the control beside Refresh, as the window's toolbar has it. */
+.work-new-button { padding: 2px 10px; font-size: var(--type-fine); border: 1px solid var(--paper-rule); border-radius: var(--radius-pill); background: none; color: inherit; cursor: pointer; white-space: nowrap; }
+.work-new-button:hover { background: var(--paper-wash); }
 /* The On hold switch (#8020): its words beside it. */
 .timeline-held-switch { font-size: var(--type-fine); white-space: nowrap; cursor: pointer; }
 /* S12: the last plot under the error strip, dimmed. */
