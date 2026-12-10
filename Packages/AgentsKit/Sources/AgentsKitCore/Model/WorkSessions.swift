@@ -37,4 +37,9 @@ public enum WorkSessions {
     public static func workingWords(_ state: AgentState) -> String {
         state == .waitingOnUser ? "Needs you" : "Working"
     }
+
+    /// The same mark on a work item row (#8584, #8762): "Waits for you", the row's only yellow, or "Working".
+    public static func rowWords(_ state: AgentState) -> String {
+        state == .waitingOnUser ? "Waits for you" : "Working"
+    }
 }

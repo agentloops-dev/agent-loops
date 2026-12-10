@@ -248,6 +248,9 @@ struct WorkLookTests {
         #expect(WorkLook.narrows(WorkList.Filter(label: "bug")))
         let cleared = WorkLook.cleared(WorkList.Filter(state: .all, repo: "r", text: "x"))
         #expect(cleared == WorkList.Filter(state: .all))
+        // The window's project (#8762) is no filter: it does not narrow, and Clear keeps it.
+        #expect(!WorkLook.narrows(WorkList.Filter(project: "p1")))
+        #expect(WorkLook.cleared(WorkList.Filter(project: "p1", label: "bug")) == WorkList.Filter(project: "p1"))
     }
 
     @Test func avatarsWithNoImage() {
@@ -283,7 +286,7 @@ struct WorkLookTests {
     @Test func theFiltersThatAreSet() {
         #expect(WorkLook.setFilters(WorkList.Filter(state: .closed)) == nil)
         #expect(WorkLook.setFilters(WorkList.Filter(label: "bug", assignee: "alexec")) == "Label: bug · Assignee: alexec")
-        #expect(WorkLook.setFilters(WorkList.Filter(project: "p1", text: " ui "), project: "Agents") == "“ui” · Project: Agents")
+        #expect(WorkLook.setFilters(WorkList.Filter(project: "p1", text: " ui ")) == "“ui”")
         #expect(WorkLook.setFilters(WorkList.Filter(repo: "github:alexec/Agents")) == "Repo: alexec/Agents")
     }
 

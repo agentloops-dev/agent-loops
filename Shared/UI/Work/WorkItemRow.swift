@@ -1,11 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// A Work row in two lines (#4391, parts.md section 2), the same on the Mac and the Remote: the
-/// state icon, the title and its label chips, and at the trailing edge a pull request's checks
-/// and review, the comment count and the assignees; under it the number, the age and author, and
-/// what lineage knows. On a phone the title takes two lines, the chips wrap under it, the second
-/// line is shorter and the avatars go.
+/// A Work row, the same on the Mac and the Remote. Wide (the Mac, an iPad), the work item row of #8584 (#8762): a
+/// `PaperRow` at the reading size, with the forge glyph in its `forge.*` colour (a tag for a release), the title and the
+/// repo when the project has several; line 2 the facts and the cost; line 3 at most 3 label chips; on the right who
+/// waits ("Waits for you", the only yellow), the checks, the review word, the comments and at most 2 avatars. On a
+/// phone the title takes two lines, the chips wrap under it, the second line is shorter and the avatars go.
 struct WorkItemRow: View {
     let row: WorkList.Row
     /// The list shows more than one repo: the row says its own.
@@ -20,16 +20,25 @@ struct WorkItemRow: View {
     /// Opens a session's chat; nil leaves the mark as words.
     var openSession: ((UUID) -> Void)?
 
+    /// The most avatars a wide row shows (#8584).
+    static let rowAvatars = 2
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            WorkStateIcon(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)
-                .frame(width: 16)
-            if compact { stacked } else { wide }
+        Group {
+            if compact {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    WorkStateIcon(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)
+                        .frame(width: 16)
+                    stacked
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityWords)
+            } else {
+                wide
+            }
         }
-        .padding(.vertical, compact ? 4 : 3)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityWords)
         .accessibilityActions {
             if let session, let openSession {
                 Button("Open the session") { openSession(session.id) }
@@ -48,33 +57,83 @@ struct WorkItemRow: View {
 
     private var title: Text { Text.forgeTitle(row.title).fontWeight(.semibold) }
 
+    /// The title as words: a code span's text without its backticks.
+    private var plainTitle: String { ForgeMarkdown.titleParts(row.title).map(\.text).joined() }
+
+    /// A session waits on the person: the row says so first (#8583).
+    private var waits: Bool { session?.state == .waitingOnUser }
+
     private var wide: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                title.lineLimit(1).truncationMode(.tail).layoutPriority(1)
-                if latest { WorkReleaseChip.latest.fixedSize() }
-                #if os(macOS)
-                // The Remote's Work lists have no priority chip (#5690, tier).
-                WorkPriorityChip(priority: row.priority)
-                #endif
-                WorkOnHoldChip(onHold: row.onHold)
-                // As many chips as fit whole, the rest as "+2", so a narrow window never squeezes one.
-                ViewThatFits(in: .horizontal) {
-                    ForEach((0 ... WorkLook.rowChips).reversed(), id: \.self) { chips($0) }
-                }
-                Spacer(minLength: 8)
+        PaperRow(plainTitle, place: several ? WorkList.repoName(row.repo) : nil, detail: WorkLook.rowLine(row, compact: false),
+                 size: .reading, state: stateWords, startsWithState: waits, trailingWords: trailingWords) {
+            lead
+        } trailing: {
+            HStack(spacing: Paper.Space.s) {
                 sessionMark
                 trailing
-                WorkAvatarStack(logins: row.assignees, avatars: avatars)
+                WorkAvatarStack(logins: row.assignees, avatars: avatars, limit: Self.rowAvatars)
             }
-            HStack(spacing: 6) {
-                secondLine
-                Spacer(minLength: 8)
-                if several {
-                    Text(WorkList.repoName(row.repo)).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+        } footer: {
+            if hasChips {
+                HStack(spacing: 6) {
+                    if latest { WorkReleaseChip.latest.fixedSize() }
+                    #if os(macOS)
+                    // The Remote's Work lists have no priority chip (#5690, tier).
+                    WorkPriorityChip(priority: row.priority)
+                    #endif
+                    WorkOnHoldChip(onHold: row.onHold)
+                    // As many chips as fit whole, the rest as "+2", so a narrow window never squeezes one.
+                    ViewThatFits(in: .horizontal) {
+                        ForEach((0 ... WorkLook.rowChips).reversed(), id: \.self) { chips($0) }
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         }
+    }
+
+    /// The forge glyph in its colour; a release's tag (#8584).
+    @ViewBuilder
+    private var lead: some View {
+        if row.node.kind == "release" {
+            Image(icon: "tag").foregroundStyle(Paper.secondary).accessibilityHidden(true)
+        } else {
+            WorkStateIcon(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)
+        }
+    }
+
+    private var hasChips: Bool {
+        var has = latest || row.onHold || !labels.isEmpty
+        #if os(macOS)
+        has = has || row.priority != nil
+        #endif
+        return has
+    }
+
+    /// What VoiceOver says after the title: the state, or "Waits for you" first.
+    private var stateWords: String? {
+        if waits { return WorkSessions.rowWords(.waitingOnUser) }
+        return WorkLook.glyph(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)?
+            .accessibilityLabel ?? (row.node.kind == "release" ? "Release" : nil)
+    }
+
+    /// What VoiceOver says after line 2: the chips, the marks and the people.
+    private var trailingWords: String? {
+        var parts: [String?] = [latest ? WorkReleaseChip.latest.words : nil,
+                                row.onHold ? WorkPlan.onHoldWords.lowercased() : nil,
+                                labels.isEmpty ? nil : "labels " + labels.map(\.name).joined(separator: ", ")]
+        if waits {
+            parts.append(WorkLook.glyph(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)?
+                .accessibilityLabel)
+        } else {
+            parts.append(session.map { "session " + WorkSessions.rowWords($0.state).lowercased() })
+        }
+        parts.append(WorkLook.checks(row.checks)?.accessibilityLabel)
+        parts.append(WorkLook.reviewWord(row.review))
+        parts.append(row.comments > 0 ? "\(row.comments) comments" : nil)
+        parts.append(row.assignees.isEmpty ? nil : "assigned to " + row.assignees.joined(separator: ", "))
+        let words = parts.compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: ", ")
     }
 
     private func chips(_ limit: Int) -> some View {
@@ -119,7 +178,7 @@ struct WorkItemRow: View {
     }
 
     /// The session that works on the item now (#5453): the lead's dot, green while it works, the
-    /// attention colour when it needs you, and its word. In the row, which is one button, it
+    /// forge's yellow when it waits for you (the row's only yellow), and its words. In the row, which is one button, it
     /// takes the tap itself, as a label chip does.
     @ViewBuilder
     private var sessionMark: some View {
@@ -128,7 +187,7 @@ struct WorkItemRow: View {
             let mark = HStack(spacing: 4) {
                 Circle().fill(asks ? Paper.forgeWaiting : WorkLook.Tone.green.color).frame(width: 7, height: 7)
                     .accessibilityHidden(true)
-                Text(WorkSessions.workingWords(session.state)).lineLimit(1)
+                Text(compact ? WorkSessions.workingWords(session.state) : WorkSessions.rowWords(session.state)).lineLimit(1)
             }
             .appText(.fine)
             .foregroundStyle(asks ? Paper.forgeWaiting : .secondary)
@@ -148,7 +207,8 @@ struct WorkItemRow: View {
     private var trailing: some View {
         if let checks = WorkLook.checks(row.checks) { WorkChecksGlyph(checks: checks) }
         if let review = WorkLook.reviewWord(row.review) {
-            Text(review).appText(.fine).foregroundStyle(row.review == "changes_requested" ? WorkLook.Tone.red.color : .secondary)
+            Text(review).appText(.fine)
+                .foregroundStyle(row.review == "changes_requested" ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
         }
         comments
@@ -191,7 +251,8 @@ struct WorkChecksGlyph: View {
             switch checks {
             case .passing: Image(icon: "checkmark").foregroundStyle(WorkLook.Tone.green.color)
             case .failing: Image(icon: "xmark").foregroundStyle(WorkLook.Tone.red.color)
-            case .running: Image(icon: "circle.fill").imageScale(.small).foregroundStyle(Paper.forgeWaiting)
+            // The working ring (#8584): yellow is only for what waits for you.
+            case .running: Image(icon: "circle.dashed").foregroundStyle(Paper.secondary)
             }
         }
         .appText(.fine)

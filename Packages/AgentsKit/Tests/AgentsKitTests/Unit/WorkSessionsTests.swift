@@ -47,5 +47,7 @@ struct WorkSessionsTests {
         #expect(WorkSessions.itemLabel(Node(kind: "pr", ref: "gitlab:a/b!7")) == "P!7")
         #expect(WorkSessions.workingWords(.running) == "Working")
         #expect(WorkSessions.workingWords(.waitingOnUser) == "Needs you")
+        #expect(WorkSessions.rowWords(.waitingOnUser) == "Waits for you")
+        #expect(WorkSessions.rowWords(.running) == "Working")
     }
 }
