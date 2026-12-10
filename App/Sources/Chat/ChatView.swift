@@ -22,6 +22,8 @@ struct ChatView: View {
     /// folder's does (#1089).
     @Environment(\.windowHasInspector) private var hasInspector
     @Environment(WindowRequests.self) private var requests
+    /// The folder whose own window (a project's) this is (#1089); nil elsewhere.
+    @Environment(\.windowFolder) private var windowFolder
     /// Find in Chat is up over the chat (#1532).
     @State private var finding = false
     /// The Prompts list is up over the chat (#1658).
@@ -50,6 +52,11 @@ struct ChatView: View {
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
+
+    /// Find in Chat (#1532) is in the main window's chat and, on the approved design, in a
+    /// project's window (#8747); not in a session's own window, which shares the main
+    /// window's requests.
+    private var findsHere: Bool { popped == nil || (sharpenedOn && windowFolder != nil) }
 
     var body: some View {
         Group {
@@ -90,10 +97,12 @@ struct ChatView: View {
                                 // What is wrong with the session's place, one strip at a time (#5034).
                                 if !sharpenedOn { strips(for: agent) }
                                 actions(for: agent)
-                                if finding, popped == nil {
+                                if finding, findsHere {
                                     ChatFindBar(agentID: agent.id,
                                                 search: { [model] text in await model.find(text, in: agent.id) },
-                                                go: { [model] match in await model.reveal(match) },
+                                                go: { [model, popped] match in
+                                                    if let popped { await model.reveal(match, in: popped) } else { await model.reveal(match) }
+                                                },
                                                 close: { finding = false })
                                 }
                                 // What it works towards: the goal (#2742) and the plan
@@ -151,7 +160,7 @@ struct ChatView: View {
             jumpedToChat = false
         }
         .onChange(of: requests.wantsChatFind) {
-            guard requests.wantsChatFind, popped == nil else { return }
+            guard requests.wantsChatFind, findsHere else { return }
             requests.wantsChatFind = false
             finding = true
             // A match is a place in the chat.

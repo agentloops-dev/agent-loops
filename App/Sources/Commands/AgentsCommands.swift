@@ -126,6 +126,13 @@ struct AgentsCommands: Commands {
     private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
     private var keyTerminal: FolderTerminalFrame { folderWindow?.terminal ?? terminal }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
+    /// The chat Find in transcript searches: the main window's, or on the approved design
+    /// (`chat-sharpened`) a project's window's (#8747). Never a session's own window's.
+    private var findChat: Agent? {
+        guard popped == nil, workWindow == nil else { return nil }
+        if folderWindow != nil { return model.flags.isOn(.chatSharpened) ? sessionAgent : nil }
+        return model.selectedAgent
+    }
     private var panes: [SidebarPane] {
         meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
     }
@@ -329,10 +336,9 @@ struct AgentsCommands: Commands {
             // main window or on a host too old to find (#1748, #1867), so the key never moves
             // the focus to Find session. Find session keeps ⌥⌘F for one release; ⌘K finds
             // sessions now.
-            let find = ChatFindItem.of(
-                chatOpen: popped == nil && folderWindow == nil && model.selectedAgent != nil,
-                hostFinds: model.agent(model.selectedAgent?.id, has: Capability.agentsFind1))
-            Button("Find in transcript") { requests.wantsChatFind = true }
+            let find = ChatFindItem.of(chatOpen: findChat != nil,
+                                       hostFinds: model.agent(findChat?.id, has: Capability.agentsFind1))
+            Button("Find in transcript") { keyRequests.wantsChatFind = true }
                 .keyboardShortcut(MenuKeys.findInChat)
                 .disabled(!find.isEnabled)
                 .help(find == .needsUpdate ? UpdateWords.hostNeedsUpdate : "Find words in this chat's prompts and replies")
@@ -753,8 +759,8 @@ struct AgentsCommands: Commands {
         }
         let chatOpen = popped == nil && folderWindow == nil && model.selectedAgent != nil
         add("Find in transcript", MenuKeys.findInChat,
-            when: chatOpen && model.agent(model.selectedAgent?.id, has: Capability.agentsFind1)) {
-            requests.wantsChatFind = true
+            when: findChat != nil && model.agent(findChat?.id, has: Capability.agentsFind1)) {
+            keyRequests.wantsChatFind = true
         }
         add("Prompts", MenuKeys.prompts, when: chatOpen) { requests.wantsPrompts = true }
         add("Open file…", MenuKeys.openFile, when: model.selectedAgent != nil) { requests.showsFileSearch = true }

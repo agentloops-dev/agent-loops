@@ -922,12 +922,24 @@ private struct FolderWindowToolbar: ToolbarContent {
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
             .paperToolbarButton(isOn: window.terminal.isOpen)
-            if showsChat {
+            if showsChat, !sharpened {
                 SidebarToggle()
             }
         }
+        // On the approved design (#8747), in a narrow window these go to » first.
+        .visibilityPriority(sharpened ? .low : .automatic)
         .paperToolbarBackground()
+        // The inspector toggle last and kept in the bar, with the title, however narrow the
+        // window (#8586): a group of its own, never sent to ».
+        if showsChat, sharpened {
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
+        }
     }
+
+    /// The chat on the approved design (#8741), as `ChatView` reads it.
+    private var sharpened: Bool { model.flags.isOn(.chatSharpened) }
 }
 
 extension EnvironmentValues {
