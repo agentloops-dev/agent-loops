@@ -64,7 +64,7 @@ abbrev IgnoreAfterDelete.spec : Prop :=
 
 /-- `func SetupFailed(failed bool, wasFailed bool, sameStart bool) bool` (lifecycle.go:66) -/
 def SetupFailed (failed : Bool) (wasFailed : Bool) (sameStart : Bool) : GoM Bool := do
-  return failed && (!(wasFailed && sameStart))
+  return failed && ((!wasFailed) || (!sameStart))
 
 /-- The contract of `SetupFailed`. -/
 abbrev SetupFailed.spec : Prop :=

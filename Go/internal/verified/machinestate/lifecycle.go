@@ -64,7 +64,7 @@ func IgnoreAfterDelete(terminated, priorTerminated bool) bool {
 //
 //lean:ensures result == (failed && !(wasFailed && sameStart))
 func SetupFailed(failed, wasFailed, sameStart bool) bool {
-	return failed && !(wasFailed && sameStart)
+	return failed && (!wasFailed || !sameStart)
 }
 
 // SetupReady is the ready event in MachineStartup!Deliver.
