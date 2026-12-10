@@ -36,6 +36,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
+    /// At the accessibility text sizes the asker wraps, so nothing is cut off (#9232).
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -59,7 +61,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
     }
 
-    /// Today's look, on the Remote until the port epic of #8718.
+    /// Today's look, drawn nowhere since #9232; it goes in a later child of epic #9231.
     private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
@@ -215,7 +217,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                     Text(asker)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

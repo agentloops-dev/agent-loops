@@ -44,10 +44,10 @@ private struct GalleryEntryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
             Text(entry.state).appText(.supporting).foregroundStyle(Paper.secondary)
-            if let why = entry.notDrawn, entry.macSharpened == nil {
+            if let why = entry.notDrawn, entry.drawnSharpened == nil {
                 Text(why).appText(.fine).foregroundStyle(Paper.tertiary)
             }
-            if entry.hasView || entry.macSharpened != nil {
+            if entry.hasView || entry.drawnSharpened != nil {
                 lay { looks }
             }
         }
@@ -84,7 +84,7 @@ struct GalleryFrame: View {
     let look: GalleryLook
 
     var body: some View {
-        let sharp = entry.macSharpened
+        let sharp = entry.drawnSharpened
         (sharp?.view ?? entry.view)
             .padding(Paper.Space.m)
             .frame(width: sharp?.width ?? entry.width, height: sharp?.height ?? entry.height, alignment: .topLeading)

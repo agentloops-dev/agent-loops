@@ -170,7 +170,7 @@ struct GallerySnapshot {
     static let pixelTolerance = 0.001
 
     @MainActor static func draw(_ entry: GalleryEntry, look: GalleryLook) throws -> GallerySnapshot {
-        let sharp = entry.macSharpened
+        let sharp = entry.drawnSharpened
         let size = CGSize(width: sharp?.width ?? entry.width, height: sharp?.height ?? entry.height)
         let host = NSHostingView(rootView: GalleryFrame(entry: entry, look: look)
             .transaction { $0.disablesAnimations = true })
