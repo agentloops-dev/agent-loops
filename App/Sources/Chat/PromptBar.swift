@@ -1691,13 +1691,7 @@ struct PromptBar: View {
     /// What an agent can reach beyond its own folder, said in the pill itself; the name
     /// "Reach" is in its tooltip (#8969).
     private var reachTitle: String {
-        let folders = model.draftFolders.count
-        let servers = model.draftServers.count
-        if folders == 0 && servers == 0 { return "This folder" }
-        var parts: [String] = []
-        if folders > 0 { parts.append("\(folders + 1) folders") }
-        if servers > 0 { parts.append(servers == 1 ? "1 connector" : "\(servers) connectors") }
-        return parts.joined(separator: " · ")
+        ReachWords.pillTitle(folders: model.draftFolders.count, servers: model.draftServers.count)
     }
 
     /// Said in the runtime list, so a runtime that cannot be used says why there, and
@@ -1995,13 +1989,15 @@ extension PromptBar {
     }
 
     private var worktreeTitle: String {
-        switch model.draftWorktree {
-        case nil: "Folder"
+        let chosen: String? = switch model.draftWorktree {
+        case nil: nil
         // A named one's name is long and is not what the daemon calls it (#2659): the menu shows it.
         case .new, .named: "New worktree"
         case .existing(let root): root.lastPathComponent
         case .branch(let name): name
         }
+        // The folder's branch, not "Folder": the folder pill is the one choice of folder (#9175).
+        return ReachWords.worktreeTitle(chosen: chosen, folderBranch: model.draftWorktrees.folderPathBranch)
     }
 
     private func chooseRuntime(_ id: String) {

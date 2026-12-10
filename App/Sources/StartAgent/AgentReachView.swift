@@ -8,8 +8,9 @@ import SwiftUI
 struct AgentReachView: View {
     @Environment(\.dismiss) private var dismiss
     let cwd: URL?
-    @Binding var folders: [URL]
-    @Binding var servers: [MCPServer]
+    /// The session's folders and connectors, written back only by Done (#9175).
+    @Binding var reachedFolders: [URL]
+    @Binding var reachedServers: [MCPServer]
 
     /// The project's other folders on the session's machine, offered first by Add Folder… (#8757).
     var projectFolders: [URL] = []
@@ -17,6 +18,20 @@ struct AgentReachView: View {
     var machine = ""
     @State private var serverName = ""
     @State private var serverCommand = ""
+    /// The copies the sheet edits: Cancel leaves the session's as they were (#9175).
+    @State private var folders: [URL]
+    @State private var servers: [MCPServer]
+
+    init(cwd: URL?, folders: Binding<[URL]>, servers: Binding<[MCPServer]>,
+         projectFolders: [URL] = [], machine: String = "") {
+        self.cwd = cwd
+        _reachedFolders = folders
+        _reachedServers = servers
+        self.projectFolders = projectFolders
+        self.machine = machine
+        _folders = State(initialValue: folders.wrappedValue)
+        _servers = State(initialValue: servers.wrappedValue)
+    }
 
     /// The approved sheet (#8757, the #8589 wireframes, section 9): a regular sheet of 520: the folders it reaches on one card, Add Folder… with the
     /// project's other folders first, then its connectors with the line that adds one.
@@ -55,7 +70,7 @@ struct AgentReachView: View {
         } actions: {
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            Button("Done") { dismiss() }
+            Button("Done", action: done)
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)
         }
@@ -129,6 +144,14 @@ struct AgentReachView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard url != cwd, !folders.contains(url) else { return }
         folders.append(url)
+    }
+
+    /// Done keeps what the sheet shows, and a connector typed but not yet added.
+    private func done() {
+        if !serverName.isEmpty, !serverCommand.isEmpty { addServer() }
+        reachedFolders = folders
+        reachedServers = servers
+        dismiss()
     }
 
     private func addServer() {
