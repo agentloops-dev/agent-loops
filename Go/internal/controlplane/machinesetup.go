@@ -751,6 +751,11 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 			step.Warning && step.State == wire.MachineSetupStateDone) {
 			continue
 		}
+		if waitsOnChosen && signInWaits(*step) {
+			// Keep the cards until the host runs sign-in again after the earlier retry.
+			step.Retry = true
+			continue
+		}
 		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(*step),
 			step.ID != wire.MachineSetupStepIDUser || step.Hash != "")
 		if !reset {

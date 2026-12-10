@@ -130,10 +130,11 @@ Apply(c, r) ==
     ELSE Accepted(IF r.att # 0 THEN [c EXCEPT !.att[s] = a] ELSE c, r)
 
 \* storedSetup.retry. sel = "" is Try Again (the first failed step and every step after it).
-DoRetry(c, sel) ==
+DoRetry(c, sel, keepUpstreamSignIn) ==
     LET chosen == IF sel = "" THEN Order[Least({i \in 1..3 : c.st[Order[i]] = "failed"})] ELSE sel
         Touch(t) == IF sel = "" THEN Index[t] >= Index[chosen] ELSE t = chosen \/ WaitsOn(t, chosen)
-        Kept(t) == t = chosen /\ Fixed9006 /\ t = "signIn" /\ c.st[t] \in {"running", "needsYou"}
+        Kept(t) == (t = chosen \/ (keepUpstreamSignIn /\ sel # "")) /\
+                   Fixed9006 /\ t = "signIn" /\ c.st[t] \in {"running", "needsYou"}
         Wake(t) == t = chosen /\ c.next[t] # 0
     IN [c EXCEPT
           !.st = [t \in Steps |-> IF Touch(t) /\ ~Wake(t) /\ ~Kept(t) THEN "waiting" ELSE c.st[t]],
@@ -292,7 +293,7 @@ DeliverAnswerLost ==
 TryAgain ==
     /\ "TryAgain" \in Retries /\ retries < MaxRetries
     /\ AnyFailed(cp) /\ cp.st["join"] # "failed"  \* a join past its code is pendingjoin.go's
-    /\ cp' = DoRetry(cp, "")
+    /\ cp' = DoRetry(cp, "", FALSE)
     /\ pending' = [t \in Steps |-> pending[t] \/ t \in Touched(cp, "")]
     /\ retries' = retries + 1
     /\ UNCHANGED <<hSt, hAtt, hGot, runner, phase, joined, expired, online, queue,
@@ -300,7 +301,7 @@ TryAgain ==
 
 TargetedRetry(s) ==
     /\ s \in Retries /\ retries < MaxRetries
-    /\ cp' = DoRetry(cp, s)
+    /\ cp' = DoRetry(cp, s, FALSE)
     /\ pending' = [t \in Steps |-> pending[t] \/ t \in Touched(cp, s)]
     /\ retries' = retries + 1
     /\ UNCHANGED <<hSt, hAtt, hGot, runner, phase, joined, expired, online, queue,

@@ -548,6 +548,45 @@ func TestRetryOfSignInWhileItWaitsKeepsTheCards(t *testing.T) {
 	}
 }
 
+func TestEarlierRetryKeepsSignInCardsAndRunsInOrder(t *testing.T) {
+	t.Parallel()
+	for _, earlier := range []wire.MachineSetupStepID{wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects} {
+		t.Run(string(earlier), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			st := newStoredSetup(now)
+			id := wire.MachineSetupStepIDSignIn
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			say := func(step wire.MachineSetupStepID, state wire.MachineSetupState, detail string, attempt int64) {
+				t.Helper()
+				_, _, err := st.report(wire.MachineSetupReport{Step: step, State: state, Detail: &detail, Attempt: &attempt}, now)
+				must(t, err)
+			}
+			say(id, wire.MachineSetupStateRunning, "Looking for keys in Secrets: Claude", 1)
+			say(id, wire.MachineSetupStateNeedsYou, "Waiting for you: Claude", 1)
+			if !st.retry(earlier) || deref(st.retryNext()) != earlier {
+				t.Fatalf("expected %s to run first, got %v", earlier, st.retryNext())
+			}
+			say(id, wire.MachineSetupStateDone, "Old sign-in ended", 1)
+			for _, row := range st.wire(now, nil).Steps {
+				if row.ID == id && (row.State != wire.MachineSetupStateNeedsYou || deref(row.Detail) != "Waiting for you: Claude") {
+					t.Fatalf("sign-in cards disappeared during the earlier retry: %+v", row)
+				}
+			}
+			say(earlier, wire.MachineSetupStateRunning, "Trying again", 2)
+			say(earlier, wire.MachineSetupStateDone, "Finished", 2)
+			if deref(st.retryNext()) != id {
+				t.Fatalf("expected sign-in after %s, got %v", earlier, st.retryNext())
+			}
+			say(id, wire.MachineSetupStateRunning, "Looking for keys in Secrets: Codex", 2)
+			say(id, wire.MachineSetupStateNeedsYou, "Waiting for you: Codex", 2)
+			if step := st.step(id); step.Attempt != 2 || step.State != wire.MachineSetupStateNeedsYou || step.Detail != "Waiting for you: Codex" {
+				t.Fatalf("the new sign-in did not ask: %+v", step)
+			}
+		})
+	}
+}
+
 func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
