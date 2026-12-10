@@ -312,7 +312,7 @@ private struct WorkDeployCard: View {
         Label {
             Text(WorkDeploys.failedWords(failed)).appText(.fine).foregroundStyle(Paper.ink)
         } icon: {
-            Image(systemName: "xmark.circle").foregroundStyle(StateTint.failure.color ?? Paper.secondary)
+            Image(icon: "xmark.circle").foregroundStyle(StateTint.failure.color ?? Paper.secondary)
         }
         .padding(.top, 2)
         HStack(spacing: 8) {

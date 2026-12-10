@@ -340,7 +340,7 @@ struct DocsListPane: View {
             if list.flipped.contains(row.key) { list.flipped.remove(row.key) } else { list.flipped.insert(row.key) }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: open ? "chevron.down" : "chevron.right")
+                Image(icon: open ? "chevron.down" : "chevron.right")
                     .appText(.fine)
                     .foregroundStyle(Paper.tertiary)
                     .frame(width: 12)
