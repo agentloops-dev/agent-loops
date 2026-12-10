@@ -18,7 +18,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	cpstore "github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -31,7 +30,6 @@ import (
 const testCodeLife = 24 * time.Hour
 
 func TestAPageThroughThisHost(t *testing.T) {
-	flaky.UnderLoad(t, "#9065")
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(context.Background())
