@@ -196,7 +196,7 @@ extension SectionRail.Section {
     }
 }
 
-/// The list's top line (#8564): the section's name, + and the menu (…). In Machines, + opens
+/// The list's top line (#8564): the section's name and +. In Machines, + opens
 /// Settings ▸ Machines; in every other section it is New Session.
 struct SectionListTop: View {
     @Environment(AppModel.self) private var model
@@ -221,17 +221,6 @@ struct SectionListTop: View {
                     window.requests.focusPrompt()
                 }
             }
-            Menu {
-                Button(ProjectSettingsWords.menuItem) { window.requests.projectSettings = .general }
-            } label: {
-                Image(icon: "ellipsis")
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .paperIconButton()
-            .help("More")
-            .accessibilityLabel("More")
         }
         .padding(.leading, Paper.Space.m)
         .padding(.trailing, Paper.Space.s)
@@ -291,26 +280,32 @@ struct SectionSearchField: View {
     }
 }
 
-/// The list's foot line (#8564): "shop · 2 folders · 40 sessions".
+/// The list's foot line (#8564): "shop · 2 folders · 40 sessions", and the Project Settings cog
+/// as with the rail off (#9178), not a one-item menu named More at the top.
 struct SectionListFoot: View {
     @Environment(AppModel.self) private var model
+    let window: FolderWindowState
     let folders: [DaemonAPI.FolderSummary]
 
     var body: some View {
         HStack(spacing: Paper.Space.s) {
-            Image(icon: "desktopcomputer")
-                .foregroundStyle(Paper.tertiary)
-            Text(SectionRail.foot(project: project, folders: folders.count, sessions: sessions))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(spacing: Paper.Space.s) {
+                Image(icon: "desktopcomputer")
+                    .foregroundStyle(Paper.tertiary)
+                Text(SectionRail.foot(project: project, folders: folders.count, sessions: sessions))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .appText(.fine)
+            .foregroundStyle(Paper.secondary)
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
+            ProjectSettingsCog(window: window)
         }
-        .appText(.fine)
-        .foregroundStyle(Paper.secondary)
-        .padding(.horizontal, Paper.Space.m)
-        .padding(.vertical, Paper.Space.s)
+        .padding(.leading, Paper.Space.m)
+        .padding(.trailing, Paper.Space.s)
+        .padding(.vertical, Paper.Space.xs)
         .overlay(alignment: .top) { Divider() }
-        .accessibilityElement(children: .combine)
     }
 
     private var project: String {
