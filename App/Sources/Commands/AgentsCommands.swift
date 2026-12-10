@@ -175,7 +175,7 @@ struct AgentsCommands: Commands {
         CommandGroup(after: .appSettings) {
             Button(DragonCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
             // Add Machine… (#8734): Settings ▸ Machines, the same in every window.
-            Button(ProjectMenus.addMachine) { model.settingsPaneAsked = model.addMachinePane; openSettings() }
+            Button(ProjectMenus.addMachine) { model.settingsPaneAsked = .yourMachines; openSettings() }
         }
 
         CommandGroup(replacing: .newItem) {
@@ -242,15 +242,13 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(",", modifiers: [.command, .option])
                 .disabled(keyFolder == nil)
                 .needsProject(needsProject)
-            // The key window's folder (#8754, the #8585 spec), with the `settings-sharpened` flag on.
-            if model.flags.isOn(.settingsSharpened) {
-                Button(ProjectSettingsWords.folderMenuItem) {
-                    if let keyFolder { keyRequests.folderSettings = FolderSettingsAsk(folder: keyFolder.key) }
-                }
-                .keyboardShortcut(",", modifiers: [.command, .option, .control])
-                .disabled(keyFolder == nil)
-                .needsProject(needsProject)
+            // The key window's folder (#8754, the #8585 spec).
+            Button(ProjectSettingsWords.folderMenuItem) {
+                if let keyFolder { keyRequests.folderSettings = FolderSettingsAsk(folder: keyFolder.key) }
             }
+            .keyboardShortcut(",", modifiers: [.command, .option, .control])
+            .disabled(keyFolder == nil)
+            .needsProject(needsProject)
         }
 
         // A Markdown page's text (#1419), as Safari and Preview have it. ⌘0 is Actual
@@ -586,10 +584,10 @@ struct AgentsCommands: Commands {
         }
     }
 
-    /// File ▸ New Session in Background (⇧⌘N): with `settings-sharpened` on, in the key
-    /// window's project (#8757); its folder pill picks only that project's folders.
+    /// File ▸ New Session in Background (⇧⌘N): in the key window's project (#8757); its folder
+    /// pill picks only that project's folders.
     private func newBackgroundSession() {
-        if model.flags.isOn(.settingsSharpened), let project = folderWindow?.project {
+        if let project = folderWindow?.project {
             model.backgroundStartProject = project
         }
         openWindow(id: BackgroundStartScene.id)
@@ -794,7 +792,7 @@ struct AgentsCommands: Commands {
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
-        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = model.addMachinePane; openSettings() }
+        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = .yourMachines; openSettings() }
         add("Add folder…", MenuKeys.addFolder) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add(FirstBuild.newAppItem, keywords: ["Let's build your idea", "first build"],

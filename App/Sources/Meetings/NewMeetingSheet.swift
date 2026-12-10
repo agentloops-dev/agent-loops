@@ -26,24 +26,21 @@ struct NewMeetingSheet: View {
     /// The last Start Listening failed: the sheet note says why; the choices stay (#8759).
     @State private var failure: String?
 
-    /// One project's window (#8759).
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
-
-    /// The window's project, with the flag on.
+    /// The window's project (#8759).
     private var project: ProjectWindowKey? {
-        guard sharpened, let windowFolder else { return nil }
+        guard let windowFolder else { return nil }
         return model.projectWindowKey(of: windowFolder)
     }
 
-    /// This Mac's folders: the listening is this Mac's. In a project's window with the flag on,
-    /// only that project's (#8759).
+    /// This Mac's folders: the listening is this Mac's. In a project's window, only
+    /// that project's (#8759).
     private var folders: [DaemonAPI.FolderSummary] {
         let mac = model.liveFolders.filter { $0.key.host == .mac }
         guard let project else { return mac }
         return mac.filter(project.holds)
     }
 
-    /// "New meeting in shop", or "Start a meeting" with the flag off.
+    /// "New meeting in shop", or "Start a meeting" with no project.
     private var title: String {
         guard let project else { return "Start a meeting" }
         let main = model.liveFolders.first(where: project.holds)
@@ -59,14 +56,10 @@ struct NewMeetingSheet: View {
         folders.first { $0.key == chosenFolder }?.key.folder
     }
 
-    var body: some View {
-        if sharpened { sharpenedBody } else { todayBody }
-    }
-
-    /// The flag on (#8759, the #8589 wireframes, section 10): the project's folders, the hints as
+    /// The approved sheet (#8759, the #8589 wireframes, section 10): the project's folders, the hints as
     /// field notes, no call app as a warning on its field, a failed start as the sheet note with
     /// Try Again, and Starting… on the primary while it starts.
-    private var sharpenedBody: some View {
+    var body: some View {
         PaperSheet(title: title, note: .failure(ifAny: failure.map(MeetingLines.startFailed)),
                    busy: model.meetings.isStarting) {
             field("Title") {
@@ -139,47 +132,6 @@ struct NewMeetingSheet: View {
         }
     }
 
-    private var todayBody: some View {
-        PaperSheet(title: "Start a meeting") {
-            field("Title") {
-                TextField("Meeting", text: Binding(get: { titleWords }, set: editTitle), prompt: Text("Meeting"))
-                    .textFieldStyle(.roundedBorder)
-                if let calendarHint { hint(calendarHint) }
-            }
-            field("Folder") {
-                Picker("Folder", selection: $chosenFolder) {
-                    ForEach(folders, id: \.key) { summary in
-                        Text(summary.name).tag(Optional(summary.key))
-                    }
-                }
-                .labelsHidden()
-                hint("The agent keeps the notes, and files the action items in this folder's forge.")
-            }
-            field("Listen to") {
-                listenToggles
-                if callApps.isEmpty {
-                    hint("No call app is open. Open Zoom, Teams or FaceTime first to hear the others on the call.")
-                }
-            }
-            runtimeField
-            Text(MeetingLines.sheetNote)
-                .appText(.fine)
-                .foregroundStyle(Paper.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-        } actions: {
-            Button("Cancel") { dismiss() }
-                .buttonStyle(.paper)
-                .keyboardShortcut(.cancelAction)
-            Button(MeetingLines.startButton) { start() }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(folderURL == nil || sources.isEmpty || model.meetings.isStarting)
-        }
-        .frame(width: Paper.SheetWidth.regular)
-        .task { await opened() }
-        .task { await readCalendar() }
-    }
-
     private func opened() async {
         chosenFolder = folder.flatMap { key in folders.contains { $0.key == key } ? key : nil } ?? folders.first?.key
         callApps = MeetingDesk.runningCallApps()
@@ -209,13 +161,6 @@ struct NewMeetingSheet: View {
                 .foregroundStyle(Paper.secondary)
             content()
         }
-    }
-
-    private func hint(_ words: String) -> some View {
-        Text(words)
-            .appText(.fine)
-            .foregroundStyle(Paper.tertiary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func start() {

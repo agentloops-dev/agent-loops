@@ -21,24 +21,11 @@ enum ControlPage: Hashable {
 struct ControlSettingsView: View {
     let control: ControlSettingsModel
     let page: ControlPage
-    /// With the `settings-sharpened` flag on (#8752): the pane head names the page, so it has no
-    /// line of its own, and warm pools are a pane of their own, not on each provider's card.
-    var sharpened = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                // Where the page is in the rail (#1759, #2157): Machines, or Control plane.
-                if !sharpened {
-                    HStack(spacing: 6) {
-                        Text(page == .autoDetect ? SettingsScope.machines.title : SettingsScope.controlPlane.title)
-                            .appText(.reading).fontWeight(.semibold)
-                        Text("›").foregroundStyle(.secondary)
-                        Text(page.title).appText(.reading).foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                }
+                // The pane head names the page (#8752); warm pools are a pane of their own.
                 if !control.isReachable {
                     // A condition of the pane: a banner, neutral (#4737).
                     PaneBanner(tone: .neutral, symbol: "wifi.slash",
@@ -49,7 +36,7 @@ struct ControlSettingsView: View {
                 switch page {
                 case .overview: ControlOverviewPage(control: control)
                 case .autoDetect: FolderDetectionCard(control: control)
-                case .providers: ControlProvidersPage(control: control, showsPools: !sharpened)
+                case .providers: ControlProvidersPage(control: control)
                 case .clients: ControlClientsPage(control: control)
                 }
                 if let problem = control.problem {

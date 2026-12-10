@@ -238,8 +238,7 @@ struct PromptBar: View {
                            servers: Binding(get: { model.draftServers },
                                             set: { model.draftServers = $0 }),
                            projectFolders: reachProjectFolders,
-                           machine: model.hosts.label(folderHost),
-                           sharpened: model.flags.isOn(.settingsSharpened))
+                           machine: model.hosts.label(folderHost))
                 .paperSheet()
         }
         // Voice mode listens with its own dictation (#2445).

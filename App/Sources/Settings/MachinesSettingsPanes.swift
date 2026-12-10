@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-// Settings ▸ Machines with the `settings-sharpened` flag on (#8752, epic #8750; the #8585 spec,
+// Settings ▸ Machines (#8752, epic #8750; the #8585 spec,
 // section 6): Machines lists your machines, with Add Machine… in the pane head and how Auto
 // picks a machine; Warm pools lists every provider's pools. The machine pages stay in each
 // project window's Machines section (#8584): here you add and remove machines.
@@ -113,10 +113,4 @@ enum WarmPoolsWords {
     static let offDetail = "This control plane does not keep warm pools. A newer one does."
     static let noMakerTitle = "No provider makes machines"
     static let noMakerDetail = "A warm pool keeps machines ready on a provider that makes them. Add one in Providers."
-}
-
-extension AppModel {
-    /// The Settings pane that Add Machine… opens (#8734): Machines ▸ Machines with the
-    /// `settings-sharpened` flag on (#8752), else This Mac, whose list has Add Machine.
-    var addMachinePane: SettingsPane { flags.isOn(.settingsSharpened) ? .yourMachines : .machines }
 }
