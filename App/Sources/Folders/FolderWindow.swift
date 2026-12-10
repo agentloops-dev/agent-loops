@@ -347,6 +347,7 @@ struct FolderWindowColumns: View {
     @State private var inspectorOver = false
     /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
     @State private var startInNarrow = false
+    private var chatAgent: Agent? { chat.flatMap { model.work.agent($0.id) } }
 
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
@@ -389,6 +390,7 @@ struct FolderWindowColumns: View {
         #endif
         // The folder last used, for New Session (#8736).
         .onChange(of: window.pick, initial: true) { _, pick in
+            window.requests.showsFileSearch = false
             switch pick {
             case .session(let id): if let agent = model.work.agent(id) {
                 window.lastFolder = FolderKey(host: agent.host, folder: agent.folderPath)
@@ -520,10 +522,50 @@ struct FolderWindowColumns: View {
                 }
             }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
+            .overlay { fileSearch }
+            .overlay { commandMenu }
             .toolbar {
                 FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
-                                     agent: chat.flatMap { model.work.agent($0.id) })
+                                     agent: chatAgent)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var fileSearch: some View {
+        if window.requests.showsFileSearch, let agent = chatAgent {
+            FileSearch(place: agent.cwd.lastPathComponent,
+                       search: { await model.findFiles($0, for: agent.id) },
+                       choose: { file in
+                           window.requests.showsFileSearch = false
+                           let state = window.states.state(for: agent.id)
+                           state.folder = file.url.deletingLastPathComponent()
+                           state.openFile = file.url
+                           state.openLine = nil
+                           window.frame.pane = .files
+                           if !window.frame.isOpen { window.frame.open() }
+                       },
+                       dismiss: { window.requests.showsFileSearch = false })
+            .id(agent.id)
+        }
+    }
+
+    @ViewBuilder
+    private var commandMenu: some View {
+        if let actions = window.requests.commandMenu {
+            CommandMenuView(items: CommandMenuItems.items(model, actions: actions,
+                                                          here: model.newSessionFolder(in: window)),
+                            repos: CommandMenuItems.repos(model),
+                            choose: { item in
+                                window.requests.commandMenu = nil
+                                if let action = actions.first(where: { $0.item.id == item.id }) {
+                                    action.perform()
+                                } else {
+                                    CommandMenuItems.open(item, model)
+                                }
+                            },
+                            dismiss: { window.requests.commandMenu = nil })
+                .task { await model.userScope.readMenuFiles(model) }
         }
     }
 
@@ -891,6 +933,7 @@ private struct FolderNewSessionButton: View {
 private struct FolderWindowToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
@@ -899,6 +942,20 @@ private struct FolderWindowToolbar: ToolbarContent {
     let agent: Agent?
 
     var body: some ToolbarContent {
+        if meetingModeOn, let agent, model.meetings.meeting(for: agent.id) != nil {
+            ToolbarItem {
+                Picker(MeetingSwitchWords.help, selection: Binding(
+                    get: { model.meetings.showsChat.contains(agent.id) },
+                    set: { model.meetings.setShowsChat($0, for: agent.id) })) {
+                    Text(MeetingSwitchWords.transcript).tag(false)
+                    Text(MeetingSwitchWords.chat).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(MeetingSwitchWords.help)
+            }
+        }
         // Words, not an icon: it keeps the system's look when the icon buttons are sharpened.
         ToolbarItemGroup {
             // A project's window counts only its project (#8731): no other project's sessions.
