@@ -101,16 +101,20 @@ enum BackgroundPaneWords {
     /// The second line: "pnpm dev · 12:04", "Failed: exit 1 · 0:37", "Stopping…".
     static func detail(_ item: BackgroundItem, now: Date = Date()) -> String {
         if item.isStopping { return "Stopping…" }
-        let what = item.detail.flatMap { $0 == item.name ? nil : $0 }
-        var parts: [String] = []
-        if item.state == .failed {
-            parts.append(item.summary.map { "Failed: \($0)" } ?? "Failed")
-        } else if let ended = BackgroundWords.ended(item) {
-            parts.append(ended)
-        }
-        if parts.isEmpty, let what { parts.append(what) }
-        parts.append(BackgroundWords.age(item, now: now))
-        return parts.joined(separator: " · ")
+        return ([lead(item)].compactMap { $0 } + [BackgroundWords.age(item, now: now)]).joined(separator: " · ")
+    }
+
+    /// The second line without its age: how it ended, or the command.
+    static func lead(_ item: BackgroundItem) -> String? {
+        if item.state == .failed { return item.summary.map { "Failed: \($0)" } ?? "Failed" }
+        if let ended = BackgroundWords.ended(item) { return ended }
+        return item.detail.flatMap { $0 == item.name ? nil : $0 }
+    }
+
+    /// When the age on the second line counts up on its own: while it runs, and not once
+    /// it is stopping or has ended (#9204).
+    static func clockStart(_ item: BackgroundItem) -> Date? {
+        item.isRunning && !item.isStopping && item.endedAt == nil ? item.startedAt : nil
     }
 }
 
@@ -122,13 +126,15 @@ private struct BackgroundPaperRow: View {
     let actions: BackgroundActions
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            PaperRow(item.name, detail: BackgroundPaneWords.detail(item, now: context.date),
-                     state: item.isRunning ? "running" : BackgroundWords.ended(item)) {
-                lead
-            } trailing: {
-                buttons
-            }
+        // A running row's age is a self-drawn clock, and a finished row's is fixed: no timer
+        // for each row, so a row costs nothing between changes, shown or hidden (#9204).
+        let since = BackgroundPaneWords.clockStart(item)
+        PaperRow(item.name,
+                 detail: since == nil ? BackgroundPaneWords.detail(item) : BackgroundPaneWords.lead(item) ?? "",
+                 state: item.isRunning ? "running" : BackgroundWords.ended(item), detailSince: since) {
+            lead
+        } trailing: {
+            buttons
         }
         .help(item.command ?? "\(BackgroundWords.noun(item)): \(item.name)")
         .accessibilityElement(children: .ignore)

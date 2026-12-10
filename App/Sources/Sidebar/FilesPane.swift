@@ -299,45 +299,51 @@ struct FilesPane: View {
                 InspectorFailed(what: "Could not read this folder.", why: problem) { reloadListing(of: root) }
                 Spacer()
             }
-        } else if reads.listings[Self.key(root)] != nil,
-                  reads.lines(root: root, expanded: state.expanded).isEmpty {
-            ContentUnavailableView(InspectorWords.folderEmpty, icon: SidebarPane.files.symbol,
-                                   description: Text("Files the agent makes here appear as soon as they are written."))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if reads.listings[Self.key(root)] != nil {
+            // The tree flattened once for each body, not once to ask if it is empty and again to draw it (#9204).
             let lines = reads.lines(root: root, expanded: state.expanded)
-            ScrollViewReader { reader in
-                List {
-                    ForEach(lines) { line in
-                        switch line {
-                        case .entry(let entry, let depth):
-                            row(entry, depth: depth)
-                        case .note(_, let words, let depth):
-                            Text(words)
-                                .appText(.fine)
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, indent(depth))
-                        case .problem(let folder, let words, let depth):
-                            HStack(spacing: 8) {
-                                Text(words)
-                                    .appText(.fine)
-                                    .foregroundStyle(.secondary)
-                                Button("Retry") { reloadListing(of: folder) }
-                                    .appText(.fine)
-                                    .buttonStyle(.paper)
-                            }
-                            .padding(.leading, indent(depth))
-                        }
-                    }
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                .onAppear { bringMarkedIntoView(lines, reader) }
-                .onChange(of: lines.map(\.id)) { bringMarkedIntoView(lines, reader) }
-                .onChange(of: state.place.toScroll) { bringMarkedIntoView(lines, reader) }
+            if lines.isEmpty {
+                ContentUnavailableView(InspectorWords.folderEmpty, icon: SidebarPane.files.symbol,
+                                       description: Text("Files the agent makes here appear as soon as they are written."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                listing(lines)
             }
         } else {
             InspectorLoading()
+        }
+    }
+
+    private func listing(_ lines: [FileTree.Line]) -> some View {
+        ScrollViewReader { reader in
+            List {
+                ForEach(lines) { line in
+                    switch line {
+                    case .entry(let entry, let depth):
+                        row(entry, depth: depth)
+                    case .note(_, let words, let depth):
+                        Text(words)
+                            .appText(.fine)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, indent(depth))
+                    case .problem(let folder, let words, let depth):
+                        HStack(spacing: 8) {
+                            Text(words)
+                                .appText(.fine)
+                                .foregroundStyle(.secondary)
+                            Button("Retry") { reloadListing(of: folder) }
+                                .appText(.fine)
+                                .buttonStyle(.paper)
+                        }
+                        .padding(.leading, indent(depth))
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .onAppear { bringMarkedIntoView(lines, reader) }
+            .onChange(of: lines.map(\.id)) { bringMarkedIntoView(lines, reader) }
+            .onChange(of: state.place.toScroll) { bringMarkedIntoView(lines, reader) }
         }
     }
 
