@@ -281,11 +281,13 @@ struct SidebarToggle: View {
         } label: {
             Image(toolbarIcon: "sidebar.trailing")
         }
-        .disabled(!fits && !frame.isOpen)
+        // Too narrow for it, the inspector is not drawn, so the button is off and shows off
+        // (#9205); one left open comes back when the window is wide enough again.
+        .disabled(!fits)
         .help(fits
               ? (frame.isOpen ? InspectorWords.hide : InspectorWords.show)
                 + " (\(MenuKeys.inspector.glyphs))"
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
-        .paperToolbarButton(isOn: frame.isOpen)
+        .paperToolbarButton(isOn: fits && frame.isOpen)
     }
 }
