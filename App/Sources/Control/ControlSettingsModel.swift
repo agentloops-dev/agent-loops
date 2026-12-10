@@ -36,6 +36,9 @@ final class ControlSettingsModel {
     private(set) var poolProjectNames: [String: String] = [:]
     /// False on a control plane before warm pools: the section is not drawn.
     private(set) var poolsHere = true
+    /// True while the last `pool/list` failed (#9172): Warm pools says it cannot reach the
+    /// control plane, above what it last listed.
+    private(set) var poolsUnreachable = false
     /// Each provider's price an hour by size, from its New Machine form, for a pool's cost.
     private(set) var poolPrices: [ProviderID: [String: Double]] = [:]
     /// Said when an action was refused, in the words the control plane used.
@@ -191,9 +194,17 @@ final class ControlSettingsModel {
         await perform(DaemonAPI.Method.providersMakeDefault, DaemonAPI.ProviderRequest(id: provider))
     }
 
-    /// Ask every provider for its workspaces now (FR-004: when a page that shows them opens).
+    /// When every provider was last asked for its workspaces (#9172).
+    private var listedAllAgainAt: Date?
+
+    /// Ask every provider for its workspaces now (FR-004: when a page that shows them opens),
+    /// or one provider (List Again). Asking every provider is skipped while the last such ask
+    /// is newer than 30 s (#9172), so switching panes does not ask each provider again.
     func listMachinesAgain(_ provider: ProviderID? = nil) async {
-        _ = try? await client.call(DaemonAPI.Method.providersRefresh, DaemonAPI.ProviderRequest(id: provider))
+        if provider == nil, !SettingsReads.providersRefreshDue(last: listedAllAgainAt, now: Date()) { return }
+        guard (try? await client.call(DaemonAPI.Method.providersRefresh, DaemonAPI.ProviderRequest(id: provider))) != nil,
+              provider == nil else { return }
+        listedAllAgainAt = Date()
     }
 
     /// Adds a provider; nil once it is added, or why not, in the control plane's words.
@@ -567,13 +578,15 @@ final class ControlSettingsModel {
             let listed = try await client.call(DaemonAPI.Method.poolList, DaemonAPI.Empty(),
                                                returning: DaemonAPI.WarmPools.self).pools
             let readAt = Date()
-            if listed.contains(where: { $0.projects?.isEmpty == false }),
+            // projects/list is costly (#9172): read it again only for a project not named yet.
+            if SettingsReads.poolProjectNamesNeeded(listed, known: poolProjectNames),
                let projects = try? await client.call(DaemonAPI.Method.projectsList, returning: DaemonAPI.ProjectList.self) {
-                poolProjectNames = Dictionary(uniqueKeysWithValues: projects.projects.map { ($0.id, $0.name) })
+                poolProjectNames.merge(projects.projects.map { ($0.id, $0.name) }) { $1 }
             }
             pools = listed
             poolsReadAt = readAt
             poolsHere = true
+            poolsUnreachable = false
             for provider in Set(pools.map(\.provider)) where poolPrices[provider] == nil {
                 guard case .success(let options) = await providerOptions(provider) else { continue }
                 var prices: [String: Double] = [:]
@@ -584,7 +597,16 @@ final class ControlSettingsModel {
             }
         } catch let error as JSONRPCError where error.isMethodNotFound {
             poolsHere = false
-        } catch {}
+            poolsUnreachable = false
+        } catch {
+            poolsUnreachable = true
+        }
+    }
+
+    /// Retry on Warm pools: connect again, then list the providers and the pools.
+    func retryPools() async {
+        await refresh()
+        await loadPools()
     }
 
     /// Save on a warm pool's form: nil once it is kept, or why not, in the control plane's words.

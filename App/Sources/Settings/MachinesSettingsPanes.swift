@@ -74,18 +74,32 @@ enum YourMachinesWords {
 }
 
 /// Settings ▸ Machines ▸ Warm pools: each provider that makes machines, with its pools (#5366),
-/// which were under its card in Providers. Read again every 30 s while the pane is open.
+/// which were under its card in Providers. Read again every 30 s while the pane is open; this
+/// pane runs the only loop (#9172). Until the first read it shows a placeholder; when the
+/// control plane cannot be reached, the same banner and Retry as Providers, above what it
+/// last listed.
 struct WarmPoolsPane: View {
     let control: ControlSettingsModel
 
     private var makers: [DaemonAPI.ProviderSummary] { control.providers.filter { $0.capabilities.contains("create") } }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
+            if control.poolsUnreachable {
+                ControlUnreachableBanner(control: control) { await control.retryPools() }
+                    .frame(maxWidth: SettingsWindow.sharpenedColumn, alignment: .leading)
+                    .padding([.horizontal, .top], Paper.Space.xl)
+            }
             if !control.poolsHere {
                 ContentUnavailableView(WarmPoolsWords.offTitle, icon: "square.stack.3d.up",
                                        description: Text(WarmPoolsWords.offDetail))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if control.poolsReadAt == nil {
+                // Not read yet: never "no provider" before the control plane said so.
+                if !control.poolsUnreachable {
+                    ProgressView().controlSize(.small)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if makers.isEmpty {
                 ContentUnavailableView(WarmPoolsWords.noMakerTitle, icon: "square.stack.3d.up",
                                        description: Text(WarmPoolsWords.noMakerDetail))

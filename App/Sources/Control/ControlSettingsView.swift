@@ -27,11 +27,7 @@ struct ControlSettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // The pane head names the page (#8752); warm pools are a pane of their own.
                 if !control.isReachable {
-                    // A condition of the pane: a banner, neutral (#4737).
-                    PaneBanner(tone: .neutral, symbol: "wifi.slash",
-                               "Cannot reach the control plane at \(control.whereItIs). What it last said is shown.") {
-                        Button("Retry") { Task { await control.refresh() } }
-                    }
+                    ControlUnreachableBanner(control: control) { await control.refresh() }
                 }
                 switch page {
                 case .overview: ControlOverviewPage(control: control)
@@ -50,6 +46,20 @@ struct ControlSettingsView: View {
 }
 
 // MARK: - The pieces every page uses
+
+/// The control plane cannot be reached: a condition of the pane, a neutral banner (#4737),
+/// with Retry. Providers and Warm pools say it in the same words (#9172).
+struct ControlUnreachableBanner: View {
+    let control: ControlSettingsModel
+    let retry: () async -> Void
+
+    var body: some View {
+        PaneBanner(tone: .neutral, symbol: "wifi.slash",
+                   "Cannot reach the control plane at \(control.whereItIs). What it last said is shown.") {
+            Button("Retry") { Task { await retry() } }
+        }
+    }
+}
 
 /// A raised card of rows with a rule between them, as frames D–F draw each list.
 struct ControlCard<Content: View>: View {
