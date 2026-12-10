@@ -24,19 +24,53 @@ extension AppModel {
         }
     }
 
-    /// Every folder's worktrees on a machine, for its page (#790, #3627). Sizes the
-    /// daemon has not measured yet come later, on `worktrees/sized`.
+    /// Every folder's worktrees on a machine, for its page (#790, #3627), or only
+    /// `project`'s, for a project window's page (#9171). Sizes the daemon has not measured
+    /// yet come later, on `worktrees/sized`. A page that asks while the same read is in
+    /// flight waits on it; `fresh` (after a change) starts a new one.
     @discardableResult
-    func loadWorktrees(on host: MachineRef = .mac) async -> String? {
+    func loadWorktrees(on host: MachineRef = .mac, project: String? = nil, fresh: Bool = false) async -> String? {
+        let key = WorktreeReadKey(host: host, project: project)
+        if !fresh, let running = worktreeReads[key] { return await running.task.value }
+        worktreeReadsStarted += 1
+        let number = worktreeReadsStarted
+        let task = Task { await self.readWorktrees(key, number: number) }
+        worktreeReads[key] = WorktreeRead(number: number, task: task)
+        let problem = await task.value
+        if worktreeReads[key]?.number == number { worktreeReads[key] = nil }
+        return problem
+    }
+
+    /// The worktrees of a folder's project read again after a change to one of them.
+    func reloadWorktrees(of folder: URL, on host: MachineRef) async {
+        await loadWorktrees(on: host, project: projectOfFolder(folder, on: host), fresh: true)
+    }
+
+    private func readWorktrees(_ key: WorktreeReadKey, number: Int) async -> String? {
         do {
-            let listed = try await worktreeClient(host).call(DaemonAPI.Method.worktreesAll, DaemonAPI.Empty(),
-                                                            returning: [DaemonAPI.FolderWorktrees].self)
-            guard !Task.isCancelled else { return nil }
-            work.replaceWorktrees(listed, from: host)
+            let listed = try await worktreeClient(key.host).call(DaemonAPI.Method.worktreesAll,
+                                                                 DaemonAPI.WorktreesAllRequest(project: key.project),
+                                                                 returning: [DaemonAPI.FolderWorktrees].self)
+            guard number > worktreeReadsApplied[key, default: 0] else { return nil }
+            worktreeReadsApplied[key] = number
+            guard let project = key.project else {
+                work.replaceWorktrees(listed, from: key.host)
+                return nil
+            }
+            // The other projects' folders were not read: they stay as the last read had them.
+            work.replaceWorktrees(listed, from: key.host) { [self] in projectOfFolder($0, on: key.host) != project }
             return nil
         } catch {
-            return Task.isCancelled ? nil : describe(error)
+            return describe(error)
         }
+    }
+
+    /// The project a folder on `host` is in, as its summary says; nil when it names none.
+    func projectOfFolder(_ folder: URL, on host: MachineRef) -> String? {
+        let path = folder.standardizedFileURL.path
+        guard let project = liveFolders.first(where: { $0.host == host && $0.key.folder.standardizedFileURL.path == path })?.project,
+              !project.isEmpty else { return nil }
+        return project
     }
 
     /// The machine a worktree is on: this Mac's own host for This Mac (#1496), else the machine's.
@@ -59,10 +93,13 @@ extension AppModel {
 
     /// Remove the worktrees Clean Up… ticked (#8756), one at a time, then list them again
     /// once. The daemon checks each again and refuses one that would lose work the sheet did
-    /// not show (#9141). Returns what stopped one, or nil when all went.
-    func removeWorktrees(_ worktrees: [DaemonAPI.WorktreeSummary], in folder: URL, on host: MachineRef) async -> String? {
-        defer { Task { await loadWorktrees(on: host) } }
-        for worktree in worktrees {
+    /// not show (#9141). `removing` hears the number of each, from 1, as it starts, so the
+    /// sheet says how far it is (#9171). Returns what stopped one, or nil when all went.
+    func removeWorktrees(_ worktrees: [DaemonAPI.WorktreeSummary], in folder: URL, on host: MachineRef,
+                         removing: (Int) -> Void = { _ in }) async -> String? {
+        defer { Task { await reloadWorktrees(of: folder, on: host) } }
+        for (index, worktree) in worktrees.enumerated() {
+            removing(index + 1)
             do {
                 var confirmed = false
                 if (worktree.status?.unmerged ?? 0) > 0 {
@@ -93,14 +130,14 @@ extension AppModel {
         } catch {
             problem = describe(error)
         }
-        await loadWorktrees(on: host)
+        await reloadWorktrees(of: folder, on: host)
         if draftCwd != nil { await loadDraftWorktrees() }
     }
 
     /// Delete an idle worktree's build output (#790), and say what it freed; nil when it
     /// could not (and `problem` says why).
     func removeBuildOutput(_ root: URL, in folder: URL, on host: MachineRef = .mac) async -> String? {
-        defer { Task { await loadWorktrees(on: host) } }
+        defer { Task { await reloadWorktrees(of: folder, on: host) } }
         do {
             let removed = try await worktreeClient(host).call(DaemonAPI.Method.worktreesRemoveBuildOutput,
                                                 DaemonAPI.WorktreeRemovalRequest(folder: folder, root: root),
@@ -560,4 +597,17 @@ extension AppModel {
             }
         }
     }
+}
+
+/// Which `worktrees/all` list a read is for: a machine's, and one project's or every
+/// folder's (#9171).
+struct WorktreeReadKey: Hashable {
+    let host: MachineRef
+    let project: String?
+}
+
+/// A `worktrees/all` read in flight; its task gives what stopped it, or nil.
+struct WorktreeRead {
+    let number: Int
+    let task: Task<String?, Never>
 }

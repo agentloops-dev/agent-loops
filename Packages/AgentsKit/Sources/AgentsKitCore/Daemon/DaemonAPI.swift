@@ -3401,6 +3401,13 @@ public enum DaemonAPI {
     // MARK: Worktrees (030)
 
     /// `worktrees/list`: everything about a folder's repository the chooser needs.
+    /// `worktrees/all` for one project (#9171): a project window's machine page reads only
+    /// its project's folders. Nil reads every folder, as the main window's page does.
+    public struct WorktreesAllRequest: Codable, Sendable, Hashable {
+        public var project: String?
+        public init(project: String? = nil) { self.project = project }
+    }
+
     public struct WorktreesListRequest: Codable, Sendable {
         public var folder: URL
         public init(folder: URL) { self.folder = folder }

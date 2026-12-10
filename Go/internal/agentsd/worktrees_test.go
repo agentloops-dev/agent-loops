@@ -358,3 +358,43 @@ func TestUnconfirmedRemovalKeepsDirtyWorktreesTheListDidNotCheck(t *testing.T) {
 		}
 	}
 }
+
+// worktrees/all with a project reads only that project's folders, and the machine page's
+// list does not read branches; worktrees/list still gives them (#9171).
+func TestWorktreesAllReadsOnlyTheAskedProject(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	one, other := wire.NewProjectID(), wire.NewProjectID()
+	dirOne, dirOther := repo(t), repo(t)
+	c.call(t, 1, "folders/add", map[string]any{"folder": store.FolderURL(dirOne), "project": one})
+	c.call(t, 2, "folders/add", map[string]any{"folder": store.FolderURL(dirOther), "project": other})
+	for _, dir := range []string{dirOne, dirOther} {
+		if _, err := git(dir, "worktree", "add", "-q", "-b", "agents/wt", filepath.Join(dir, ".agents", "worktrees", "wt"), "HEAD"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := git(dirOne, "branch", "free"); err != nil {
+		t.Fatal(err)
+	}
+	all := func(id int, project *string) []wire.FolderWorktrees {
+		var out []wire.FolderWorktrees
+		mustUnmarshal(t, c.call(t, id, "worktrees/all", wire.ProjectScope{Project: project}), &out)
+		return out
+	}
+	if got := all(3, &one); len(got) != 1 || store.FolderPath(got[0].Folder) != dirOne || len(got[0].Worktrees) != 1 {
+		t.Fatalf("worktrees/all for one project: %+v", got)
+	}
+	if got := all(4, nil); len(got) != 2 {
+		t.Fatalf("worktrees/all with no project: %+v", got)
+	}
+	var list wire.WorktreesListResponse
+	mustUnmarshal(t, c.call(t, 5, "worktrees/list", map[string]any{"folder": store.FolderURL(dirOne)}), &list)
+	if len(list.Branches) == 0 {
+		t.Fatal("worktrees/list gave no branches")
+	}
+	if got := d.listWorktrees(dirOne, false); len(got.Branches) != 0 || !got.CanMakeNew {
+		t.Fatalf("a list without branches: %+v", got)
+	}
+}

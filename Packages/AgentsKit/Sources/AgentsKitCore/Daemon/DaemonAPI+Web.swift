@@ -127,8 +127,8 @@ public extension DaemonAPI {
                 Row(Method.agentsResuming, params: Empty.self, result: ResumingResponse.self, kind: .hostRequest),
                 Row(Method.worktreesList, params: WorktreesListRequest.self, result: WorktreesListResponse.self,
                     kind: .hostRequest),
-                // A machine's page ▸ Worktrees (#790, #3627): every folder's, with sizes; Remove build output and Remove….
-                Row(Method.worktreesAll, params: Empty.self, result: [FolderWorktrees].self, kind: .hostRequest),
+                // A machine's page ▸ Worktrees (#790, #3627): every folder's, or one project's (#9171), with sizes.
+                Row(Method.worktreesAll, params: WorktreesAllRequest.self, result: [FolderWorktrees].self, kind: .hostRequest),
                 Row(Method.worktreesRemoveBuildOutput, params: WorktreeRemovalRequest.self, result: BuildOutputRemoved.self,
                     kind: .hostRequest),
                 Row(Method.worktreesCheck, params: WorktreeRemovalRequest.self, result: RemovalCheck.self, kind: .hostRequest),
