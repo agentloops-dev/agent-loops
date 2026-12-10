@@ -8,12 +8,21 @@ public enum ChatLines {
     public static let wellHeight: Double = 260
     /// The lines that fit in a well of `wellHeight`: past this, "Show all N lines".
     public static let wellLines = 14
+    /// The lines a folded well is given to scroll through (#9201): it shows about 14, and a
+    /// 5,000-line output laid out in full cost the window O(output) on each pass.
+    public static let wellFoldedLines = 200
+    /// The most lines a well shows after "Show all N lines" (#9201), as a diff stops at
+    /// `diffMostLines`: each line is laid out in one transcript row. Copy all takes the rest.
+    public static let wellMostLines = 400
     /// A diff in the chat folds after this many lines: a longer one reads better in Changes.
     public static let diffLines = 40
     /// The most lines a diff shows in the chat, also after "Show N more lines" (#9164). Each
     /// line is a view in one transcript row: a 3,000-line edit drawn in full made a row about
     /// 68,000 pt tall and the window did not answer for minutes. The rest is in Changes.
     public static let diffMostLines = 400
+    /// An edit of more lines than this (old and new together) is diffed off the main thread
+    /// (#9201): a 3,000-line edit took the main thread for seconds.
+    public static let diffAsideLines = 2000
     /// A plan of more steps than this shows the three done before "now" and the rest after.
     public static let planSteps = 12
 
@@ -101,8 +110,32 @@ public enum ChatLines {
 
     /// "Show all 120 lines", where a well holds more than it shows; nil where it shows them all.
     public static func showAll(_ text: String) -> String? {
-        let lines = lineCount(text)
-        return lines > wellLines ? "Show all \(lines) lines" : nil
+        showAll(lines: lineCount(text))
+    }
+
+    /// "Show all 120 lines", for a text of `lines` lines counted once.
+    public static func showAll(lines: Int) -> String? {
+        lines > wellLines ? "Show all \(lines) lines" : nil
+    }
+
+    /// Under an open well past `wellMostLines`: "4600 more lines are not shown"; nil for a
+    /// text it shows in full.
+    public static func wellRest(lines: Int) -> String? {
+        guard lines > wellMostLines else { return nil }
+        let rest = lines - wellMostLines
+        return rest == 1 ? "1 more line is not shown" : "\(rest) more lines are not shown"
+    }
+
+    /// A text's first `count` lines, and how many lines it has, in one pass (#9201).
+    public static func head(_ text: String, lines count: Int) -> (head: Substring, lines: Int) {
+        guard !text.isEmpty else { return ("", 0) }
+        var lines = 1
+        var end = text.utf8.endIndex
+        for index in text.utf8.indices where text.utf8[index] == 10 {
+            if lines == count { end = index }
+            lines += 1
+        }
+        return (text[..<end], lines)
     }
 
     // MARK: A diff
