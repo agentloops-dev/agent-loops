@@ -10,7 +10,7 @@ public struct SessionLabelQuery: Hashable, Sendable {
     /// The sessions whose prompts or replies hold the words, as their hosts found them
     /// (`agents/said`, #1585): they match as their title would.
     public var said: [UUID: String] = [:]
-    /// The sessions a host matched for these words (`AgentsModel.searchFound`, #9212): they
+    /// The sessions a host matched for these words (`SessionSearchFinds.found`, #9212): they
     /// match as their title would.
     public var found: Set<UUID> = []
     /// The sessions Lineage links to the issue, to its sub-issues or to their PRs, as their hosts

@@ -166,7 +166,7 @@ struct SidebarSessionRow: View {
                     Text(MissingFolderWords.label)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
-                } else if let said = model.work.saidLines[agent.id] {
+                } else if let said = model.work.finds(for: model.sidebarSearch).saidLines[agent.id] {
                     // While the sidebar searches: the line it said that matches, in the
                     // report's place, so a row found by what it said says why (#1663).
                     Text(said)

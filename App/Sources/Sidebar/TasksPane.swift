@@ -6,12 +6,12 @@ import SwiftUI
 /// and word, a done step dimmed. It follows the agent live. The transcript keeps a one-line
 /// record each time the plan changed, which opens to the steps as they were then.
 struct TasksPane: View {
-    let agent: Agent
+    /// The agent's plan in force, not the whole agent: the pane stays built when hidden, and
+    /// draws again only when the plan changes, not on each change to the agent (#9204).
+    let plan: Plan?
     let state: AgentPaneState
     /// Whether the pane is on screen, so the plan it shows counts as seen.
     let isVisible: Bool
-
-    private var plan: Plan? { agent.planInForce }
 
     var body: some View {
         VStack(spacing: 0) {

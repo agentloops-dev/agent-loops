@@ -229,10 +229,8 @@ extension RemoteModel {
             let unseen = Set(archivedToLetGo(work.agents, folders: archivedHeldFor, chat: selection))
             work.forget(earlier.filter { unseen.contains($0) })
         }
-        work.saidLines = [:]
-        work.searchFound = []
-        work.issueSessions = [:]
-        work.issueHeadings = []
+        // One search here: its finds are the only ones, by its words (#9213).
+        work.searchFinds = words.isEmpty ? [:] : [words: SessionSearchFinds()]
         guard !words.isEmpty else { return }
         let request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
         let hosts: [MachineRef] = [.mac] + reachableHosts.sorted { $0.rawValue < $1.rawValue }

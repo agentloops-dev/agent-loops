@@ -54,6 +54,32 @@ struct WorktreeTallyTests {
         #expect(model.worktreesForCleanup().map(\.folder.path) == ["/q", "/p"])
     }
 
+    /// A project window reads only its project's folders (#9171): the other folders keep what
+    /// the last read said, and their sizes; the project's take the new list.
+    @MainActor
+    @Test func aProjectsReadReplacesOnlyItsFolders() {
+        let model = AgentsModel()
+        let other = worktree("o", gb: nil, in: "/q")
+        model.replaceWorktrees([
+            DaemonAPI.FolderWorktrees(folder: URL(filePath: "/p"), worktrees: [worktree("a", gb: 2), worktree("b", gb: 1)]),
+            DaemonAPI.FolderWorktrees(folder: URL(filePath: "/q"), worktrees: [other]),
+        ])
+        let note = DaemonAPI.WorktreesSized(sizes: [.init(root: other.root, size: .init(bytes: 4 * Self.gb))])
+        #expect(model.apply(DaemonAPI.Notification.worktreesSized, try? JSONValue.encoding(note)))
+
+        model.replaceWorktrees([DaemonAPI.FolderWorktrees(folder: URL(filePath: "/p"), worktrees: [worktree("a", gb: 2)])]) {
+            $0.path != "/p"
+        }
+        let listed = model.worktreesForCleanup()
+        #expect(Set(listed.map(\.folder.path)) == ["/p", "/q"])
+        #expect(listed.first { $0.folder.path == "/p" }?.worktrees.map(\.name) == ["a"])
+        #expect(model.size(of: other)?.bytes == 4 * Self.gb)
+
+        // A read of every folder replaces them all.
+        model.replaceWorktrees([DaemonAPI.FolderWorktrees(folder: URL(filePath: "/p"), worktrees: [])])
+        #expect(model.worktreesForCleanup().map(\.folder.path) == ["/p"])
+    }
+
     // MARK: A project's window (#8756)
 
     @Test func aProjectSeesItsOwnFoldersAndOnlyACountOfTheOthers() {
@@ -110,6 +136,10 @@ struct WorktreeTallyTests {
         #expect(ProjectWorktrees.cleanUpDetail(unmerged) == "agents/unmerged · 2 commits not merged go with it · 1.0 GB")
         #expect(ProjectWorktrees.cleanUpButton(1) == "Remove 1 Worktree")
         #expect(ProjectWorktrees.cleanUpButton(3) == "Remove 3 Worktrees")
+        // While it removes them, one at a time, it says how far it is (#9171).
+        #expect(ProjectWorktrees.cleanUpRemoving(1, of: 1) == "Removing…")
+        #expect(ProjectWorktrees.cleanUpRemoving(2, of: 3) == "Removing 2 of 3…")
+        #expect(ProjectWorktrees.cleanUpRemoving(0, of: 3) == "Removing 1 of 3…")
     }
 
     /// The host checks at most 12 worktrees in a folder (#9141): in a folder of 14 dirty ones,

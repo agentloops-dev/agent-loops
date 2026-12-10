@@ -194,7 +194,7 @@ struct AgentCard: View {
                             .lineLimit(1)
                     }
                     // While the sidebar searches: the line it said that matches (#1585).
-                    if let said = model.work.saidLines[agent.id] {
+                    if let said = model.work.finds(for: model.sidebarSearch).saidLines[agent.id] {
                         Text(said)
                             .appText(.fine)
                             .foregroundStyle(Paper.secondary)

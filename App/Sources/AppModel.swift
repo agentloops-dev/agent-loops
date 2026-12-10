@@ -1304,6 +1304,13 @@ final class AppModel {
     /// repository until the daemon says otherwise, which keeps the chooser hidden.
     var draftWorktrees: DaemonAPI.WorktreesListResponse = .notARepository
     var draftWorktreesGeneration = 0
+    /// The `worktrees/all` read in flight for each machine and project, which every page
+    /// that asks for the same list waits on, rather than reading it again (#9171).
+    @ObservationIgnored var worktreeReads: [WorktreeReadKey: WorktreeRead] = [:]
+    /// How many `worktrees/all` reads were started, and the newest each list took, so an
+    /// older answer that comes last does not replace a newer one.
+    @ObservationIgnored var worktreeReadsStarted = 0
+    @ObservationIgnored var worktreeReadsApplied: [WorktreeReadKey: Int] = [:]
     /// Whether the draft folder's worktrees and personas have answered: a form is parked
     /// only with both (#8888).
     @ObservationIgnored var draftWorktreesAnswered = false
@@ -1920,10 +1927,9 @@ final class AppModel {
 
     /// The most a search brings back from each host, a page at a time.
     static let searchShown = 200
-    /// Archived sessions a search brought in, let go when the search ends.
-    @ObservationIgnored var searched: Set<UUID> = []
-    /// The next page of matches, for each host whose last page was full (#176).
-    var searchNext: [MachineRef: DaemonAPI.ListRequest] = [:]
+    /// Each window's session search on its own (#9213): its words, the archived sessions its
+    /// pages brought in, and the next page from each host whose last page was full (#176).
+    var sessionSearches = SessionSearchWindows()
 
     /// Archived agents a History page introduced, by the workflow they belong to.
     @ObservationIgnored var runsIntroduced: [RunsKey: Set<UUID>] = [:]

@@ -84,6 +84,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     let title: String
     var place: String?
     var detail: String?
+    /// The second line ends with a clock counting up from this moment ("0:37", "1:02:10"),
+    /// which the system redraws on its own: no timer, and no body each second (#9204).
+    var detailSince: Date?
     var marks: [PaperRowMark]
     var isUnread: Bool
     var level: Int
@@ -119,8 +122,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil,
+         trailingWords: String? = nil, detailSince: Date? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
+        self.detailSince = detailSince
         self.title = title
         self.place = place
         self.detail = detail
@@ -135,6 +139,12 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         self.lead = lead()
         self.trailing = trailing()
         self.footer = footer()
+    }
+
+    private func detailText(_ detail: String) -> Text {
+        guard let detailSince else { return Text(detail) }
+        let clock = Text(timerInterval: detailSince...Date.distantFuture, countsDown: false)
+        return detail.isEmpty ? clock : Text("\(detail) · \(clock)")
     }
 
     private var isHovered: Bool { hovering || interaction == .hover }
@@ -180,7 +190,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                         .layoutPriority(1)
                 }
                 if let detail {
-                    Text(detail)
+                    detailText(detail)
                         .appText(isReading ? .supporting : .fine)
                         .foregroundStyle(Paper.secondary)
                         .lineLimit(isReading ? 2 : 1)
@@ -307,11 +317,11 @@ extension PaperRow where Footer == EmptyView {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil,
+         trailingWords: String? = nil, detailSince: Date? = nil,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
-                  trailingWords: trailingWords, lead: lead, trailing: trailing, footer: { EmptyView() })
+                  trailingWords: trailingWords, detailSince: detailSince, lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
 

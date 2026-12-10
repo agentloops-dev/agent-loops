@@ -50,6 +50,9 @@ final class FolderWindowState {
     /// The words in the rail's search field (#8739): kept when the section changes, so a
     /// click on another section that matches shows it with the same search.
     var search = ""
+    /// Names its session search to the model (#9213): what the hosts found for it is its own,
+    /// and a search in another window leaves it as it is.
+    let searchID = UUID()
     /// The Needs you card whose primary ⌘↩ pressed (#8951), until the card has opened what it holds.
     var pressedCard: String?
     /// The Notice dismissed last here, while its toast offers Undo (#8951).
@@ -88,6 +91,7 @@ extension AppModel {
     func closeFolderWindowState(_ window: FolderWindowState) {
         window.windows -= 1
         guard window.windows <= 0 else { return }
+        endSessionSearch(in: window.searchID)
         if let project = window.project {
             guard projectWindows[project] === window else { return }
             projectWindows[project] = nil
@@ -738,7 +742,7 @@ private struct FolderWindowSidebar: View {
 
                     SectionListFoot(window: window, folders: folders)
                 }
-                .modifier(ProjectSearch(scope: window.project, query: Bindable(window).search, searched: $searched))
+                .modifier(ProjectSearch(searcher: window.searchID, scope: window.project, query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
                 // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
@@ -782,7 +786,7 @@ private struct FolderWindowSidebar: View {
                 // Needs you at the top of Sessions (#8566), with no header (#9131).
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                RailSessionRows(folders: folders, query: searched, draft: draft)
+                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
@@ -793,6 +797,7 @@ private struct FolderWindowSidebar: View {
         }
         // With the rail, the list's column searches (#8739): see `body`.
         .paperRowMatch(searched)
+        .environment(\.sessionSearchWords, searched)
         // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
         .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
             guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
@@ -865,6 +870,9 @@ struct ProjectSettingsCog: View {
 /// filters what it holds, once typing pauses (#176), and asks every machine for the archived
 /// sessions and what was said that match. A folder's window has none.
 private struct ProjectSearch: ViewModifier {
+    /// Names this window's own search to the model (#9213): another window's search leaves its
+    /// matches as they are.
+    let searcher: UUID
     /// The project (or lone folder) whose sessions the hosts are asked for (#9212).
     let scope: ProjectWindowKey?
     @Binding var query: String
@@ -877,8 +885,8 @@ private struct ProjectSearch: ViewModifier {
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
             searched = words
-            // The words cleared leave the main window's matches as they are.
-            if !words.isEmpty { await model.searchSessions(words, in: scope) }
+            // The words cleared end this window's search; another window's stays (#9213).
+            await model.searchSessions(words, in: searcher, scope: scope)
         }
     }
 }
