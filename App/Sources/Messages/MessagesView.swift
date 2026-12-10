@@ -5,6 +5,11 @@ import SwiftUI
 /// goes back to the list as it was left.
 @MainActor @Observable
 final class MessagesListState {
+    /// The window's project (#8766): only its folders' messaging connectors, on the machines it has a folder on.
+    /// Nil for the app's own Messages, which has every machine's.
+    var project: WorkList.Project? {
+        didSet { if project != oldValue { asked += 1 } }
+    }
     var lists: [MessagesList.HostConversations]?
     /// A service's word (slack, email), or "" for All.
     var source = ""
@@ -44,6 +49,10 @@ final class MessagesListState {
         return MessagesList.merged(lists ?? []).first { $0.id == key }
     }
 
+    init(project: WorkList.Project? = nil) {
+        self.project = project
+    }
+
     var ask: [String] { [String(asked), String(unreadOnly)] }
     var rows: [MessagesList.Row] { MessagesList.merged(lists ?? [], source: source) }
     /// Where the next page of messages/conversationsAll starts (#5571); none at the end.
@@ -60,7 +69,7 @@ final class MessagesListState {
         }
         moreProblem = nil
         reading = true
-        let (read, cursor) = await Self.read(model: model, unread: unread)
+        let (read, cursor) = await Self.read(model: model, unread: unread, project: project)
         // A newer Refresh wins.
         guard asked == self.asked, unread == unreadOnly, !Task.isCancelled else { return }
         if read.contains(where: { $0.host.rawValue.isEmpty && $0.problem != nil }) {
@@ -87,14 +96,16 @@ final class MessagesListState {
         markingAll = true
         markProblems = []
         defer { markingAll = false }
-        let machines = model.messagesMarkMachines
+        let hosts = project?.hosts
+        let machines = model.messagesMarkMachines.filter { hosts?.contains($0.id) ?? true }
+        let request = DaemonAPI.MessagesMarkAllReadRequest(project: project?.scope)
         var answers: [(name: String, marked: DaemonAPI.MessagesMarkedAllRead?, problem: String?)] = []
         await withTaskGroup(of: (String, DaemonAPI.MessagesMarkedAllRead?, String?).self) { group in
             for machine in machines {
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let got = await Result.catching {
-                        try await model.messages(DaemonAPI.Method.messagesMarkAllRead, DaemonAPI.MessagesMarkAllReadRequest(),
+                        try await model.messages(DaemonAPI.Method.messagesMarkAllRead, request,
                                                  returning: DaemonAPI.MessagesMarkedAllRead.self, on: machine.id)
                     }
                     return (machine.name, try? got.get(), got.error?.localizedDescription)
@@ -117,7 +128,7 @@ final class MessagesListState {
         let unread = unreadOnly
         let asked = asked
         let previous = lists.filter { !$0.host.rawValue.isEmpty }
-        let (read, next) = await Self.read(model: model, unread: unread, cursor: cursor, into: previous)
+        let (read, next) = await Self.read(model: model, unread: unread, project: project, cursor: cursor, into: previous)
         guard unread == unreadOnly, asked == self.asked else { return }
         moreProblem = read.last(where: { $0.host.rawValue.isEmpty })?.problem
         if moreProblem == nil {
@@ -127,19 +138,21 @@ final class MessagesListState {
     }
 
     /// Every machine's conversations in one call to the control plane (#5571): the first page, or the one after
-    /// `cursor`, added to `into`; and where the next page starts. A failed call is a line of its own.
-    static func read(model: AppModel, unread: Bool, cursor: String? = nil,
-                             into: [MessagesList.HostConversations] = [])
+    /// `cursor`, added to `into`; and where the next page starts. A failed call is a line of its own. With a project
+    /// (#8766), only its folders' conversations.
+    static func read(model: AppModel, unread: Bool, project: WorkList.Project? = nil, cursor: String? = nil,
+                     into: [MessagesList.HostConversations] = [])
         async -> (lists: [MessagesList.HostConversations], cursor: String?) {
         guard !model.messagesMachines.isEmpty else { return (into, nil) }
         // The result first, then the tuple (#5946, `Result.catching`).
         let read = await Result.catching {
-            try await model.messagesAll(DaemonAPI.MessagesConversationsAllRequest(unread: unread ? true : nil,
+            try await model.messagesAll(DaemonAPI.MessagesConversationsAllRequest(project: project?.scope, unread: unread ? true : nil,
                                                                               limit: 50, cursor: cursor))
         }
         switch read {
         case let .success(got):
-            return (MessagesList.hostConversations(got, into: into, thisMac: model.thisMacHostID), got.cursor)
+            let lists = MessagesList.hostConversations(got, into: into, thisMac: model.thisMacHostID)
+            return (project.map { MessagesList.inProject(lists, $0) } ?? lists, got.cursor)
         case let .failure(error):
             return (into + [.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: error.localizedDescription)],
                     nil)

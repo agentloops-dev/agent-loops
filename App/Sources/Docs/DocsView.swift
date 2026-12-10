@@ -6,6 +6,17 @@ import SwiftUI
 /// to the list as it was left.
 @MainActor @Observable
 final class DocsListState {
+    /// The window's project (#8766): only its folders' docs and their connectors', each folder a source of its own
+    /// with its machine on the header, and no Project menu. Nil for the app's own Docs, which has every project's.
+    var project: WorkList.Project? {
+        didSet { if project != oldValue { asked += 1 } }
+    }
+    /// The app's list, which a doc's page asks where a doc was listed: a project window's list tells it too.
+    @ObservationIgnored weak var app: DocsListState?
+    /// When each machine's list was last read, for an offline machine's header (#8766).
+    var hostReadAt: [MachineRef: Date] = [:]
+    /// The sources folded or opened by hand: an offline machine's start folded, the others open (#8766).
+    var flipped: Set<String> = []
     var lists: [DocsList.HostDocs]?
     var sort = DocsList.Sort.updated
     /// A source's key, or "" for All.
@@ -29,7 +40,21 @@ final class DocsListState {
     /// The line a doc's window is asked to go to (#5481), until it has.
     var windowLine: [String: Int] = [:]
 
+    init(project: WorkList.Project? = nil, app: DocsListState? = nil) {
+        self.project = project
+        self.app = app
+    }
+
     var ask: [String] { [String(asked)] }
+
+    /// Where a doc was listed, here and in the app's list.
+    func listed(_ ref: String, on host: MachineRef) {
+        if listedOn[ref] == nil { listedOn[ref] = host }
+        if let app, app.listedOn[ref] == nil { app.listedOn[ref] = host }
+    }
+
+    /// Whether a source's docs show: an offline machine's start folded.
+    func isOpen(_ key: String, offline: Bool) -> Bool { offline == flipped.contains(key) }
 
     /// Most pages of docs/listAll one read follows: the control plane asks the machines, at most 500 docs a page.
     static let mostPages = 4
@@ -47,7 +72,7 @@ final class DocsListState {
             do {
                 var cursor: String?
                 for _ in 0..<Self.mostPages {
-                    let request = DaemonAPI.DocsListAllRequest(limit: 500, cursor: cursor)
+                    let request = DaemonAPI.DocsListAllRequest(project: project?.scope, limit: 500, cursor: cursor)
                     // In this Mac's lock, the window asks each machine itself (#5996).
                     let got: DaemonAPI.DocsListAll
                     if let here = try await model.answerAllHere(DaemonAPI.Method.docsListAll, request,
@@ -57,7 +82,7 @@ final class DocsListState {
                         got = try await control.call(DaemonAPI.Method.docsListAll, request, returning: DaemonAPI.DocsListAll.self)
                     }
                     read = DocsList.hostDocs(got, into: read, thisMac: model.thisMacHostID)
-                    for d in got.docs where listedOn[d.doc.ref] == nil { listedOn[d.doc.ref] = d.machine }
+                    for d in got.docs { listed(d.doc.ref, on: d.machine) }
                     cursor = got.cursor
                     if cursor == nil { break }
                 }
@@ -71,9 +96,14 @@ final class DocsListState {
             read = (lists ?? []).filter { !$0.host.rawValue.isEmpty }
             read.append(.init(host: MachineRef(rawValue: ""), name: "Control plane", problem: "The control plane cannot be reached."))
         }
-        await readProjectNames(model: model)
+        if project == nil { await readProjectNames(model: model) }
         // A newer Refresh wins.
         guard asked == self.asked, !Task.isCancelled else { return }
+        if let project {
+            // Only the window's project; a machine that did not answer keeps its last list, folded (#8766).
+            read = DocsList.keepingLast(DocsList.inProject(read, project), last: lists ?? [])
+            for list in read where list.problem == nil && !list.host.rawValue.isEmpty { hostReadAt[list.host] = .now }
+        }
         lists = read
         reading = false
         // A read that failed is no newer than the one before.
@@ -91,6 +121,8 @@ final class DocsListState {
     /// The project of a machine's folder, by the folder's path, as its summary names it; a project
     /// not on the list is said by the folder's own name.
     func projectOf(model: AppModel) -> DocsList.ProjectOf {
+        // A project window's sources are each folder's own (#8766).
+        if project != nil { return { _, _ in nil } }
         let folders = model.folders
         let names = projectNames
         return { host, folder in
@@ -121,7 +153,8 @@ final class DocsListState {
         let shown = rows.filter { (only.isEmpty || $0.key == only) && (inProject.isEmpty || $0.project?.id == inProject) }
         var got: [(host: MachineRef, results: [DaemonAPI.DocsSearchResult])] = []
         var problems: [String] = []
-        for machine in model.docsMachines {
+        let hosts = project?.hosts
+        for machine in model.docsMachines where hosts?.contains(machine.id) ?? true {
             let sources = row.map { DocsList.searchSources($0, on: machine.id) }
             if sources?.isEmpty == true { continue }
             do {
@@ -135,7 +168,7 @@ final class DocsListState {
             }
         }
         guard !Task.isCancelled else { return }
-        for list in got { for r in list.results where listedOn[r.doc.ref] == nil { listedOn[r.doc.ref] = list.host } }
+        for list in got { for r in list.results { listed(r.doc.ref, on: list.host) } }
         results = DocsList.results(DocsList.merged(got), in: shown)
         searchProblems = problems
         searching = false
@@ -147,6 +180,8 @@ final class DocsListState {
 /// and snippet; and a doc's page (`docs/read`), read only. The window's Back and Forward go along the places (#5784).
 struct DocsView: View {
     @Environment(AppModel.self) private var model
+    /// A project window's own list (#8766); the app's otherwise.
+    var list: DocsListState?
 
     var body: some View {
         let place = model.docsHistory.current ?? DocsPlace()
@@ -154,7 +189,7 @@ struct DocsView: View {
             if let ref = place.ref {
                 DocPage(ref: ref, line: place.line).id(place)
             } else {
-                DocsListPane(list: model.docsList)
+                DocsListPane(list: list ?? model.docsList)
             }
         }
         .modifier(WorkWindows())
@@ -194,7 +229,7 @@ struct DocsListPane: View {
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Search docs")
             let rows = list.rows(model: model)
-            let projects = DocsList.projects(rows)
+            let projects = list.project == nil ? DocsList.projects(rows) : []
             if !projects.isEmpty {
                 Picker("Project", selection: $list.inProject) {
                     Text("All projects").tag("")
@@ -232,19 +267,24 @@ struct DocsListPane: View {
             let groups = DocsList.groups(lists, sort: list.sort, only: list.only, projectOf: list.projectOf(model: model),
                                          project: list.inProject)
             List {
-                ForEach(lists.compactMap { l in l.problem.map { "\(l.name): \($0)" } }, id: \.self) { line in
+                // A machine whose last list is kept says so on its sources' headers instead (#8766).
+                ForEach(lists.filter { $0.sources.isEmpty }.compactMap { l in l.problem.map { "\(l.name): \($0)" } },
+                        id: \.self) { line in
                     PaneBanner(tone: .failure, line) {
-                        Button("Retry") { list.asked += 1 }
+                        Button(WorkLook.tryAgain) { list.asked += 1 }
                     }
                 }
                 if groups.isEmpty, !lists.contains(where: { $0.problem != nil }) {
                     Text(DocsList.noDocs).foregroundStyle(.secondary)
                 }
                 ForEach(groups) { group in
+                    let offline = isOffline(group.row, in: lists)
                     Section {
-                        if group.row.source.kind == .folder, let problem = DocsList.problem(group.row.source) {
+                        if list.project != nil, !list.isOpen(group.row.key, offline: offline) {
+                            // Folded: the header alone (#8766).
+                        } else if group.row.source.kind == .folder, let problem = DocsList.problem(group.row.source) {
                             PaneBanner(tone: .failure, problem) {
-                                Button("Retry") { list.asked += 1 }
+                                Button(WorkLook.tryAgain) { list.asked += 1 }
                             }
                         } else if group.row.source.state == .read, group.shelves.isEmpty {
                             Text("No docs.").appText(.fine).foregroundStyle(.secondary)
@@ -264,7 +304,11 @@ struct DocsListPane: View {
                             }
                         }
                     } header: {
-                        sourceHeading(group.row)
+                        if list.project != nil {
+                            projectSourceHeading(group, offline: offline, lists: lists)
+                        } else {
+                            sourceHeading(group.row)
+                        }
                     }
                 }
             }
@@ -277,6 +321,43 @@ struct DocsListPane: View {
     private func open(_ place: DocsPlace) {
         if let window, !OpenWorkWindow.commandHeld { return window.go(place) }
         model.followDoc(place, window: openWorkWindow)
+    }
+
+    /// Whether the source's machine did not answer, so its list is the last one read (#8766).
+    private func isOffline(_ row: DocsList.SourceRow, in lists: [DocsList.HostDocs]) -> Bool {
+        row.source.kind == .folder && lists.contains { $0.host == row.host && $0.problem != nil }
+    }
+
+    /// A source's header in a project window (#8766): a fold, its name, its machine ("on This Mac") or
+    /// "connector", an offline machine's age, and its count of docs.
+    private func projectSourceHeading(_ group: DocsList.Group, offline: Bool, lists: [DocsList.HostDocs]) -> some View {
+        let row = group.row
+        let open = list.isOpen(row.key, offline: offline)
+        let machine = lists.first { $0.host == row.host }?.name ?? row.host.rawValue
+        let detail = DocsList.headerDetail(row, machine: machine, offline: offline, readAt: list.hostReadAt[row.host])
+        let count = group.shelves.reduce(0) { $0 + $1.docs.count }
+        return Button {
+            if list.flipped.contains(row.key) { list.flipped.remove(row.key) } else { list.flipped.insert(row.key) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .appText(.fine)
+                    .foregroundStyle(Paper.tertiary)
+                    .frame(width: 12)
+                Text(row.heading).appText(.supporting).fontWeight(.semibold).foregroundStyle(Paper.ink)
+                Text("· " + detail).appText(.fine).foregroundStyle(Paper.tertiary)
+                if row.source.kind == .connector, let problem = DocsList.problem(row.source) {
+                    Text("— \(problem)").appText(.fine).foregroundStyle(Paper.secondary)
+                }
+                Spacer(minLength: 0)
+                Text("\(count)").appText(.fine).monospacedDigit().foregroundStyle(Paper.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .paperRowButton()
+        .accessibilityLabel("\(row.heading), \(detail), \(count) docs")
+        .accessibilityValue(open ? "Open" : "Folded")
+        .accessibilityHint(open ? "Folds the source" : "Opens the source")
     }
 
     private func sourceHeading(_ row: DocsList.SourceRow) -> some View {

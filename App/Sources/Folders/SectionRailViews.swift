@@ -724,8 +724,18 @@ struct SectionPageDetail: View {
                 } else {
                     WorkView(model: model).webPlaceLinks()
                 }
-            case .docs: DocsView()
-            case .messages: MessagesView(list: model.messagesList)
+            case .docs:
+                if let window {
+                    ProjectDocsPage(window: window)
+                } else {
+                    DocsView()
+                }
+            case .messages:
+                if let window {
+                    ProjectMessagesPage(window: window)
+                } else {
+                    MessagesView(list: model.messagesList)
+                }
             default: EmptyView()
             }
         }
@@ -749,6 +759,35 @@ private struct ProjectWorkPage: View {
             .webPlaceLinks()
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if lists.project != project { lists.project = project }
+            }
+    }
+}
+
+/// Docs in a project's window (#8766): the window's own list, of its project's folders only, which follows the
+/// project's folders as they are added or go.
+private struct ProjectDocsPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let list = model.docsList(for: window)
+        DocsView(list: list)
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if list.project != project { list.project = project }
+            }
+    }
+}
+
+/// Messages in a project's window (#8766): the window's own list, of its project's folders' connectors only.
+private struct ProjectMessagesPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let list = model.messagesList(for: window)
+        MessagesView(list: list)
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if list.project != project { list.project = project }
             }
     }
 }

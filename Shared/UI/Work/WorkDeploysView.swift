@@ -7,7 +7,14 @@ import SwiftUI
 @MainActor
 @Observable
 final class WorkDeploysState {
+    /// The window's project (#8766): only the components of its repos, read from the machines it has a folder on.
+    /// Nil for the app's own Work, which reads every machine's.
+    var project: WorkList.Project? {
+        didSet { if project != oldValue { asked += 1 } }
+    }
     var targets: [DaemonAPI.DeployTargetNow]?
+    /// The machine each target was read from, by `WorkDeploys.key`: Try Again asks it (#8766).
+    var readOn: [String: MachineRef] = [:]
     var problem: String?
     var reading = false
     var asked = 0
@@ -16,19 +23,32 @@ final class WorkDeploysState {
     /// What is on screen came from this device's copy (#4930), until the machines answer.
     var fromDevice = false
 
-    private static let kept = "all"
+    init(project: WorkList.Project? = nil) {
+        self.project = project
+    }
+
+    /// This device's copy of the page, one for each project.
+    private var kept: String { project.map { "project:\($0.id)" } ?? "all" }
+
+    /// The machines the page asks: with a project, only those it has a folder on.
+    func machines(_ model: any WorkModel) -> [(id: MachineRef, name: String)] {
+        guard let project else { return model.deploysMachines }
+        let hosts = project.hosts
+        return model.deploysMachines.filter { hosts.contains($0.id) }
+    }
 
     func load(model: any WorkModel) async {
         let mine = asked
         reading = true
         defer { if asked == mine { reading = false } }
-        if targets == nil, case let (copy, at)? = await model.keptWorkRead([DaemonAPI.DeployTargetNow].self, .deploys, Self.kept),
+        if targets == nil, case let (copy, at)? = await model.keptWorkRead([DaemonAPI.DeployTargetNow].self, .deploys, kept),
            asked == mine, targets == nil {
             targets = copy
             read = at
             fromDevice = true
         }
-        let machines = model.deploysMachines
+        let machines = self.machines(model)
+        let request = DaemonAPI.DeployTargetsRequest(project: project?.scope)
         var got: [(Int, [DaemonAPI.DeployTargetNow])] = []
         var failed: [String] = []
         await withTaskGroup(of: (Int, [DaemonAPI.DeployTargetNow]?, String?).self) { group in
@@ -36,7 +56,7 @@ final class WorkDeploysState {
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let got = await Result.catching {
-                        try await model.forge(DaemonAPI.Method.deploysTargets, DaemonAPI.DeployTargetsRequest(),
+                        try await model.forge(DaemonAPI.Method.deploysTargets, request,
                                               returning: DaemonAPI.DeployTargets.self, on: machine.id)
                     }
                     let problem = got.error.map { machines.count > 1 ? "\(machine.name): \($0.localizedDescription)" : $0.localizedDescription }
@@ -52,11 +72,15 @@ final class WorkDeploysState {
         problem = failed.isEmpty ? nil : failed.joined(separator: "\n")
         // Every machine failed: what is on screen stays, with its time in the strip.
         if got.isEmpty, !failed.isEmpty { return }
-        let merged = WorkDeploys.merge(got.sorted { $0.0 < $1.0 }.map(\.1))
+        let sorted = got.sorted { $0.0 < $1.0 }
+        let both = WorkDeploys.mergeKeepingSource(sorted.map(\.1))
+        let merged = both.map(\.target)
+        readOn = Dictionary(both.map { (WorkDeploys.key($0.target.target), machines[sorted[$0.answer].0].id) },
+                            uniquingKeysWith: { a, _ in a })
         targets = merged
         read = .now
         fromDevice = false
-        if failed.isEmpty { model.keepWork(merged, .deploys, Self.kept) }
+        if failed.isEmpty { model.keepWork(merged, .deploys, kept) }
     }
 }
 
@@ -75,7 +99,7 @@ struct WorkDeploysPane: View {
         // The read's state, the count and Last update are in the footer bar, as on the lists (#5969); no strip.
         VStack(spacing: 0) {
             content.frame(maxHeight: .infinity)
-            if !model.deploysMachines.isEmpty {
+            if !state.machines(model).isEmpty {
                 WorkPageBar(state: WorkLook.pageFooterState(drawn: state.targets != nil, reading: state.reading,
                                                             fromDevice: state.fromDevice, lines: lines),
                             count: state.targets.map { WorkLook.pageCount($0.count, "target") },
@@ -104,7 +128,7 @@ struct WorkDeploysPane: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.deploysMachines.isEmpty {
+        if state.machines(model).isEmpty {
             WorkEmptyState(symbol: WorkList.Kind.deploy.sidebarIcon, title: "No machine keeps deploys",
                            line: WorkDeploys.noMachine)
         } else if let targets = state.targets {
@@ -199,7 +223,10 @@ struct WorkDeploysPane: View {
                 .padding(.top, 6)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(targets, id: \.self) { WorkDeployCard(model: model, target: $0, openURL: openURL) }
+                ForEach(targets, id: \.self) { target in
+                    WorkDeployCard(model: model, target: target, machine: state.readOn[WorkDeploys.key(target.target)],
+                                   openURL: openURL) { state.asked += 1 }
+                }
             }
             .frame(width: Self.column, alignment: .leading)
         }
@@ -207,12 +234,20 @@ struct WorkDeploysPane: View {
 }
 
 /// One target in a cell: its labels, each live version (with its share when the traffic is
-/// split) and since when, and each next deploy. The card opens the newest deploy's job.
+/// split) and since when, and each next deploy. The card opens the newest deploy's job. A failed
+/// deploy (#8766) gives the card the failure edge, "Failed:" with what and when, Open Job and Try Again.
 private struct WorkDeployCard: View {
     let model: any WorkModel
     let target: DaemonAPI.DeployTargetNow
+    /// The machine the target was read from, which Try Again asks.
+    let machine: MachineRef?
     let openURL: OpenURLAction
+    /// Read the page again, once Try Again started the job.
+    let refresh: () -> Void
     @State private var hover = false
+    @State private var trying = false
+    @State private var tried: String?
+    @State private var problem: String?
 
     private var job: URL? {
         (target.next.last?.deploy.url ?? target.live.first?.deploy.url).flatMap(URL.init(string:))
@@ -256,16 +291,65 @@ private struct WorkDeployCard: View {
             ForEach(target.next, id: \.self) { next in
                 Text(WorkDeploys.nextWords(next)).appText(.fine).foregroundStyle(Paper.tertiary)
             }
+            if let failed = target.failed { failure(failed) }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Paper.Radius.card).fill(hover && job != nil ? Paper.well : Paper.raised))
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
+        .paperEdge(target.failed == nil ? nil : StateTint.failure.color, cornerRadius: Paper.Radius.card)
         .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
         .onHover { hover = $0 }
         .onTapGesture { if let job { openURL(job) } }
         .help(job == nil ? "" : "Open the deploy’s job")
         .accessibilityAction(named: "Open the deploy’s job") { if let job { openURL(job) } }
+    }
+
+    /// The failed deploy (#8766): what failed and when, then Open Job and Try Again, and what Try Again said.
+    @ViewBuilder
+    private func failure(_ failed: DaemonAPI.DeployOnTarget) -> some View {
+        let failedJob = failed.deploy.url.flatMap(URL.init(string:))
+        Label {
+            Text(WorkDeploys.failedWords(failed)).appText(.fine).foregroundStyle(Paper.ink)
+        } icon: {
+            Image(systemName: "xmark.circle").foregroundStyle(StateTint.failure.color ?? Paper.secondary)
+        }
+        .padding(.top, 2)
+        HStack(spacing: 8) {
+            if let failedJob {
+                Button(WorkDeploys.openJob) { openURL(failedJob) }
+                    .paperLink()
+                    .appText(.fine)
+            }
+            Spacer(minLength: 4)
+            if let ref = failed.deploy.ref, let machine {
+                Button(WorkDeploys.tryAgain) { Task { await tryAgain(ref, on: machine) } }
+                    .buttonStyle(.paper)
+                    .paperBusy(trying, verb: "Starting…")
+                    .help("Run the deploy’s job again")
+            }
+        }
+        if let tried {
+            Text(tried).appText(.fine).foregroundStyle(Paper.secondary)
+        }
+        if let problem {
+            Text(problem).appText(.fine).foregroundStyle(StateTint.failure.color ?? Paper.secondary)
+        }
+    }
+
+    private func tryAgain(_ ref: String, on machine: MachineRef) async {
+        trying = true
+        problem = nil
+        tried = nil
+        defer { trying = false }
+        do {
+            _ = try await model.forge(DaemonAPI.Method.deploysRerun, DaemonAPI.DeployRerunRequest(ref: ref),
+                                      returning: DaemonAPI.ForgeDone.self, on: machine)
+            tried = WorkDeploys.startedAgain
+            refresh()
+        } catch {
+            problem = "Failed: " + error.localizedDescription
+        }
     }
 
     /// The version's name; a release's opens its page.
