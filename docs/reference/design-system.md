@@ -59,8 +59,8 @@ their HTML are not in this repository.
 | #8589 | Settings, Open Project and the other windows | 2026-12-06, comment 7462406633 | Wireframes, #8556 comment 7462046138 |
 
 The "Decided" lines in each spec and wireframe comment stand, as Alex approved them. The
-pictures draw the Mac only. The web and the Remote follow in the port epic #8560, in the
-same look.
+pictures draw the Mac only. The web follows in the port epic #8560, in the same look. The
+iPhone and iPad have their own design epic, #9120: see "iPhone and iPad" below.
 
 ## Principles
 
@@ -276,7 +276,173 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | Return, Esc, ⌘. | In a sheet: the primary; Cancel. In an alert with a destructive button, Return is Cancel |
 
 The web uses **g then s / w / m / r / t** for the sections, because the browser takes
-⌘1–⌘8. The Remote uses ⌘1–⌘5 with a keyboard on an iPad.
+⌘1–⌘8. An iPad with a keyboard uses the Mac's keys (#9126).
+
+## iPhone and iPad (Approved, #9120)
+
+The Remote (the iPhone and iPad app) draws the same look as the Mac: **one Paper, switched
+on for iOS** (#9123). It has no iOS variant. Every colour, font, shape, rule, card and pill
+of #8580 stays. Only three things change: **sizes for touch**, **the system's own iOS 26
+chrome**, and **Dynamic Type**. This section gives only what the Remote does differently.
+Where it says nothing, the rest of this page applies to the Remote too. Alex approved it in
+the design epic #9120 on 2026-12-10, gate by gate:
+
+| Gate | What | Approved | Spec and pictures |
+|---|---|---|---|
+| #9121 | Audit of every iPhone and iPad screen and card | 2026-12-10 | Audit, #9120 comment 7577844706 |
+| #9123 | Look and feel on iOS: one Paper, switched on for iOS | 2026-12-10, comment 7586683971 | Board, #9120 comment 7578343004 |
+| #9124 | iPhone: navigation, Sessions, chat, asks, the prompt bar | 2026-12-10, comments 7591574087 and 7591608027 | Wireframes, #9120 comment 7586863003 |
+| #9126 | iPad: rail, list, chat, inspector, Settings | 2026-12-10, comment 7591577409 | Wireframes, #9120 comment 7586930334 |
+| #9127 | Work, Machines, Reports and Status on iPhone and iPad | 2026-12-10, comment 7591547535 | Wireframes, #9120 comment 7586925934 |
+
+The "Decided" lines in each wireframe comment stand. The port has no feature flag (Alex,
+2026-12-10).
+
+### Look on iOS
+
+- **One Paper.** `PaperSharpened.isOn` and `chatSharpened` are on for iOS, as on the Mac.
+  The shared views (`AskCard`, `NowCard`, the chat lines, the pills) then draw the approved
+  look on the Remote too.
+- **The system's chrome over Paper content.** Nav bars, the tab bar, toolbars, menus,
+  sheet frames and swipe buttons are the iOS 26 glass. Under them is Paper. Do not paint
+  the glass.
+- **Titles.** A large title on a section's root, with the project as a **title menu** above
+  it. An inline title on a pushed page and on every sheet.
+- **Dynamic Type.** Every text uses a step of the Type table, and grows with the
+  person's text size. At the accessibility sizes, rows grow and wrap; nothing is cut off.
+
+### Touch sizes
+
+The `-touch` tokens in the Sizes table and `radius.row-touch` in the Shape table are the
+Remote's values. The Mac and the web use the token without `-touch`.
+
+| What | Mac | iPhone and iPad | Token |
+|---|---|---|---|
+| Least hit area | 24 × 24 | **44 × 44** | `size.hit` |
+| One-line row | 28 | **44** | `size.row.height-touch` |
+| Two-line row (a session, #8914) | 46 | **60** | `size.row.height-two-line-touch` |
+| A card's or a sheet's button | — | **44**; small **32** with a 44 hit area | `size.button.touch`, `size.button.touch-small` |
+| Pill (model, level, Charge to, Reach) | — | **28**, with a 44 hit area | `size.pill.touch` |
+| A page's edge | `space.xxxl` on a wide page | **16** compact, **20** regular | `space.page`, `space.page-regular` |
+| Row radius | 6 | **10** | `radius.row-touch` |
+| Rail (iPad) | 56, items 40 × 44 | **72**, items **60 × 56** | `size.rail.width-touch`, `size.rail.item-width-touch`, `size.rail.item-height-touch` |
+| Section's list (iPad) | 290 (240–360) | **320** | `size.list.width-touch` |
+
+### Navigation
+
+- **iPhone (#9124):** four tabs, **Sessions, Work, Machines, More**, and the iOS 26
+  **search tab**. More lists Workflows, Artifacts, Connectors, Reports and Status in the
+  rail's order (#8909), then Settings and All Projects. The More tab shows one dot when any
+  of them needs the person. Each tab keeps its own navigation stack. There is no tab bar on
+  a pushed page.
+- **iPad (#9126):** the Mac's project window in four columns: the **rail** (72; never
+  hides at a regular width), the section's **list** (320), the **chat**, and the
+  **inspector**. The list hides when the chat would be narrower than
+  `size.chat.width-min-touch` (380); a press on the chosen rail item, or ⌃⌘S, slides it over
+  the chat. When the chat and the inspector cannot each have
+  `size.inspector.width-min-touch` (320), the inspector opens over the chat at
+  `size.inspector.overlay-width-touch` (360). The inspector takes half when it opens, each
+  column keeps at least a third (#8903), and a drag stays for that window.
+- **Compact widths on iPad** (Slide Over, a third, half of an 11-inch, a narrow Stage
+  Manager window) use the iPhone layout. One layout for each size class.
+- **The project** is the title menu on each section's root. It holds the project picker
+  (`ProjectPicker`), **All Projects**, **Project Settings…** and, on iPad only, Open in New
+  Window. All Projects opens the view with no project (#9092): Projects, Machines and
+  Status. A new pairing shows it before a project is picked.
+- **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
+  On iPad, that list is the list column. A page pushes with an inline title.
+- **A link to another project's item** is accent text with ↗ and the project's name. A
+  press switches the app to that project at the item, with a "Back to <project>" toast.
+- **Search** searches only the project in view, with a scope bar (Sessions, Work,
+  Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
+  archived session opens read-only, with a banner that has **Unarchive**. There is no
+  Archived page (#9132).
+
+### Sessions and chat
+
+- **Sessions is one flat list** (#9131): the Needs you card first (**one** card on a phone
+  and on a compact list, then "N more"), then pinned sessions (a pin mark, no header), then
+  newest. Rows have two lines, with "–" when the agent wrote none (#8914). A folder chip
+  shows only when the project has more than one folder.
+- **Selection:** on iPhone a press is `selection` grey and no selection stays. On iPad the
+  rail and the list keep the Mac's grey and 3 pt accent bar.
+- **Swipes** use token fills. Leading: Pin (accent), Mark as Unread. Trailing: Archive (a
+  full swipe, with an Undo toast), More. Every swipe is also in the long-press menu,
+  because a swipe alone cannot be found.
+- **The ask foot keeps the Mac order:** links on the left (Deny, Skip, Dismiss, Later), at
+  most two buttons, the primary last. When they do not fit, the buttons stack full width
+  with the primary at the bottom, and the links stay on one line above them. A failed
+  answer keeps the card open with "… Again". An answer from another device settles into a
+  line.
+- **The Now card** has one line with "Tasks n of m".
+- **The session's panes.** On iPad, the inspector has the Mac's icon panes in the Mac's
+  order: Files, Changes, Terminal, Browser, Exchanged, Background, Simulator, **Tasks**
+  (#9094). Tasks shows a count badge when the plan changes out of view. There is no Meeting
+  pane. On iPhone, **one panes sheet** with Tasks first (then Changes, Files, Terminal,
+  More) opens from the Now card's "Tasks n of m" or the panel-right button in the chat's
+  bar, at the medium detent. There is no pull from the right edge.
+- **The prompt bar** floats above the home indicator and rides the keyboard. On iPhone the
+  mic is in the field's row, and one row of pills (model, level, Charge to with the cost
+  centre, Reach) scrolls sideways; its right edge fades. Charge to and Reach open
+  medium-detent sheets. An Ask card is never under the keyboard. A message that was not
+  sent shows "Not sent", Try Again and Edit.
+
+### Sheets and Settings
+
+- **Sheets have detents:** medium for one question, large for a form or settings. Paper's
+  `raised` fill, Cancel top left, the primary top right. On iPad, a form sheet at
+  `sheet-width.regular` (520) or `sheet-width.wide` (640).
+- **Settings** uses `PaperSettingsSection` and `PaperSettingsRow` on iOS too, not a `Form`:
+  inset groups in a large-detent sheet, label-step headers, a help line under each switch,
+  and the locked and failed states. On iPad, Settings is at the rail's foot (⌘,): a 640
+  form sheet whose groups push pages. Project Settings is in the title menu.
+- **New Session** (⌘N on iPad) starts in the chat column with pills, as on the Mac (#8736).
+- Alerts only for what cannot be undone, as on the Mac (`.heldAlert`, not
+  `confirmationDialog`).
+
+### Work, Machines, Reports and Status (#9127)
+
+The Mac's approved pages (#8587, #8588) at touch sizes. Each shows only the project in view:
+no Project filter, no "All projects", no total over projects, no Dashboard (#8894).
+
+- **Work:** Next with the Autopilot card, the Timeline as a list of cards in one hue with
+  Show as Table, Goals and Lanes that push their detail, Deploys by environment with a
+  failure card (Open Job, Try Again), Messages and Docs for the project's connectors and
+  folders. On a phone, Label and Assignee fold into More.
+- **Machines:** Needs you (one card on a phone, then "N more"), This project, Other machines
+  (folded). The badge counts only the project's machines. + opens Settings ▸ Machines. A
+  machine page shows its need with one fix, tiles (2 across on iPhone, 4 on iPad), only the
+  project's folders (the others are a count), and Runtimes. **Offline is words and
+  `cloud-off`, never red and never faded.**
+- **Reports:** a locked project chip first. "By" is Folder · Runtime · Feature · Epic. On a
+  phone a chart shows 14 days, a press (not a hover) shows the tip in words, and Feature and
+  Epic fold into More. Velocity reads a Repo filter with the project's repos (no "All
+  repositories").
+- **Status:** the project group (Autopilot, Connectors, Events) and the App-wide group,
+  marked "Same in every project". The daily limit for all projects is the first card of
+  Runtimes and allowances.
+
+### States on every page
+
+- **First load:** placeholder rows in the shape of what comes, with what it reads in words.
+- **Updating:** the rows stay; "Updating…" or "Last update …" over the cached data.
+- **Failed update:** a banner in words that names the machine, the age of the data and Try
+  Again; the last values stay. Never "Retry", never a raw error, no tab or rail badge.
+- **Failed change:** the row comes back, with a toast and Try Again.
+- **Empty:** an icon of 28, a title, one line in the project's words, at most one action.
+- **Offline** (this device has no connection): a neutral banner, not a failure; the page
+  stays with its age. An action that needs the connection says so in words when pressed.
+
+### Keyboard on iPad
+
+A hardware keyboard gets the Mac's keys (the Keyboard table above): ⌘1–⌘8, ⌃⇥, ⌥⌘1–⌥⌘8,
+⌥⌘0, ⌃⌘S, ⌥1–⌥9, ⌘N, ⌘K, ⌘F, ⌥⌘F and ⌘,. They are in the iPadOS 26 menu bar and in the
+list that shows while ⌘ is held.
+
+### Only on iOS
+
+Widgets, the Live Activity, notification actions, the pairing scan and full-screen covers
+are the Remote's own. Widgets and the Live Activity follow the project in view (#9129).
 
 ## Components
 
@@ -655,6 +821,7 @@ colours go: the Timeline draws in `chart.1`.
 |---|---|---|---|---|
 | code | `--radius-code` | `Paper.Radius.code` | `5px` | Code, inline and in a block. |
 | row | `--radius-row` | `Paper.Radius.row` | `6px` | A row, and the rail's chosen item. |
+| row-touch | `--radius-row-touch` | `Paper.Radius.rowTouch` | `10px` | A row and the rail's chosen item on iPhone and iPad (#9123). |
 | control | `--radius-control` | `Paper.Radius.control` | `7px` | Chips, the rail, inputs. |
 | card | `--radius-card` | `Paper.Radius.card` | `10px` | Rows, wells, cards. |
 | floating | `--radius-floating` | `Paper.Radius.floating` | `16px` | Sheets, menus, and the prompt bar. |
@@ -704,6 +871,8 @@ from its content.
 | space.xl | `--space-xl` | `Paper.Space.xl` | `20px` | Inside a sheet or a dialog: its edge to its content. |
 | space.xxl | `--space-xxl` | `Paper.Space.xxl` | `24px` | Between the sections of a sheet or a pane. |
 | space.xxxl | `--space-xxxl` | `Paper.Space.xxxl` | `32px` | Around an empty state; the edge of a wide page. |
+| space.page | `--space-page` | `Paper.Space.page` | `16px` | A page's edge to its content on a compact width: iPhone, and iPad in Slide Over or a third (#9123). |
+| space.page-regular | `--space-page-regular` | `Paper.Space.pageRegular` | `20px` | A page's edge to its content on iPad at a regular width (#9123). |
 | sheet-width.narrow | `--sheet-width-narrow` | `Paper.SheetWidth.narrow` | `420px` | A sheet that asks one thing: a confirmation, a name, one field. |
 | sheet-width.regular | `--sheet-width-regular` | `Paper.SheetWidth.regular` | `520px` | A sheet with a form: set-up, a connector, a new session. |
 | sheet-width.wide | `--sheet-width-wide` | `Paper.SheetWidth.wide` | `640px` | A sheet with a list or a long form: settings pages, a picker of many items. |
@@ -720,13 +889,26 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 |---|---|---|---|---|
 | row.height | `--size-row-height` | `Paper.Size.rowHeight` | `28px` | A one-line row in the sidebar or a list. |
 | row.height-two-line | `--size-row-height-two-line` | `Paper.Size.rowHeightTwoLine` | `46px` | A row with a second line: a request, a machine. |
+| row.height-touch | `--size-row-height-touch` | `Paper.Size.rowHeightTouch` | `44px` | A one-line row on iPhone and iPad (#9123). |
+| row.height-two-line-touch | `--size-row-height-two-line-touch` | `Paper.Size.rowHeightTwoLineTouch` | `60px` | A two-line row on iPhone and iPad: a session (#8914), a request, a machine (#9123). |
 | rail.width | `--size-rail-width` | `Paper.Size.railWidth` | `56px` | The section rail. |
 | rail.item-width | `--size-rail-item-width` | `Paper.Size.railItemWidth` | `40px` | A rail button: icon 20, the label under it in fine. |
 | rail.item-height | `--size-rail-item-height` | `Paper.Size.railItemHeight` | `44px` | A rail button's height. |
+| rail.width-touch | `--size-rail-width-touch` | `Paper.Size.railWidthTouch` | `72px` | The section rail on iPad (#9126). |
+| rail.item-width-touch | `--size-rail-item-width-touch` | `Paper.Size.railItemWidthTouch` | `60px` | A rail button on iPad: icon 20, the label under it in fine (#9126). |
+| rail.item-height-touch | `--size-rail-item-height-touch` | `Paper.Size.railItemHeightTouch` | `56px` | A rail button's height on iPad (#9126). |
 | sidebar.width | `--size-sidebar-width` | `Paper.Size.sidebarWidth` | `290px` | The sidebar column. |
 | sidebar.width-min | `--size-sidebar-width-min` | `Paper.Size.sidebarWidthMin` | `240px` | The narrowest the sidebar column gets. |
 | sidebar.width-max | `--size-sidebar-width-max` | `Paper.Size.sidebarWidthMax` | `360px` | The widest the sidebar column gets. |
 | reading.width | `--size-reading-width` | `Paper.Size.readingWidth` | `760px` | The widest a transcript, a doc or a page's column gets. |
+| hit | `--size-hit` | `Paper.Size.hit` | `44px` | The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. |
+| button.touch | `--size-button-touch` | `Paper.Size.buttonTouch` | `44px` | A card's or a sheet's button on iPhone and iPad (#9123). |
+| button.touch-small | `--size-button-touch-small` | `Paper.Size.buttonTouchSmall` | `32px` | A small button on iPhone and iPad; its hit area stays size.hit (#9123). |
+| pill.touch | `--size-pill-touch` | `Paper.Size.pillTouch` | `28px` | A pill on iPhone and iPad: model, level, Charge to, Reach (#9123); its hit area stays size.hit. |
+| list.width-touch | `--size-list-width-touch` | `Paper.Size.listWidthTouch` | `320px` | The section's list column on iPad (#9126). |
+| chat.width-min-touch | `--size-chat-width-min-touch` | `Paper.Size.chatWidthMinTouch` | `380px` | The narrowest the chat gets on iPad before the list hides (#9126). |
+| inspector.width-min-touch | `--size-inspector-width-min-touch` | `Paper.Size.inspectorWidthMinTouch` | `320px` | The narrowest the chat and the inspector each get on iPad before the inspector opens over the chat (#9126). |
+| inspector.overlay-width-touch | `--size-inspector-overlay-width-touch` | `Paper.Size.inspectorOverlayWidthTouch` | `360px` | The inspector's width on iPad when it opens over the chat (#9126). |
 <!-- /design.sh gen -->
 
 The window's break points are rules, not tokens: under **860 pt** the list hides; under
@@ -794,7 +976,7 @@ sidebar), sheets `space.xl`.
   The one exception is `chart.3` in light; its legend and table view stand in for it.
 - **Never colour alone:** each state has an icon and words (1.4.1).
 - **Hit size:** 24 × 24 pt or more for every control (2.5.8); rail items 40 × 44; rows the
-  full width.
+  full width. On iPhone and iPad, 44 × 44 (`size.hit`, #9123).
 - **Text size:** every text uses a step, never a fixed size. At the largest size, rows grow
   and wrap; nothing is cut off.
 - **Focus and keyboard:** the focus ring is 2 pt of accent, 2 pt from the control. Every

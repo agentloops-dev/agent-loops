@@ -138,6 +138,8 @@
   --radius-code: 5px;
   /* A row, and the rail's chosen item. */
   --radius-row: 6px;
+  /* A row and the rail's chosen item on iPhone and iPad (#9123). */
+  --radius-row-touch: 10px;
   /* Chips, the rail, inputs. */
   --radius-control: 7px;
   /* Rows, wells, cards. */
@@ -162,6 +164,10 @@
   --space-xxl: 24px;
   /* Around an empty state; the edge of a wide page. */
   --space-xxxl: 32px;
+  /* A page's edge to its content on a compact width: iPhone, and iPad in Slide Over or a third (#9123). */
+  --space-page: 16px;
+  /* A page's edge to its content on iPad at a regular width (#9123). */
+  --space-page-regular: 20px;
   /* A sheet that asks one thing: a confirmation, a name, one field. */
   --sheet-width-narrow: 420px;
   /* A sheet with a form: set-up, a connector, a new session. */
@@ -174,12 +180,22 @@
   --size-row-height: 28px;
   /* A row with a second line: a request, a machine. */
   --size-row-height-two-line: 46px;
+  /* A one-line row on iPhone and iPad (#9123). */
+  --size-row-height-touch: 44px;
+  /* A two-line row on iPhone and iPad: a session (#8914), a request, a machine (#9123). */
+  --size-row-height-two-line-touch: 60px;
   /* The section rail. */
   --size-rail-width: 56px;
   /* A rail button: icon 20, the label under it in fine. */
   --size-rail-item-width: 40px;
   /* A rail button's height. */
   --size-rail-item-height: 44px;
+  /* The section rail on iPad (#9126). */
+  --size-rail-width-touch: 72px;
+  /* A rail button on iPad: icon 20, the label under it in fine (#9126). */
+  --size-rail-item-width-touch: 60px;
+  /* A rail button's height on iPad (#9126). */
+  --size-rail-item-height-touch: 56px;
   /* The sidebar column. */
   --size-sidebar-width: 290px;
   /* The narrowest the sidebar column gets. */
@@ -188,6 +204,22 @@
   --size-sidebar-width-max: 360px;
   /* The widest a transcript, a doc or a page's column gets. */
   --size-reading-width: 760px;
+  /* The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. */
+  --size-hit: 44px;
+  /* A card's or a sheet's button on iPhone and iPad (#9123). */
+  --size-button-touch: 44px;
+  /* A small button on iPhone and iPad; its hit area stays size.hit (#9123). */
+  --size-button-touch-small: 32px;
+  /* A pill on iPhone and iPad: model, level, Charge to, Reach (#9123); its hit area stays size.hit. */
+  --size-pill-touch: 28px;
+  /* The section's list column on iPad (#9126). */
+  --size-list-width-touch: 320px;
+  /* The narrowest the chat gets on iPad before the list hides (#9126). */
+  --size-chat-width-min-touch: 380px;
+  /* The narrowest the chat and the inspector each get on iPad before the inspector opens over the chat (#9126). */
+  --size-inspector-width-min-touch: 320px;
+  /* The inspector's width on iPad when it opens over the chat (#9126). */
+  --size-inspector-overlay-width-touch: 360px;
   /* Hover, press, a badge that changes. */
   --motion-quick: 120ms ease-out;
   /* A group that folds, a rail section that changes (a cross-fade, no slide), a banner that comes or goes, a settled card that leaves. */
