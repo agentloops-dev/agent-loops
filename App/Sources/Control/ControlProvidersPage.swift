@@ -75,7 +75,7 @@ struct ControlProvidersPage: View {
                 HStack(spacing: 8) {
                 // A DigitalOcean card has New Droplet and Change… below in its place (#6577).
                 if provider.capabilities.contains("create"), !OneClickMake.offers(provider) {
-                    Button("New machine…") { making = provider }.buttonStyle(.paper)
+                    Button("New Machine…") { making = provider }.buttonStyle(.paper)
                         .disabled(!provider.usable)
                         .help(provider.usable ? "" : GroupWords.mayNotUse(provider, groups: control.groups))
                 }
@@ -511,7 +511,7 @@ struct AddProviderSheet: View {
                         TextField("Containers", text: $containers, prompt: Text("agents-devbox, other"))
                     }
                     TextField("ssh", text: $ssh, prompt: Text("alex@127.0.0.1 -p 2222"))
-                    field("Image", help: "For New machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
+                    field("Image", help: "For New Machine… and Delete Machine…: an image that keeps running and has curl. Empty: it only lists.") {
                         TextField("Image", text: $image, prompt: Text("agents-devbox:latest"))
                             .disabled(!trimmed(containers).isEmpty)
                     }
@@ -556,7 +556,7 @@ struct AddProviderSheet: View {
                 }
             case .compute:
                 Section("Access") {
-                    field("Service account key", help: "A role with compute.instances list, start and stop; New machine… needs more (How to set up).") {
+                    field("Service account key", help: "A role with compute.instances list, start and stop; New Machine… needs more (How to set up).") {
                         HStack {
                             Text(serviceAccount.isEmpty ? "None" : serviceAccount).foregroundStyle(.secondary)
                             Button("Choose Key File…") { choosingKey = true }

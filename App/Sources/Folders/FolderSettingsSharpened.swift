@@ -32,7 +32,7 @@ struct FolderSettingsSharpened: View {
     let summary: DaemonAPI.FolderSummary?
 
     @State private var moving = false
-    @State private var removing = false
+    @State private var archiving = false
     /// Why the last write in a pane failed (#9170), shown above the foot.
     @State private var writes = SettingsWriteNote()
 
@@ -84,9 +84,9 @@ struct FolderSettingsSharpened: View {
                 .paperSheet()
             }
         }
-        .heldAlert(summary.map { FolderSettingsWords.removeQuestion($0.name) } ?? "",
-                   isPresented: $removing, presenting: summary) { folder in
-            Button(FolderSettingsWords.removeButton, role: .destructive) {
+        .heldAlert(summary.map { FolderSettingsWords.archiveQuestion($0.name) } ?? "",
+                   isPresented: $archiving, presenting: summary) { folder in
+            Button(FolderSettingsWords.archiveButton, role: .destructive) {
                 Task {
                     await model.archiveFolder(folder.key)
                     ask = nil
@@ -94,7 +94,7 @@ struct FolderSettingsSharpened: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text(FolderSettingsWords.removeMessage)
+            Text(FolderSettingsWords.archiveMessage)
         }
     }
 
@@ -138,8 +138,8 @@ struct FolderSettingsSharpened: View {
             PaneBanner(tone: .failure, symbol: "folder.badge.minus", FolderSettingsWords.missingLine,
                        detail: FolderSettingsWords.missingDetail(
                         path: FolderPlace.path(summary.folder.folder, on: summary.host), machine: machine)) {
-                Button(FolderSettingsWords.remove, role: .destructive) { removing = true }
-                    .help(FolderSettingsWords.removeHelp)
+                Button(FolderSettingsWords.archive, role: .destructive) { archiving = true }
+                    .help(FolderSettingsWords.archiveBannerHelp)
             }
         }
     }
@@ -223,7 +223,10 @@ private struct FolderGeneralSharpenedPane: View {
                 }
                 PaperSettingsRow(FolderSettingsWords.project, help: FolderSettingsWords.projectHelp) {
                     HStack(spacing: Paper.Space.s) {
-                        Text(model.projectNames.name(of: summary.project) ?? FolderSettingsWords.noProject)
+                        Text(FolderSettingsWords.projectValue(
+                            project: summary.project, name: model.projectNames.name(of: summary.project),
+                            reachable: model.controlRequests != nil && !model.projectNames.failed,
+                            listed: model.projectNames.ids))
                         Button(FolderSettingsWords.move) { moving = true }
                             .paperLink()
                             .disabled(offline || model.controlRequests == nil)
@@ -241,7 +244,7 @@ private struct FolderGeneralSharpenedPane: View {
             }
             PaperSettingsSection(FolderSettingsWords.archiveSection) {
                 PaperSettingsRow(FolderSettingsWords.archiveRow, help: FolderSettingsWords.archiveHelp) {
-                    Button("Archive Folder") { Task { await model.archiveFolder(summary.key) } }
+                    Button(FolderSettingsWords.archiveButton) { Task { await model.archiveFolder(summary.key) } }
                         .buttonStyle(.paper)
                         .disabled(offline)
                 }

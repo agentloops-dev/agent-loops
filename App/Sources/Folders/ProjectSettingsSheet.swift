@@ -134,6 +134,9 @@ struct ProjectSettingsSheet: View {
     @State private var leaving: UnsavedLeave?
     /// The project, from the control plane: its name, owner and folders. Nil with none.
     @State private var project: DaemonAPI.Project?
+    /// Whether the last `projects/list` answered (#9177): General says why the name is the
+    /// folder's own when it did not.
+    @State private var projectsRead = false
     /// The owner's name, from `people/list`; nil when it could not be read.
     @State private var owner: String?
     /// Why the last write in a pane failed (#9170), shown above the foot.
@@ -244,9 +247,14 @@ struct ProjectSettingsSheet: View {
     /// The project the folder is in, from `projects/list`; nil with no control plane, or one
     /// that could not be read, when General shows the folder's own name.
     private func loadProject() async {
-        guard let control = model.controlRequests, let id = summary?.project else { project = nil; return }
+        guard let control = model.controlRequests, let id = summary?.project else {
+            project = nil
+            projectsRead = false
+            return
+        }
         let listed = try? await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
                                              returning: DaemonAPI.ProjectList.self).projects
+        projectsRead = listed != nil
         project = listed?.first { $0.id == id }
         let people = try? await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
                                              returning: DaemonAPI.PeopleList.self).people
@@ -295,6 +303,8 @@ struct ProjectSettingsSheet: View {
                     case .sessions: ProjectSessionsPane(summary: summary)
                     case .autopilot: ProjectAutopilotPane(summary: summary, openLimits: { pane = .policy }).webPlaceLinks()
                     default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
+                                                nameNote: FolderSettingsWords.nameNote(
+                                                    named: project != nil, reachable: projectsRead),
                                                 reload: { await loadProject() })
                     }
                 }
@@ -393,6 +403,8 @@ private struct ProjectGeneralPane: View {
     let summary: DaemonAPI.FolderSummary
     let project: DaemonAPI.Project?
     let owner: String?
+    /// Why the name is the folder's own (#9177); nil when the control plane named the project.
+    let nameNote: String?
     /// Reads the project again, once a folder has left it.
     let reload: () async -> Void
     /// The folder Remove from Project… asks about, and why the last one could not leave.
@@ -443,7 +455,14 @@ private struct ProjectGeneralPane: View {
                     .padding(.bottom, 18)
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                settingsRow("Name") { Text(project?.name ?? summary.name).textSelection(.enabled) }
+                settingsRow("Name") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(project?.name ?? summary.name).textSelection(.enabled)
+                        if let nameNote {
+                            Text(nameNote).appText(.fine).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 if let owner {
                     settingsRow("Owner") { Text(owner).textSelection(.enabled) }
                 }

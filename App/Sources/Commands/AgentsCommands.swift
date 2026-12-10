@@ -222,7 +222,7 @@ struct AgentsCommands: Commands {
             // On a server (037).
             FolderOnMenus(model: model, requests: requests)
             // As the Machines header's `+` (#3973): the sheet, on the default provider (#4634).
-            Button("New machine…") { model.newMachine() }
+            Button("New Machine…") { model.newMachine() }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(model.needsFirstRun || ControlConfig.endpoint == nil)
             // As Machine setup… in the sidebar's Machines menu (#2755); a machine joins a control plane, so
