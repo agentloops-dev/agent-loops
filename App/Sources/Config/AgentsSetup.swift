@@ -156,9 +156,14 @@ struct AgentsInstructionsSection: View {
 
 // MARK: - Skills
 
+/// The skills from a marketplace, in the Skills pane above the editor (#9176), as Personas has
+/// its own: Add skill… is the only sheet, so sheets never stack three deep. The editor below
+/// lists every file, the person's own skills too.
 struct AgentsSkillsSection: View {
     @Environment(AppModel.self) private var model
     var place: AgentsPlace
+    /// Called after a skill was added, updated or removed, so the editor reads its files again.
+    var changed: () -> Void = {}
 
     @State private var skills: [DaemonAPI.ListedSkill] = []
     @State private var runtimes: [DaemonAPI.RuntimeName] = []
@@ -166,31 +171,21 @@ struct AgentsSkillsSection: View {
     @State private var updates: [String: DaemonAPI.UpdateState] = [:]
     @State private var updating: String?
 
+    private var managed: [DaemonAPI.ListedSkill] { skills.filter { $0.managed != nil } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                SectionHeading(title: "Skills").fixedSize()
-                if !skills.isEmpty { SharedChip(text: "\(skills.count)").padding(.top, 20) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                if !managed.isEmpty { SharedSectionLabel("From a marketplace") }
                 Spacer()
-                Button("Add skill…") { adding = true }
-                    .buttonStyle(.paperProminent)
-                    .padding(.top, 20)
+                // Not prominent: the sheet's Done is the one prominent button (#9176).
+                Button("Add skill…") { adding = true }.buttonStyle(.paper)
             }
-            Text(place.skillsNote)
-                .appText(.fine).foregroundStyle(.secondary)
-            if skills.isEmpty {
-                Text(place == .you ? "No skills of your own yet." : "No skills in this folder yet.")
-                    .appText(.supporting).foregroundStyle(.secondary)
-                    .padding(.horizontal, 16).padding(.vertical, 13)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .paperRow()
-            } else {
-                ForEach(skills) { skill in
-                    SetupSkillRow(skill: skill, place: place,
-                                  hasUpdate: Self.available(updates[skill.name]),
-                                  update: { updating = skill.name },
-                                  changed: { Task { await load() } })
-                }
+            ForEach(managed) { skill in
+                SetupSkillRow(skill: skill, place: place,
+                              hasUpdate: Self.available(updates[skill.name]),
+                              update: { updating = skill.name },
+                              changed: { Task { await reload() } })
             }
         }
         .task(id: place) { await load() }
@@ -199,18 +194,23 @@ struct AgentsSkillsSection: View {
         }
         .sheet(item: Binding(get: { updating.map(UpdateTarget.init) }, set: { updating = $0?.name })) { target in
             UpdateSkillSheet(name: target.name, destination: place.destination, runtimes: runtimes,
-                             onUpdated: { Task { await load() } })
+                             onUpdated: { Task { await reload() } })
         }
         .sheet(isPresented: $adding) {
             AddSkillSheet(destination: place.destination, runtimes: runtimes,
-                          installed: Set(skills.filter { $0.managed != nil }.map(\.name)),
-                          onAdded: { Task { await load() } })
+                          installed: Set(managed.map(\.name)),
+                          onAdded: { Task { await reload() } })
         }
     }
 
     static func available(_ state: DaemonAPI.UpdateState?) -> Bool {
         if case .available? = state { return true }
         return false
+    }
+
+    private func reload() async {
+        await load()
+        changed()
     }
 
     private func load() async {
