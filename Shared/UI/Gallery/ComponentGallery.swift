@@ -816,7 +816,7 @@ extension ComponentGallery {
             GalleryEntry("Bar chart", "average", width: 480, height: 260) { chart(spend, format: dollars) },
             GalleryEntry("Bar chart", "P85", width: 480, height: 260) { chart(cycle, format: hours) },
             GalleryEntry("Bar chart", "tip", width: 480, height: 260) { chart(spend, picked: "Wed", format: dollars) },
-            GalleryEntry("Bar chart", "table", width: 480, height: 260) { chart(spend, table: true, format: dollars) },
+            GalleryEntry("Bar chart", "table", width: 480, height: 320) { chart(spend, table: true, format: dollars) },
             GalleryEntry("Allowance meter", "normal", width: 300, height: 90) { meter(0.62, "$19 left of $50") },
             GalleryEntry("Allowance meter", "nearly out", width: 300, height: 90) { meter(0.86, "$7 left of $50") },
             GalleryEntry("Allowance meter", "out", width: 300, height: 90) { meter(1, "None left · resets at 4:00 PM") },

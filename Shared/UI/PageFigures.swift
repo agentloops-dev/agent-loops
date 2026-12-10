@@ -174,6 +174,8 @@ struct BarChart: View {
                     .accessibilityHidden(true)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         Text(words).appText(.fine).monospacedDigit().foregroundStyle(Paper.secondary)
+                            .padding(.horizontal, Paper.Space.xs)
+                            .background(Paper.ground, in: RoundedRectangle(cornerRadius: Paper.Radius.bar))
                     }
             }
         }
@@ -216,39 +218,37 @@ struct BarChart: View {
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
     }
 
-    /// Show as Table: the bars as rows, the rule as the last row.
+    /// Show as Table: the bars as rows, the rule as the last row. It is as tall as its rows,
+    /// and never less than the chart, so nothing is cut off and the page does not jump.
     private var table: some View {
-        ScrollView {
-            Grid(alignment: .leading, horizontalSpacing: Paper.Space.l, verticalSpacing: Paper.Space.xs) {
-                GridRow {
-                    Text(series.barName)
-                    Text(series.valueName).gridColumnAlignment(.trailing)
-                }
-                .appText(.fine)
-                .fontWeight(.semibold)
-                .foregroundStyle(Paper.secondary)
-                Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(series.bars) { bar in
-                    GridRow {
-                        Text(bar.id)
-                        Text(bar.valueText).monospacedDigit()
-                    }
-                    .appText(.supporting)
-                    .foregroundStyle(Paper.ink)
-                }
-                if let rule = series.rule, let value = series.ruleValue {
-                    GridRow {
-                        Text(rule.name)
-                        Text(format(value)).monospacedDigit()
-                    }
-                    .appText(.supporting)
-                    .foregroundStyle(Paper.secondary)
-                }
+        Grid(alignment: .leading, horizontalSpacing: Paper.Space.l, verticalSpacing: Paper.Space.xs) {
+            GridRow {
+                Text(series.barName)
+                Text(series.valueName).gridColumnAlignment(.trailing)
             }
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .appText(.fine)
+            .fontWeight(.semibold)
+            .foregroundStyle(Paper.secondary)
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(series.bars) { bar in
+                GridRow {
+                    Text(bar.id)
+                    Text(bar.valueText).monospacedDigit()
+                }
+                .appText(.supporting)
+                .foregroundStyle(Paper.ink)
+            }
+            if let rule = series.rule, let value = series.ruleValue {
+                GridRow {
+                    Text(rule.name)
+                    Text(format(value)).monospacedDigit()
+                }
+                .appText(.supporting)
+                .foregroundStyle(Paper.secondary)
+            }
         }
-        .frame(height: height)
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
     }
 }
 
