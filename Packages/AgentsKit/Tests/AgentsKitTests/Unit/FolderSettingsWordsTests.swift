@@ -31,4 +31,13 @@ struct FolderSettingsWordsTests {
     @Test func moveNamesTheFolder() {
         #expect(FolderSettingsWords.moveTitle("shop-api") == "Move shop-api to another project")
     }
+
+    /// #9169: a move opens no window, so the note does not promise one; the dialogs that the
+    /// project menu opens have no "…" in their titles.
+    @Test func moveSaysOnlyWhatHappens() {
+        #expect(!FolderSettingsWords.moveNote.contains("window"))
+        #expect(FolderSettingsWords.moving == "Moving…")
+        #expect(!ProjectWords.newProjectTitle.contains("…"))
+        #expect(!ProjectWords.renameTitle.contains("…"))
+    }
 }
