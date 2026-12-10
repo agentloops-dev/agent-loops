@@ -229,17 +229,21 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     you says so on its second line.
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
+  - Each section shows only the project's items (#9218). What is not the project's is on
+    Welcome's rail (Projects, Machines, Status, #9092).
   - **Workflows:** each folder's workflows (by the folder's name when the project has
-    several), then User workflows once, then Archived Workflows. A row opens the workflow.
+    several), then Archived Workflows. A row opens the workflow. Your own workflows are on
+    Welcome ▸ Status.
   - **Artifacts:** All artifacts, the project's artifact page.
-  - **Connectors:** All connectors, with how many, red when one does not answer.
+  - **Connectors:** All connectors, with how many, red when one does not answer: the project's
+    folders' connectors only. Your own connectors are on Welcome ▸ Status.
   - **Machines:** Needs you, **This project** (machines with this project's folders, or that
-    Auto machine picks for it), **Other machines** (folded). The badge counts only this
-    project's machines' needs. + opens app Settings ▸ Machines.
+    Auto machine picks for it). The badge counts only this project's machines' needs. + opens
+    app Settings ▸ Machines. Every other machine, and All Machines, are on Welcome ▸ Machines.
   - **Reports:** Cost, Velocity, Cycle time, Achievements.
-  - **Status:** a project group (Autopilot, Events) and an **App-wide** group
-    (Runtimes and allowances, Secrets, Accounts, Environment, Your connectors), "Same in
-    every window".
+  - **Status:** a project group (Autopilot, Events), with no badge. The **App-wide** group
+    (Runtimes and allowances, Secrets, Accounts, Environment, Your connectors, Your
+    workflows) is on Welcome ▸ Status, with the runtimes' dot.
 - **Search** searches only the section on show. When nothing matches, it lists the other
   sections that match. ⌘K searches everything in the project.
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail

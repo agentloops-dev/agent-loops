@@ -146,12 +146,18 @@ struct SectionRailTests {
             web: [flow("deploy", web), flow("triage", web, user: true)],
         ]
         let groups = WorkflowsSectionList.groups([(api, "api"), (web, "web")]) { held[$0] ?? [] }
-        #expect(groups.map(\.title) == ["api", "web", "User workflows"])
-        #expect(groups.map { $0.rows.map(\.workflowID) } == [["nightly"], ["deploy"], ["triage"]])
-        #expect(groups.last?.folder == api)
+        // Only the project's own (#9218): the person's are on Welcome.
+        #expect(groups.map(\.title) == ["api", "web"])
+        #expect(groups.map { $0.rows.map(\.workflowID) } == [["nightly"], ["deploy"]])
         // One folder: its own are "Folder workflows".
         let one = WorkflowsSectionList.groups([(web, "web")]) { held[$0] ?? [] }
-        #expect(one.map(\.title) == ["Folder workflows", "User workflows"])
+        #expect(one.map(\.title) == ["Folder workflows"])
+        // The person's own, once, in the first folder that lists them.
+        let user = WorkflowsSectionList.user([api, web]) { held[$0] ?? [] }
+        #expect(user?.title == "Your workflows")
+        #expect(user?.rows.map(\.workflowID) == ["triage"])
+        #expect(user?.folder == api)
+        #expect(WorkflowsSectionList.user([]) { held[$0] ?? [] } == nil)
         // Archived: a row for each folder with some.
         let archived = WorkflowsSectionList.archived([api, web]) { held[$0] ?? [] }
         #expect(archived.map(\.folder) == [api])

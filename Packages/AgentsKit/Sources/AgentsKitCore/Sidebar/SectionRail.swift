@@ -150,8 +150,9 @@ public enum WorkSectionList {
 }
 
 /// Workflows' list in the rail (#8909): the project's live workflows, a group for each
-/// folder's own (by the folder's name when the project has several), then the person's own
-/// once, then a row for each folder's archived workflows.
+/// folder's own (by the folder's name when the project has several), then a row for each
+/// folder's archived workflows. The person's own workflows are not the project's: they are
+/// on Welcome's Status (#9218).
 public enum WorkflowsSectionList {
     /// One group of rows: its heading, the folder its rows open in, and the workflows.
     public struct Group: Equatable, Sendable {
@@ -166,33 +167,37 @@ public enum WorkflowsSectionList {
         }
     }
 
-    /// The heading of the person's own workflows.
-    public static let userTitle = "User workflows"
+    /// The heading of the person's own workflows, on Welcome's Status (#9218).
+    public static let userTitle = "Your workflows"
     /// The heading of a folder's own workflows when the project has one folder.
     public static let folderTitle = "Folder workflows"
 
-    /// The groups of `folders` (each with its name), in order, with `workflows` of each.
-    /// A workflow of the person's, listed by every folder on its machine, is listed once,
-    /// in the first folder that has it. An empty group is left out.
+    /// The groups of `folders` (each with its name), in order, with their own live
+    /// `workflows`. The person's own workflows are left out (#9218), as is an empty group.
     public static func groups(_ folders: [(key: FolderKey, label: String)],
                               workflows: (FolderKey) -> [WorkflowSummary]) -> [Group] {
-        var own: [Group] = []
-        var user: [WorkflowSummary] = []
-        var userFolder: FolderKey?
+        folders.compactMap { folder in
+            let mine = workflows(folder.key).filter { !$0.isArchived && $0.scope != "user" }
+            guard !mine.isEmpty else { return nil }
+            return Group(title: folders.count == 1 ? folderTitle : folder.label, folder: folder.key, rows: mine)
+        }
+    }
+
+    /// The person's own live workflows, for Welcome (#9218): each machine lists them in every
+    /// folder, so each is listed once, in the first of `folders` that has it. Nil with none.
+    public static func user(_ folders: [FolderKey], workflows: (FolderKey) -> [WorkflowSummary]) -> Group? {
+        var rows: [WorkflowSummary] = []
+        var first: FolderKey?
         var seen = Set<String>()
-        for folder in folders {
-            let live = workflows(folder.key).filter { !$0.isArchived }
-            let mine = live.filter { $0.scope != "user" }
-            if !mine.isEmpty {
-                own.append(Group(title: folders.count == 1 ? folderTitle : folder.label, folder: folder.key, rows: mine))
-            }
-            for flow in live where flow.scope == "user" && seen.insert("\(folder.key.host.rawValue)|\(flow.workflowID)").inserted {
-                user.append(flow)
-                userFolder = userFolder ?? folder.key
+        for key in folders {
+            for flow in workflows(key) where !flow.isArchived && flow.scope == "user"
+                && seen.insert("\(key.host.rawValue)|\(flow.workflowID)").inserted {
+                rows.append(flow)
+                first = first ?? key
             }
         }
-        if let userFolder, !user.isEmpty { own.append(Group(title: userTitle, folder: userFolder, rows: user)) }
-        return own
+        guard let first else { return nil }
+        return Group(title: userTitle, folder: first, rows: rows)
     }
 
     /// A folder's Archived Workflows row: the folder, and how many it has.
@@ -211,8 +216,8 @@ public enum WorkflowsSectionList {
     }
 }
 
-/// Machines' list in the rail (#8558): the machines with this project's folders, then the
-/// others, folded.
+/// Machines' list in the rail (#8558): the machines with this project's folders. The others
+/// are on Welcome's Machines (#9218).
 public enum MachinesSectionList {
     /// `machines` split into this project's (those that hold one of `projectHosts`) and the
     /// others, each in the order given.
