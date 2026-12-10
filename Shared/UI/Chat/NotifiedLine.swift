@@ -60,7 +60,7 @@ struct FindLit: ViewModifier {
                     RoundedRectangle(cornerRadius: Paper.Radius.row)
                         .fill(Paper.well)
                         .overlay(alignment: .leading) {
-                            Rectangle().fill(Color.accentColor).frame(width: 2)
+                            Rectangle().fill(Paper.accent).frame(width: 2)
                         }
                         .padding(-6)
                 }
