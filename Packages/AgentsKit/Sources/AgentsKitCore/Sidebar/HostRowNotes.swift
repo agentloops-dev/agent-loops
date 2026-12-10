@@ -36,14 +36,16 @@ public enum HostChange {
         public var clearsWorkspace: Bool
         /// Its count (#9035); nil from an older control plane.
         public var seq: HostSeq?
+        public var setup: DaemonAPI.MachineSetup?
 
         public init(host: MachineRef, state: String, workspace: DaemonAPI.MachineWorkspace? = nil, clearsWorkspace: Bool,
-                    seq: HostSeq? = nil) {
+                    seq: HostSeq? = nil, setup: DaemonAPI.MachineSetup? = nil) {
             self.host = host
             self.state = state
             self.workspace = workspace
             self.clearsWorkspace = clearsWorkspace
             self.seq = seq
+            self.setup = setup
         }
     }
 
@@ -56,7 +58,9 @@ public enum HostChange {
         if let count = params?["seq"]?.intValue, let from = params?["seqFrom"]?.stringValue {
             seq = HostSeq(count: count, from: from)
         }
-        return Note(host: MachineRef(rawValue: host), state: state, workspace: workspace, clearsWorkspace: !carried, seq: seq)
+        let setup = try? params?["setup"]?.decode(DaemonAPI.MachineSetup.self)
+        return Note(host: MachineRef(rawValue: host), state: state, workspace: workspace, clearsWorkspace: !carried,
+                    seq: seq, setup: setup)
     }
 
     /// `note` laid over `row`: the state, and the workspace when the note carried one.
@@ -65,6 +69,7 @@ public enum HostChange {
         next.state = note.state
         if note.clearsWorkspace { next.workspace = nil }
         else if let workspace = note.workspace { next.workspace = workspace }
+        if let setup = note.setup { next.setup = setup }
         return next
     }
 }
@@ -155,6 +160,7 @@ public struct HostRowNotes: Sendable {
             var merged = row
             merged.state = fresh.state
             merged.workspace = fresh.workspace
+            merged.setup = fresh.setup
             out.append(merged)
         }
         for row in current where !seen.contains(row.id) {

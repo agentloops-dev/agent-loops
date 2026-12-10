@@ -9,7 +9,7 @@
 // the last one worked (#5146): the page reads every 3 s, so it shows no line while they work.
 import { useEffect, useState } from "preact/hooks";
 import type { Store } from "../model/store";
-import { hostAnswers, hostHas } from "../model/capabilities";
+import { hostHas } from "../model/capabilities";
 import { diskLine, freeWords, headline, levelWords, summaryWords } from "../model/disk";
 import { cpuWords, machineCPUWords, machineMemoryWords } from "../model/processes";
 import { detailWords, leasesInLine, leasesInLineWords, levelClass as capacityClass, levelWords as capacityWords, loadWords, queuedWords, warningWords } from "../model/capacity";
@@ -27,7 +27,7 @@ import { Resources } from "./Resources";
 import { signInRuntime } from "./RuntimeSignInDialog";
 import { isInstalled, machineRuntimeLine, offersMachineSignIn, offersUpdate, signInOnTheMac } from "../model/runtimes";
 import { forCleanup, pageLine, tally, worktreesIntro } from "../model/worktrees";
-import { failedStep, foldedLine, isReady, setupChip } from "../model/machineSetup";
+import { isReady, machineShownStatus } from "../model/machineSetup";
 import { MachineScriptActions, RootSetupActions, showsSetupScripts } from "./MachineScripts";
 import { MachineSetupSection } from "./MachineSetup";
 import { ControlMoveSection, showsControlMove, useControlCopies } from "./ControlMove";
@@ -46,8 +46,8 @@ const levelClass = (disk: DiskAlarm) => disk.level === "critical" ? "failure" : 
 export function MachinePage({ store, host }: { store: Store; host: string }) {
   const hosts = store.hosts.value;
   const machine = hosts.find((h) => h.id === host);
-  const answers = machine !== undefined && hostAnswers(machine.state);
-  const asks = answers && hostHas(hosts, host, Capability.machineUsage1);
+  const online = store.machineStatusOnline(host);
+  const asks = online && hostHas(hosts, host, Capability.machineUsage1);
   const name = machine?.name ?? "This machine";
   const [usage, setUsage] = useState<MachineUsageState | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -88,7 +88,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
     </div>
   );
   // Sections that apply here (#8547): one left out is never moved, and a group with none is left out too.
-  const online = !!answers;
+  const status = machineShownStatus(setup, online);
   const notice = machineNotice(name, online, !!asks);
   const isMac = host === store.macHostID.value;
   const showsProcesses = online && hostHas(hosts, host, Capability.processes1);
@@ -108,11 +108,8 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
   return (
     <>
       <div class="setting">
-        {/* While it sets itself up, the chip (#5354): Setting up · 7 of 8, Set-up failed, Ready · 3 min 42 s. */}
-        {!online ? <span class="failure">Offline</span>
-          : setup && !foldedLine(setup)
-            ? <span class={failedStep(setup) ? "failure" : "quiet"}>{setupChip(setup)}</span>
-            : <span>Online</span>}
+        <span class={status.kind === "offline" || status.kind === "failed" ? "failure"
+          : status.kind === "online" ? undefined : "quiet"}>{status.text}</span>
         <button type="button" title={`${name}’s sleep, backups and desktop control, in Settings`}
           onClick={() => { chooseSettingsMachine(host); go({ nav: "settings" }); }}>Settings…</button>
       </div>
@@ -120,7 +117,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       {notice && <p class="hint machine-notice" role="status">{notice}</p>}
       <MachineGroup id="now">
         {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
-        <MachineSessionsSection store={store} host={host} name={name} online={answers} />
+        <MachineSessionsSection store={store} host={host} name={name} online={online} />
         {online && asks && (
           <section aria-labelledby="machine-summary">
             <h3 class="section-head visually-hidden" id="machine-summary">Summary</h3>
@@ -167,7 +164,7 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       <MachineGroup id="software" open={softwareActs} line={softwareLine(runtimes ? runtimes.length : null, worktreeCount)}>
         {/* What it runs, from the control plane, offline or not (#5273). */}
         <MachineAgents store={store} host={host} name={name}
-          asksUpdate={answers && hostHas(hosts, host, Capability.hostUpdate1)} />
+          asksUpdate={online && hostHas(hosts, host, Capability.hostUpdate1)} />
         {online && <MachineRuntimes store={store} host={host} name={name} />}
         {online && <MachineWorktrees store={store} host={host} />}
         {online && <Resources store={store} host={host} />}

@@ -64,6 +64,16 @@ export class Store extends Work {
   /** How often this tab's link opened (#7056); with linkOpen, what readsUp is made of. */
   private readonly opens = signal(0);
   private readonly linkOpen = signal(false);
+  /** The list has arrived on this connection. Cached rows can say a machine is online. */
+  private readonly machineRowsLive = signal(false);
+
+  acceptMachineStatusRows(): void {
+    this.machineRowsLive.value = this.linkOpen.peek();
+  }
+
+  machineStatusOnline(host: string): boolean {
+    return this.machineRowsLive.value && this.hostIsOnline(host);
+  }
   /** The key of a page's reads (#7056, model/linkReads.ts): null while the link is not open; it changes each time the
    * link opens and each time this browser's place in the lock changes, so a page that read too early reads again. */
   readonly readsUp: ReadonlySignal<string | null> = computed(() =>
@@ -328,6 +338,7 @@ export class Store extends Work {
       // A page's reads wait for this (#7056): see readsUp.
       if ((state.kind === "open") !== this.linkOpen.peek()) {
         if (state.kind === "open") this.opens.value++;
+        else this.machineRowsLive.value = false;
         this.linkOpen.value = state.kind === "open";
       }
       if (state.kind === "open") {
