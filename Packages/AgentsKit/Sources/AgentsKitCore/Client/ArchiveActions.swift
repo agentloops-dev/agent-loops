@@ -63,3 +63,37 @@ public enum ArchiveActions {
         return ArchiveUndo(agentIDs: agentIDs, title: agent?.title, stopped: stopped)
     }
 }
+
+/// A chat toolbar's Archive or Unarchive button (#9230): the one action, words, icon and
+/// help that a project window's toolbar and a session's own window's toolbar both draw,
+/// so the two cannot drift apart.
+public enum ArchiveToolbarAction: Equatable, Sendable {
+    case archive
+    case unarchive
+
+    /// Unarchive for an archived session; Archive for every other.
+    public init(state: AgentState) {
+        self = state == .archived ? .unarchive : .archive
+    }
+
+    public var title: String {
+        switch self {
+        case .archive: "Archive"
+        case .unarchive: "Unarchive"
+        }
+    }
+
+    public var icon: String {
+        switch self {
+        case .archive: "archivebox"
+        case .unarchive: "tray.and.arrow.up"
+        }
+    }
+
+    public var help: String {
+        switch self {
+        case .archive: "Archive this session (⌥⌘⌫)"
+        case .unarchive: "Unarchive this session (⌥⌘⌫)"
+        }
+    }
+}

@@ -928,7 +928,7 @@ private struct FolderNewSessionButton: View {
 }
 
 /// A folder's window's toolbar: "✋ N elsewhere" while another folder's session needs
-/// the person, Rename for the session shown (#1452), the folder's shell, and the
+/// the person, Rename (#1452) and Archive (#9230) for the session shown, the folder's shell, and the
 /// inspector beside a chat.
 private struct FolderWindowToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
@@ -978,6 +978,7 @@ private struct FolderWindowToolbar: ToolbarContent {
             // this window (#1452).
             if showsChat, let agent {
                 RenameButton(agent: agent, place: .folderWindow(window.key))
+                ArchiveButton(agent: agent)
             }
             Button {
                 window.terminal.toggle()
