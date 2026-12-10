@@ -742,7 +742,7 @@ private struct FolderWindowSidebar: View {
 
                     SectionListFoot(window: window, folders: folders)
                 }
-                .modifier(ProjectSearch(searcher: window.searchID, query: Bindable(window).search, searched: $searched))
+                .modifier(ProjectSearch(searcher: window.searchID, scope: window.project, query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
                 // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
@@ -786,7 +786,7 @@ private struct FolderWindowSidebar: View {
                 // Needs you at the top of Sessions (#8566), with no header (#9131).
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                RailSessionRows(folders: folders, query: searched, draft: draft)
+                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
@@ -873,6 +873,8 @@ private struct ProjectSearch: ViewModifier {
     /// Names this window's own search to the model (#9213): another window's search leaves its
     /// matches as they are.
     let searcher: UUID
+    /// The project (or lone folder) whose sessions the hosts are asked for (#9212).
+    let scope: ProjectWindowKey?
     @Binding var query: String
     @Binding var searched: String
     @Environment(AppModel.self) private var model
@@ -884,7 +886,7 @@ private struct ProjectSearch: ViewModifier {
             guard !Task.isCancelled, words != searched else { return }
             searched = words
             // The words cleared end this window's search; another window's stays (#9213).
-            await model.searchSessions(words, in: searcher)
+            await model.searchSessions(words, in: searcher, scope: scope)
         }
     }
 }

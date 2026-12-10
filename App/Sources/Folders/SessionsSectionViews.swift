@@ -22,6 +22,8 @@ struct RailSessionRows: View {
     let folders: [DaemonAPI.FolderSummary]
     /// The search's words, already trimmed; empty when there is no search.
     let query: String
+    /// The window's search (#9213), for More matches… (#9212).
+    let searchID: UUID
     /// The folder a new session is drafted in (#8736): its row is at the top until it is sent.
     var draft: DaemonAPI.FolderSummary?
     @State private var pinTargeted = false
@@ -77,6 +79,12 @@ struct RailSessionRows: View {
         }
         if list.archived.count > archived.count {
             Button("Show all \(list.archived.count)") { showsAllMatches = true }
+                .paperLink()
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+        } else if list.isSearching, model.searchHasMore(in: searchID) {
+            // A host had more of the project's matches than its page (#9212): the next page.
+            Button("More matches…") { Task { await model.searchMore(in: searchID) } }
                 .paperLink()
                 .appText(.fine)
                 .foregroundStyle(Paper.secondary)

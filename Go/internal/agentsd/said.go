@@ -136,7 +136,8 @@ func (d *Daemon) saidLine(id wire.UUID, lower string) string {
 }
 
 // saidSearch is agents/said: the sessions whose prompts or replies hold the text, each with
-// the line, the most recently active first.
+// the line, the most recently active first. With `project` (#9212), only the project's
+// sessions are read, so its newest saidSessions are, not the machine's.
 func (d *Daemon) saidSearch(r wire.SaidSearchRequest) wire.SaidSearchResult {
 	result := wire.SaidSearchResult{Matches: []wire.SaidMatch{}}
 	lower := strings.ToLower(strings.TrimSpace(r.Text))
@@ -149,9 +150,16 @@ func (d *Daemon) saidSearch(r wire.SaidSearchRequest) wire.SaidSearchResult {
 	}
 	saidMu.Lock()
 	defer saidMu.Unlock()
+	var folders map[string]bool
+	if p := projectAsked(r.Project); p != "" {
+		folders = d.projectFolders(p)
+	}
 	read := 0
 	for _, a := range d.Store.Agents() {
 		if r.Folder != nil && folderPath(&a) != store.FolderPath(*r.Folder) {
+			continue
+		}
+		if folders != nil && !folders[folderPath(&a)] {
 			continue
 		}
 		if read++; read > saidSessions {
