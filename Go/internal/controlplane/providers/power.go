@@ -42,7 +42,10 @@ func machinePowerKey(provider string) string { return MachinePowerPrefix + provi
 
 // powerRecord is a provider's record: each machine's class and changes, and the next key.
 type powerRecord struct {
-	Next     int64                   `json:"next"`
+	Next int64 `json:"next"`
+	// Rev grows by one with each write, so a copy keeps the newest record it read or wrote
+	// (#9063): an update that read before another wrote must not put the older one back.
+	Rev      int64                   `json:"rev,omitempty"`
 	Machines map[string]machinePower `json:"machines"`
 }
 
@@ -134,6 +137,7 @@ func (p *Providers) powerUpdate(provider string, change func(r *powerRecord) boo
 			p.keepPower(provider, r)
 			return nil
 		}
+		r.Rev++
 		data, _ := json.Marshal(r)
 		for len(data) > powerRecordMost && len(r.Machines) > 0 {
 			delete(r.Machines, slices.Sorted(maps.Keys(r.Machines))[0])
@@ -151,10 +155,15 @@ func (p *Providers) powerUpdate(provider string, change func(r *powerRecord) boo
 	return errors.New("another copy kept changing the record")
 }
 
+// keepPower keeps r as this copy's record unless it already keeps a newer one: updates run
+// at once, and one that read before another wrote can return after it (#9063).
 func (p *Providers) keepPower(provider string, r powerRecord) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if kept, ok := p.power[provider]; ok && kept.Rev > r.Rev {
+		return
+	}
 	p.power[provider] = r
-	p.mu.Unlock()
 }
 
 // seePower applies a list of the provider's machines: each one's state, and the machines it
