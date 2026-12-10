@@ -1670,14 +1670,6 @@ final class AppModel {
         }
     }
 
-    /// Whether `host` is one of the control plane's, reached through it.
-    func reachesThroughControl(_ host: MachineRef) -> Bool { controlHosts[host] != nil }
-
-    /// A connection to the control plane's own methods, for one call (T091); nil with none.
-    func controlPlaneClient() -> DaemonClient? {
-        controlLink.map { DaemonClient(link: $0.controlLink) }
-    }
-
     /// The host on this Mac, when there is one. `.mac` until the window has a control plane.
     var thisMacHostID: MachineRef? {
         if !controlPlaneListed, let kept = keptHost { return kept.id }
@@ -3751,8 +3743,7 @@ final class AppModel {
             listeningTo = heard
             // A new connection watches nothing; what the files pane was watching is asked
             // for again, and what it shows is read again (#62).
-            startPresence()
-            presence?.connected()
+            reportPresenceOnConnect()
             // With a deadline on each call: this runs inside the reconnect loop, and a reply
             // lost to the host restarting held the loop, and the window, for good (073).
             await DaemonClient.$patience.withValue(.seconds(20)) {
@@ -4176,8 +4167,7 @@ final class AppModel {
         }
         // Presence starts with this Mac's host; a control plane with none starts it
         // with its first other host.
-        startPresence()
-        presence?.connected()
+        reportPresenceOnConnect()
     }
 
     /// The control plane's key, with a control plane elsewhere.
@@ -4822,12 +4812,17 @@ final class AppModel {
 
     /// The window's own report of where the person is, started once and kept for the
     /// life of the window. Opening a banner selects the conversation it names.
-    private func startPresence() {
-        guard presence == nil else { return }
+    private func reportPresenceOnConnect() {
+        if let presence {
+            presence.connected()
+            return
+        }
         work.onOversized = { [weak self] agentID, entryID, index in
             Task { await self?.loadOversized(entryID, of: agentID, at: index) }
         }
-        let reporter = PresenceReporter { [weak self] watching, active, showing, popped, projects in
+        // Report the restored windows and their projects together on startup (#9149).
+        let reporter = PresenceReporter(watching: selection, popped: Set(popouts.keys), inFront: popoutInFront,
+                                        projects: watchedProjects) { [weak self] watching, active, showing, popped, projects in
             guard let self else { return }
             // Every host hears whether the person is here; only the one the open
             // conversation lives on hears which it is, since that is what marks it read
@@ -4855,12 +4850,8 @@ final class AppModel {
             // stale while nobody was looking.
             if active { await self.refreshAttention() }
         }
-        // Windows of their own restored at launch opened before there was a reporter (#826).
-        reporter.popped(Set(popouts.keys), inFront: popoutInFront)
-        // Which projects' notifications to hear (#8960): the open windows'.
-        reporter.projects(watchedProjects)
-        reporter.start()
         presence = reporter
+        reporter.start()
     }
 
     func refreshPermissions() async {
@@ -5048,8 +5039,12 @@ final class AppModel {
 
     /// A session's transcript in a window of its own (#826), loaded as the main window's
     /// is, into that window's own page of it.
-    func loadTranscript(of chat: PoppedChat) async {
+    func loadTranscript(of chat: PoppedChat, timing: Perf.Interval? = nil) async {
         let id = chat.id
+        var drewOpening = false
+        defer {
+            if let timing, !drewOpening { Perf.end(timing, "transcript did not open") }
+        }
         let load = chat.work.beginTranscriptLoad()
         async let whole = loadWholeAgent(id)
         let host = host(ofAgent: id)
@@ -5076,8 +5071,11 @@ final class AppModel {
                     },
                     describe: { self.describe($0) })
                 // A window closed while it loaded has nothing to put it in.
-                guard self.popouts[id] === chat else { return }
-                _ = chat.work.takeOpening(opening, load: load)
+                guard self.popouts[id] === chat, chat.work.takeOpening(opening, load: load) else { return }
+                if let timing {
+                    drewOpening = true
+                    Perf.endWhenDrawn(timing, "\(opening.turns.turns.count) turns, \(opening.page.entries.count) entries")
+                }
             } catch {
                 // A server that went: the strip says so, and this says what is shown (#963).
                 reason = host != .mac && OfflineWords.hostDown(error) ? OfflineWords.lastHeard : self.describe(error)

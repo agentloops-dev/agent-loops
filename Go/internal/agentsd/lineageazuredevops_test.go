@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/azuredevopsmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
-	sdk "github.com/coder/acp-go-sdk"
 )
 
 func (f *fakeForgeAzureDevOps) Node(_ context.Context, repo string, number int) (azuredevopsmcp.Node, error) {
@@ -172,57 +170,11 @@ func TestAzureReposAddresses(t *testing.T) {
 			t.Errorf("the remote %s:%s is %+v", host, path, r)
 		}
 	}
-	if u := refURL(azureDevOpsRepo.pr(8), ""); u != "https://dev.azure.com/acme/web%20app/_git/app/pullrequest/8" {
-		t.Errorf("the pull request's address: %s", u)
-	}
-	if u := refURL(azureDevOpsRepo.pr(8), "https://ado.example"); u != "https://ado.example/acme/web%20app/_git/app/pullrequest/8" {
-		t.Errorf("the pull request's address on a Server: %s", u)
-	}
-	if u := docURL(azureDevOpsRepo.doc("docs/a b.md").Ref, ""); u != "https://dev.azure.com/acme/web%20app/_git/app?path=%2Fdocs%2Fa+b.md" {
-		t.Errorf("a doc's address: %s", u)
-	}
-}
-
-// #3952: an Azure Boards view of a work item lists the Azure Repos pull requests that fix it,
-// each with its address on Azure DevOps.
-func TestAnAzureBoardsViewListsItsAzureReposPullRequests(t *testing.T) {
-	t.Parallel()
-
-	d, _, _, _ := azureDevOpsDaemon(t)
-	folder := azureDevOpsFolder(t, d)
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		title := "Fix the walk"
-		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}}
-	})
-	d.noteLineage(nil, a)
-	d.lineageEvent(wire.Event{Name: "pr.opened", Details: map[string]string{"payload": `{"pr":{"number":8,"branch":"b",` +
-		`"title":"Fix it","url":"https://dev.azure.com/acme/Web%20App/_git/App/pullrequest/8","fixes":["#7"]}}`}})
-
-	boards := viewServer{name: "azureboards", filled: sdk.McpServer{Stdio: &sdk.McpServerStdio{Name: "azureboards", Command: "azureboards-mcp"}}}
-	raw, err := d.lineageViewResult(boards, json.RawMessage(`{"url":"https://dev.azure.com/acme/Web%20App/_workitems/edit/7"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var r struct {
-		StructuredContent lineageView `json:"structuredContent"`
-		IsError           bool        `json:"isError"`
-	}
-	if json.Unmarshal(raw, &r) != nil || r.IsError {
-		t.Fatalf("the work item's: %s", raw)
-	}
-	v := r.StructuredContent
-	if v.Ref != "azureboards:issue:acme/web app#7" || len(v.Sessions) != 1 || v.Sessions[0].Title != "Fix the walk" {
-		t.Errorf("the work item's: %+v", v)
-	}
-	if len(v.PRs) != 1 || v.PRs[0].URL != "https://dev.azure.com/acme/web%20app/_git/app/pullrequest/8" {
-		t.Errorf("the work item's pull requests: %+v", v.PRs)
-	}
 }
 
 // #4107: on an Azure DevOps Server under a path of its host (tfs/), a pull request's address is
 // read by the Server's root, so a repository named as its project (collection/_git/name) is
-// found, and the addresses lineage gives keep the root's path.
+// found.
 func TestAzureReposAddressesOnAServerUnderAPath(t *testing.T) {
 	t.Parallel()
 
@@ -259,19 +211,9 @@ func TestAzureReposAddressesOnAServerUnderAPath(t *testing.T) {
 	if !ok || node.Ref != "azuredevops:pr:main/app/app#8" || base != "https://tfs.example/tfs" {
 		t.Fatalf("the pull request's node: %+v %q %v", node, base, ok)
 	}
-	if u := refURL(node, base); u != "https://tfs.example/tfs/main/app/_git/app/pullrequest/8" {
-		t.Errorf("the pull request's address: %s", u)
-	}
 	item, base, ok := d.nodeOfURLHere("https://tfs.example/tfs/Main/Web/_workitems/edit/7")
 	if !ok || item.Ref != "azureboards:issue:main/web#7" || base != "https://tfs.example/tfs" {
 		t.Fatalf("the work item's node: %+v %q %v", item, base, ok)
-	}
-	server := forgeRepo{"azuredevops", "main/web/app"}
-	if u := refURL(server.pr(8), base); u != "https://tfs.example/tfs/main/web/_git/app/pullrequest/8" {
-		t.Errorf("a pull request's address from the work item: %s", u)
-	}
-	if u := docURL(server.doc("docs/a.md").Ref, base); u != "https://tfs.example/tfs/main/web/_git/app?path=%2Fdocs%2Fa.md" {
-		t.Errorf("a doc's address: %s", u)
 	}
 	if _, base, ok := d.nodeOfURLHere("https://dev.azure.com/acme/Web%20App/_workitems/edit/7"); !ok || base != "" {
 		t.Errorf("a work item on dev.azure.com has the base %q", base)
@@ -286,37 +228,5 @@ func TestAzureReposAddressesOnAServerUnderAPath(t *testing.T) {
 	}
 	if repo, n, ok := d.prOfURLHere("https://ado.example/collections/Main/_git/App/pullrequest/3"); !ok || repo.pr(n).Ref != "azuredevops:pr:main/app/app#3" {
 		t.Errorf("a pull request on the connected Server: %+v %d %v", repo, n, ok)
-	}
-}
-
-// #4098: the azuredevops server's pull request page asks for lineage by its address: the
-// sessions on the pull request.
-func TestTheAzureDevOpsServersViewsAskForLineage(t *testing.T) {
-	t.Parallel()
-
-	d, _, _, _ := azureDevOpsDaemon(t)
-	folder := azureDevOpsFolder(t, d)
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		title := "Fix the walk"
-		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "P#8", Owner: wire.SessionLabelOwnerPerson}}
-	})
-	d.noteLineage(nil, a)
-
-	ado := viewServer{name: "azuredevops", filled: sdk.McpServer{Stdio: &sdk.McpServerStdio{Name: "azuredevops", Command: "azuredevops-mcp"}}}
-	raw, err := d.lineageViewResult(ado, json.RawMessage(`{"url":"https://dev.azure.com/acme/Web%20App/_git/App/pullrequest/8"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var r struct {
-		StructuredContent lineageView `json:"structuredContent"`
-		IsError           bool        `json:"isError"`
-	}
-	if json.Unmarshal(raw, &r) != nil || r.IsError {
-		t.Fatalf("the pull request's: %s", raw)
-	}
-	v := r.StructuredContent
-	if v.Ref != "azuredevops:pr:acme/web app/app#8" || len(v.Sessions) != 1 || v.Sessions[0].Title != "Fix the walk" {
-		t.Errorf("the pull request's: %+v", v)
 	}
 }

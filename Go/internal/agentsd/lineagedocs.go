@@ -9,15 +9,13 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/azuredevopsmcp"
-	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 // Docs in the lineage (#3308): the requirement or design behind a change. An agent reads the
 // docs behind an issue before it works on it (#3248), so a doc that a session reads or links
-// to is a node, and the issue's and the pull request's Lineage section names it.
+// to is a node.
 //
 //   - A tool call that reads a *.md file under specs/ or docs/ of the session's folder (or its
 //     worktree): session reads the doc. A tool call whose input is a docs page's address (a
@@ -227,68 +225,4 @@ func (d *Daemon) noteDocs(id wire.UUID, rel string, paths, rels []string, pages 
 			link(n)
 		}
 	})
-}
-
-// docName is a doc as the Lineage section names it: its path in the repo, or the page's
-// host and path.
-func docName(ref string) string {
-	r, ok := lineage.RefOf(wire.LineageNode{Kind: lineage.KindDoc, Ref: ref})
-	if !ok {
-		return ref
-	}
-	switch r.Provider {
-	case "web":
-		break
-	case "file":
-		for _, top := range []string{"/specs/", "/docs/"} {
-			if i := strings.LastIndex(r.ID, top); i >= 0 {
-				return r.ID[i+1:]
-			}
-		}
-		return r.ID
-	default:
-		return r.ID
-	}
-	name := r.Topic + strings.TrimSuffix(r.ID, "/")
-	if r := []rune(name); len(r) > 80 {
-		name = string(r[:80]) + "…"
-	}
-	return name
-}
-
-// docURL is a doc's web address: the page's own, or the file's on GitHub or Bitbucket, or on
-// the GitLab, Forgejo or Azure DevOps (dev.azure.com without one) of the page, on its default
-// branch.
-func docURL(ref, base string) string {
-	r, ok := lineage.RefOf(wire.LineageNode{Kind: lineage.KindDoc, Ref: ref})
-	if !ok || r.Type != "doc" {
-		return ""
-	}
-	scheme, repo, rel := r.Provider, r.Topic, r.ID
-	switch scheme {
-	case "web":
-		return "https://" + repo + strings.TrimSuffix(rel, "/")
-	case "github":
-		return "https://github.com/" + repo + "/blob/HEAD/" + rel
-	case "gitlab":
-		if base == "" || strings.EqualFold(base, "https://linear.app") {
-			base = "https://gitlab.com"
-		}
-		return base + "/" + repo + "/-/blob/HEAD/" + rel
-	case "forgejo":
-		// A Forgejo's node does not say its host: only the page's. /src/HEAD/ sends the reader
-		// on to /src/branch/<default>/.
-		if base == "" || strings.EqualFold(base, "https://linear.app") {
-			return ""
-		}
-		return base + "/" + repo + "/src/HEAD/" + rel
-	case "bitbucket":
-		return "https://" + bitbucketmcp.Host + "/" + repo + "/src/HEAD/" + rel
-	case "azuredevops":
-		if base == "" || strings.EqualFold(base, "https://linear.app") {
-			base = azuredevopsmcp.DefaultBase
-		}
-		return azuredevopsmcp.WebURL(base, repo) + "?path=" + url.QueryEscape("/"+rel)
-	}
-	return ""
 }

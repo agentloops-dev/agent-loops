@@ -22,6 +22,8 @@ enum InspectorWords {
     static let nothingExchanged = "Nothing exchanged yet"
     static let nothingInBackground = "Nothing runs in the background"
     static let noSimulator = "No simulator running"
+    static let noPlan = "No plan"
+    static let noPlanDetail = "When the agent makes a plan, its steps are listed here."
 
     static let tryAgain = "Try Again"
     static let previousChange = "Previous Change"
@@ -29,6 +31,10 @@ enum InspectorWords {
 
     /// The pane's place in the row, for VoiceOver: "tab 2 of 8".
     static func tab(_ index: Int, of count: Int) -> String { "tab \(index) of \(count)" }
+    /// The same with the tab's badge (#9094): "tab 9 of 9, changed".
+    static func tab(_ index: Int, of count: Int, badge: String?) -> String {
+        badge == nil ? tab(index, of: count) : "\(tab(index, of: count)), changed"
+    }
 }
 
 /// A pane's title row (#8582): the title in 13 semibold, a count or +N −N after it, and the

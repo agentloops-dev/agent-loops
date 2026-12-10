@@ -2,14 +2,27 @@ import AgentsKitCore
 import Foundation
 import Observation
 
-/// Which pane the column is showing: seven, plus Meeting when its flag is on.
+/// Which pane the column is showing: seven, plus Meeting when its flag is on, and Tasks on
+/// the approved design (`chat-sharpened`, #9094).
 ///
 /// One column, panes taking turns. The spec's assumption, and the reason a pane
 /// is a single case rather than a set.
 enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
-    case files, changes, terminal, browser, meeting, artifacts, background, simulator
+    case files, changes, terminal, browser, meeting, artifacts, background, simulator, tasks
 
     var id: String { rawValue }
+
+    /// The panes in the row and the View menu, in order: Meeting only with its flag, Tasks only
+    /// on the approved design (#9094), last, so the keys of the others stay where they were.
+    static func shown(meeting: Bool, sharpened: Bool) -> [SidebarPane] {
+        allCases.filter { pane in
+            switch pane {
+            case .meeting: meeting
+            case .tasks: sharpened
+            default: true
+            }
+        }
+    }
 
     var title: String {
         switch self {
@@ -21,6 +34,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .artifacts: return "Exchanged"
         case .background: return "Background"
         case .simulator: return "Simulator"
+        case .tasks: return "Tasks"
         }
     }
 
@@ -34,6 +48,7 @@ enum SidebarPane: String, CaseIterable, Identifiable, Sendable {
         case .artifacts: return "tray.full"
         case .background: return "person.crop.circle.badge.clock"
         case .simulator: return "iphone"
+        case .tasks: return "checklist"
         }
     }
 }
@@ -104,11 +119,7 @@ final class SidebarFrame {
         width = max(0, (defaults.object(forKey: widthKey) as? Double) ?? 0)
         pane = (defaults.string(forKey: paneKey).flatMap(SidebarPane.init(rawValue:))) ?? .files
         if pane == .meeting, !FeatureFlag.meetingMode.isOn(in: WindowDefaults.store) { pane = .files }
-    }
-
-    /// The most the column may take: what leaves the session its third.
-    static func maximumWidth(inWindowOf total: Double) -> Double {
-        InspectorSplit.most(inRoomOf: total)
+        if pane == .tasks, !FeatureFlag.chatSharpened.isOn(in: WindowDefaults.store) { pane = .files }
     }
 
     /// The column's width as drawn: the width kept, inside the room's limits.
@@ -197,6 +208,10 @@ final class AgentPaneState {
     /// chosen and kept from then on, so clicking through agents with the Files pane up
     /// starts no shell and no web view for any of them (#213).
     var opened: Set<SidebarPane> = []
+    /// The plan as the person last saw it in the Tasks pane (#9094). The pane's tab shows a
+    /// badge while the plan in force is not this one, so a changed plan is seen without
+    /// anything opening on its own.
+    var seenPlan: Plan?
     /// False when the agent's daemon holds only one shell — a server not yet updated.
     var canOpenMoreShells = true
 }

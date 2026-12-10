@@ -506,10 +506,9 @@ struct ChatView: View {
         }
     }
 
-    /// The meeting whose transcript shows in the chat's place: the main window's, with the
-    /// flag on, unless the toolbar's switch chose Chat.
+    /// The meeting whose transcript shows in the project window, unless the switch chose Chat.
     private func transcriptMeeting(_ agent: Agent) -> DaemonAPI.Meeting? {
-        guard meetingModeOn, popped == nil, !model.meetings.showsChat.contains(agent.id) else { return nil }
+        guard meetingModeOn, windowFolder != nil, !model.meetings.showsChat.contains(agent.id) else { return nil }
         return model.meetings.meeting(for: agent.id)
     }
 
