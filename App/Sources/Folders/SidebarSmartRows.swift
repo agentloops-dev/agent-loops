@@ -27,11 +27,28 @@ struct SmartFold: View {
     @Environment(\.paperNewSession) private var newSession
     /// A session dragged over Pinned (#8738).
     @State private var pinTargeted = false
+    /// How often this window takes its sessions' changes (#8946).
+    @Environment(\.sessionPace) private var pace
 
     var body: some View {
         // Unread with nothing unread is still drawn while it keeps the open session.
-        if rowsWait || keptUnread != nil || cards != nil {
+        if (paced?.isShown ?? (rowsWait || keptUnread != nil)) || cards != nil {
             fold
+        }
+    }
+
+    /// What it lists in a window that is not in front (#8991): taken at most once every 3 s,
+    /// so a session that starts and moves through its states and groups is one update of
+    /// this list, not one for each change. Nil in the window in front, which reads the model.
+    private var paced: SidebarSmartList? {
+        guard let pace, !pace.isLive else { return nil }
+        let isOpen = folds.isOpen(row)
+        let key = PacedSmartList(row: row, folders: folders, query: query, on: on, isOpen: isOpen)
+        return pace.value(key) { [model, row, folders, query, on] in
+            let keeper = SidebarSmartRow.keeper(fileToSee: model.keptHadFile, on: on)
+            let kept = row == keeper
+                ? SidebarSmartRow.keptInUnread(model.keptInUnread, in: model.work, query: query, on: on, keptBy: row) : nil
+            return SidebarSmartList(row, in: model.work, folders: folders, query: query, on: on, isOpen: isOpen, kept: kept)
         }
     }
 
@@ -58,12 +75,12 @@ struct SmartFold: View {
 
     @ViewBuilder
     private func rows(isOpen: Bool) -> some View {
-        let agents = isOpen ? shown : []
+        let members = paced?.members ?? (isOpen ? shown : []).map(SidebarTree.Member.init)
         if row == .pinned {
             if isOpen { pinnedRows }
         } else {
             if isOpen, let cards {
-                cards.waiting(rowsWait)
+                cards.waiting(paced?.waits ?? rowsWait)
             }
             if isOpen {
                 ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
@@ -71,7 +88,7 @@ struct SmartFold: View {
                 }
             }
             // Each under the session that started it when this group lists that too (#835).
-            ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
+            ForEach(FoldedRow.rows(SidebarTree.rows(members, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
                 TreeSessionRow(tree: item.item, folds: folds, places: places)
             }
             if isOpen {
@@ -103,7 +120,7 @@ struct SmartFold: View {
     }
 
     private var headingCount: Int {
-        row.count(in: model.work, folders: folders, on: on) + (cards?.asks(in: model) ?? 0)
+        (paced?.count ?? row.count(in: model.work, folders: folders, on: on)) + (cards?.asks(in: model) ?? 0)
     }
 
     /// The rail's heading (#8738): a `PaperGroupHeader` with New Session and its menu on hover.
@@ -123,12 +140,7 @@ struct SmartFold: View {
     /// What the row lists. Unread keeps the session opened from it (`keptInUnread`) in
     /// its place, read now, until another is opened: its count has already dropped.
     private var shown: [Agent] {
-        var agents = row.agents(in: model.work, folders: folders, query: query, on: on)
-        if let kept = keptUnread, !agents.contains(where: { $0.id == kept.id }) {
-            let at = agents.firstIndex { $0.createdAt < kept.createdAt } ?? agents.endIndex
-            agents.insert(kept, at: at)
-        }
-        return agents
+        SidebarSmartList.shown(row.agents(in: model.work, folders: folders, query: query, on: on), keeping: keptUnread)
     }
 
     /// The session Unread keeps, read, while it is the one open, or For Review when it had a
@@ -573,4 +585,13 @@ extension View {
     func activityIcon(_ systemImage: String, warns: Bool = false, tint: StateTint = .failure) -> some View {
         modifier(ActivityIcon(systemImage: systemImage, warns: warns, tint: tint))
     }
+}
+
+/// A smart group's list as a window that is not in front holds it (#8991).
+private struct PacedSmartList: Hashable {
+    let row: SidebarSmartRow
+    let folders: [FolderKey]
+    let query: String
+    let on: Set<SidebarSmartRow>
+    let isOpen: Bool
 }

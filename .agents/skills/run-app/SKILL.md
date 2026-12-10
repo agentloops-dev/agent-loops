@@ -110,6 +110,12 @@ with the same code (#113). The control plane is always given `--host-root $ROOT`
 `control/status` carries the host's join as `thisMacHost`.
 `--outside-checkout` opens a copy of the window from `$ROOT/app`, so its title does not start
 with the worktree's name, for pictures and videos (#1078).
+Every build and scratch copy has the bundle id of the person's own window, so `launch.sh`
+removes the copy it opened from Launch Services once it runs, and starts
+`forget-copies.sh` in the background for the other builds and copies; `stop.sh` removes
+`$ROOT/app` too. Otherwise a restart that opens the app by bundle id can start a scratch
+copy as the live window (#9064). A window you open by hand from a build: run
+`$S/forget-copies.sh` after it starts.
 `--first-run` opens the window unpaired and prints `PAIR_CODE` to paste into **Connect…**.
 To walk the one app's first open itself (#4226), skip `launch.sh` and open the build with
 `--walk <name>` and `AGENTS_ROOT=<root>` (and `AGENTS_HOST_PORT`/`AGENTS_HOST_WEB_PORT` off

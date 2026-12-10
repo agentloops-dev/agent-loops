@@ -9,6 +9,8 @@ enum MenuKeys {
     static let newWorktreeSession = KeyboardShortcut("n", modifiers: [.command, .option])
     /// New Session in Background (#5798): a window of its own, and the main window stays.
     static let newBackgroundSession = KeyboardShortcut("n", modifiers: [.command, .shift])
+    /// Start in (#8746): the new session's folder and machine, in a project's window.
+    static let startIn = KeyboardShortcut("p", modifiers: [.command, .control])
     /// New Meeting (#7585): ⇧⌘M is New Machine…, so ⌃⌘M.
     static let newMeeting = KeyboardShortcut("m", modifiers: [.command, .control])
     /// Add Folder…: ⇧⌘A (#8736, the design system's keys), as ⌘O is Open Project… (#8732).

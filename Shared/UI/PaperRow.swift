@@ -102,6 +102,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
     @Environment(\.paperRowMatch) private var matchWords
+    @Environment(\.paperRowTree) private var tree
     @Environment(\.paperInteraction) private var interaction
     #if os(macOS)
     @Environment(\.appearsActive) private var appearsActive
@@ -143,6 +144,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     var body: some View {
         HStack(alignment: isReading || detail != nil ? .top : .center, spacing: 6) {
+            if let tree { treeChevron(tree) }
             leadMark
             VStack(alignment: .leading, spacing: isReading ? Paper.Space.xs : 2) {
                 HStack(spacing: Paper.Space.s) {
@@ -189,7 +191,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             }
         }
         .padding(.leading, isReading ? 10 : Paper.Space.s)
-        .padding(.leading, CGFloat(clampedLevel) * Self.indent)
+        .padding(.leading, tree.map { CGFloat(max($0.depth, 0)) * Self.indent } ?? CGFloat(clampedLevel) * Self.indent)
         .padding(.trailing, isReading ? 10 : Paper.Space.s)
         .padding(.top, isReading ? Paper.Space.s : (detail == nil ? 0 : 6))
         .padding(.bottom, isReading ? Paper.Space.s : (detail == nil ? 0 : 6))
@@ -219,6 +221,18 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
 
     private var minHeight: CGFloat {
         isReading || detail != nil ? Paper.Size.rowHeightTwoLine : Paper.Size.rowHeight
+    }
+
+    /// A tree row's chevron (#8748): 10 wide, turned down when open, and room kept for it on a
+    /// row that does not fold, so the names of one level line up.
+    private func treeChevron(_ tree: PaperRowTree) -> some View {
+        Image(icon: "chevron.right")
+            .glyph(size: 10)
+            .foregroundStyle(Paper.tertiary)
+            .rotationEffect(.degrees(tree.isOpen == true ? 90 : 0))
+            .opacity(tree.isOpen == nil ? 0 : 1)
+            .frame(width: 10)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder private var leadMark: some View {
@@ -366,6 +380,14 @@ extension EnvironmentValues {
     @Entry var paperRowDropTarget = false
     /// Set by a list under a search (#8739): the words its rows' titles show as a match.
     @Entry var paperRowMatch = ""
+    @Entry var paperRowTree: PaperRowTree?
+}
+
+/// Where a row sits in a tree (#8583: "a tree indents 16 a level"). `isOpen` is nil for a row
+/// that does not fold, such as a file.
+struct PaperRowTree: Equatable, Sendable {
+    var depth: Int
+    var isOpen: Bool?
 }
 
 /// A search match in a row's title (#8583, #8739): the words semibold on `well`, with the
@@ -393,6 +415,12 @@ extension View {
     /// Draws the words of a search as a match in the titles of the `PaperRow`s in it (#8739).
     func paperRowMatch(_ words: String) -> some View {
         environment(\.paperRowMatch, words)
+    }
+
+    /// Draws a `PaperRow` as a row of a tree (#8748, the inspector's Files and Changes): indented
+    /// 16 a level with no limit on the levels, and a chevron before its lead.
+    func paperRowTree(depth: Int, isOpen: Bool?) -> some View {
+        environment(\.paperRowTree, PaperRowTree(depth: depth, isOpen: isOpen))
     }
 
     /// Draws a `PaperRow` or a `PaperGroupHeader` as the place a drag would drop on.

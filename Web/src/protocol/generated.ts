@@ -627,7 +627,8 @@ export interface AgentMachinesMachine {
   addresses?: string[];
   /**
    * How its set-up stands (#8710): the workspace's while New Machine waits for it to join, then its
-   * machine's. The lifecycle watcher raises machine.ready and machine.setup_failed from it.
+   * machine's. The lifecycle watcher raises machine.ready, machine.setup_failed and machine.stuck
+   * from it.
    */
   setup?: MachineSetup;
   /**
@@ -11684,6 +11685,11 @@ export interface MachineSetupStep {
   error?: string;
   fromPool?: boolean;
   slower?: boolean;
+  /**
+   * A running step that said nothing for 30 minutes is stuck (#9034): the time of its last report.
+   * It is not an end: the step's next report moves it on, and Try Again or Retry runs it again.
+   */
+  stuckSince?: WireDate;
   /**
    * The SHA-256, in lower-case hexadecimal, of the script that the root or user step runs (#7167).
    */
@@ -23659,7 +23665,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupRetryResult: { required: [], optional: ["state", "attempt", "code"] },
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
-  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "hash", "warning"] },
+  MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "stuckSince", "hash", "warning"] },
   MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },

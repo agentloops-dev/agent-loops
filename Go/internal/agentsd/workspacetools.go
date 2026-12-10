@@ -217,9 +217,9 @@ func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	return "Stopping " + host + ".", nil
 }
 
-// retryMachineSetup is retry_machine_setup (#8711): the machine's failed set-up step, or the
-// step named, runs again, as Try Again does in the window. The step's next end raises
-// machine.ready or machine.setup_failed.
+// retryMachineSetup is retry_machine_setup (#8711): the machine's failed or stuck set-up step
+// (#9034), or the step named, runs again, as Try Again does in the window. The step's next end
+// raises machine.ready or machine.setup_failed, and a new silence machine.stuck.
 func (d *Daemon) retryMachineSetup(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
 	host, machine, err := d.machineHost(agent, args, "tried again")
 	if err != nil {
@@ -238,11 +238,11 @@ func (d *Daemon) retryMachineSetup(agent wire.UUID, args map[string]json.RawMess
 		}
 		return "", err
 	}
-	what := "its failed set-up step"
+	what := "its failed or stuck set-up step"
 	if step != "" {
 		what = "its set-up step " + step
 	}
-	return "Trying " + what + " again on " + machine + ". Wait for machine.ready or machine.setup_failed, " +
+	return "Trying " + what + " again on " + machine + ". Wait for machine.ready, machine.setup_failed or machine.stuck, " +
 		"with where {\"machine\": \"" + machine + "\"}, before you do anything more with it.", nil
 }
 

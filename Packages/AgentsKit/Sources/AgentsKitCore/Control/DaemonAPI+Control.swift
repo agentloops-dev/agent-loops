@@ -285,6 +285,9 @@ public extension DaemonAPI {
         public var error: String?
         public var fromPool: Bool?
         public var slower: Bool?
+        /// A running step that said nothing for 30 minutes is stuck (#9034): the time of its last
+        /// report. It is not an end: its next report moves it on, and Retry runs it again.
+        public var stuckSince: Date?
         /// The script that root set-up or your set-up ran (#7167, #7155): its SHA-256 in hexadecimal.
         public var hash: String?
         /// Done with a warning in its detail, such as a provider that can't run root set-up (#7154).
@@ -292,7 +295,8 @@ public extension DaemonAPI {
 
         public init(id: String, state: State, startedAt: Date? = nil, endedAt: Date? = nil, detail: String? = nil,
                     error: String? = nil, fromPool: Bool? = nil, slower: Bool? = nil, hash: String? = nil,
-                    warning: Bool? = nil, nextAttemptAt: Date? = nil, retryQueued: Bool? = nil) {
+                    warning: Bool? = nil, nextAttemptAt: Date? = nil, retryQueued: Bool? = nil,
+                    stuckSince: Date? = nil) {
             self.id = id
             self.state = state
             self.startedAt = startedAt
@@ -303,6 +307,7 @@ public extension DaemonAPI {
             self.error = error
             self.fromPool = fromPool
             self.slower = slower
+            self.stuckSince = stuckSince
             self.hash = hash
             self.warning = warning
         }

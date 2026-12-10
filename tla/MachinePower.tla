@@ -20,7 +20,12 @@
 (* raisers have, so it cannot be raised twice or lost by a window. The     *)
 (* machine exists and runs at the start. Time is the window number.        *)
 (*                                                                         *)
-(* Fixed = FALSE is the code today. Fixed = TRUE is the proposed fix:      *)
+(* Fixed = TRUE is the code since #9032 (power generations). The bug       *)
+(* configs keep Fixed = FALSE, the code before that. TerminatedDeletes     *)
+(* = TRUE is #9033, also the code: terminated begins deleted, not a stop,  *)
+(* and nothing is raised for the machine after its deleted (deleted covers *)
+(* changes that were not raised yet). Fixed begins deleted at terminated   *)
+(* too:                                                                    *)
 (*   - the control plane counts the machine's power changes (gen): each    *)
 (*     call and each list reads the provider's state, and a change of      *)
 (*     class (up or down; "failed" and other words are neither) adds one;  *)
@@ -30,15 +35,13 @@
 (*   - the watcher raises one event for each gen since its last look, so   *)
 (*     a stop and a start between two looks give two events;               *)
 (*   - the producer lease keeps the last look, so a new holder goes on     *)
-(*     from it;                                                            *)
-(*   - "terminated" is the start of deleted, not a stop, and nothing is    *)
-(*     raised for a machine after its deleted (it covers changes that      *)
-(*     were not raised yet).                                               *)
+(*     from it.                                                            *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
 
 CONSTANTS
-    Fixed,       \* TRUE: the proposed fix
+    Fixed,       \* TRUE: power generations, the code since #9032
+    TerminatedDeletes, \* TRUE: terminated begins deleted, and nothing follows (#9033)
     Daemons,     \* the person's daemons: callers, and holders of the watcher's lease
     MaxSteps,    \* how many starts, stops, deletes and reclaims
     MaxWindow,   \* the last 5-minute window
@@ -127,7 +130,7 @@ Raised(b, d, t, k) ==
 Deleted(b) == \E i \in 1..Len(b) : b[i].type = "deleted"
 
 Raise(b, d, t, k) ==
-    IF Raised(b, d, t, k) \/ (Fixed /\ Deleted(b))
+    IF Raised(b, d, t, k) \/ ((Fixed \/ TerminatedDeletes) /\ Deleted(b))
     THEN b
     ELSE Append(b, [type |-> t, key |-> k, by |-> d, w |-> window])
 
@@ -244,6 +247,7 @@ Handover(d) ==
 \* Today: compare the state with the last look's.
 TodayList(was, now) ==
     IF was = Nil THEN <<>>
+    ELSE IF TerminatedDeletes /\ now = "terminated" THEN <<<<"deleted", MachineKey>>>>
     ELSE IF now = "gone" THEN (IF was \in {"gone", "failed"} THEN <<>> ELSE <<<<"deleted", MachineKey>>>>)
     ELSE IF Class(was) = -1 /\ Class(now) = 1 THEN <<<<"started", window>>>>
     ELSE IF Class(was) = 1 /\ Class(now) = -1 THEN <<<<"stopped", window>>>>

@@ -31,6 +31,19 @@ test("the sidebar line names the step", () => {
   assert.equal(w.setupSidebarLine(setup(2, { failed: true })), "Set-up failed · Install Agents");
 });
 
+// #9034: a step that said nothing for 30 minutes is stuck, not failed.
+test("a stuck step says so and since when", () => {
+  const stuck = setup(4);
+  stuck.steps[4] = { ...stuck.steps[4], stuckSince: start + 60 };
+  assert.equal(w.stuckStep(stuck).id, "runtimes");
+  assert.equal(w.failedStep(stuck), undefined);
+  assert.equal(w.stuckStep(setup(4)), undefined);
+  assert.equal(w.setupChip(stuck), "Set-up stuck · step 5 of 8");
+  assert.equal(w.setupSidebarLine(stuck), "Set-up stuck · Install runtimes");
+  const clock = at(60).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  assert.equal(w.stepLine(stuck.steps[4], at(60)), `Stuck: no word from the machine since ${clock}. Retry runs it again.`);
+});
+
 test("a ready machine is not setting up, and the sidebar says a set-up first", () => {
   assert.equal(w.isSettingUp(setup(7)), true);
   assert.equal(w.isSettingUp(setup(8, { readyAfter: 5 })), false);

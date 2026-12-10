@@ -342,18 +342,27 @@ struct FolderWindowColumns: View {
     @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
     /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
     @State private var toastLift: CGFloat = 0
+    /// The window is under 1060 pt (#8748): with `chat-sharpened`, the inspector opens over the
+    /// chat rather than beside it.
+    @State private var inspectorOver = false
+    /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
+    @State private var startInNarrow = false
 
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
 
     var body: some View {
         railed(split)
+        .onGeometryChange(for: Bool.self) { InspectorPlace.isOver(windowWidth: Double($0.size.width)) } action: { inspectorOver = $0 }
         .environment(window.frame)
         .environment(window.terminal)
         .environment(window.requests)
         .environment(window.states)
         .environment(window.webHolders)
         .environment(\.windowFolder, draftFolder ?? window.key)
+        .environment(\.startIn, startIn)
+        // The window's own width, not the pane's: only the pill's words follow it.
+        .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's
@@ -399,8 +408,16 @@ struct FolderWindowColumns: View {
         if hasRail {
             HStack(spacing: 0) {
                 SectionRailView(window: window, folders: [summary] + others, press: press)
-                content
-                    .overlay(alignment: .leading) { listOverPage }
+                // The list and the page start under the title bar, with a rule (#9005): the
+                // list's glass ran up under the title bar from the rail's edge and hid the zoom
+                // button, as the three buttons are wider than the rail.
+                VStack(spacing: 0) {
+                    // The title bar is one band in the rail's colour, the buttons on it.
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                        .background(Paper.rail.ignoresSafeArea(edges: .top))
+                    content
+                        .overlay(alignment: .leading) { listOverPage }
+                }
             }
             .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
             // A pick from outside the list (a notification, a menu, a link) shows its section;
@@ -518,6 +535,16 @@ struct FolderWindowColumns: View {
         return key
     }
 
+    /// The inspector opens over the chat (#8748): `chat-sharpened`, and a window under 1060 pt.
+    private var overChat: Bool { inspectorOver && model.flags.isOn(.chatSharpened) }
+    /// Start in (#8746): a project's window, its folders on every machine. From its own group,
+    /// not every live folder, so another project's change does not draw it again (#8883).
+    private var startIn: StartInPlace? {
+        guard window.project != nil else { return nil }
+        return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
+                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
+    }
+
     @ViewBuilder
     private func detail(inPaneOf width: CGFloat) -> some View {
         switch window.pick {
@@ -526,9 +553,21 @@ struct FolderWindowColumns: View {
                 HStack(spacing: 0) {
                     ChatView()
                         .frame(maxWidth: .infinity)
-                    if window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
+                    if !overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
                         SidebarView(windowWidth: width)
                             .transition(.move(edge: .trailing))
+                    }
+                }
+                // Under 1060 pt (#8748): over the chat at level 1; Esc puts it away.
+                .overlay(alignment: .trailing) {
+                    if overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
+                        AboveAppKit {
+                            SidebarView(windowWidth: width)
+                                .onExitCommand { window.frame.isOpen = false }
+                        }
+                        .frame(width: SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8)
+                        .paperShadow(.floating)
+                        .transition(.move(edge: .trailing))
                     }
                 }
                 .environment(\.poppedChat, chat)
@@ -891,12 +930,24 @@ private struct FolderWindowToolbar: ToolbarContent {
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
             .paperToolbarButton(isOn: window.terminal.isOpen)
-            if showsChat {
+            if showsChat, !sharpened {
                 SidebarToggle()
             }
         }
+        // On the approved design (#8747), in a narrow window these go to » first.
+        .visibilityPriority(sharpened ? .low : .automatic)
         .paperToolbarBackground()
+        // The inspector toggle last and kept in the bar, with the title, however narrow the
+        // window (#8586): a group of its own, never sent to ».
+        if showsChat, sharpened {
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
+        }
     }
+
+    /// The chat on the approved design (#8741), as `ChatView` reads it.
+    private var sharpened: Bool { model.flags.isOn(.chatSharpened) }
 }
 
 extension EnvironmentValues {

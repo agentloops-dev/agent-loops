@@ -5,6 +5,7 @@
 import { log } from "../log";
 import type { Method, Params, Result } from "../protocol/methods";
 import { targetOf } from "../protocol/methods";
+import { withProject } from "../model/projectPick";
 import { type Admitted, connect, type LineSocket, Refused, WrongControlPlane } from "./auth";
 import { type KeyRecord, type KeyStore, UnsupportedBrowser } from "./keys";
 import { type Channel, finish, type LockSigner, names, newHello, sealed, signRequest } from "./lockChannel";
@@ -273,6 +274,8 @@ export class Link {
   private stateListeners = new Set<(state: LinkState) => void>();
   private lockSource: LockSource | null = null;
   private here: AnswerHere | null = null;
+  /** The project the page shows (#8961): its ID goes on every project-scoped call that names none. */
+  private project: (() => string | undefined) | null = null;
   private routeLocks = new Map<string, RouteLock>();
   private noticeListeners = new Set<(method: string, params: unknown, host: string | null) => void>();
   state: LinkState = { kind: "connecting" };
@@ -319,6 +322,11 @@ export class Link {
     this.here = here;
   }
 
+  /** Sends the shown project's ID on each project-scoped call from now on (#8961, epic #8952). */
+  setProject(project: () => string | undefined): void {
+    this.project = project;
+  }
+
   onState(listener: (state: LinkState) => void): () => void {
     this.stateListeners.add(listener);
     return () => this.stateListeners.delete(listener);
@@ -363,7 +371,8 @@ export class Link {
   }
 
   /** Sends `method` to `host`, or to the control plane for its own methods. */
-  call<M extends Method>(method: M, params: Params<M>, host?: string): Promise<Result<M>> {
+  call<M extends Method>(method: M, asked: Params<M>, host?: string): Promise<Result<M>> {
+    const params = withProject(method, asked, this.project?.());
     const here = this.here;
     if (here && host === undefined && fanAllMethods.has(method)) {
       return here(method, params).then((answer) => answer === undefined ? this.request(method, params, host).done : answer as Result<M>);

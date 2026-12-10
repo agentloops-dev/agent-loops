@@ -98,7 +98,7 @@ public enum AgentGroup: String, Codable, Hashable, Sendable, CaseIterable {
 }
 
 /// One heading on the panel and the agents under it.
-public struct AgentHeading: Identifiable, Sendable {
+public struct AgentHeading: Identifiable, Equatable, Sendable {
     public let title: String
     public let agents: [Agent]
     public var id: String { title }

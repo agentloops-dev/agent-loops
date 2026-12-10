@@ -25,6 +25,15 @@ final class WindowRequests {
     /// asks before the folder page — and its prompt — exists.
     var wantsPromptFocus = false
 
+    /// Set by File ▸ Start In… (⌃⌘P, #8746), taken (and cleared) by the new session's folder
+    /// pill in a project's window, which opens its list.
+    var wantsStartIn = false
+
+    /// New Session in Background's foot (#8757): Start sets it, and the prompt bar, which says
+    /// in `canStart` whether a start can go, takes it (and clears it) and sends.
+    var wantsStart = false
+    var canStart = false
+
     /// Set to put the keyboard in the sidebar's search field.
     var wantsSessionSearchFocus = false
 
@@ -98,6 +107,7 @@ struct AgentsCommands: Commands {
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
     /// Meeting mode's New Meeting (#7585), behind its flag.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
+    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var chatSharpenedOn = false
 
     /// What the Session menu acts on: the key window's session, which is the main
     /// window's selection unless a session's (#826) or a folder's (#1089) own window is
@@ -116,6 +126,13 @@ struct AgentsCommands: Commands {
     private var keyFrame: SidebarFrame { folderWindow?.frame ?? frame }
     private var keyTerminal: FolderTerminalFrame { folderWindow?.terminal ?? terminal }
     private var keyRequests: WindowRequests { folderWindow?.requests ?? requests }
+    /// The chat Find in transcript searches: the main window's, or on the approved design
+    /// (`chat-sharpened`) a project's window's (#8747). Never a session's own window's.
+    private var findChat: Agent? {
+        guard popped == nil, workWindow == nil else { return nil }
+        if folderWindow != nil { return model.flags.isOn(.chatSharpened) ? sessionAgent : nil }
+        return model.selectedAgent
+    }
     private var panes: [SidebarPane] {
         meetingModeOn ? SidebarPane.allCases : SidebarPane.allCases.filter { $0 != .meeting }
     }
@@ -154,10 +171,17 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.newWorktreeSession)
                 .disabled(keyFolder == nil || !model.draftWorktrees.canMakeNew)
                 .needsProject(needsProject)
-            Button(BackgroundStartScene.title) { openWindow(id: BackgroundStartScene.id) }
+            Button(BackgroundStartScene.title) { newBackgroundSession() }
                 .keyboardShortcut(MenuKeys.newBackgroundSession)
                 .disabled(model.foldersInListOrder.isEmpty)
                 .needsProject(needsProject)
+            // Start in (⌃⌘P, #8746): the new session's folder and machine, in a project's window.
+            if chatSharpenedOn {
+                Button(StartIn.menuItem) { startIn() }
+                    .keyboardShortcut(MenuKeys.startIn)
+                    .disabled(startInWindow == nil)
+                    .needsProject(needsProject)
+            }
             // Meeting mode (#7585), behind its flag: a session that listens to a meeting.
             if meetingModeOn {
                 Button(MeetingLines.sheetTitle + "…") { keyRequests.newMeeting = true }
@@ -202,6 +226,15 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(",", modifiers: [.command, .option])
                 .disabled(keyFolder == nil)
                 .needsProject(needsProject)
+            // The key window's folder (#8754, the #8585 spec), with the `settings-sharpened` flag on.
+            if model.flags.isOn(.settingsSharpened) {
+                Button(ProjectSettingsWords.folderMenuItem) {
+                    if let keyFolder { keyRequests.folderSettings = FolderSettingsAsk(folder: keyFolder.key) }
+                }
+                .keyboardShortcut(",", modifiers: [.command, .option, .control])
+                .disabled(keyFolder == nil)
+                .needsProject(needsProject)
+            }
         }
 
         // A Markdown page's text (#1419), as Safari and Preview have it. ⌘0 is Actual
@@ -236,7 +269,7 @@ struct AgentsCommands: Commands {
                     .disabled(railWindow?.listHasKeyboard != true)
                 Divider()
             }
-            Button(keyFrame.isOpen ? "Hide inspector" : "Show inspector") { toggleInspector() }
+            Button(inspectorWords) { toggleInspector() }
                 .keyboardShortcut(MenuKeys.inspector(rail: rail))
                 .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
             Divider()
@@ -303,10 +336,9 @@ struct AgentsCommands: Commands {
             // main window or on a host too old to find (#1748, #1867), so the key never moves
             // the focus to Find session. Find session keeps ⌥⌘F for one release; ⌘K finds
             // sessions now.
-            let find = ChatFindItem.of(
-                chatOpen: popped == nil && folderWindow == nil && model.selectedAgent != nil,
-                hostFinds: model.agent(model.selectedAgent?.id, has: Capability.agentsFind1))
-            Button("Find in transcript") { requests.wantsChatFind = true }
+            let find = ChatFindItem.of(chatOpen: findChat != nil,
+                                       hostFinds: model.agent(findChat?.id, has: Capability.agentsFind1))
+            Button("Find in transcript") { keyRequests.wantsChatFind = true }
                 .keyboardShortcut(MenuKeys.findInChat)
                 .disabled(!find.isEnabled)
                 .help(find == .needsUpdate ? UpdateWords.hostNeedsUpdate : "Find words in this chat's prompts and replies")
@@ -530,6 +562,29 @@ struct AgentsCommands: Commands {
         }
     }
 
+    /// File ▸ New Session in Background (⇧⌘N): with `settings-sharpened` on, in the key
+    /// window's project (#8757); its folder pill picks only that project's folders.
+    private func newBackgroundSession() {
+        if model.flags.isOn(.settingsSharpened), let project = folderWindow?.project {
+            model.backgroundStartProject = project
+        }
+        openWindow(id: BackgroundStartScene.id)
+    }
+
+    /// The project's window that Start In… (⌃⌘P, #8746) works in: the key window's, when it is
+    /// a project's and the project has more than one place to start.
+    private var startInWindow: FolderWindowState? {
+        guard let folderWindow, let project = folderWindow.project, model.folders(of: project).count > 1 else { return nil }
+        return folderWindow
+    }
+
+    /// File ▸ Start In… (⌃⌘P, #8746): the new session's page, with its folder pill's list open.
+    private func startIn() {
+        guard let window = startInWindow else { return }
+        if case .folder = window.pick {} else { window.pick = .folder(model.newSessionFolder(in: window)) }
+        window.requests.wantsStartIn = true
+    }
+
     /// File ▸ New Project… (#8734): the folder panel; the new folder's project window opens.
     private func newProject() {
         Task {
@@ -569,6 +624,14 @@ struct AgentsCommands: Commands {
     }
 
     // MARK: View
+
+    /// "Show Inspector" in title case on the approved design (#8748), as the menu bar's other items.
+    private var inspectorWords: String {
+        if model.flags.isOn(.chatSharpened) {
+            return keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
+        }
+        return keyFrame.isOpen ? "Hide inspector" : "Show inspector"
+    }
 
     private var inspectorFits: Bool { SidebarFrame.fits(inWindowOf: keyFrame.windowWidth) }
 
@@ -658,7 +721,9 @@ struct AgentsCommands: Commands {
         add("New session in a worktree", MenuKeys.newWorktreeSession,
             when: folder != nil && model.draftWorktrees.canMakeNew) { newSession(inWorktree: true) }
         add(BackgroundStartScene.title, MenuKeys.newBackgroundSession, keywords: ["start", "window"],
-            when: !model.foldersInListOrder.isEmpty) { openWindow(id: BackgroundStartScene.id) }
+            when: !model.foldersInListOrder.isEmpty) { newBackgroundSession() }
+        add(StartIn.menuItem, MenuKeys.startIn, keywords: ["folder", "machine", "start"],
+            when: chatSharpenedOn && startInWindow != nil) { startIn() }
         add(MeetingLines.sheetTitle + "…", MenuKeys.newMeeting, keywords: ["meeting", "listen", "transcript"],
             when: meetingModeOn && !model.foldersInListOrder.isEmpty) { keyRequests.newMeeting = true }
         for summary in foldersInListOrder where summary.key != folder?.key {
@@ -694,14 +759,14 @@ struct AgentsCommands: Commands {
         }
         let chatOpen = popped == nil && folderWindow == nil && model.selectedAgent != nil
         add("Find in transcript", MenuKeys.findInChat,
-            when: chatOpen && model.agent(model.selectedAgent?.id, has: Capability.agentsFind1)) {
-            requests.wantsChatFind = true
+            when: findChat != nil && model.agent(findChat?.id, has: Capability.agentsFind1)) {
+            keyRequests.wantsChatFind = true
         }
         add("Prompts", MenuKeys.prompts, when: chatOpen) { requests.wantsPrompts = true }
         add("Open file…", MenuKeys.openFile, when: model.selectedAgent != nil) { requests.showsFileSearch = true }
         add("Next session that needs you", MenuKeys.nextNeedingAttention,
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
-        add(keyFrame.isOpen ? "Hide inspector" : "Show inspector", MenuKeys.inspector(rail: rail),
+        add(inspectorWords, MenuKeys.inspector(rail: rail),
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
