@@ -1,8 +1,8 @@
 import Foundation
 
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728):
-/// recent projects, the ways to start one, and only the machine and account cards. No rail and
-/// no sessions. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, and
+/// recent projects, the ways to start one, and only the machine and account cards. No sessions;
+/// with `section-rail` on, the rail of `WelcomeRail` (#9092). It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, and
 /// from a machine's or an account's notification when there is no project window yet. It
 /// closes itself when a project window opens (`docs/reference/design-system.md`, Windows).
 public enum WelcomeWindow {
