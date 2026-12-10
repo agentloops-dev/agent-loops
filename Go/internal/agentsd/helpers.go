@@ -221,7 +221,7 @@ func (d *Daemon) helperTarget(caller, target wire.UUID, verb string) (*wire.Agen
 		return nil, &Error{Code: wire.FailureNotYours, Message: "Nothing changed: " + whose +
 			". You can only stop or archive sessions you started (also with manage_workflows run) and the sessions they started."}
 	}
-	if t.State == wire.AgentStateArchived {
+	if t.State == wire.AgentStateArchived && verb != "request" {
 		return nil, &Error{Code: wire.FailureNotYours, Message: "Nothing changed: " + quotedTitle(t.Title) + " is already archived."}
 	}
 	return t, nil
@@ -333,7 +333,11 @@ func (d *Daemon) requestArchiveHelper(caller, target wire.UUID, why *string) (st
 	if err != nil {
 		return "", err
 	}
-	name, folder := quotedTitle(t.Title), folderPath(t)
+	name := quotedTitle(t.Title)
+	if t.State == wire.AgentStateArchived {
+		return name + " is already archived.", nil
+	}
+	folder := folderPath(t)
 	may := d.agentsMayArchive(folder)
 	if may && !helperBusy(t) {
 		d.sayArchiveWhy(t.ID, why)
