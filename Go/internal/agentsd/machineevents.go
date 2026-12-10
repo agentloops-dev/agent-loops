@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/machinestate"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -203,13 +204,7 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 // failed, terminated (that begins deleted, not a stop: #9033), or a word the watcher does
 // not know.
 func machinePower(state string) int {
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "running", "starting", "available", "online", "active", "ready":
-		return 1
-	case "stopped", "stopping", "suspended", "shutdown", "off", "hibernated", "deallocated", "shutoff":
-		return -1
-	}
-	return 0
+	return machinestate.Power(strings.ToLower(strings.TrimSpace(state)))
 }
 
 // machineTerminated is a provider state of terminated: the machine is being deleted.
@@ -271,7 +266,7 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
 		w := was[key]
-		if _, still := seen[key]; still || w.state == "failed" {
+		if _, still := seen[key]; !machinestate.DeletedOnLook(true, true, w.state == "failed", false, !still) {
 			continue
 		}
 		out = append(out, deleted(w))
@@ -284,19 +279,15 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 // deleted has begun. raise is deleted for a terminated row that is not a failed make.
 // done is false for an ordinary look (#9033).
 func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
-	if machineTerminated(n.state) {
-		if n.power != nil {
-			rememberPower(n, keys, key)
-		}
-		return was != nil && w.state != "failed", true
+	terminated := machineTerminated(n.state)
+	priorTerminated := was != nil && before && machineTerminated(w.state)
+	if !machinestate.IgnoreAfterDelete(terminated, priorTerminated) {
+		return false, false
 	}
-	if was != nil && before && machineTerminated(w.state) {
-		if n.power != nil {
-			rememberPower(n, keys, key)
-		}
-		return false, true
+	if n.power != nil {
+		rememberPower(n, keys, key)
 	}
-	return false, false
+	return machinestate.DeletedOnLook(was != nil, before, w.state == "failed", terminated, false), true
 }
 
 // rememberPower keeps the newest power key of n, and raises nothing.
@@ -315,12 +306,13 @@ func rememberPower(n machineSeen, keys map[string]int64, key string) {
 func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
 	last, known := keys[key]
 	rememberPower(n, keys, key)
-	if !known && !isNew || machineTerminated(n.state) {
+	terminated := machineTerminated(n.state)
+	if !known && !isNew || terminated {
 		return nil
 	}
 	var out []lifecycleChange
 	for _, c := range n.power {
-		if c.Key <= last {
+		if !machinestate.PowerAfterLook(last, c.Key, known, isNew, terminated) {
 			continue
 		}
 		name, sentence := machineStarted, "The machine "+n.name+" started."
@@ -336,11 +328,11 @@ func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) 
 // windowChanges is a start or a stop between two looks at a row from an older control plane,
 // which has no power changes: keyed by the window it was seen in.
 func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
-	switch {
-	case machinePower(w.state) == -1 && machinePower(n.state) == 1:
+	switch machinestate.WindowChange(machinePower(w.state), machinePower(n.state)) {
+	case 1:
 		return []lifecycleChange{{name: machineStarted, machine: n.name, change: machineWindowKey(at),
 			sentence: "The machine " + n.name + " started.", details: with(map[string]string{"host": n.host})}}
-	case machinePower(w.state) == 1 && machinePower(n.state) == -1:
+	case -1:
 		return []lifecycleChange{{name: machineStopped, machine: n.name, change: machineWindowKey(at),
 			sentence: "The machine " + n.name + " stopped.", details: with(map[string]string{"host": n.host})}}
 	}
@@ -358,7 +350,7 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 	started := s.StartedAt.Time().UTC().Format(time.RFC3339)
 	for _, step := range s.Steps {
 		if step.StuckSince != nil {
-			if prior := setupStep(was, step.ID); prior == nil || !sameDate(prior.StuckSince, step.StuckSince) {
+			if prior := setupStep(was, step.ID); machinestate.SetupStuck(true, prior != nil && sameDate(prior.StuckSince, step.StuckSince)) {
 				since := step.StuckSince.Time().UTC().Format(time.RFC3339)
 				at := started
 				if step.StartedAt != nil {
@@ -376,7 +368,8 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 		if step.StartedAt != nil {
 			at = step.StartedAt.Time().UTC().Format(time.RFC3339)
 		}
-		if prior := setupStep(was, step.ID); prior != nil && prior.State == wire.MachineSetupStateFailed && sameDate(prior.StartedAt, step.StartedAt) {
+		prior := setupStep(was, step.ID)
+		if !machinestate.SetupFailed(true, prior != nil && prior.State == wire.MachineSetupStateFailed, prior != nil && sameDate(prior.StartedAt, step.StartedAt)) {
 			continue
 		}
 		errText := deref(step.Error)
@@ -388,7 +381,7 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 			details: map[string]string{"host": n.host, "step": string(step.ID), "error": errText,
 				"started_at": at}})
 	}
-	if s.ReadyAt != nil && (was == nil || was.ReadyAt == nil) {
+	if machinestate.SetupReady(s.ReadyAt != nil, was != nil && was.ReadyAt != nil) {
 		seconds := s.ReadyAt.Time().Sub(s.StartedAt.Time()).Seconds()
 		out = append(out, lifecycleChange{name: machineReady, machine: n.name, change: started,
 			sentence: fmt.Sprintf("The machine %s is ready: its set-up took %s.", n.name, (time.Duration(seconds) * time.Second).String()),
