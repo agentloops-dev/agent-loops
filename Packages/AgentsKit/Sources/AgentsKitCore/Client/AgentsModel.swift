@@ -127,27 +127,32 @@ public final class AgentsModel {
     /// the page, so folding per redraw was the page's whole length of work, again,
     /// for every word.
     public private(set) var transcriptItems: [TranscriptItem] = []
-    /// While the sidebar searches: the sessions whose prompts or replies hold the words, and
-    /// the line, as their hosts found them (`agents/said`, #1585). Empty otherwise.
-    public var saidLines: [UUID: String] = [:]
-    /// While the sidebar searches for `#<n>`: the sessions on that issue, its sub-issues and their
-    /// PRs, and the issue each is on, as their hosts found them (`lineage/sessions`, #3899).
-    public var issueSessions: [UUID: DaemonAPI.LineageNode] = [:]
-    /// While the sidebar searches for `#<n>`: the issue, then its sub-issues in the epic's
-    /// order, from each host that said them, each once (#3900). More than one is an epic, whose
-    /// sessions the sidebar groups under them (`SidebarIssueGroups`).
-    public var issueHeadings: [DaemonAPI.LineageSessionIssue] = []
+    /// What the hosts found for each search on show, by its words (#9213): two windows that
+    /// search for different words each keep their own. A search opens its entry before it
+    /// asks, and lets it go when it ends; an answer for words no search holds is dropped.
+    public var searchFinds: [String: SessionSearchFinds] = [:]
 
-    /// Takes in a host's answer to `lineage/sessions` (#3899, #3900).
-    public func noteIssueSessions(_ answer: DaemonAPI.LineageSessions) {
-        for match in answer.matches { issueSessions[match.agentID] = match.on }
-        for issue in answer.issues ?? [] {
-            if let at = issueHeadings.firstIndex(where: { $0.node == issue.node }) {
-                if issueHeadings[at].title == nil { issueHeadings[at].title = issue.title }
-            } else {
-                issueHeadings.append(issue)
-            }
-        }
+    /// What the hosts found for `query`, or nothing while no search for it is on show.
+    public func finds(for query: String) -> SessionSearchFinds {
+        searchFinds[query.trimmingCharacters(in: .whitespacesAndNewlines)] ?? SessionSearchFinds()
+    }
+
+    /// The matcher for a search's words, with what the hosts found for them; nil for no words.
+    public func searchMatcher(for words: String) -> SessionLabelQuery? {
+        guard !words.isEmpty else { return nil }
+        let found = finds(for: words)
+        return SessionLabelQuery(words, said: found.saidLines, onIssue: found.issueSessions)
+    }
+
+    /// Takes in a host's answer to `lineage/sessions` for `words` (#3899, #3900).
+    public func noteIssueSessions(_ answer: DaemonAPI.LineageSessions, for words: String) {
+        searchFinds[words]?.noteIssueSessions(answer)
+    }
+
+    /// Takes in a host's answer to `agents/said` for `words` (#1585).
+    public func noteSaid(_ matches: [DaemonAPI.SaidMatch], for words: String) {
+        guard searchFinds[words] != nil else { return }
+        for match in matches { searchFinds[words]?.saidLines[match.agentID] = match.line }
     }
 
     /// Whether the transcript entry at `index` is in hand: in the page of entries, or in one

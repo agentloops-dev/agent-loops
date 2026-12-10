@@ -116,50 +116,56 @@ extension AppModel {
     func isBeingRead(_ id: UUID) -> Bool {
         id == selection || popouts[id] != nil
     }
-    /// Whether a host has more matches than it has sent: More matches… asks for them.
-    var searchHasMore: Bool { !searchNext.isEmpty }
+    /// Whether a host has more matches for the window's search than it has sent: More
+    /// matches… asks for them.
+    func searchHasMore(in window: UUID) -> Bool { sessionSearches.hasMore(window) }
 
     /// Ask every host for the sessions matching `words`, archived ones included, a capped
     /// page each (#165): the sidebar holds the live ones and filters those itself. Every host
     /// is asked at once, and each answer shows as it comes (#5572): a slow or far machine does
-    /// not hold back the others' matches.
-    func searchSessions(_ words: String) async {
+    /// not hold back the others' matches. Each window searches on its own (#9213): `window`
+    /// names the search, and another window's matches stay as they are.
+    func searchSessions(_ words: String, in window: UUID) async {
         // Let the last page go before the next is asked, including a refinement.
         // Forgetting only when the field was cleared left every query's matches held (#285).
-        let earlier = searched.filter { id in
-            !isBeingRead(id) && heldAgent(id)?.state == .archived && !isInOpenArchivedFold(id)
-        }
-        searched = []
-        searchNext = [:]
-        work.forget(earlier)
-        work.saidLines = [:]
-        work.issueSessions = [:]
-        work.issueHeadings = []
+        letGoOfSearched(sessionSearches.begin(window, words: words, in: work))
         guard !words.isEmpty else { return }
         let request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
         let hosts: [MachineRef] = (hasMacHost ? [.mac] : []) + self.hosts.servers.filter { !hostUnreachable($0) }
         await SessionSearch.askEveryHost(hosts, words: words, into: work,
                                          has: { self.host($0, has: $1) },
                                          client: { self.client(for: $0) },
-                                         page: { await self.search(request, on: $0) })
+                                         page: { await self.search(request, on: $0, in: window) })
+    }
+
+    /// The window's search ends with it: its finds and the archived sessions it brought in go,
+    /// unless another window's search has them.
+    func endSessionSearch(in window: UUID) {
+        letGoOfSearched(sessionSearches.end(window, in: work))
+    }
+
+    private func letGoOfSearched(_ brought: Set<UUID>) {
+        work.forget(brought.filter { id in
+            !isBeingRead(id) && heldAgent(id)?.state == .archived && !isInOpenArchivedFold(id)
+        })
     }
 
     /// The next page from each host that has more, newest first as the host lists them; every
     /// host at once (#5572).
-    func searchMore() async {
-        let next = searchNext
-        searchNext = [:]
-        await SessionSearch.askMore(next) { await self.search($0, on: $1) }
+    func searchMore(in window: UUID) async {
+        let next = sessionSearches.takeNext(window)
+        await SessionSearch.askMore(next) { await self.search($0, on: $1, in: window) }
     }
 
-    func search(_ request: DaemonAPI.ListRequest, on host: MachineRef) async {
+    func search(_ request: DaemonAPI.ListRequest, on host: MachineRef, in window: UUID) async {
         guard let page = await ArchiveActions.searchArchived(request, on: host, fetch: {
             try? await self.client(for: host).call(DaemonAPI.Method.agentsList, request, returning: [Agent].self)
         }), !Task.isCancelled else { return }
-        let fresh = page.agents.filter { heldAgent($0.id) == nil }.map(\.id)
-        searched.formUnion(fresh)
+        let fresh = Set(page.agents.filter { heldAgent($0.id) == nil }.map(\.id))
+        // A page for words the window no longer searches for is not taken.
+        guard sessionSearches.took(page.agents.map(\.id), fresh: fresh, next: page.next,
+                                   on: host, for: window, words: request.query) else { return }
         work.takeListed(page.agents)
-        searchNext[host] = page.next
     }
 
     /// Whether an archived session is on show in its folder's open Archived fold.
