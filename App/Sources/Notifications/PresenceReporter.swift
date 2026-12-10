@@ -43,7 +43,11 @@ final class PresenceReporter {
     private var inputMonitor: Any?
     private var sampler: Timer?
 
-    init(report: @escaping Report) {
+    init(watching: UUID?, popped: Set<UUID>, inFront: UUID?, projects: [String]?, report: @escaping Report) {
+        self.watching = watching
+        self.popped = popped
+        self.poppedInFront = inFront.flatMap { popped.contains($0) ? $0 : nil }
+        self.projects = projects
         self.report = report
     }
 
