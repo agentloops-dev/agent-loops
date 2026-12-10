@@ -21,4 +21,12 @@ struct SessionRowLineTests {
         #expect(line.text == "Fixed the build")
         #expect(line.isSpoken)
     }
+
+    /// In a project of several folders the rail's row names its folder first (#9131).
+    @Test func aFolderLeadsTheLine() {
+        #expect(SessionRowLine("Fixed the build").led(by: "api") == .said("api \u{00B7} Fixed the build"))
+        #expect(SessionRowLine(nil).led(by: "api") == .said("api"))
+        #expect(SessionRowLine("Fixed the build").led(by: nil) == .said("Fixed the build"))
+        #expect(SessionRowLine(nil).led(by: "") == .placeholder)
+    }
 }
