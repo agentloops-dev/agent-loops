@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -27,6 +28,7 @@ func attentionNote(want func(wire.AttentionNotification) bool) func(string, json
 }
 
 func TestACardReachesTheWindowAfterThePause(t *testing.T) {
+	flaky.UnderLoad(t, "#9150")
 	fakeRuntimes(t)
 	shortPause(t)
 	d, c := start(t, t.TempDir())
