@@ -65,7 +65,7 @@ export function startReplaces(notes: Map<string, HostNote>, row: { id: string; s
  * list omits stays only when a newer note says it is still there. A row with a count
  * is newer unless the page shows a newer count for it (#9035).
  */
-export function mergeHostRows<T extends { id: string; state: string; workspace?: unknown; seq?: number; seqFrom?: string }>(
+export function mergeHostRows<T extends { id: string; state: string; workspace?: unknown; setup?: unknown; seq?: number; seqFrom?: string }>(
   listed: readonly T[], current: readonly T[], notes: Map<string, HostNote>, asked: number,
 ): T[] {
   const kept = new Map(current.map((row) => [row.id, row]));
@@ -86,7 +86,7 @@ export function mergeHostRows<T extends { id: string; state: string; workspace?:
       out.push(row);
       continue;
     }
-    out.push({ ...row, state: fresh.state, workspace: fresh.workspace });
+    out.push({ ...row, state: fresh.state, workspace: fresh.workspace, setup: fresh.setup });
   }
   for (const row of current) {
     if (seen.has(row.id)) continue;

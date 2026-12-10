@@ -3,6 +3,22 @@
 import type { MachineSetup, MachineSetupState, MachineSetupStep } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 
+export interface MachineShownStatus {
+  text: string;
+  kind: "offline" | "failed" | "stuck" | "settingUp" | "online";
+}
+
+/** The same status as MachineSetupWords.status. Use the client's live reachability. */
+export function machineShownStatus(setup: MachineSetup | undefined, online: boolean): MachineShownStatus {
+  if (!online) return { text: "Offline", kind: "offline" };
+  if (setup) {
+    if (failedStep(setup)) return { text: setupChip(setup), kind: "failed" };
+    if (stuckStep(setup)) return { text: setupChip(setup), kind: "stuck" };
+    if (!isReady(setup)) return { text: setupChip(setup), kind: "settingUp" };
+  }
+  return { text: "Online", kind: "online" };
+}
+
 /** The steps' names, as the page lists them, by the wire's id. */
 export const setupStepNames: Record<string, string> = {
   create: "Create machine", join: "Join machine", install: "Install Agents", compare: "Compare digits",
