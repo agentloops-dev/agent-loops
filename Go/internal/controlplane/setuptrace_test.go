@@ -137,7 +137,7 @@ func TestSetupProtocolTrace(t *testing.T) {
 		"EXTENDS Integers, Sequences, TLC\n" +
 		"Observed == <<\n    " + strings.Join(rows, ",\n    ") + "\n>>\n====\n"
 	if *updateSetupTrace {
-		if err := os.WriteFile(setupTraceFile, []byte(got), 0o644); err != nil {
+		if err := os.WriteFile(setupTraceFile, []byte(got), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return
