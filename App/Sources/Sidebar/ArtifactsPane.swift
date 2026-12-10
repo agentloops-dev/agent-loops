@@ -15,8 +15,6 @@ struct ArtifactsPane: View {
     @Environment(\.openWindow) private var openWindow
     let agent: Agent
     let state: AgentPaneState
-    /// The inspector on the approved design (#8748): `chat-sharpened`.
-    @Environment(\.chatSharpened) private var sharpened
 
     /// Derived from the transcript and never stored anywhere else. That is what makes
     /// artifacts last exactly as long as the transcript does, across restarts and for
@@ -44,19 +42,7 @@ struct ArtifactsPane: View {
     }
 
     var body: some View {
-        Group {
-            if sharpened {
-                sharpenedList
-            } else if artifacts.isEmpty {
-                Nothing()
-            } else {
-                List(artifacts) { artifact in
-                    row(artifact)
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-            }
-        }
+        list
         // Only while shown, and once more on being shown: hidden, each new entry was a
         // pass over the chat and a look at the disk for nobody (#213).
         .task(id: frame.pane == .artifacts ? model.entries.count : -1) {
@@ -66,7 +52,7 @@ struct ArtifactsPane: View {
 
     /// The approved pane (#8748): the title row with how many, a 46 pt `PaperRow` for each, gone
     /// ones with `file-x` and "gone", and one empty state.
-    private var sharpenedList: some View {
+    private var list: some View {
         VStack(spacing: 0) {
             InspectorTitleRow(SidebarPane.artifacts.title, count: artifacts.isEmpty ? nil : "\(artifacts.count)")
             if artifacts.isEmpty {
@@ -172,47 +158,6 @@ struct ArtifactsPane: View {
         }
     }
 
-    private func row(_ artifact: Artifact) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Image(icon: symbol(for: artifact))
-                    .foregroundStyle(.secondary)
-                Text(artifact.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-            }
-            HStack(spacing: 6) {
-                Text(artifact.arrivedAt, style: .relative)
-                if let mimeType = artifact.mimeType {
-                    Text(mimeType)
-                }
-                if let size = artifact.size {
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
-                }
-                if missing.contains(artifact.id) {
-                    // It stays in the list. The record that it arrived is still true
-                    // (FR-045). Red, not orange: a missing artifact is the same news
-                    // as a missing folder, and nobody is being asked anything.
-                    Text("no longer there")
-                        .tinted(.failure)
-                }
-            }
-            .appText(.fine)
-            .foregroundStyle(.secondary)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { open(artifact) }
-        .contextMenu {
-            Button("Show the message it came from") { showMessage(artifact) }
-            // Scoped to `.file`/`.web` (#3034): the two destinations a tap already opens
-            // somewhere; `.inPlace` and `.nowhere` do nothing on tap either.
-            if let key = ArtifactWindowKey(agentID: agent.id, artifact: artifact) {
-                Button("Open in New Window") { openWindow(id: ArtifactWindowScene.id, value: key) }
-            }
-        }
-    }
-
     private func symbol(for artifact: Artifact) -> String {
         switch artifact.destination {
         case .web: return "globe"
@@ -241,17 +186,5 @@ struct ArtifactsPane: View {
     private func showMessage(_ artifact: Artifact) {
         // Getting back to where it came from is half of what this pane is for (FR-042).
         model.focusEntry(artifact.entryID)
-    }
-}
-
-/// The pane before anything has been named, which for a fresh agent is every time.
-///
-/// Written as a statement about what will appear here, not an apology and not an error.
-/// Nothing has gone wrong: nothing has been passed either way yet.
-private struct Nothing: View {
-    var body: some View {
-        ContentUnavailableView("Nothing exchanged yet", icon: "tray",
-                               description: Text("A file you attach to a prompt, or one an agent hands back by name, appears here, so you can find it again without scrolling back through the transcript.\n\nFiles the agent merely changed are marked in Files instead."))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

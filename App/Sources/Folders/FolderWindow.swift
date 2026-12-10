@@ -342,8 +342,8 @@ struct FolderWindowColumns: View {
     @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
     /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
     @State private var toastLift: CGFloat = 0
-    /// The window is under 1060 pt (#8748): with `chat-sharpened`, the inspector opens over the
-    /// chat rather than beside it.
+    /// The window is under 1060 pt (#8748): the inspector opens over the chat rather than
+    /// beside it.
     @State private var inspectorOver = false
     /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
     @State private var startInNarrow = false
@@ -577,8 +577,8 @@ struct FolderWindowColumns: View {
         return key
     }
 
-    /// The inspector opens over the chat (#8748): `chat-sharpened`, and a window under 1060 pt.
-    private var overChat: Bool { inspectorOver && model.flags.isOn(.chatSharpened) }
+    /// The inspector opens over the chat (#8748): a window under 1060 pt.
+    private var overChat: Bool { inspectorOver }
     /// Start in (#8746): a project's window, its folders on every machine. From its own group,
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
@@ -975,24 +975,18 @@ private struct FolderWindowToolbar: ToolbarContent {
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
             .paperToolbarButton(isOn: window.terminal.isOpen)
-            if showsChat, !sharpened {
-                SidebarToggle()
-            }
         }
-        // On the approved design (#8747), in a narrow window these go to » first.
-        .visibilityPriority(sharpened ? .low : .automatic)
+        // In a narrow window these go to » first (#8747).
+        .visibilityPriority(.low)
         .paperToolbarBackground()
         // The inspector toggle last and kept in the bar, with the title, however narrow the
         // window (#8586): a group of its own, never sent to ».
-        if showsChat, sharpened {
+        if showsChat {
             ToolbarItem { SidebarToggle() }
                 .visibilityPriority(.high)
                 .paperToolbarBackground()
         }
     }
-
-    /// The chat on the approved design (#8741), as `ChatView` reads it.
-    private var sharpened: Bool { model.flags.isOn(.chatSharpened) }
 }
 
 extension EnvironmentValues {

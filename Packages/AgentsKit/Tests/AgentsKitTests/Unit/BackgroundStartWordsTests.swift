@@ -36,3 +36,20 @@ struct BackgroundStartWordsTests {
         #expect(offered == [shopJobs])
     }
 }
+
+/// New Session in Background has one choice of folder: the folder pill (#9175).
+@Suite("One folder choice")
+struct OneFolderChoiceTests {
+    @Test func reachSaysItsNameWhenItReachesNothingMore() {
+        #expect(ReachWords.pillTitle(folders: 0, servers: 0) == "Reach")
+        #expect(ReachWords.pillTitle(folders: 1, servers: 0) == "2 folders")
+        #expect(ReachWords.pillTitle(folders: 2, servers: 1) == "3 folders · 1 connector")
+        #expect(ReachWords.pillTitle(folders: 0, servers: 3) == "3 connectors")
+    }
+
+    @Test func theWorktreePillNamesTheBranchNotTheFolder() {
+        #expect(ReachWords.worktreeTitle(chosen: nil, folderBranch: "main") == "main")
+        #expect(ReachWords.worktreeTitle(chosen: "New worktree", folderBranch: "main") == "New worktree")
+        #expect(ReachWords.worktreeTitle(chosen: nil, folderBranch: nil) != "Folder")
+    }
+}

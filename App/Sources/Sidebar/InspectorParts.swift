@@ -2,9 +2,9 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-// The parts every pane of the inspector shares on the approved design (#8748, epic #8741, behind
-// `chat-sharpened`): the pane's title row, the shape of its rows while it loads, its failed
-// read, and the words of its empty states. From the card spec #8582, "7 · The inspector".
+// The parts every pane of the inspector shares on the approved design (#8748, epic #8741): the
+// pane's title row, the shape of its rows while it loads, its failed read, and the words of its
+// empty states. From the card spec #8582, "7 · The inspector".
 
 /// The words of the inspector's empty states and failed reads (#8582): one place, so the
 /// panes say the same things and a test can read them.

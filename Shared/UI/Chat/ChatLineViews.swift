@@ -3,7 +3,7 @@ import CodeText
 import SwiftUI
 
 // The chat's tool calls, results, diffs and plans on the approved design (#8743, epic #8741;
-// the chat spec #8582), drawn where the Mac sets `chat-sharpened`. The words and sizes are
+// the chat spec #8582), drawn where `chatSharpened` is set (the Mac). The words and sizes are
 // `ChatLines`'s. Nothing here moves but a spinner, and a fold opens with no animation (#5189).
 
 /// A result well (#8582): a label in `fine` `tertiary` ("Input", "Output · exit 0"), then the

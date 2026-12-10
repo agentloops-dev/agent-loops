@@ -78,7 +78,8 @@ struct AddMCPSheet: View {
             if let startOn { chosen = startOn }
             project = model.catalogProject(for: destination, window: windowFolder)
         }
-        .task { await loadMarketplaces() }
+        // The list depends on where the item goes: load it again when Add to changes (#9176).
+        .task(id: destination) { await loadMarketplaces() }
         // Another scope: the marks and the preview are for where it goes.
         .onChange(of: destination) {
             guard let shown = preview?.result else { return }

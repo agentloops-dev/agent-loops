@@ -41,6 +41,24 @@ public enum ReachWords {
     /// The note under the folder the session runs in.
     public static let whereItRuns = "where it runs"
     public static let connectorNote = "A connector that will not start is reported on the session and does not stop it."
+    /// The Reach pill when the session reaches nothing more: its name, not "This folder",
+    /// so the folder pill is the one choice of folder in the bar (#9175).
+    public static let pillName = "Reach"
+
+    /// What the Reach pill says: what the session reaches beyond its folder, else its name.
+    public static func pillTitle(folders: Int, servers: Int) -> String {
+        if folders == 0 && servers == 0 { return pillName }
+        var parts: [String] = []
+        if folders > 0 { parts.append("\(folders + 1) folders") }
+        if servers > 0 { parts.append(servers == 1 ? "1 connector" : "\(servers) connectors") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// What the Worktree pill says before it starts: the worktree chosen, else the folder's
+    /// branch, as on a session's page. Not "Folder", which the folder pill already chooses (#9175).
+    public static func worktreeTitle(chosen: String?, folderBranch: String?) -> String {
+        chosen ?? folderBranch ?? "No worktree"
+    }
 
     /// Add Folder…'s list: the project's other folders on the session's machine, first, with
     /// none the session already reaches. Each by its path, once.

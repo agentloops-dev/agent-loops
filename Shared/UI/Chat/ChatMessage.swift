@@ -3,7 +3,8 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// The chat on the approved design (#8742, epic #8741; the chat spec #8582): the Mac sets
-    /// it from the `chat-sharpened` flag. The Remote draws the chat as before until its port.
+    /// it in its chat and inspector. The Remote draws the chat as before until its redesign
+    /// (#9120).
     @Entry var chatSharpened = false
     /// The meta line under the person's message that heads a turn: "#3 · 10:58" (#8742). Nil
     /// for a message that heads no turn.

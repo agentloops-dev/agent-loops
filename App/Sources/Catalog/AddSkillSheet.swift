@@ -122,7 +122,8 @@ struct AddSkillSheet: View {
         } actions: {
             Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
-        .task { await loadMarketplaces() }
+        // The list depends on where the item goes: load it again when Add to changes (#9176).
+        .task(id: destination) { await loadMarketplaces() }
         .task(id: SearchKey(query: query, marketplace: marketplace?.id, destination: destination)) {
             // A pause after the last keystroke before asking (research R1).
             try? await Task.sleep(for: .milliseconds(300))

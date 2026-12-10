@@ -109,7 +109,12 @@ struct ContentView: View {
         // What opens a folder's own window from outside a view: a notification, the
         // Dock's menu (#1089).
         .onAppear {
-            BackgroundStartShortcut.shared.openWindow = { [openWindow] in openWindow(id: BackgroundStartScene.id) }
+            BackgroundStartShortcut.shared.openWindow = { [openWindow, model] in
+                // The global ⇧⌘N starts in the project window last in front, each time, also
+                // while its window is open (#9175), as File ▸ New Session in Background does.
+                if let front = model.frontProjectWindow { model.backgroundStartProject = front }
+                openWindow(id: BackgroundStartScene.id)
+            }
             AgentsAppDelegate.model = model
             model.keepWindowOpeners(openWindow)
         }
