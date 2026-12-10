@@ -168,6 +168,55 @@ a later report of the same attempt still counts (`failLate`), and then a slow ho
 cost of a new state in the wire, the shown status (#9012) and every client. The choice is
 Alex's and the Product Owner's (#9034); the models are ready for either.
 
+### SetupSteps: the set-up step protocol
+
+`Go/internal/controlplane/machinesetup.go` (`report`, `acceptAttempt`, `mark`, `retry`,
+`retryNext`), `Go/internal/hostsetup` (`reportqueue.go`, `tryagain.go`, `install.go`'s
+`installRuntimes`, `signin.go`) and `Go/internal/agentsd` (`setupforward.go`, `setupwork.go`)
+(#9009, the epic's
+[clarification](https://github.com/agentloops-dev/agent-loops/issues/9008#issuecomment-7541578934)).
+The host runs the steps and writes each report to its queue. agentsd sends the queue in order,
+and a line stays until the control plane answers it. The control plane keeps the record. A
+person or an agent asks for Try Again or a targeted Retry, and the host runs it when no
+installer holds the lock.
+
+- **Covers:** three steps of the record: join (a made machine's, with its deadline, #6581),
+  runtimes (some, none or all installed, and a wait to try a download again, #8307) and sign-in
+  (keys, then the person, #9006). Each step's state and attempt on the host and on the control
+  plane, the queue (in order, compaction past its limit, a refused head, an answer lost and the
+  line sent again), offline and online, an installer killed and resumed at its attempt, Try Again,
+  a targeted Retry (with `RetryNow` for a step that waits), and Ready.
+- **Leaves out:** the other steps (Go's `waits` keeps only the steps a record has: here runtimes
+  waits for nothing), Your set-up (it runs again while Ready stays, by design, #7155), a pool's
+  claim, the compare digits, a join past its code (`pendingjoin.go`), progress with no report and
+  `machine.stuck` (MachineStartup), the power events (MachinePower) and the shown status (#9012).
+- **Checks:** `QueueMoves` (the queue's head is never refused), `NeedsYouTold` (a host that waits
+  for the person is needs-you on the control plane once its report is sent), `ReadyOnlyWhenAllDone`
+  (and no retry waits), `InstalledTold` (a done runtimes step says what its attempt installed;
+  Ready needs one runtime), `JoinEnds`, `DoneDelivered` (a done report reaches the control plane,
+  or a later attempt does, #7619), `RetryHonoured` (a queued retry runs, #7915) and the weaker
+  `RetryEnds` (it runs, or the step shows that it ended).
+- **Trace check:** `TestSetupProtocolTrace` (`Go/internal/controlplane/setuptrace_test.go`) drives
+  the real record through 29 reports and retries and fails when its rows differ from
+  `SetupStepsRecorded.tla`. `SetupStepsTrace` replays those rows through the model's `Apply` and
+  `DoRetry`: each row's record, and each refusal, must be the model's. After a meant change of the
+  record, run the test with `-args -update-setup-trace`, then `tla/check.sh`.
+
+| Config | Result |
+| --- | --- |
+| `SetupStepsBug9006` | `NeedsYouTold` fails: before #9027, a Retry of sign-in while it waits for the person put it back to waiting, and the wait's reports were then ignored (#9006). |
+| `SetupStepsBug9077` | `DoneDelivered` fails (the code): after Try Again, the new attempt waits once to try a download again, and the control plane ignores its later reports. The host ends the step; the control plane says "Trying again" for ever (#9077). |
+| `SetupStepsBugUpstreamRetry` | `NeedsYouTold` fails (the code): a Retry of runtimes while sign-in waits for the person puts sign-in back to waiting; the installer holds the lock, so the retry does not run either (#9078). |
+| `SetupStepsBugLostRetry` | `RetryHonoured` fails (the code): a Retry of sign-in while it waits is kept as #9027 meant, but when the wait fails after 24 h the retry is gone (#9083). |
+| `SetupStepsFix9077` | passes: #9027 and a fix shape for #9077 (`Fixed9077`: a step that waits for its own scheduled retry takes its attempt's reports), with Try Again and Retry of sign-in. |
+| `SetupStepsTrace`, `SetupStepsTraceControl` | the Go rows match; one row the model cannot give is found. |
+
+**What this says about Ready and runtimes.** A runtimes step that installed some runtimes is
+done with a warning, and Ready shows once sign-in and the rest are done; the step's words name
+what its attempt installed, and a late report of an older attempt does not change them. A step
+that installed none fails, and nothing after it runs. Ready never shows with a step not done or a
+retry queued.
+
 ### MachineRows: a client's row from lists and notes out of order
 
 `Web/src/model/hostNotes.ts` and `Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/HostRowNotes.swift`
@@ -275,11 +324,19 @@ whole `check.sh` run takes about 40 s, including the container's start for each 
 | `MachineLockBug5776` | `MatchedJoins` violated | violated, 7-state trace | 82 | 37 | 7 |
 | `MachineLockEager` | `OnlyMatched` violated | violated, 7-state trace | 110 | 44 | 7 |
 | `MachineLockFixed` | pass | no error | 135 | 60 | 10 |
+| `SetupStepsBug9006` | `NeedsYouTold` violated | violated | | | |
+| `SetupStepsBug9077` | temporal property violated | violated | | | |
+| `SetupStepsBugUpstreamRetry` | `NeedsYouTold` violated | violated | | | |
+| `SetupStepsBugLostRetry` | temporal property violated | violated | | | |
+| `SetupStepsFix9077` | pass | no error | 189020 | 64669 | |
+| `SetupStepsTrace` | pass | no error | 29 | 29 | 29 |
+| `SetupStepsTraceControl` | `TraceMatches` violated | violated | | | |
 
 Bounds: KeepAwake has 3 asks, 1 `letSleep` and 4 timer fires. RunningTool has the titles
 `""`, `ls` and `git`, 4 changes and 1 `forgetTools`. MachinePower has two daemons, 3 changes
 (1 or 2 in the bug configs), windows 0 to 2 and at most 1 lease move. MachineStartup has 2
-attempts and 2 power changes. MachineRows has 2 changes and 2 asks. MachineLock has 2
+attempts and 2 power changes. SetupSteps has 1 retry, 1 kill of the installer, 1 lost answer, 1 wait
+to try again, 1 time offline and a queue of 3 lines; `SetupStepsFix9077` takes about 40 s. MachineRows has 2 changes and 2 asks. MachineLock has 2
 signers. TLC starts a container for each config, which is most of the run.
 
 ## Other models
