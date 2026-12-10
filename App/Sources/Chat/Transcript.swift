@@ -36,9 +36,10 @@ struct Transcript: View {
                        // The artifacts pane asked for the message something came
                        // from (FR-042).
                        scrollToEndToken: popped?.scrollToEndToken ?? model.scrollToEndToken,
-                       focusedEntry: popped == nil ? model.focusedEntry : nil,
-                       focusedIndex: popped == nil ? model.focusedIndex : nil,
-                       clearFocus: { if popped == nil { model.clearFocus() } },
+                       // A window of its own keeps its own (a find in a project's window, #8747).
+                       focusedEntry: popped.map(\.focusedEntry) ?? model.focusedEntry,
+                       focusedIndex: popped.map(\.focusedIndex) ?? model.focusedIndex,
+                       clearFocus: { if let popped { popped.clearFocus() } else { model.clearFocus() } },
                        allowanceResetsAt: model.runtimeAllowances?.resetsAt(agent.runtimeID),
                        allowanceCanStart: model.host(agent.host, has: Capability.chatContinueInNewSession1),
                        allowanceAccounts: model.continueChoices(agent).map(\.title),

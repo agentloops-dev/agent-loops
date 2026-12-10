@@ -541,7 +541,8 @@ struct FolderWindowColumns: View {
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
         guard window.project != nil else { return nil }
-        return StartInPlace(window: window, folders: ([summary] + others).map(\.key), isNarrow: startInNarrow)
+        return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
+                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
     }
 
     @ViewBuilder
@@ -929,12 +930,24 @@ private struct FolderWindowToolbar: ToolbarContent {
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
             .paperToolbarButton(isOn: window.terminal.isOpen)
-            if showsChat {
+            if showsChat, !sharpened {
                 SidebarToggle()
             }
         }
+        // On the approved design (#8747), in a narrow window these go to » first.
+        .visibilityPriority(sharpened ? .low : .automatic)
         .paperToolbarBackground()
+        // The inspector toggle last and kept in the bar, with the title, however narrow the
+        // window (#8586): a group of its own, never sent to ».
+        if showsChat, sharpened {
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
+        }
     }
+
+    /// The chat on the approved design (#8741), as `ChatView` reads it.
+    private var sharpened: Bool { model.flags.isOn(.chatSharpened) }
 }
 
 extension EnvironmentValues {
