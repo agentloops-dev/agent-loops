@@ -55,6 +55,7 @@ struct FolderSettingsSheet: View {
 /// When the disk under this folder is low (#195): a line for low and one for critical.
 struct FolderDiskSpacePane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.settingsWriteNote) private var writes
     let summary: DaemonAPI.FolderSummary
     /// The approved rows (#8754).
     var body: some View {
@@ -80,7 +81,7 @@ struct FolderDiskSpacePane: View {
         return Picker(title, selection: Binding(get: { current }, set: { chosen in
             var lines = kept
             lines[keyPath: key] = chosen == standard ? nil : chosen
-            Task { await model.setDiskSpace(lines, for: summary.key) }
+            Task { model.settingsWrite(await model.setDiskSpace(lines, for: summary.key), into: writes) }
         })) {
             ForEach(offered, id: \.self) { percent in
                 Text(percent == standard ? "\(percent)% (default)" : "\(percent)%").tag(percent)
