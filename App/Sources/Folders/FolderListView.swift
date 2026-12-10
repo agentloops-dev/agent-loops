@@ -643,7 +643,7 @@ struct FolderFold: View {
     /// is at the top until the prompt is sent.
     var draft: DaemonAPI.FolderSummary? = nil
     /// The section rail is on (#8909): workflows, artifacts and connectors are sections of
-    /// their own, so the fold has sessions and the archived sessions only.
+    /// their own, so the fold has sessions only, and archived ones only as search matches (#9132).
     var pagesInRail = false
     @Environment(\.paperSessionList) private var paperList
     @Environment(\.paperNewSession) private var newSession
@@ -773,9 +773,10 @@ struct FolderFold: View {
             }
             // The archive, a row each for its sessions and its workflows opening a page
             // (#495, #4448): never a fold inside the group. Each only with something in it,
-            // its count in the help, nothing at the row's end (#587).
+            // its count in the help, nothing at the row's end (#587). With the rail, no
+            // Archived Sessions row: the search finds archived sessions, after the live ones (#9132).
             let sessions = fold.archivedCount(summary)
-            if sessions > 0 {
+            if sessions > 0, !pagesInRail {
                 FolderPageRow(title: ArchivedPage.Sessions.title, systemImage: ArchivedPage.Sessions.systemImage,
                               item: .archivedSessions(key))
                     .help(ArchivedPage.sessionCount(sessions))

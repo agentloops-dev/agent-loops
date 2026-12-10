@@ -480,7 +480,7 @@ struct AgentRow: View {
     /// changes height. The second line is what the row waits on, a move, an action on its way, a
     /// search match, or else what the agent said ("–" when it said nothing).
     private var paperRow: some View {
-        PaperRow(agent.title ?? "Untitled", place: place, detail: paperLine.text, marks: paperMarks,
+        PaperRow(agent.title ?? "Untitled", place: paperPlace, detail: paperLine.text, marks: paperMarks,
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil) {
             paperLead
@@ -497,6 +497,13 @@ struct AgentRow: View {
             }
         }
         .paperRowSelected(picks.items.contains(.session(agent.id)))
+    }
+
+    /// The place after the title: an archived session, which shows only as a search match in
+    /// the rail (#9132), says "Archived" there, after its machine or folder.
+    private var paperPlace: String? {
+        guard agent.state == .archived else { return place }
+        return [place, ArchivedPage.Sessions.mark].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The second line's words, and whether VoiceOver says them (the "–" it does not).
