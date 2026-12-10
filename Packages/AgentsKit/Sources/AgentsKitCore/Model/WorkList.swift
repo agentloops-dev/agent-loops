@@ -268,9 +268,6 @@ public enum WorkList {
         }
     }
 
-    /// The Project filter's first choice (#3283), as Work lists everything.
-    public static let allProjects = "All projects"
-
     /// A folder as Work matches it to a forge item's (#3283): `host|path`, with no slash at the end.
     public static func folderKey(host: MachineRef, path: String) -> String {
         var path = path

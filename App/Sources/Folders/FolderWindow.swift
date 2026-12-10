@@ -633,7 +633,7 @@ struct FolderWindowColumns: View {
             MachineDestination(host: host)
         case let pick? where hasRail && SectionPageDetail.shows(pick):
             // A page from the rail's Work, Machines, Reports or Status list (#8564).
-            SectionPageDetail(pick: pick)
+            SectionPageDetail(pick: pick, window: window)
         case .pin(let path, let key):
             // A pinned view, or a server's list view (#2032), as the main window draws it.
             if let pin = model.work.pinOrView(path, in: key.folder), let view = pin.view {

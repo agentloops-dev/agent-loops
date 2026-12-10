@@ -1,0 +1,54 @@
+import AgentsKitCore
+import SwiftUI
+
+/// Work in a project's window (#8762, epic #8761): Issues, Pull requests and Releases of this
+/// window's project only, never of every project (Alex, 2026-12-09). The window has lists of its
+/// own, fixed to its project, so two project windows never share a filter or a row; every other
+/// read, write and place is the app's, as before.
+@MainActor
+final class ProjectWorkModel: WorkModelForwarding {
+    private let base: AppModel
+    let workLists: WorkLists
+
+    init(base: AppModel, lists: WorkLists) {
+        self.base = base
+        workLists = lists
+    }
+
+    var workHistory: LineageHistory<WorkPlace> {
+        get { base.workHistory }
+        set { base.workHistory = newValue }
+    }
+
+    func showWork(_ place: WorkPlace) { base.showWork(place) }
+
+    var workBase: any WorkModel { base }
+}
+
+extension AppModel {
+    /// The Work project of a window of its own (#8762): its project's folders on every machine, or
+    /// a folder's own window's folder, keyed as Work matches a forge item's folder.
+    func workProject(of window: FolderWindowState) -> WorkList.Project {
+        let mine = thisMacHostID ?? .mac
+        let keys = window.project.map(folders(of:)) ?? [window.key]
+        let name: String = switch window.project {
+        case .project(let id)?: projectNames.name(of: id) ?? id
+        default: window.key.folder.lastPathComponent
+        }
+        return WorkList.Project(id: window.project?.stored ?? "folder:\(window.key.stored)", name: name,
+                                folders: Set(keys.map {
+                                    WorkList.folderKey(host: $0.host == .mac ? mine : $0.host,
+                                                       path: $0.folder.path(percentEncoded: false))
+                                }))
+    }
+
+    /// The lists of a window of its own (#8762): made once a project, and kept while the app runs,
+    /// so a window opened again finds its lists as it left them.
+    func workLists(for window: FolderWindowState) -> WorkLists {
+        let project = workProject(of: window)
+        if let lists = projectWorkLists[project.id] { return lists }
+        let lists = WorkLists(project: project, sharing: workLists)
+        projectWorkLists[project.id] = lists
+        return lists
+    }
+}

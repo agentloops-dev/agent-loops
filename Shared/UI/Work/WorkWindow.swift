@@ -30,7 +30,7 @@ enum OpenWorkWindows {
 /// asks of the app, with this window's own places, so Back in one window never moves another. Each
 /// read and write goes on to the app's model, so every window draws the same lists, cache and saves.
 @MainActor @Observable
-final class WorkWindowModel: WorkModel, WorkWindowPages {
+final class WorkWindowModel: WorkModelForwarding, WorkWindowPages {
     @ObservationIgnored private let base: any WorkModel
     /// The main window, in front: what is not an item's page opens there.
     @ObservationIgnored private let showMain: @MainActor () -> Void
@@ -95,80 +95,14 @@ final class WorkWindowModel: WorkModel, WorkWindowPages {
         return why
     }
 
-    // MARK: The app's own
+    // MARK: The app's own, from `WorkModelForwarding`
 
-    var workLists: WorkLists { base.workLists }
-    var forgeMachines: [(id: MachineRef, name: String)] { base.forgeMachines }
-    var boardMachines: [(id: MachineRef, name: String)] { base.boardMachines }
-    var laneBoardMachines: [MachineRef] { base.laneBoardMachines }
-    var goalStripMachines: [MachineRef] { base.goalStripMachines }
-    var timelineMachines: [(id: MachineRef, name: String)] { base.timelineMachines }
-    var timelineProjects: [WorkList.Project] { base.timelineProjects }
-    var deploysMachines: [(id: MachineRef, name: String)] { base.deploysMachines }
-    var workProjects: [WorkList.Project] { base.workProjects }
-    var workFolders: [FolderKey] { base.workFolders }
-    var lineageMachines: [(id: MachineRef, name: String)] { base.lineageMachines }
-    var lineageChanges: Int { base.lineageChanges }
-    var workAgents: [Agent] { base.workAgents }
-    var workCopy: LocalCopy? { base.workCopy }
-    var workCache: (any WorkCaching)? { base.workCache }
-    var workSaves: WorkSaves? { base.workSaves }
+    var workBase: any WorkModel { base }
 
-    func askWorkConnectors() -> Bool { base.askWorkConnectors() }
-    func showWorkDoc(_ ref: String) -> Bool { base.showWorkDoc(ref) }
     func openOutside(_ place: WorkOutside) -> Bool {
         guard base.openOutside(place) else { return false }
         showMain()
         return true
-    }
-    func forgeWrites(on host: MachineRef) -> Bool { base.forgeWrites(on: host) }
-    func readsImageHosts(on host: MachineRef) -> Bool { base.readsImageHosts(on: host) }
-    func workSessionTitle(_ id: UUID) -> String? { base.workSessionTitle(id) }
-    func workSessionState(_ id: UUID) -> AgentState? { base.workSessionState(id) }
-    func workLead(of epic: DaemonAPI.LineageNode) -> Agent? { base.workLead(of: epic) }
-
-    func forgeList(_ kind: WorkList.Kind, _ request: DaemonAPI.ForgeListRequest,
-                   on host: MachineRef) async throws -> DaemonAPI.ForgeList {
-        try await base.forgeList(kind, request, on: host)
-    }
-
-    func forgeItem(_ node: DaemonAPI.LineageNode, cursor: String?,
-                   on host: MachineRef) async throws -> DaemonAPI.ForgeItemDetail {
-        try await base.forgeItem(node, cursor: cursor, on: host)
-    }
-
-    func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,
-                                        on host: MachineRef) async throws -> R {
-        try await base.forge(method, params, returning: returning, on: host)
-    }
-
-    func controlAll<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable,
-                                             returning: R.Type) async throws -> R? {
-        try await base.controlAll(method, params, returning: returning)
-    }
-
-    func reportNodes(_ query: DaemonAPI.ReportNodesQuery) async throws -> DaemonAPI.ReportNodes? {
-        try await base.reportNodes(query)
-    }
-
-    func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? {
-        await base.lineageSessionsOn(nodes)
-    }
-
-    func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph {
-        try await base.lineageWalk(node, depth: depth, on: host)
-    }
-
-    func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup? {
-        await base.lineageCost(node, on: host)
-    }
-
-    func lineageEstimate(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageEstimate? {
-        await base.lineageEstimate(node, on: host)
-    }
-
-    func lineageForecast(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageForecast? {
-        await base.lineageForecast(node, on: host)
     }
 }
 

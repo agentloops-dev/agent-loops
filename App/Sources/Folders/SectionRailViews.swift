@@ -341,7 +341,9 @@ struct SectionPagesList: View {
         Binding(get: { window.pick }, set: { if let item = $0, window.pick != item { window.pick = item } })
     }
 
-    private var finds: SectionSearchFinds { SectionSearchFinds(model: model, folders: folders, words: words) }
+    private var finds: SectionSearchFinds {
+        SectionSearchFinds(model: model, folders: folders, words: words, workLists: model.workLists(for: window))
+    }
 
     var body: some View {
         Group {
@@ -488,7 +490,7 @@ struct SectionPagesList: View {
     /// never a guess.
     private func count(_ row: WorkSectionList.Row) -> Int? {
         guard case .list(let kind) = row, kind.fromForge || kind == .release else { return nil }
-        let list = model.workLists[kind]
+        let list = model.workLists(for: window)[kind]
         return list.lists == nil ? nil : list.rows.count
     }
 
@@ -736,6 +738,8 @@ private struct SectionListEmpty: View {
 struct SectionPageDetail: View {
     @Environment(AppModel.self) private var model
     let pick: SidebarItem
+    /// The window it is drawn in: Work shows only its project (#8762). Nil in Welcome, which has no project.
+    var window: FolderWindowState?
 
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
@@ -766,7 +770,12 @@ struct SectionPageDetail: View {
                                  agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
                                  hints: "⌘N new session · ↑↓ move · ⌘K find",
                                  refresh: { await model.refreshMultiplier() })
-            case .work: WorkView(model: model).webPlaceLinks()
+            case .work:
+                if let window {
+                    ProjectWorkPage(window: window)
+                } else {
+                    WorkView(model: model).webPlaceLinks()
+                }
             case .docs: DocsView()
             case .messages: MessagesView(list: model.messagesList)
             default: EmptyView()
@@ -777,6 +786,22 @@ struct SectionPageDetail: View {
         .onChange(of: pick, initial: true) { _, pick in
             if model.sidebarItem != pick { model.sidebarItem = pick }
         }
+    }
+}
+
+/// Work in a project's window (#8762): the window's own lists, fixed to its project, which
+/// follows the project's folders as they are added or go.
+private struct ProjectWorkPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let lists = model.workLists(for: window)
+        WorkView(model: ProjectWorkModel(base: model, lists: lists))
+            .webPlaceLinks()
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if lists.project != project { lists.project = project }
+            }
     }
 }
 
@@ -791,6 +816,8 @@ struct SectionSearchFinds {
     let folders: [DaemonAPI.FolderSummary]
     /// The search's words, trimmed; empty when there is no search.
     let words: String
+    /// The window's own Work lists (#8762): the search finds this project's rows only. Nil: the app's.
+    var workLists: WorkLists?
 
     var isSearching: Bool { !words.isEmpty }
 
@@ -827,11 +854,19 @@ struct SectionSearchFinds {
     /// The rows a Work list has read that match, in its order.
     func work(_ kind: WorkList.Kind) -> [WorkList.Row] {
         guard isSearching, Self.workKinds.contains(kind) else { return [] }
-        return model.workLists[kind].all.filter { SectionSearch.matchesWorkItem(title: $0.title, ref: $0.node.ref, words) }
+        return projectRows(kind).filter { SectionSearch.matchesWorkItem(title: $0.title, ref: $0.node.ref, words) }
     }
 
     /// How many rows a Work list has read.
-    func workTotal(_ kind: WorkList.Kind) -> Int { model.workLists[kind].all.count }
+    func workTotal(_ kind: WorkList.Kind) -> Int { projectRows(kind).count }
+
+    private var lists: WorkLists { workLists ?? model.workLists }
+
+    /// The rows a Work list read of the window's project (#8762), in every state and with no filter.
+    private func projectRows(_ kind: WorkList.Kind) -> [WorkList.Row] {
+        let list = lists[kind]
+        return WorkList.filter(list.all, WorkList.Filter(state: .all, project: list.filter.project), projects: list.projectRepos)
+    }
 
     /// Whether a Work row is shown: its name matches, or it has items that match.
     func shows(_ row: WorkSectionList.Row, title: String) -> Bool {

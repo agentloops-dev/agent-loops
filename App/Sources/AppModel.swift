@@ -594,6 +594,8 @@ final class AppModel {
     var workHistory = LineageHistory<WorkPlace>()
     /// Each Work list's filters, sort and rows (#3257), so a page goes through its list and Back finds it as left.
     let workLists = WorkLists()
+    /// Each project window's own Work lists (#8762), by its project: made on first show, kept while the app runs.
+    @ObservationIgnored var projectWorkLists: [String: WorkLists] = [:]
 
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace) {

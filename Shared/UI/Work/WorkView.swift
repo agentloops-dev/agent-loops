@@ -187,6 +187,12 @@ private struct WorkListPane: View {
         // the start, asks again, also when the sidebar has not read ahead.
         .onChange(of: model.workSource, initial: true) { _, source in model.workLists.source = source }
         .workTask(id: list.ask) { await list.load(model: model) }
+        // A project's Releases have the repos its Issues read (#8762): read them when nothing has yet.
+        .task(id: kind) {
+            guard kind == .release, list.project != nil else { return }
+            let issues = model.workLists[.issue]
+            if issues.lists == nil, !issues.readingAsk { await issues.load(model: model) }
+        }
         // A change to a kept item (#6354), from this list, another or an item's page: the kept answer again.
         .onChange(of: model.workSaves?.revision) { Task { await list.redrawCached(model: model) } }
         // A row menu's write that failed (epic #6086): the row has its old value back, and this says why.
@@ -199,11 +205,14 @@ private struct WorkListPane: View {
             list.writeProblem = nil
         }
         #endif
-        .onChange(of: model.workProjects, initial: true) { _, projects in list.projects = projects }
+        // A project's window has its own lists, fixed to its project (#8762); the app's own lists match every project.
+        .onChange(of: model.workProjects, initial: true) { _, projects in
+            if list.project == nil { list.projects = projects }
+        }
     }
 
-    /// The filter bar (lists.md section 1): the search field, Project, State, Repo, Label,
-    /// Assignee, Board, Clear, and Sort at the trailing edge.
+    /// The filter bar (lists.md section 1): the search field, State, Repo (this project's), Label,
+    /// Assignee, Board, Clear, and Sort at the trailing edge. No Project filter: a window shows its own project (#8762).
     private var filters: some View {
         WorkFilterBar(kind: kind, text: $list.filter.text, compact: compact) { folded in
             choices(.bar(folded: folded))
@@ -230,7 +239,6 @@ private struct WorkListPane: View {
     @ViewBuilder
     private func choices(_ place: Place) -> some View {
         let offered = list.choices
-        project(place)
         if kind.fromForge, place != .more {
             WorkFilterMenu(name: "State", selection: $list.filter.state, options: kind.states, words: \.title, compact: compact)
         }
@@ -260,18 +268,6 @@ private struct WorkListPane: View {
         return picked.isEmpty || urls.contains(picked) ? urls : urls + [picked]
     }
     #endif
-
-    /// The Project filter (#3283): All projects, then each project whose folders read something.
-    /// With one project it is not there, so a person with one sees Work as before.
-    @ViewBuilder
-    private func project(_ place: Place) -> some View {
-        let projects = list.projectRepos.map(\.project)
-        if projects.count > 1 || !list.filter.project.isEmpty, place.shows(set: !list.filter.project.isEmpty) {
-            WorkFilterMenu(name: "Project", selection: $list.filter.project, options: projects.map(\.id),
-                           words: { id in projects.first { $0.id == id }?.name ?? WorkList.allProjects },
-                           any: "", anyWords: WorkList.allProjects, compact: compact, inMore: place == .more)
-        }
-    }
 
     @ViewBuilder
     private func choice(_ label: String, any: String, selection: Binding<String>, options: [String],
@@ -334,7 +330,7 @@ private struct WorkListPane: View {
     /// that are set, and Clear filters.
     private var empty: some View {
         let filtered = WorkLook.narrows(list.filter)
-        let set = WorkLook.setFilters(list.filter, project: list.projectRepos.first { $0.project.id == list.filter.project }?.project.name,
+        let set = WorkLook.setFilters(list.filter,
                                       board: list.filter.board.isEmpty ? nil : WorkList.boardName(list.filter.board, in: list.boards))
         return WorkEmptyState(symbol: kind.sidebarIcon, title: WorkLook.emptyTitle(kind, state: list.filter.state, filtered: filtered),
                               line: filtered ? set : kind.fromForge ? WorkLook.emptyLine(kind, repos: Array(list.repos))
@@ -397,7 +393,7 @@ private struct WorkRowsList: View {
                     // itself for the selection.
                     WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id), pick: pick,
                                 session: kind == .release ? nil : WorkSessions.workingSession(on: row.node, in: agents),
-                                open: open, menu: { rowMenu(row.id) })
+                                selected: list.selected == row.id, open: open, menu: { rowMenu(row.id) })
                 }
                 WorkListFooter(model: model, list: list, kind: kind)
                 if !kind.fromForge {
@@ -424,6 +420,8 @@ private struct WorkRowsList: View {
     private func selectable(@ViewBuilder _ rows: () -> some View) -> some View {
         #if os(macOS)
         List(selection: $list.selected) { rows() }
+            // The row draws its own selection, the accent bar of `PaperRow` (#8762).
+            .background(SidebarHighlightOff())
             .focused($focused)
             .contextMenu(forSelectionType: String.self) { refs in
                 if refs.count == 1, let ref = refs.first { rowMenu(ref) }
@@ -641,6 +639,7 @@ private struct WorkListRow<Menu: View>: View {
     let latest: Bool
     let pick: ((String) -> Void)?
     let session: Agent?
+    let selected: Bool
     let open: (String) -> Void
     @ViewBuilder let menu: () -> Menu
 
@@ -650,6 +649,11 @@ private struct WorkListRow<Menu: View>: View {
                         openSession: { model.openWorkSession($0) })
         }
         .paperRowButton(pressed: true)
+        #if os(macOS)
+        .paperRowSelected(selected)
+        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+        .listRowSeparator(.hidden)
+        #endif
         #if os(iOS)
         .contextMenu { menu() }
         .workWindowDrag(WorkPlace(kind: WorkList.kind(of: row.node) ?? .issue, ref: row.id), title: row.title)

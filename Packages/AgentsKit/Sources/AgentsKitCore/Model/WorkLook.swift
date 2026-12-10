@@ -270,24 +270,24 @@ public enum WorkLook {
 
     /// Whether a filter narrows the list by more than its state: the empty list then says "No
     /// issues match" and offers Clear filters.
+    /// The project is the window's own (#8762), so it never narrows and Clear keeps it.
     public static func narrows(_ f: WorkList.Filter) -> Bool {
-        !(f.project.isEmpty && f.repo.isEmpty && f.label.isEmpty && f.assignee.isEmpty
+        !(f.repo.isEmpty && f.label.isEmpty && f.assignee.isEmpty
             && f.text.trimmingCharacters(in: .whitespaces).isEmpty && f.board.isEmpty)
     }
 
-    /// The filter with all but its state cleared.
-    public static func cleared(_ f: WorkList.Filter) -> WorkList.Filter { WorkList.Filter(state: f.state) }
+    /// The filter with all but its state and the window's project cleared.
+    public static func cleared(_ f: WorkList.Filter) -> WorkList.Filter { WorkList.Filter(state: f.state, project: f.project) }
 
     /// The filter bar's Clear button (lists.md section 1), after the last filter while `narrows`.
     public static let clear = "Clear"
 
     /// The filters that are set, as the empty list says them: "Label: bug · Assignee: alexec".
-    /// `project` and `board` are the names of the ones picked; nil when nothing narrows.
-    public static func setFilters(_ f: WorkList.Filter, project: String? = nil, board: String? = nil) -> String? {
+    /// `board` is the name of the one picked; nil when nothing narrows. The project is the window's (#8762), not a filter.
+    public static func setFilters(_ f: WorkList.Filter, board: String? = nil) -> String? {
         let text = f.text.trimmingCharacters(in: .whitespaces)
         let parts: [String?] = [
             text.isEmpty ? nil : "“\(text)”",
-            f.project.isEmpty ? nil : menuTitle("Project", value: project ?? f.project),
             f.repo.isEmpty ? nil : menuTitle("Repo", value: WorkList.repoName(f.repo)),
             f.label.isEmpty ? nil : menuTitle("Label", value: f.label),
             f.assignee.isEmpty ? nil : menuTitle("Assignee", value: f.assignee),

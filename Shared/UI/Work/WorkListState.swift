@@ -16,9 +16,18 @@ final class WorkListState {
             if filter != oldValue { narrow() }
         }
     }
-    /// The person's projects (#3283), as the model last said them, for the Project filter.
+    /// The person's projects (#3283), as the model last said them: the rows of the repos their folders read.
     var projects: [WorkList.Project] = [] {
         didSet { if projects != oldValue { readRepos() } }
+    }
+    /// The project of the window that shows this list (#8762): the list has only its rows, with no Project filter
+    /// and no "All projects". Nil where a list has no project's window (the Remote).
+    var project: WorkList.Project? {
+        didSet {
+            guard project != oldValue else { return }
+            if let project { projects = [project] }
+            if filter.project != project?.id ?? "" { filter.project = project?.id ?? "" }
+        }
     }
     var sort = WorkList.Sort.priority {
         didSet {
@@ -70,14 +79,18 @@ final class WorkListState {
     init(kind: WorkList.Kind) {
         self.kind = kind
         let kept = WorkRemembered.list(WorkRememberedStore.kept(kind), kind: kind)
-        filter = kept.filter
+        // The project is the window's (#8762), never a kept filter: a list opens with none until its window sets it.
+        filter = WorkList.Filter(state: kept.filter.state, repo: kept.filter.repo, label: kept.filter.label,
+                                 assignee: kept.filter.assignee, text: kept.filter.text, board: kept.filter.board)
         sort = kept.sort
         made()
     }
 
     /// Keeps what the list has now for the next launch; the defaults remove it.
     private func remember() {
-        WorkRememberedStore.keep(WorkRemembered.words(filter, sort: sort, kind: kind), for: kind)
+        var kept = filter
+        kept.project = ""
+        WorkRememberedStore.keep(WorkRemembered.words(kept, sort: sort, kind: kind), for: kind)
     }
 
     struct Ask: Equatable {
@@ -429,20 +442,43 @@ final class WorkListState {
         // diffs every row it holds on each change (#6633).
         if made != all { all = made }
         ordered = kind.fromForge && cacheOn ? WorkList.ordered(items, lineage: lineage, repo: repo) : []
-        let read = WorkList.choices(all)
-        if read != choices { choices = read }
-        let known = Set(all.map(\.repo))
-        if known != repos { repos = known }
         readRepos(items)
     }
 
-    /// The projects or the items changed: each project's repos again, then the shown rows.
+    /// The projects or the items changed: each project's repos again, the menus' choices, then the shown rows.
     private func readRepos(_ items: [(host: MachineRef, items: [DaemonAPI.ForgeItem])]? = nil) {
-        let read = kind.fromForge
-            ? WorkList.projectRepos(projects, lists: items ?? (lists ?? []).map { (host: $0.host, items: $0.list.items) }, repo: repo)
-            : []
+        let read: [(project: WorkList.Project, repos: Set<String>)]
+        if kind.fromForge {
+            read = WorkList.projectRepos(projects, lists: items ?? (lists ?? []).map { (host: $0.host, items: $0.list.items) },
+                                         repo: repo)
+        } else if let project {
+            // A release names no folder: the window's project has the repos its Issues and Pull requests read (#8762).
+            let known = siblingRepos.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+            read = known.isEmpty ? [] : [(project, known)]
+        } else {
+            read = []
+        }
         if read.map(\.project) != projectRepos.map(\.project) || read.map(\.repos) != projectRepos.map(\.repos) { projectRepos = read }
+        if kind.fromForge, let project { onRepos?(projectRepos.first { $0.project.id == project.id }?.repos ?? []) }
+        readChoices()
         shownRows()
+    }
+
+    /// The Repo, Label and Assignee menus offer what the rows of this list's project have (#8762); with no project,
+    /// what every row has.
+    private func readChoices() {
+        let scoped = project.map { WorkList.filter(all, WorkList.Filter(state: .all, project: $0.id), projects: projectRepos) } ?? all
+        let read = WorkList.choices(scoped)
+        if read != choices { choices = read }
+        let known = Set(scoped.map(\.repo))
+        if known != repos { repos = known }
+    }
+
+    /// A project's list of Issues or Pull requests says the repos it read, for the project's Releases (#8762).
+    @ObservationIgnored var onRepos: ((Set<String>) -> Void)?
+    /// The repos the project's other lists read, by list: a release list has only theirs (#8762).
+    var siblingRepos: [WorkList.Kind: Set<String>] = [:] {
+        didSet { if siblingRepos != oldValue { readRepos() } }
     }
 
     /// The filter, the sort or the cache changed: the shown rows again, drawn from the top.
@@ -772,12 +808,38 @@ final class WorkListState {
 @MainActor
 final class WorkLists {
     /// Work ▸ Timeline (#4173): Core since #6044.
-    let timeline = WorkTimelineState()
+    let timeline: WorkTimelineState
     #if os(macOS)
     /// Work ▸ Deploys (#5270): Mac + web, so not on the Remote.
-    let deploys = WorkDeploysState()
+    let deploys: WorkDeploysState
     #endif
     private var byKind: [WorkList.Kind: WorkListState] = [:]
+    /// The project of the window these lists are drawn in (#8762): each list has only its rows. Nil for the app's
+    /// own lists.
+    var project: WorkList.Project? {
+        didSet { if project != oldValue { for state in byKind.values { state.project = project } } }
+    }
+
+    /// The repos each forge list of the project read (#8762), for its Releases.
+    private var readRepos: [WorkList.Kind: Set<String>] = [:]
+
+    init() {
+        timeline = WorkTimelineState()
+        #if os(macOS)
+        deploys = WorkDeploysState()
+        #endif
+    }
+
+    /// A project window's lists (#8762): Issues, Pull requests and Releases of their own, narrowed to `project`; the
+    /// Timeline and Deploys stay `shared`'s until their pages are the project's own.
+    init(project: WorkList.Project, sharing shared: WorkLists) {
+        timeline = shared.timeline
+        #if os(macOS)
+        deploys = shared.deploys
+        #endif
+        self.project = project
+        source = shared.source
+    }
     /// What every list is read from (#6152), given to each: a change reads an open list again.
     var source = "" {
         didSet { if source != oldValue { for state in byKind.values { state.source = source } } }
@@ -787,6 +849,18 @@ final class WorkLists {
         if let state = byKind[kind] { return state }
         let state = WorkListState(kind: kind)
         state.source = source
+        state.project = project
+        if project != nil {
+            if kind.fromForge {
+                state.onRepos = { [weak self] repos in
+                    guard let self, self.readRepos[kind] != repos else { return }
+                    self.readRepos[kind] = repos
+                    self.byKind[.release]?.siblingRepos = self.readRepos
+                }
+            } else {
+                state.siblingRepos = readRepos
+            }
+        }
         byKind[kind] = state
         return state
     }
