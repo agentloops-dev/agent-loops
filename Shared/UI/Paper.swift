@@ -137,6 +137,8 @@ enum Paper {
         static let bar: CGFloat = 2
         static let code: CGFloat = 5
         static let row: CGFloat = 6
+        /// A row and the rail's chosen item on iPhone and iPad (#9123).
+        static let rowTouch: CGFloat = 10
         static let control: CGFloat = 7
         static let card: CGFloat = 10
         static let floating: CGFloat = 16
@@ -160,6 +162,10 @@ enum Paper {
         static let xxl: CGFloat = 24
         /// Around an empty state; the edge of a wide page.
         static let xxxl: CGFloat = 32
+        /// A page's edge to its content on a compact width (iPhone; iPad in Slide Over or a third), #9123.
+        static let page: CGFloat = 16
+        /// A page's edge to its content on iPad at a regular width (#9123).
+        static let pageRegular: CGFloat = 20
     }
 
     /// A sidebar row's one metric set (#8613), from the Space steps: a session's, a request's
@@ -203,6 +209,30 @@ enum Paper {
         static let sidebarWidthMax: CGFloat = 360
         /// The widest a transcript, a doc or a page's column gets.
         static let readingWidth: CGFloat = 760
+
+        // iPhone and iPad (#9123, #9126): the touch sizes. The Mac uses the sizes above.
+        /// A one-line row, and a two-line row (a session, #8914).
+        static let rowHeightTouch: CGFloat = 44
+        static let rowHeightTwoLineTouch: CGFloat = 60
+        /// The section rail on iPad, and its buttons.
+        static let railWidthTouch: CGFloat = 72
+        static let railItemWidthTouch: CGFloat = 60
+        static let railItemHeightTouch: CGFloat = 56
+        /// The least hit area of a control, both ways (Apple's 44 pt).
+        static let hit: CGFloat = 44
+        /// A card's or a sheet's button, and a small one (its hit area stays `hit`).
+        static let buttonTouch: CGFloat = 44
+        static let buttonTouchSmall: CGFloat = 32
+        /// A pill: model, level, Charge to, Reach (its hit area stays `hit`).
+        static let pillTouch: CGFloat = 28
+        /// The section's list column on iPad.
+        static let listWidthTouch: CGFloat = 320
+        /// The narrowest the chat gets on iPad before the list hides.
+        static let chatWidthMinTouch: CGFloat = 380
+        /// The narrowest the chat and the inspector each get before the inspector opens over the chat,
+        /// and the inspector's width over the chat.
+        static let inspectorWidthMinTouch: CGFloat = 320
+        static let inspectorOverlayWidthTouch: CGFloat = 360
     }
 
     /// Motion (#8719): few and short, no bounce. Sheets, popovers and the inspector use the

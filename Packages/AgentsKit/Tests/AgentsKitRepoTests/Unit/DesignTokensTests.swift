@@ -197,7 +197,7 @@ struct DesignTokensTests {
                     "Shared/UI/Paper.swift: \(swift) is not design/tokens.json's \(token.path), \(value)")
             checked += 1
         }
-        #expect(checked == 11, "the scan found \(checked) space and sheet-width tokens")
+        #expect(checked == 13, "the scan found \(checked) space and sheet-width tokens")
     }
 
     @Test("Paper's sizes and motion are the tokens' (#8719)")
@@ -225,7 +225,7 @@ struct DesignTokensTests {
             }
             checked += 1
         }
-        #expect(checked == 11, "the scan found \(checked) size and motion tokens")
+        #expect(checked == 24, "the scan found \(checked) size and motion tokens")
     }
 
     /// The text style a step draws in on one platform, from TypeScale's `font` switch:

@@ -736,7 +736,7 @@ private struct FolderWindowSidebar: View {
                     .transition(.opacity)
                     .frame(maxHeight: .infinity)
 
-                    SectionListFoot(folders: folders)
+                    SectionListFoot(window: window, folders: folders)
                 }
                 .modifier(ProjectSearch(query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
@@ -834,20 +834,29 @@ private struct FolderWindowSidebar: View {
     /// Project Settings, at the foot of the sidebar on its own solid ground (#8891).
     private var settingsFooter: some View {
         HStack {
-            // A cog with no words (#8908); the menu item has the key, the help tag shows it.
-            Button {
-                window.requests.projectSettings = .general
-            } label: {
-                Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
-            }
-            .paperIconButton()
-            .help(ProjectSettingsWords.footerHelp)
+            ProjectSettingsCog(window: window)
             Spacer()
         }
         .appText(.supporting)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// Project Settings at the foot of a window's sidebar (#9178).
+struct ProjectSettingsCog: View {
+    let window: FolderWindowState
+
+    var body: some View {
+        // A cog with no words (#8908); the menu item has the key, the help tag shows it.
+        Button {
+            window.requests.projectSettings = .general
+        } label: {
+            Label(ProjectSettingsWords.menuItem, icon: "gearshape").labelStyle(.iconOnly)
+        }
+        .paperIconButton()
+        .help(ProjectSettingsWords.footerHelp)
     }
 }
 
