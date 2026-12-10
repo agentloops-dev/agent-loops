@@ -60,12 +60,12 @@ export function startReplaces(notes: Map<string, HostNote>, row: { id: string; s
 }
 
 /**
- * `listed` was asked at `asked`. A host heard since then keeps the state and workspace
+ * `listed` was asked at `asked`. A host heard since then keeps the state, workspace and set-up
  * it has now; the list still supplies the rest. A removed host is left out. One the
  * list omits stays only when a newer note says it is still there. A row with a count
  * is newer unless the page shows a newer count for it (#9035).
  */
-export function mergeHostRows<T extends { id: string; state: string; workspace?: unknown; seq?: number; seqFrom?: string }>(
+export function mergeHostRows<T extends { id: string; state: string; workspace?: unknown; setup?: unknown; seq?: number; seqFrom?: string }>(
   listed: readonly T[], current: readonly T[], notes: Map<string, HostNote>, asked: number,
 ): T[] {
   const kept = new Map(current.map((row) => [row.id, row]));
@@ -86,7 +86,10 @@ export function mergeHostRows<T extends { id: string; state: string; workspace?:
       out.push(row);
       continue;
     }
-    out.push({ ...row, state: fresh.state, workspace: fresh.workspace });
+    const merged = { ...row, state: fresh.state, workspace: fresh.workspace };
+    if (fresh.setup === undefined) delete merged.setup;
+    else merged.setup = fresh.setup;
+    out.push(merged);
   }
   for (const row of current) {
     if (seen.has(row.id)) continue;

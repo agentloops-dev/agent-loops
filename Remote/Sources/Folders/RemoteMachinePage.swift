@@ -73,16 +73,10 @@ struct RemoteMachinePage: View {
 
     private var statusHeader: some View {
         Section {
-            // Offline wins, then the set-up chip, then Online (#8547, #9013).
-            if offline {
-                Text("Offline").foregroundStyle(StateTint.failure.style(or: .secondary))
-            } else if let setup = activeSetup {
-                Text(MachineSetupWords.chip(setup))
-                    .foregroundStyle(MachineSetupWords.failedStep(setup) != nil
-                                     ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
-            } else {
-                Text("Online").foregroundStyle(Paper.secondary)
-            }
+            let status = MachineSetupWords.status(row?.setup, online: !offline)
+            Text(status.text)
+                .foregroundStyle(status.isFailure
+                                 ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
             if offline {
                 Text("\(name) is offline, so it can’t say how it is doing now.").foregroundStyle(Paper.secondary)
             } else if activeSetup == nil && !answersUsage {

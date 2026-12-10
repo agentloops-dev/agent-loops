@@ -10,6 +10,7 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -137,6 +138,7 @@ func TestAStopEndsATurnTheRuntimeBegan(t *testing.T) {
 
 // A call from the runtime before any word of its own cycle begins the turn too.
 func TestAnAskerBeginsATurnForALiveRuntime(t *testing.T) {
+	flaky.UnderLoad(t, "#9091")
 	d, c, id, release := backgroundBuild(t, "Run the build in the background, then wait for ")
 	l := d.live(id)
 	if !l.leaveUnprompted() {

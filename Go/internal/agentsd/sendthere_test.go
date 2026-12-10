@@ -16,8 +16,7 @@ import (
 
 // start_session with send (#2929): the branch the agent is on, with its uncommitted
 // changes, goes to the folder on the other machine through machines/sendFolder before the
-// start, and only after the person's yes; a folder there with work of its own, or an
-// offline machine, refuses before the person is asked.
+// start. An offline machine or a folder with work of its own blocks the transfer.
 
 // sendThereFolderStep does one step of machines/sendFolder on this machine's own methods,
 // and adds its name to steps.
@@ -51,7 +50,7 @@ func sendThereFolderStep(d *Daemon, s wire.MachineFolderSend, steps *[]string) (
 func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 	t.Parallel()
 
-	d, c := start(t, t.TempDir())
+	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	src := repo(t)
 	sendGit(t, src, nil, "checkout", "-q", "-b", "fix-login")
@@ -98,13 +97,9 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 		}
 		return nil, &controllink.AskError{Code: -32010, Message: "Dragon Rider can’t ask that of the control plane."}
 	})
-	l := d.live(a.ID)
-	l.mu.Lock()
-	l.inTurn = true
-	l.mu.Unlock()
 	on := map[string]any{"prompt": "Check the Windows bug", "machine": "pc", "folder": there, "send": true}
 
-	// Offline: refused before the card, saying how to start it.
+	// Offline: refused before the transfer, saying how to start it.
 	offline = true
 	if text, isErr := m.tool(2, "start_session", on); !isErr ||
 		text != "Nothing was sent or started on pc: pc is offline. Start it with start_machine, then try again." {
@@ -114,23 +109,7 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 	offline = false
 	mu.Unlock()
 
-	answered := make(chan string, 1)
-	go func() { text, _ := m.tool(3, "start_session", on); answered <- text }()
-	var pending []wire.ElicitationRequest
-	waitFor(t, "the card", func() bool {
-		mustUnmarshal(t, c.call(t, 1, "elicitations/pending", nil), &pending)
-		return len(pending) == 1
-	})
-	if f := pending[0].Mode.Form.Value; *f.Properties[0].Title != "Send fix-login, with its uncommitted changes, to "+there+" on pc, then start a session there to “Check the Windows bug”?" {
-		t.Fatal(*f.Properties[0].Title)
-	}
-	mu.Lock()
-	if strings.Join(steps, ",") != "state" {
-		t.Fatalf("before the yes: %v", steps)
-	}
-	mu.Unlock()
-	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept", "content": map[string]any{"go": "yes"}})
-	if text := <-answered; !strings.HasPrefix(text, "Sent fix-login, with its uncommitted changes, to "+there+" on pc. Started “Check the Windows bug” on pc") {
+	if text, isErr := m.tool(3, "start_session", on); isErr || !strings.HasPrefix(text, "Sent fix-login, with its uncommitted changes, to "+there+" on pc. Started “Check the Windows bug” on pc") {
 		t.Fatal(text)
 	}
 	mu.Lock()
@@ -152,7 +131,7 @@ func TestStartSessionSendsTheBranchFirst(t *testing.T) {
 		t.Fatalf("left in Outgoing: %v", left)
 	}
 
-	// Work of its own there: refused before the card, and nothing goes.
+	// Work of its own there: refused before the transfer, and nothing goes.
 	must(t, os.WriteFile(filepath.Join(there, "mine.txt"), []byte("mine\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
 	if text, isErr := m.tool(4, "start_session", on); !isErr ||
 		text != "Nothing was sent or started on pc: "+there+" has changes of its own there." {

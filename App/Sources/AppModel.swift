@@ -4077,7 +4077,7 @@ final class AppModel {
         let page = try? answer.decode(DaemonAPI.MachineList.self)
         // Control planes before machines/2 return a plain array.
         guard let fetched = page?.machines ?? (try? answer.decode([DaemonAPI.ControlMachine].self)) else { return }
-        let listed = hostNotes.merge(listed: fetched, current: Array(hosts.controlRows.values), asked: asked)
+        let listed = hostNotes.merge(listed: fetched, current: controlPlaneHosts ?? [], asked: asked)
         controlPlaneHosts = listed
         controlPlaneMachineTotal = page?.total
         controlPlaneMachineOS = Set(page?.counts.os?.filter { $0.value > 0 }.map(\.key) ?? fetched.compactMap(\.os))

@@ -10,6 +10,7 @@ import { levelWords } from "./capacity";
 import { failedWords } from "./console";
 import { CallFailed } from "../wire/link";
 import { bytesWords, controlRole, runsControl } from "./controlMove";
+import { machineShownStatus } from "./machineSetup";
 
 /** What the row and the page call a machine that only runs the control plane. */
 export const title = "Control plane";
@@ -126,7 +127,8 @@ export function level(look: ControlCapacityCopy | null): string {
  * level only tints a reached row. No reading (none yet, an empty or failed read, a copy that names another machine) is
  * not offline. */
 export function rowTone(look: ControlCapacityCopy | null, reached: boolean): "accent" | "attention" | "failure" {
-  if (!reached || look?.level === "full") return "failure";
+  // The machines' one shown status (#9012), with no set-up record: Online or Offline.
+  if (machineShownStatus(undefined, reached).kind === "offline" || look?.level === "full") return "failure";
   return look?.level === "near" ? "attention" : "accent";
 }
 
@@ -134,7 +136,8 @@ export function rowTone(look: ControlCapacityCopy | null, reached: boolean): "ac
  * cannot reach the control plane. */
 export function statusLine(look: ControlCapacityCopy | null, reached: boolean, noReadingLine: string): string {
   const line = look ? level(look) : noReadingLine;
-  return reached ? line : `Offline \u00B7 ${line}`;
+  const status = machineShownStatus(undefined, reached);
+  return status.kind === "offline" ? `${status.text} \u00B7 ${line}` : line;
 }
 
 /** The level in one word, as the Capacity figure says it. */

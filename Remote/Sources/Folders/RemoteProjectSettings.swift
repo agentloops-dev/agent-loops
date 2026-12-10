@@ -99,13 +99,6 @@ struct RemoteProjectSettings: View {
                 Text(HelperLimitWords.allowanceNote)
             }
             Section {
-                HelperLimitSwitch(limits: limits, title: HelperLimitWords.otherMachinesSwitch, disabled: offline,
-                                  isOn: { $0.agentsMayStartOnMachines == true },
-                                  set: { $0.agentsMayStartOnMachines = $1 ? true : nil }, save: save)
-            } footer: {
-                Text(HelperLimitWords.otherMachinesNote)
-            }
-            Section {
                 HelperLimitSwitch(limits: limits, title: HelperLimitWords.archivedSwitch, disabled: offline,
                                   isOn: { $0.mayArchive },
                                   set: { $0.agentsMayArchive = $1 == HelperLimit.defaultAgentsMayArchive ? nil : $1 },

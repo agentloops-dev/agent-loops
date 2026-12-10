@@ -24,7 +24,7 @@ AsReport(r) == [step |-> r.step, st |-> r.rst, att |-> r.ratt, next |-> r.rnext,
 \* What the model's control plane does with row r, from c.
 Step(c, r) ==
     CASE r.action = "Report" -> Apply(c, AsReport(r))
-      [] r.action = "Retry"  -> Out("apply", DoRetry(c, r.sel))
+      [] r.action = "Retry"  -> Out("apply", DoRetry(c, r.sel, TRUE))
 
 TraceInit ==
     /\ Init

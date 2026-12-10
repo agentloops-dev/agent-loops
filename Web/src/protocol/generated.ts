@@ -8541,8 +8541,8 @@ export interface HelperLimits {
    */
   archiveWhenMerged?: boolean;
   /**
-   * start_session with a machine starts the session on another of the person's machines without
-   * asking first (#2928). Off unless set; only the person sets it, from Folder Settings.
+   * Legacy setting accepted for compatibility with existing folder files and clients. Current hosts
+   * allow cross-machine starts and moves without an approval card.
    */
   agentsMayStartOnMachines?: boolean;
 }

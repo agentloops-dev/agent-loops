@@ -504,6 +504,51 @@ func TestRetrySelectedSetupStep(t *testing.T) {
 	}
 }
 
+// #9077: a retried step resumes from the host's backoff without another Retry request.
+func TestRetriedSetupStepEndsAfterBackoff(t *testing.T) {
+	t.Parallel()
+	for _, end := range []wire.MachineSetupState{wire.MachineSetupStateDone, wire.MachineSetupStateFailed} {
+		t.Run(string(end), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			st := newStoredSetup(now)
+			id := wire.MachineSetupStepIDRuntimes
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			report := func(state wire.MachineSetupState, attempt int64, due *wire.Date) {
+				t.Helper()
+				_, _, err := st.report(wire.MachineSetupReport{
+					Step: id, State: state, Attempt: &attempt, NextAttemptAt: due,
+				}, now)
+				must(t, err)
+			}
+			report(wire.MachineSetupStateRunning, 1, nil)
+			report(wire.MachineSetupStateFailed, 1, nil)
+			if !st.retry() || deref(st.retryNext()) != id {
+				t.Fatal("Try Again did not queue runtimes")
+			}
+			report(wire.MachineSetupStateRunning, 2, nil)
+			due := wire.DateOf(now.Add(time.Minute))
+			report(wire.MachineSetupStateWaiting, 2, &due)
+			report(wire.MachineSetupStateFailed, 1, nil)
+			if step := st.step(id); step.State != wire.MachineSetupStateWaiting || step.NextAttemptAt == nil || deref(st.retryNext()) == id {
+				t.Fatalf("expected runtimes to wait for its retry time: %+v", step)
+			}
+
+			now = due.Time()
+			if end == wire.MachineSetupStateDone {
+				report(wire.MachineSetupStateRunning, 2, nil)
+				if step := st.step(id); step.State != wire.MachineSetupStateRunning || step.NextAttemptAt != nil {
+					t.Errorf("runtimes did not resume after backoff: %+v", step)
+				}
+			}
+			report(end, 2, nil)
+			if step := st.step(id); step.State != end || step.Attempt != 2 || step.Retry || step.NextAttemptAt != nil {
+				t.Fatalf("runtimes did not end as %s: %+v", end, step)
+			}
+		})
+	}
+}
+
 // #9006: a retry of the sign-in step while the installer waits for the person keeps the step
 // as it is, so the clients go on showing the sign-in cards, and the wait's next words are taken.
 // A host whose installer stopped takes the queued retry and runs the step with a new attempt.
@@ -543,6 +588,45 @@ func TestRetryOfSignInWhileItWaitsKeepsTheCards(t *testing.T) {
 			must(t, say(wire.MachineSetupStateDone, "Claude signed in", 2))
 			if step := st.step(id); step.State != wire.MachineSetupStateDone || step.Retry || deref(st.retryNext()) == id {
 				t.Fatalf("the retry did not end: %+v", step)
+			}
+		})
+	}
+}
+
+func TestEarlierRetryKeepsSignInCardsAndRunsInOrder(t *testing.T) {
+	t.Parallel()
+	for _, earlier := range []wire.MachineSetupStepID{wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects} {
+		t.Run(string(earlier), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			st := newStoredSetup(now)
+			id := wire.MachineSetupStepIDSignIn
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			say := func(step wire.MachineSetupStepID, state wire.MachineSetupState, detail string, attempt int64) {
+				t.Helper()
+				_, _, err := st.report(wire.MachineSetupReport{Step: step, State: state, Detail: &detail, Attempt: &attempt}, now)
+				must(t, err)
+			}
+			say(id, wire.MachineSetupStateRunning, "Looking for keys in Secrets: Claude", 1)
+			say(id, wire.MachineSetupStateNeedsYou, "Waiting for you: Claude", 1)
+			if !st.retry(earlier) || deref(st.retryNext()) != earlier {
+				t.Fatalf("expected %s to run first, got %v", earlier, st.retryNext())
+			}
+			say(id, wire.MachineSetupStateDone, "Old sign-in ended", 1)
+			for _, row := range st.wire(now, nil).Steps {
+				if row.ID == id && (row.State != wire.MachineSetupStateNeedsYou || deref(row.Detail) != "Waiting for you: Claude") {
+					t.Fatalf("sign-in cards disappeared during the earlier retry: %+v", row)
+				}
+			}
+			say(earlier, wire.MachineSetupStateRunning, "Trying again", 2)
+			say(earlier, wire.MachineSetupStateDone, "Finished", 2)
+			if deref(st.retryNext()) != id {
+				t.Fatalf("expected sign-in after %s, got %v", earlier, st.retryNext())
+			}
+			say(id, wire.MachineSetupStateRunning, "Looking for keys in Secrets: Codex", 2)
+			say(id, wire.MachineSetupStateNeedsYou, "Waiting for you: Codex", 2)
+			if step := st.step(id); step.Attempt != 2 || step.State != wire.MachineSetupStateNeedsYou || step.Detail != "Waiting for you: Codex" {
+				t.Fatalf("the new sign-in did not ask: %+v", step)
 			}
 		})
 	}

@@ -525,8 +525,11 @@ func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, pr
 
 // acceptAttempt keeps a replay from moving a finished step backwards.
 func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
+	// A retry time comes from the host during an active attempt. Let numbered
+	// reports resume that attempt, and still reject reports from older attempts.
+	queuedRetry := step.Retry && (step.NextAttemptAt == nil || r.Attempt == nil)
 	accept, reset, attempt := machinestate.AcceptAttempt(step.Attempt, deref(r.Attempt), r.Attempt != nil,
-		string(step.State), step.Retry, step.RetryNow)
+		string(step.State), queuedRetry, step.RetryNow)
 	if !accept {
 		return false
 	}
@@ -749,6 +752,11 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 		waitsOnChosen := !chosen && targeted && st.waitsOn(step.ID, id)
 		if !machinestate.RetryTouches(chosen, targeted, waitsOnChosen, i >= chosenIndex,
 			step.Warning && step.State == wire.MachineSetupStateDone) {
+			continue
+		}
+		if waitsOnChosen && signInWaits(*step) {
+			// Keep the cards until the host runs sign-in again after the earlier retry.
+			step.Retry = true
 			continue
 		}
 		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(*step),

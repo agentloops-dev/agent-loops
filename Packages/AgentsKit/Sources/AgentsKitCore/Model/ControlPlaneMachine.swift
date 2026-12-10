@@ -85,15 +85,18 @@ public enum ControlPlaneMachine {
     /// The control plane row's icon (#9093). The connection gives the dot: the window reaches the
     /// control plane, or it is offline. The level only tints a reached row. No reading (none yet,
     /// an empty or failed read, or a copy that names another machine) is not offline.
+    /// The status is the machines' one shown status (#9012), with no set-up record: Online or Offline.
     public static func icon(_ look: DaemonAPI.ControlCapacityCopy?, reached: Bool) -> MachineIcon {
-        MachineIcon.of(reached ? .online : .offline, diskLow: false, capacity: reached ? look?.level : nil)
+        let status = MachineSetupWords.status(nil, online: reached)
+        return MachineIcon.of(status.dot(online: .online), diskLow: false, capacity: status.isFailure ? nil : look?.level)
     }
 
     /// The control plane row's line (#9093): the level, or why there is no reading, with
     /// "Offline" first while the window cannot reach the control plane.
     public static func statusLine(_ look: DaemonAPI.ControlCapacityCopy?, reached: Bool, noReading: String) -> String {
         let line = look == nil ? noReading : level(look)
-        return reached ? line : "Offline \u{00B7} \(line)"
+        let status = MachineSetupWords.status(nil, online: reached)
+        return status.isFailure ? "\(status.text) \u{00B7} \(line)" : line
     }
 
     static func rank(_ level: DaemonAPI.CapacityLevel) -> Int {
