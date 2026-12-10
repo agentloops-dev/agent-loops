@@ -64,6 +64,10 @@ export class Store extends Work {
   /** How often this tab's link opened (#7056); with linkOpen, what readsUp is made of. */
   private readonly opens = signal(0);
   private readonly linkOpen = signal(false);
+  /** The page reaches the control plane now: its link is open (#9093, the control plane row's dot). */
+  get linkUp(): boolean {
+    return this.linkOpen.value;
+  }
   /** The key of a page's reads (#7056, model/linkReads.ts): null while the link is not open; it changes each time the
    * link opens and each time this browser's place in the lock changes, so a page that read too early reads again. */
   readonly readsUp: ReadonlySignal<string | null> = computed(() =>
