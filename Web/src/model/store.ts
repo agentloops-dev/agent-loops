@@ -64,6 +64,11 @@ export class Store extends Work {
   /** How often this tab's link opened (#7056); with linkOpen, what readsUp is made of. */
   private readonly opens = signal(0);
   private readonly linkOpen = signal(false);
+  /** The page reaches the control plane now: its link is open (#9093, the control plane row's dot). */
+  get linkUp(): boolean {
+    return this.linkOpen.value;
+  }
+
   /** The list has arrived on this connection. Cached rows can say a machine is online. */
   private readonly machineRowsLive = signal(false);
 

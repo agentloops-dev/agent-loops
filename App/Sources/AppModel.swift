@@ -1761,6 +1761,11 @@ final class AppModel {
     /// The control plane was reached and then was not, or the first try failed (frame H).
     var controlPlaneAway: Bool { controlLink != nil && controlPlaneMissed && !controlPlaneReachable }
 
+    /// The window reaches the control plane, for the control plane row's dot (#9093): this Mac's
+    /// own daemon when the control plane runs here, else not away. Before the first answer it
+    /// is not yet away, so the row does not say offline at launch.
+    var controlPlaneReached: Bool { controlLink == nil ? isConnected : !controlPlaneAway }
+
     /// The time of the last read that what the window shows comes from, for the away strip's
     /// "Last update" line (#5141): the control plane's, or this device's copy before it answered.
     var controlPlaneAwayReadAt: Date? { controlPlaneReadAt ?? work.copyReadAt }
