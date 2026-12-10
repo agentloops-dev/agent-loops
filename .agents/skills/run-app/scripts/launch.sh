@@ -9,7 +9,8 @@ set -euo pipefail
 # A scratch process must leave the parent host's launchd identity behind.
 for name in ${!XPC_@}; do unset "$name"; done
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO="$(cd "$SCRIPTS/../../../.." && pwd -P)"
 # Debug, always, for a walk: its scratch hooks (AGENTS_TEST_*, -open-agent, events/raise)
 # are Debug-only. --config Live is for timing what ship-app puts live (#220).
 CONFIG=Debug
@@ -131,6 +132,14 @@ mkdir -p "$ROOT/control"
 CLEAN=(env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8
        PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin")
 
+# Keep teardown available after Git removes the checkout. The monitor starts outside
+# that checkout and waits for this launcher to finish before it can stop the setup.
+mkdir "$ROOT/lifecycle"
+cp "$SCRIPTS"/{lifetime.py,stop-processes.py,stop.sh} "$ROOT/lifecycle/"
+( cd / && exec "${CLEAN[@]}" nohup python3 "$ROOT/lifecycle/lifetime.py" \
+    "$ROOT" "$REPO" "${AGENTS_SESSION_RECORD:-}" "$$" ) \
+  </dev/null >"$ROOT/lifecycle/log" 2>&1 &
+
 # start_fake NAME PROBE AUTH (#4063, #4136): scripts/fake-NAME.py on a free loopback port, its
 # pid in the root for stop.sh; it prints the fake's URL once PROBE (a path) answers to the
 # Authorization header AUTH.
@@ -138,7 +147,7 @@ start_fake() {
   local port url
   port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
   url="http://127.0.0.1:$port"
-  "${CLEAN[@]}" nohup python3 "$REPO/.agents/skills/run-app/scripts/fake-$1.py" "$port" >"$ROOT/fake-$1.out" 2>&1 &
+  "${CLEAN[@]}" AGENTS_ROOT="$ROOT" nohup python3 "$SCRIPTS/fake-$1.py" "$port" >"$ROOT/fake-$1.out" 2>&1 &
   echo $! >"$ROOT/fake-$1.pid"
   for _ in $(seq 1 50); do curl -fs -o /dev/null -H "Authorization: $3" "$url$2" && break; sleep 0.1; done
   curl -fs -o /dev/null -H "Authorization: $3" "$url$2" \

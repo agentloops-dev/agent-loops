@@ -599,6 +599,10 @@ scratch app has no microphone or speech. A walk plays nothing out loud, so the s
 
 ## When you are done
 
+Each launch keeps a copy of its stop script in the scratch root. A monitor uses it
+if the source checkout goes away or the session that started the launch is archived.
+Stop the setup yourself as soon as you finish with it.
+
 Before you commit, push, hand back or end your turn, close everything you started and delete
 the scratch app and its files. Do this also when the walk failed, and as soon as you have
 finished with the app: not when the lane ends. A scratch app left running is a bug in the
