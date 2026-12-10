@@ -134,6 +134,7 @@ struct RemoteChatView: View {
                                items: page.transcriptItems,
                                stored: page.turns,
                                hasMore: page.hasMoreOfTheConversation,
+                               promptsBefore: page.promptsBefore,
                                entryCount: page.entries.count + page.turns.count,
                                isComingBack: model.isComingBack(agent),
                                loadFailure: page.transcriptLoadFailure,
