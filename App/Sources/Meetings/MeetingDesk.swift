@@ -450,8 +450,10 @@ final class MeetingDesk {
         }
     }
 
-    /// A meeting from New Meeting: its session, then this Mac listening to it.
+    /// A meeting from New Meeting: its session, then this Mac listening to it. One at a time
+    /// (#9174): a second start while one works starts nothing and returns nil.
     func start(folder: URL, title: String, sources: [String], runtimeID: String?) async -> UUID? {
+        guard !isStarting else { return nil }
         isStarting = true
         startError = nil
         defer { isStarting = false }
