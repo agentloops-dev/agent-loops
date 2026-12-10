@@ -43,6 +43,23 @@ enum ProjectSettingsSharpenedWords {
     static func only(_ project: String) -> String { "\(project) only" }
 }
 
+/// The scope chip, in the accent: what it shows or changes is this project's only ("shop
+/// only"): Project Settings' title, and a machine page's folders (#8771).
+struct ProjectOnlyChip: View {
+    let project: String
+
+    var body: some View {
+        Label(ProjectSettingsSharpenedWords.only(project), icon: "folder")
+            .labelStyle(.titleAndIcon)
+            .appText(.fine)
+            .lineLimit(1)
+            .foregroundStyle(Paper.accent)
+            .padding(.horizontal, Paper.Space.s)
+            .padding(.vertical, 2)
+            .overlay(Capsule().strokeBorder(Paper.accent, lineWidth: 1))
+    }
+}
+
 /// Project Settings' rail: the project's panes, then the Agent configuration
 /// group and its pages. A List, so ↑ and ↓ move through the rows.
 struct ProjectSettingsSharpenedRail: View {
@@ -114,14 +131,7 @@ struct ProjectSettingsSharpenedHead: View {
                 .fontWeight(.semibold)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            Label(ProjectSettingsSharpenedWords.only(project), icon: "folder")
-                .labelStyle(.titleAndIcon)
-                .appText(.fine)
-                .lineLimit(1)
-                .foregroundStyle(Paper.accent)
-                .padding(.horizontal, Paper.Space.s)
-                .padding(.vertical, 2)
-                .overlay(Capsule().strokeBorder(Paper.accent, lineWidth: 1))
+            ProjectOnlyChip(project: project)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Paper.Space.xl)
