@@ -853,7 +853,7 @@ enum ProseString {
     /// The font's family at a weight. By family, not by name, as `UIFont.paper` does: a
     /// variable font's default instance is not its regular one, and drew every word bold.
     private static func weighted(_ font: ProseFont, _ weight: ProseFont.Weight) -> ProseFont {
-        ProseFonts.shared.font(font, "w\(weight.rawValue)") { makeWeighted(font, weight) }
+        ProseFonts.shared.face(font, "w\(weight.rawValue)") { makeWeighted(font, weight) }
     }
 
     private static func makeWeighted(_ font: ProseFont, _ weight: ProseFont.Weight) -> ProseFont {
@@ -870,7 +870,7 @@ enum ProseString {
     }
 
     private static func italic(_ font: ProseFont) -> ProseFont {
-        ProseFonts.shared.font(font, "i") { makeItalic(font) }
+        ProseFonts.shared.face(font, "i") { makeItalic(font) }
     }
 
     private static func makeItalic(_ font: ProseFont) -> ProseFont {
@@ -914,7 +914,7 @@ final class ProseFonts: @unchecked Sendable {
     private let lock = NSLock()
     private var known: [Key: ProseFont] = [:]
 
-    func font(_ font: ProseFont, _ change: String, make: () -> ProseFont) -> ProseFont {
+    func face(_ font: ProseFont, _ change: String, make: () -> ProseFont) -> ProseFont {
         let key = Key(name: font.fontName, size: font.pointSize, change: change)
         lock.lock()
         defer { lock.unlock() }
