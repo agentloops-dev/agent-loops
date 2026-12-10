@@ -164,7 +164,9 @@ struct NewMeetingSheet: View {
     }
 
     private func start() {
-        guard let folderURL, let chosenFolder else { return }
+        // One meeting at a time (#9174): the busy primary is off, and a press that comes
+        // another way starts nothing while one starts.
+        guard !model.meetings.isStarting, let folderURL, let chosenFolder else { return }
         let sources = sources
         let runtime = runtimeID == MeetingDesk.autoRuntime ? nil : runtimeID
         let words = titleWords.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -172,7 +174,9 @@ struct NewMeetingSheet: View {
         Task {
             guard let agentID = await model.meetings.start(folder: folderURL, title: words, sources: sources,
                                                            runtimeID: runtime) else {
-                failure = model.meetings.startError ?? ""
+                // No error: the desk refused a second start while one works, and that one
+                // says how it went.
+                if let error = model.meetings.startError { failure = error }
                 return
             }
             model.rememberNewSessionFolder(chosenFolder)
