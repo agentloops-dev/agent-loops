@@ -449,6 +449,22 @@ struct AskDecline: View {
     /// Dismiss (#5295; was No, because…, #4039): the card goes with no answer (the wire's
     /// cancel), and the person replies in the prompt. The same word on every client.
     static let dismiss = "Dismiss"
+    /// No thanks: an answer that says no, which the agent reads (#4039).
+    static let noThanks = "No thanks"
+
+    /// What each way out does, as help (#9206): the foot can offer both, and the words alone
+    /// do not say how they differ.
+    static let noThanksHelp = "Tell the agent no. It gets your answer and goes on without one."
+    static let dismissHelp = "Close this card with no answer. Reply to the agent in the prompt."
+
+    /// The help for one of the foot's words, or nil for a word with none.
+    static func help(for title: String) -> String? {
+        switch title {
+        case noThanks: noThanksHelp
+        case dismiss: dismissHelp
+        default: nil
+        }
+    }
 
     let title: String
     let action: () -> Void
@@ -467,6 +483,7 @@ struct AskDecline: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
+        .help(Self.help(for: title) ?? "")
         .onHover { hovering = $0 }
     }
 }
