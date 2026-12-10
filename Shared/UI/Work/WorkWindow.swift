@@ -101,6 +101,8 @@ final class WorkWindowModel: WorkModelForwarding, WorkWindowPages {
 
     func openOutside(_ place: WorkOutside) -> Bool {
         guard base.openOutside(place) else { return false }
+        // Another project's item opens that project's window, not the main one (#8763).
+        if case .projectWindow = place { return true }
         showMain()
         return true
     }
