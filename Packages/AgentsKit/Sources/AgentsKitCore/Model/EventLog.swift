@@ -150,9 +150,13 @@ public struct EventFilter: Hashable, Sendable {
     public var provider: String?
     public var type: String?
     public var topic: String?
+    /// Nil: every place. A set: only the events of these folders, standardised, as a
+    /// project's window shows its own (#8774); the Mac's and other machines' are left out.
+    public var folders: Set<URL>?
 
     public init(scope: EventScope? = nil, groups: Set<EventGroup> = [], provider: String? = nil,
-                type: String? = nil, topic: String? = nil) {
+                type: String? = nil, topic: String? = nil, folders: Set<URL>? = nil) {
+        self.folders = folders.map { Set($0.map(Folder.standardize)) }
         self.scope = scope
         self.groups = groups
         self.provider = provider
@@ -162,6 +166,7 @@ public struct EventFilter: Hashable, Sendable {
 
     public func matches(_ event: Event) -> Bool {
         (scope == nil || event.scope == scope)
+            && (folders == nil || (event.scope.folder.map { folders?.contains($0) == true } ?? false))
             && (groups.isEmpty || (event.subject.map { groups.contains($0.group) } ?? false))
             && matchesEnvelope(event)
     }
