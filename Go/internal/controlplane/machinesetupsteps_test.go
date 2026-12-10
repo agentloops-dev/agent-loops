@@ -530,7 +530,7 @@ func TestRetriedSetupStepEndsAfterBackoff(t *testing.T) {
 			due := wire.DateOf(now.Add(time.Minute))
 			report(wire.MachineSetupStateWaiting, 2, &due)
 			report(wire.MachineSetupStateFailed, 1, nil)
-			if step := st.step(id); step.State != wire.MachineSetupStateWaiting || step.NextAttemptAt == nil || st.retryNext() != nil {
+			if step := st.step(id); step.State != wire.MachineSetupStateWaiting || step.NextAttemptAt == nil || deref(st.retryNext()) == id {
 				t.Fatalf("expected runtimes to wait for its retry time: %+v", step)
 			}
 
