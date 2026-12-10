@@ -54,11 +54,12 @@ func TestSetupProtocolTrace(t *testing.T) {
 	var rows []string
 	row := func(action, args string, refused bool) {
 		runtimes := st.step(wire.MachineSetupStepIDRuntimes)
-		rows = append(rows, fmt.Sprintf("[action |-> %q, %s, refused |-> %s, st |-> %s, att |-> %s, retry |-> %s, now |-> %s, next |-> %s, inst |-> %s, ready |-> %s, targeted |-> %s]",
+		rows = append(rows, fmt.Sprintf("[action |-> %q, %s, refused |-> %s, st |-> %s, att |-> %s, retry |-> %s, kept |-> %s, now |-> %s, next |-> %s, inst |-> %s, ready |-> %s, targeted |-> %s]",
 			action, args, tlaBool(refused),
 			fn(func(s storedSetupStep) string { return fmt.Sprintf("%q", states[s.State]) }),
 			fn(func(s storedSetupStep) string { return fmt.Sprint(s.Attempt) }),
 			fn(func(s storedSetupStep) string { return tlaBool(s.Retry) }),
+			fn(func(s storedSetupStep) string { return tlaBool(s.RetryKept) }),
 			fn(func(s storedSetupStep) string { return tlaBool(s.RetryNow) }),
 			fn(func(s storedSetupStep) string {
 				if s.NextAttemptAt == nil {
@@ -116,7 +117,7 @@ func TestSetupProtocolTrace(t *testing.T) {
 	retry(sign)                               // #9006: the step keeps needs-you
 	report(sign, needsYou, 1, 0)              // a progress line of the same wait
 	report(rt, running, 1, 0)                 // a stale line of the runtimes
-	report(sign, failed, 1, 0)                // the person did not come in 24 h
+	report(sign, failed, 1, 0)                // the person did not come in 24 h: the retry stays (#9083)
 	retry()                                   // Try Again
 	report(sign, needsYou, 1, 0)              // a stale line of the first attempt
 	report(sign, running, 2, 0)               // the host runs it again

@@ -22,7 +22,7 @@ struct MachinePage: View {
     @State private var scriptProblem: String?
 
     private var name: String { model.hosts.label(host) }
-    private var offline: Bool { model.hosts.isOffline(host) }
+    private var offline: Bool { model.hostUnreachable(host) }
     private var answersUsage: Bool { model.host(host, has: Capability.machineUsage1) }
 
     private var row: DaemonAPI.ControlMachine? { model.hosts.controlRows[host] }
@@ -69,22 +69,11 @@ struct MachinePage: View {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name).appText(.reading)
-                    // Offline wins, then the set-up chip, then Online (#8547, #9013).
-                    if offline {
-                        Text("Offline")
-                            .appText(.supporting)
-                            .foregroundStyle(StateTint.failure.style(or: .secondary))
-                    } else if let setup = activeSetup {
-                        // The chip (#5357): Setting up · 7 of 8 or Set-up failed.
-                        Text(MachineSetupWords.chip(setup))
-                            .appText(.supporting)
-                            .foregroundStyle(MachineSetupWords.failedStep(setup) != nil
-                                             ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
-                    } else {
-                        Text("Online")
-                            .appText(.supporting)
-                            .foregroundStyle(.secondary)
-                    }
+                    let status = model.machineShownStatus(host)
+                    Text(status.text)
+                        .appText(.supporting)
+                        .foregroundStyle(status.isFailure
+                                         ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
                 }
                 Spacer(minLength: 0)
                 if host == .mac {
@@ -569,11 +558,13 @@ struct MachineRow: View {
         let state = need.map { MachineNeedWords.line($0, name: name, row: row) }
         // Under an online machine with no state line: how many sessions run, or wait, there (#5489, #8205).
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
-        let dot = MachineDot.of(row, online: !model.hostUnreachable(host),
-                                starting: model.hostsBeingStarted.contains(host))
+        let status = model.machineShownStatus(host)
+        let dot = status.dot(online: MachineDot.of(row, online: true, starting: model.hostsBeingStarted.contains(host)))
         let online = dot == .online && !model.diskWarns(host)
         // It runs the control plane too, and that is near or at capacity (#6591).
-        let words = state ?? controlLine ?? (online ? model.work.sessionCounts(on: host).runningLine : nil)
+        let words = status.kind == .online
+            ? state ?? controlLine ?? (online ? model.work.sessionCounts(on: host).runningLine : nil)
+            : status.text
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // A laptop, a cloud or a rack, in its state's colour (#4113): the row has no dot.
             MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
@@ -595,7 +586,7 @@ struct MachineRow: View {
             ? "\(name): a disk is low. Its CPU, memory, disks, worktrees, runtimes and resources"
             : "\(name): its CPU, memory, disks, worktrees, runtimes and resources"))
         .accessibilityElement(children: .contain)
-        .accessibilityValue(words ?? (dot == .online ? "Online" : ""))
+        .accessibilityValue(words ?? status.text)
         .swipeActions(edge: .leading) {
             if actions.start {
                 SwipeAction("Start", systemImage: "play") { await model.startHost(host) }.tint(Paper.accent)
@@ -752,6 +743,13 @@ enum MachineSheet: String, Identifiable {
 }
 
 extension AppModel {
+    func machineShownStatus(_ host: MachineRef) -> MachineSetupWords.Status {
+        let setup = host == .mac ? controlRecord(host)?.setup : hosts.controlRows[host]?.setup
+        let needsList = controlLink != nil && host != .mac && host != directHost
+            && (machineSetupReadAt ?? .distantPast) < (controlPlaneReadAt ?? .distantPast)
+        return MachineSetupWords.status(setup, online: !needsList && !hostUnreachable(host))
+    }
+
     /// The machine's sessions, counted once for its sidebar line and its page (#5489, #5488).
     func machineSessions(_ host: MachineRef) -> MachineSessions {
         MachineSessions(work.agents.filter { $0.host == host })

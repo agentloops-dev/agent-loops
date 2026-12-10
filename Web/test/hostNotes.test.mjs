@@ -11,7 +11,8 @@ test("a list asked before the note keeps the newer state and the list's other fi
   const notes = new Map();
   const generation = noteHost(notes, 0, "box", "online");
   const current = [{ ...row("box", "online"), workspace: undefined }];
-  const merged = mergeHostRows([row("box", "starting", "renamed")], current, notes, 0);
+  const stale = { ...row("box", "starting", "renamed"), setup: { steps: [], startedAt: 10 } };
+  const merged = mergeHostRows([stale], current, notes, 0);
   assert.equal(generation, 1);
   assert.deepEqual(merged, [{ id: "box", state: "online", name: "renamed", workspace: undefined }]);
 });

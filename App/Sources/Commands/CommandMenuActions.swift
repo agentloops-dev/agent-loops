@@ -87,9 +87,8 @@ enum MenuKeys {
 /// issues and pull requests, the nearest first.
 @MainActor
 enum CommandMenuItems {
-    static func items(_ model: AppModel, actions: [CommandMenuAction]) -> [CommandFinder.Item] {
+    static func items(_ model: AppModel, actions: [CommandMenuAction], here: FolderKey) -> [CommandFinder.Item] {
         let folders = model.foldersInListOrder
-        let here = model.selectedFolderKey
         func sessions(_ summaries: [DaemonAPI.FolderSummary]) -> [CommandFinder.Item] {
             summaries.flatMap { summary in
                 AgentGroup.live.flatMap { model.agents(in: summary.key, group: $0) }.map { agent in
@@ -139,10 +138,10 @@ enum CommandMenuItems {
         let (prefix, rest) = CommandMenuID.split(item.id)
         switch prefix {
         case "session":
-            if let id = UUID(uuidString: rest) { model.openAgent(id) }
+            if let id = UUID(uuidString: rest) { model.showInProjectWindow(id) }
         case "folder":
             if let summary = model.foldersInListOrder.first(where: { folderID($0.key) == rest }) {
-                model.showFolder(summary.key)
+                model.showInProjectWindow(folder: summary.key)
             }
         default:
             break

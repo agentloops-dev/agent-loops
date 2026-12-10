@@ -43,6 +43,7 @@ import { type GroupRows, machinesGroupLimit, machinesGroupRows, machinesGroupWor
 import { MachineRow, MakingRow } from "./MachineRow";
 import { ControlPlanePage, ControlPlaneRow, controlPlaneTitle, isControlPlaneOnly, runsControlPlane } from "./ControlPlane";
 import { agentsRowLine, lookOn } from "../model/controlPlaneMachine";
+import { machineShownStatus } from "../model/machineSetup";
 import { deleteMakingQuestion, joinTrustQuestion, type MachineMaking, makingRows, newMachineItems } from "../model/machineRow";
 import { holdForMenu, isMenuKey, openContextMenu, type MenuItem } from "./ContextMenu";
 import { pageTabItems } from "./pageTab";
@@ -190,8 +191,10 @@ function MachineNeedLine({ store, host }: { store: Store; host: string }) {
   const control = runsControlPlane(store, host) ? agentsRowLine(lookOn(host, store.hosts.value)) : null;
   // Nothing wrong: how many sessions run, or wait, on it (#5490, #8205), from the count the machine's page reads.
   const counts = store.sessionsByMachine.value[host];
-  const words = need ? machineNeedLine(need, row) : control ? control
-    : store.hostIsOnline(host) ? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 }) : null;
+  const status = machineShownStatus(row.setup, store.machineStatusOnline(host));
+  const words = status.kind !== "online" ? status.text
+    : need ? machineNeedLine(need, row) : control
+      ?? runningLineOf({ running: counts?.working ?? 0, waiting: counts?.waiting ?? 0 });
   if (!words) return null;
   return (
     <p class="machine-need quiet small" role="status">{words}</p>

@@ -140,8 +140,9 @@ export function ControlPlaneRow({ store, host, on, open }: { store: Store; host:
   const row = rows.find((h) => h.id === host);
   const look = cp.lookOn(host, rows);
   const none = cp.noReadingNowWords();
-  const line = look ? cp.level(look) : none.line;
-  const tone = look === null ? "stopped" : look.level === "full" ? "failure" : look.level === "near" ? "attention" : "accent";
+  const reached = store.linkUp;
+  const line = cp.statusLine(look, reached, none.line);
+  const tone = cp.rowTone(look, reached);
   return (
     <div class="machine-row control-plane-row" title={look ? cp.sentence(look, cp.label(row, rows)) : none.detail}>
       <div class="machine-row-body">
@@ -149,7 +150,7 @@ export function ControlPlaneRow({ store, host, on, open }: { store: Store; host:
           <span class="machine-name"><MachineIcon kind="rack" tone={tone} />{cp.titleOf(row, rows)}
             <span class="visually-hidden">, {line}</span></span>
         </button>
-        <p class={`machine-need small ${look && look.level !== "ok" ? levelClass(look.level) : "quiet"}`} role="status">{line}</p>
+        <p class={`machine-need small ${reached && look && look.level !== "ok" ? levelClass(look.level) : "quiet"}`} role="status">{line}</p>
       </div>
     </div>
   );

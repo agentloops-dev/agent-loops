@@ -101,6 +101,7 @@ func knownStep(id wire.MachineSetupStepID) bool { return slices.Contains(setupOr
 type storedSetupStep struct {
 	RetryNow      bool                    `json:"retryNow,omitempty"`
 	Retry         bool                    `json:"retry,omitempty"`
+	RetryKept     bool                    `json:"retryKept,omitempty"` // asked while this attempt ran (#9027): its failure keeps Retry (#9083)
 	Attempt       int64                   `json:"attempt,omitempty"`
 	ID            wire.MachineSetupStepID `json:"id"`
 	State         wire.MachineSetupState  `json:"state"`
@@ -487,7 +488,9 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 	step.mark(r)
 	took, finished, ended := step.transition(r.State, detail, problem, now)
 	if ended {
-		step.Retry = false
+		// A retry asked while this attempt ran is still to run when the attempt fails (#9083).
+		step.Retry = step.Retry && r.State == wire.MachineSetupStateFailed && step.RetryKept
+		step.RetryKept = false
 	}
 	if r.State == wire.MachineSetupStateDone {
 		st.endWarned(now)
@@ -525,8 +528,11 @@ func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, pr
 
 // acceptAttempt keeps a replay from moving a finished step backwards.
 func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
+	// A retry time comes from the host during an active attempt. Let numbered
+	// reports resume that attempt, and still reject reports from older attempts.
+	queuedRetry := step.Retry && (step.NextAttemptAt == nil || r.Attempt == nil)
 	accept, reset, attempt := machinestate.AcceptAttempt(step.Attempt, deref(r.Attempt), r.Attempt != nil,
-		string(step.State), step.Retry, step.RetryNow)
+		string(step.State), queuedRetry, step.RetryNow)
 	if !accept {
 		return false
 	}
@@ -753,7 +759,7 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 		}
 		if waitsOnChosen && signInWaits(*step) {
 			// Keep the cards until the host runs sign-in again after the earlier retry.
-			step.Retry = true
+			step.Retry, step.RetryKept = true, true
 			continue
 		}
 		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(*step),
@@ -761,7 +767,7 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 		if !reset {
 			// Wake an attempt that is waiting to run. Keep a sign-in wait's reports and cards
 			// until the installer leaves the wait (#9006).
-			step.Retry = retry
+			step.Retry, step.RetryKept = retry, signInWaits(*step)
 			step.RetryNow = step.RetryNow || wake
 			continue
 		}

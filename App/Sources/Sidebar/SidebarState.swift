@@ -106,11 +106,6 @@ final class SidebarFrame {
         if pane == .meeting, !FeatureFlag.meetingMode.isOn(in: WindowDefaults.store) { pane = .files }
     }
 
-    /// The most the column may take: what leaves the session its third.
-    static func maximumWidth(inWindowOf total: Double) -> Double {
-        InspectorSplit.most(inRoomOf: total)
-    }
-
     /// The column's width as drawn: the width kept, inside the room's limits.
     static func drawnWidth(_ width: Double, inWindowOf total: Double) -> Double {
         InspectorSplit.clamp(width, inRoomOf: total)

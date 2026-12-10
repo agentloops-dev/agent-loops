@@ -1214,15 +1214,17 @@ func (l *live) promptRuntime(ctx context.Context, a *wire.Agent, s *acp.Session,
 			}
 		}
 	}
-	r, err := s.Prompt(promptCtx, acpBlocks(bs))
+	// What the runtime begins from its answer on is its own, not this prompt's (#4568): it is
+	// marked before the runtime's next update is handed on (#9091).
+	r, err := s.PromptThen(promptCtx, acpBlocks(bs), func() {
+		l.mu.Lock()
+		l.answered = true
+		l.mu.Unlock()
+	})
 	endPrompt()
 	if err == nil {
 		l.noticesAnswered()
 	}
-	// What the runtime begins from here is its own, not this prompt's (#4568).
-	l.mu.Lock()
-	l.answered = true
-	l.mu.Unlock()
 	if hold := promptAnswered.Load(); hold != nil {
 		(*hold)(l)
 	}
@@ -1895,9 +1897,7 @@ func (l *live) Update(n sdk.SessionNotification) {
 	u := n.Update
 	// The runtime working with no prompt in flight is a turn of its own (#4323).
 	if beginsWork(u) {
-		if !l.beginUnprompted() {
-			l.noteLate()
-		}
+		l.beginWork()
 		l.noteFirstOutput()
 	}
 	// What a message chunk held back goes before any other update (#1001).

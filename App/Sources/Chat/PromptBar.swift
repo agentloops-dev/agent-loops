@@ -1345,7 +1345,10 @@ struct PromptBar: View {
                     }
                 }
             }
-            if !sharpened {
+            if sharpened {
+                // Where it starts (#8746, #9072), after the sandbox as in `optionsRow`.
+                startInPill
+            } else {
                 Spacer(minLength: 16)
             }
             LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,

@@ -366,7 +366,9 @@ enum FolderPlace {
 extension View {
     /// Project Settings or Folder Settings, as one sheet over the window (#3280): Folder
     /// Settings… in Project Settings' Folders swaps one for the other without a second sheet.
-    func settingsSheets(_ requests: WindowRequests) -> some View {
+    /// `folder` is a project window's own folder (#9142), which the sheet acts on; nil in the
+    /// main window, where the selected folder is.
+    func settingsSheets(_ requests: WindowRequests, folder: FolderKey? = nil) -> some View {
         sheet(isPresented: Binding(get: { requests.projectSettings != nil || requests.folderSettings != nil },
                                    set: { if !$0 { requests.projectSettings = nil; requests.folderSettings = nil } })) {
             Group {
@@ -379,6 +381,9 @@ extension View {
                 }
             }
             .environment(requests)
+            // A sheet does not get what the window sets inside it: say the window's folder here,
+            // for the sheet and the catalog's Add (#9142).
+            .environment(\.windowFolder, folder)
             .paperSheet()
         }
     }

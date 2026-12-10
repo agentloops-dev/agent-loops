@@ -101,12 +101,41 @@ struct WorktreeTallyTests {
         unmerged.status = .init(uncommitted: 0, unmerged: 2)
         var foreign = worktree("foreign", gb: 1)
         foreign.madeByApp = false
-        let listed = [worktree("clean", gb: 1), worktree("busy", gb: 1, agents: 1), dirty, unmerged, foreign]
+        var clean = worktree("clean", gb: 1)
+        clean.status = .init(uncommitted: 0, unmerged: 0)
+        let listed = [clean, worktree("busy", gb: 1, agents: 1), dirty, unmerged, foreign]
         let offered = ProjectWorktrees.cleanUpCandidates(listed)
         #expect(offered.map(\.name) == ["clean", "unmerged"])
         #expect(offered.map(ProjectWorktrees.cleanUpChecks) == [true, false])
         #expect(ProjectWorktrees.cleanUpDetail(unmerged) == "agents/unmerged · 2 commits not merged go with it · 1.0 GB")
         #expect(ProjectWorktrees.cleanUpButton(1) == "Remove 1 Worktree")
         #expect(ProjectWorktrees.cleanUpButton(3) == "Remove 3 Worktrees")
+    }
+
+    /// The host checks at most 12 worktrees in a folder (#9141): in a folder of 14 dirty ones,
+    /// the two with no status are not known to be clean, so Clean Up… offers none of them.
+    @Test func cleanUpNeverOffersAWorktreeWithNoStatus() {
+        let listed = (0..<14).map { i in
+            var dirty = worktree("dirty-\(i)", gb: 1)
+            dirty.status = i < 12 ? .init(uncommitted: 3) : nil
+            return dirty
+        }
+        #expect(listed.filter { $0.status == nil }.count == 2)
+        #expect(ProjectWorktrees.cleanUpCandidates(listed).isEmpty)
+    }
+
+    /// Clean Up… confirms only the unmerged commits the sheet showed, and only when the
+    /// host's check found nothing uncommitted and no agent (#9141).
+    @Test func cleanUpConfirmsOnlyTheLossTheSheetShowed() {
+        var clean = worktree("clean", gb: 1)
+        clean.status = .init(uncommitted: 0, unmerged: 0)
+        var unmerged = worktree("unmerged", gb: 1)
+        unmerged.status = .init(uncommitted: 0, unmerged: 2)
+        let nothing = DaemonAPI.RemovalCheck(unmerged: true)
+        #expect(!ProjectWorktrees.cleanUpConfirms(clean, check: .init()))
+        #expect(ProjectWorktrees.cleanUpConfirms(unmerged, check: nothing))
+        #expect(!ProjectWorktrees.cleanUpConfirms(unmerged, check: .init(uncommitted: 1, unmerged: true)))
+        #expect(!ProjectWorktrees.cleanUpConfirms(unmerged, check: .init(blockedBy: [UUID()], unmerged: true)))
+        #expect(!ProjectWorktrees.cleanUpConfirms(worktree("unchecked", gb: 1), check: nothing))
     }
 }

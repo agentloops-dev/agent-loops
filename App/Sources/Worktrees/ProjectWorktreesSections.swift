@@ -320,8 +320,7 @@ private struct CleanUpWorktreesSheet: View {
     private func removeChosen() async {
         busy = true
         defer { busy = false }
-        let roots = candidates.map(\.root).filter(chosen.contains)
-        problem = await model.removeWorktrees(roots, in: folder, on: host)
+        problem = await model.removeWorktrees(candidates.filter { chosen.contains($0.root) }, in: folder, on: host)
         if problem == nil { dismiss() }
     }
 }

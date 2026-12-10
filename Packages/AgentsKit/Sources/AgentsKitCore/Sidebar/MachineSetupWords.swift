@@ -4,6 +4,38 @@ import Foundation
 /// each step's line, from the control plane's record of the steps: the eight, and Root set-up
 /// and Your set-up when the machine runs the person's scripts (#7154).
 public enum MachineSetupWords {
+    public struct Status: Equatable, Sendable {
+        public let text: String
+        public let kind: Kind
+
+        public enum Kind: String, Sendable {
+            case offline, failed, stuck, settingUp, online
+        }
+
+        public var isFailure: Bool { kind == .offline || kind == .failed }
+
+        public func dot(online: MachineDot) -> MachineDot {
+            switch kind {
+            case .offline, .failed: .offline
+            case .stuck: .attention
+            case .settingUp: .busy
+            case .online: online
+            }
+        }
+    }
+
+    /// The status of a machine on its page and in the sidebar. Provider power alone
+    /// does not tell whether the client can reach the machine.
+    public static func status(_ setup: DaemonAPI.MachineSetup?, online: Bool) -> Status {
+        guard online else { return Status(text: "Offline", kind: .offline) }
+        if let setup {
+            if failedStep(setup) != nil { return Status(text: chip(setup), kind: .failed) }
+            if stuckStep(setup) != nil { return Status(text: chip(setup), kind: .stuck) }
+            if !isReady(setup) { return Status(text: chip(setup), kind: .settingUp) }
+        }
+        return Status(text: "Online", kind: .online)
+    }
+
     /// The steps' names, as the page lists them, by the wire's id.
     public static let names: [String: String] = [
         "create": "Create machine", "join": "Join machine", "install": "Install Agents",
