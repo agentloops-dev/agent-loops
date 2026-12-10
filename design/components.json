@@ -272,6 +272,30 @@
       "tier": "mac",
       "apple": {"symbol": "ResultWell", "file": "Shared/UI/Chat/ChatLineViews.swift", "note": "Behind `chat-sharpened` (#8743): a run's counts by kind and \"Failed:\" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`."},
       "web": {"note": "Not yet: the port epic of #8741."}
+    },
+    {
+      "name": "Stat tile",
+      "need": "One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail.",
+      "states": ["one line", "two across"],
+      "tier": "mac",
+      "apple": {"symbol": "StatTile", "file": "Shared/UI/PageFigures.swift", "note": "`StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Bar chart",
+      "need": "The one bar chart shape on a page (#8770): one series over days, weeks or items.",
+      "states": ["average", "P85", "tip", "table"],
+      "tier": "mac",
+      "apple": {"symbol": "BarChart", "file": "Shared/UI/PageFigures.swift", "note": "`BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Allowance meter",
+      "need": "How much of an allowance is used and what is left (#8770): a plan window, a daily limit.",
+      "states": ["normal", "nearly out", "out"],
+      "tier": "mac",
+      "apple": {"symbol": "AllowanceMeter", "file": "Shared/UI/PageFigures.swift", "note": "`AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words."},
+      "web": {"note": "Not yet: the port epic of #8769."}
     }
   ],
   "lint": {
