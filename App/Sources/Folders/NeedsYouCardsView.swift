@@ -1,8 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The cards at the top of Needs you in a project window's Sessions (#8566, epic #8559), behind
-/// `section-rail`: the machine and account cards and a new achievement, in #8557's order, as
+/// The cards at the top of Needs you in a project window's Sessions (#8566, epic #8559):
+/// the machine and account cards and a new achievement, in #8557's order, as
 /// compact `AskCard`s. At most 3 show; the rest fold under "N more requests". The machine and
 /// account cards are the same in every project window, and so marked; one answered while another
 /// window is in front leaves a settled line for 4 s (#8731). With no card and no row that

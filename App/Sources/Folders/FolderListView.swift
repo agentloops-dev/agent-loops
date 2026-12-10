@@ -1201,15 +1201,15 @@ private struct NewMachineItems: View {
         let providers = model.machineProviders
         if providers.count > 1 {
             let chosen = providers.first { $0.default == true } ?? providers[0]
-            Button("New machine (\(chosen.name))…") { model.newMachine() }
-            Menu("New machine on") {
+            Button("New Machine (\(chosen.name))…") { model.newMachine() }
+            Menu("New Machine on") {
                 ForEach(providers) { provider in
                     Toggle(provider.name, isOn: Binding(get: { provider.id == chosen.id },
                                                         set: { _ in model.newMachine(on: provider.id) }))
                 }
             }
         } else {
-            Button("New machine…") { model.newMachine() }
+            Button("New Machine…") { model.newMachine() }
         }
     }
 }
@@ -1269,7 +1269,7 @@ struct NewItemsMenu: View {
             newSession()
         }
         .help("New session (⌘N). The arrow has "
-              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New machine…")
+              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New Machine…")
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }

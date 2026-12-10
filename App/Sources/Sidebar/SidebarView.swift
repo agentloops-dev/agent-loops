@@ -42,7 +42,7 @@ struct SidebarView: View {
     @ViewBuilder
     private var content: some View {
         VStack(spacing: 0) {
-            InspectorPaneRow(panes: panes, rail: model.flags.isOn(.sectionRail), badges: badges)
+            InspectorPaneRow(panes: panes, badges: badges)
             Divider()
             if let agent {
                 pane(for: agent)
@@ -156,8 +156,6 @@ struct SidebarView: View {
 private struct InspectorPaneRow: View {
     @Environment(SidebarFrame.self) private var frame
     let panes: [SidebarPane]
-    /// The section rail is on, so the keys are ⌥⌘1… and ⌥⌘0 (#8740).
-    let rail: Bool
     /// A small count on a pane's tab when something changed there out of sight (#9094).
     var badges: [SidebarPane: String] = [:]
 
@@ -174,7 +172,7 @@ private struct InspectorPaneRow: View {
             Button(InspectorWords.hide, icon: "sidebar.trailing") { frame.isOpen = false }
                 .labelStyle(.iconOnly)
                 .paperIconButton()
-                .help("\(InspectorWords.hide) (\(MenuKeys.inspector(rail: rail).glyphs))")
+                .help("\(InspectorWords.hide) (\(MenuKeys.inspector.glyphs))")
         }
         .padding(.horizontal, Paper.Space.s)
         .frame(height: 44)
@@ -210,7 +208,7 @@ private struct InspectorPaneRow: View {
                     .accessibilityHidden(true)
             }
         }
-        .help(MenuKeys.pane(at: index, rail: rail).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
+        .help(MenuKeys.pane(at: index).map { "\(pane.title) (\($0.glyphs))" } ?? pane.title)
         .accessibilityLabel(pane.title)
         .accessibilityValue(InspectorWords.tab(index + 1, of: panes.count, badge: badges[pane]))
         .accessibilityAddTraits(chosen ? [.isSelected] : [])
@@ -286,7 +284,7 @@ struct SidebarToggle: View {
         .disabled(!fits && !frame.isOpen)
         .help(fits
               ? (frame.isOpen ? InspectorWords.hide : InspectorWords.show)
-                + " (\(MenuKeys.inspector(rail: model.flags.isOn(.sectionRail)).glyphs))"
+                + " (\(MenuKeys.inspector.glyphs))"
               : "The window is too narrow to show the inspector and the transcript at once. Make it wider.")
         .paperToolbarButton(isOn: frame.isOpen)
     }

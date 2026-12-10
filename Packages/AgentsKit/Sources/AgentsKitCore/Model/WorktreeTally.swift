@@ -165,6 +165,8 @@ public struct ProjectWorktrees: Hashable, Sendable {
         }
     }
 
+    /// The folder row's button: it names what the sheet it opens cleans up (#9177).
+    public static let cleanUpOpen = "Clean Up Worktrees…"
     public static func cleanUpTitle(_ folder: String) -> String { "Clean up worktrees in \(folder)" }
     public static let cleanUpListTitle = "What goes"
     public static let cleanUpNote = "These worktrees are idle and have no uncommitted changes. Each goes with its branch."

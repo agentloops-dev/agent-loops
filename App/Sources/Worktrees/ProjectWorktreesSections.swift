@@ -121,7 +121,7 @@ private struct ProjectWorktreesFolder: View {
             } trailing: {
                 EmptyView()
             }
-            Button("Clean Up…") { cleaningUp = true }
+            Button(ProjectWorktrees.cleanUpOpen) { cleaningUp = true }
                 .buttonStyle(.paper)
                 .appText(.fine)
                 .disabled(candidates.isEmpty)
