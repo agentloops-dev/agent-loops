@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -28,23 +27,31 @@ func attentionNote(want func(wire.AttentionNotification) bool) func(string, json
 }
 
 func TestACardReachesTheWindowAfterThePause(t *testing.T) {
-	flaky.UnderLoad(t, "#9150")
 	fakeRuntimes(t)
 	shortPause(t)
 	d, c := start(t, t.TempDir())
 	defer d.Shutdown()
 	c.call(t, 1, "presence/report", map[string]any{"active": true})
 	var id wire.UUID
+	// Keep both notifications if the settling timer fires before the start reply.
+	mustUnmarshal(t, c.call(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
+		"prompt": "Please ask, then write hi.txt"}), &id)
 	var card wire.PermissionRequest
-	if err := json.Unmarshal(c.callHearing(t, 2, "agents/start", map[string]any{"runtimeID": "claude", "cwd": "file://" + t.TempDir(),
-		"prompt": "Please ask, then write hi.txt"}, "a card", aCard(&card)), &id); err != nil {
-		t.Fatal(err)
-	}
 	var told wire.AttentionNotification
-	c.until(t, "the window told", attentionNote(func(n wire.AttentionNotification) bool {
+	hearCard := aCard(&card)
+	hearWindow := attentionNote(func(n wire.AttentionNotification) bool {
+		if n.Need == nil || n.To == nil {
+			return false
+		}
 		told = n
-		return n.Need != nil && n.To != nil
-	}))
+		return true
+	})
+	cardHeard, windowHeard := false, false
+	c.until(t, "the card and the window notification", func(method string, p json.RawMessage) bool {
+		cardHeard = cardHeard || hearCard(method, p)
+		windowHeard = windowHeard || hearWindow(method, p)
+		return cardHeard && windowHeard
+	})
 	if told.To == nil || told.To.Mac == nil || !told.Alert || told.Need.Kind != wire.NeedKindPermission ||
 		told.Need.Headline.H3 != "Wants to Write hi.txt" || *told.Need.AgentID != id {
 		t.Fatalf("%+v %+v", told, told.Need)
