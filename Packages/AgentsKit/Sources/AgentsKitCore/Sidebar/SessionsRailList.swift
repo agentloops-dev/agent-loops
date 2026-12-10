@@ -1,9 +1,9 @@
 import Foundation
 
-/// The rail's Sessions list (#9131, epic #8559), behind `section-rail`: one flat list with no
-/// groups. The sessions that need you first (#9214), newest last activity first, pinned or not;
-/// then the pinned sessions, each folder's in their pin order; then every other live session of
-/// the project's folders by last activity, newest first. While searching, the
+/// The rail's Sessions list (#9131, epic #8559): one flat list with no groups. The sessions
+/// that need you first (#9214), newest last activity first, pinned or not; then the pinned
+/// sessions, each folder's in their pin order; then every other live session of the project's
+/// folders by last activity, newest first. While searching, the
 /// archived sessions that match come last, newest first. No smart groups, no folder groups and
 /// no page rows: the Needs you cards over it are the window's, not this list's.
 ///

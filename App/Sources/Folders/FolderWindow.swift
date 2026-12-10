@@ -25,7 +25,7 @@ final class FolderWindowState {
     /// The folder last used in a project's window (#8736): of the session last picked, or the
     /// new session's. Where New Session (⌘N) starts with no session picked.
     var lastFolder: FolderKey?
-    /// The rail's section on show (#8564, behind `section-rail`): kept with the window.
+    /// The rail's section on show (#8564): kept with the window.
     var section: SectionRail.Section = SectionRail.first
     /// In a narrow window, the list shown over the page from the rail (#8564).
     var listOverPage = false
@@ -349,8 +349,8 @@ struct FolderWindowColumns: View {
     @State private var startInNarrow = false
     private var chatAgent: Agent? { chat.flatMap { model.work.agent($0.id) } }
 
-    /// The section rail (#8564): a project's window, with `section-rail` on.
-    private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
+    /// The section rail (#8564): a project's window has it; a folder's own window does not.
+    private var hasRail: Bool { window.project != nil }
 
     var body: some View {
         railed(split)
@@ -677,8 +677,6 @@ private struct FolderWindowSidebar: View {
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".folderWindow")
     @State private var picked: Set<SidebarItem> = []
     @FocusState private var listFocused: Bool
-    /// A project window's search field (#8731): its own, so the main window's is not moved.
-    @State private var query = ""
     /// What the folds filter by: the field's words once typing pauses (#176).
     @State private var searched = ""
 
@@ -708,8 +706,8 @@ private struct FolderWindowSidebar: View {
         return folders.first { $0.key == key }
     }
 
-    /// The section rail (#8564): a project's window, with `section-rail` on.
-    private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
+    /// The section rail (#8564): a project's window has it; a folder's own window does not.
+    private var hasRail: Bool { isProject }
 
     var body: some View {
         Group {
@@ -740,8 +738,7 @@ private struct FolderWindowSidebar: View {
 
                     SectionListFoot(window: window, folders: folders)
                 }
-                .modifier(ProjectSearch(isOn: true, field: false, asksHosts: true,
-                                        query: Bindable(window).search, searched: $searched))
+                .modifier(ProjectSearch(query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
             } else {
                 // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
@@ -777,8 +774,8 @@ private struct FolderWindowSidebar: View {
     }
 
     /// Its sessions. With the rail (#9131): the Needs you cards (at most 3) and what else waits
-    /// that is not a session, then one flat list, pinned first, then newest. Without: the
-    /// cards, the smart groups and the project's folders.
+    /// that is not a session, then one flat list, pinned first, then newest. A folder's own
+    /// window, with no rail: its smart groups and its folder.
     private var sessions: some View {
         List(selection: $picked) {
             if hasRail {
@@ -787,21 +784,15 @@ private struct FolderWindowSidebar: View {
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
                 RailSessionRows(folders: folders, query: searched, draft: draft)
             } else {
-                if isProject {
-                    // The machine and account cards, the same in every window (#8731).
-                    AccountCards(showsOffer: showsOffer, inProjectWindow: true)
-                }
+                // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
                     SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
                 }
-                // A project's folders are one group, as the main window's sidebar has them (#3278).
-                FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
-                           others: others, draft: draft)
+                FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true)
             }
         }
         // With the rail, the list's column searches (#8739): see `body`.
-        .modifier(ProjectSearch(isOn: isProject && !hasRail, query: $query, searched: $searched))
-        .paperRowMatch(hasRail ? searched : "")
+        .paperRowMatch(searched)
         // ⌘L puts the picked session's request in Later (#8566), as l does in the main window's list.
         .onKeyPress(characters: CharacterSet(charactersIn: "l"), phases: .down) { press in
             guard hasRail, press.modifiers == .command, case .session(let id)? = window.pick,
@@ -853,7 +844,7 @@ private struct FolderWindowSidebar: View {
     }
 }
 
-/// Project Settings at the foot of a project window's sidebar, with the rail on or off (#9178).
+/// Project Settings at the foot of a window's sidebar (#9178).
 struct ProjectSettingsCog: View {
     let window: FolderWindowState
 
@@ -869,39 +860,23 @@ struct ProjectSettingsCog: View {
     }
 }
 
-/// A project window's search (#8731): the project's sessions only, filtered as the main
-/// window's sidebar filters what it holds, once typing pauses (#176). A folder's window has none.
+/// A project window's search (#8731, #8739): the list draws its field under its top line
+/// (`SectionSearchField`); this filters the project's sessions, as the main window's sidebar
+/// filters what it holds, once typing pauses (#176), and asks every machine for the archived
+/// sessions and what was said that match. A folder's window has none.
 private struct ProjectSearch: ViewModifier {
-    let isOn: Bool
-    /// The system's field at the top of the column; with the rail (#8564) the list draws its
-    /// own under its top line (`SectionSearchField`), so this only filters.
-    var field = true
-    /// Asks every machine for the archived sessions and what was said that match (#8739), as
-    /// the main window's search does.
-    var asksHosts = false
     @Binding var query: String
     @Binding var searched: String
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        if isOn, field {
-            filtering(content.searchable(text: $query, placement: .sidebar, prompt: SessionSearchWords.prompt))
-        } else if isOn {
-            filtering(content)
-        } else {
-            content
-        }
-    }
-
-    /// The list filters by the words once typing pauses (#176).
-    private func filtering(_ content: some View) -> some View {
         content.task(id: query) {
             let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
             searched = words
             // The words cleared leave the main window's matches as they are.
-            if asksHosts, !words.isEmpty { await model.searchSessions(words) }
+            if !words.isEmpty { await model.searchSessions(words) }
         }
     }
 }

@@ -2,8 +2,8 @@ import AgentsKitCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The Sessions list of the section rail (#8738, #9131, epic #8559), behind `section-rail`: one
-// flat list drawn with `PaperRow` (#8583). No smart groups, no folder groups, no page rows.
+// The Sessions list of the section rail (#8738, #9131, epic #8559): one flat
+// list drawn with `PaperRow` (#8583). No smart groups, no folder groups, no page rows.
 
 extension EnvironmentValues {
     /// Set by a project's window on its Sessions list while the rail is on: its rows are

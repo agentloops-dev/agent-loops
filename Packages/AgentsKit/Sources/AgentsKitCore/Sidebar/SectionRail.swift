@@ -1,7 +1,7 @@
 import Foundation
 
 /// The section rail of a project's window (#8564, epic #8559): eight sections at the left, and
-/// the sidebar lists one of them. Behind the `section-rail` flag (#8557). What the rail and
+/// the sidebar lists one of them (#8557). What the rail and
 /// its lists decide, apart from how they are drawn (`docs/reference/design-system.md`, Layout).
 public enum SectionRail {
     public typealias Section = ProjectWindowTitle.Section
@@ -228,16 +228,16 @@ public enum MachinesSectionList {
     }
 }
 
-/// The keys of a chat question's options (#8740). Without the rail they are ⌘1 to ⌘9. With
-/// `section-rail` on, ⌘1 to ⌘8 are the rail's sections, so the options take ⌥1 to ⌥9, as on
-/// the web, and only on a question of 3 or more options: with fewer, ⌥1 types in the prompt.
+/// The keys of a chat question's options (#8740). ⌘1 to ⌘8 are the rail's sections, so the
+/// options take ⌥1 to ⌥9, as on the web, and only on a question of 3 or more options: with
+/// fewer, ⌥1 types in the prompt.
 public enum AskOptionKeys {
-    /// The least options for ⌥1…⌥9 with the rail.
+    /// The least options for ⌥1…⌥9.
     public static let least = 3
 
     /// Whether the option at `index` (from 0) of `count` has a key.
-    public static func hasKey(index: Int, of count: Int, rail: Bool) -> Bool {
+    public static func hasKey(index: Int, of count: Int) -> Bool {
         guard (0..<9).contains(index) else { return false }
-        return !rail || count >= least
+        return count >= least
     }
 }
