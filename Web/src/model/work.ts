@@ -190,6 +190,70 @@ export function workFolderKey(host: string, folder: string): string {
   return `${host}|${(folder.startsWith("file:") ? folderPathOf(folder) : folder).replace(/(.)\/+$/, "$1")}`;
 }
 
+/** The folder a new goal or lane is written in (#9101): the first machine in `hosts` order that has one of the
+ * project's folders, and that machine's first path. Undefined when no machine here has one. */
+export function planningFolder(project: WorkProject, hosts: readonly { id: string }[]): { host: string; folder: string } | undefined {
+  for (const host of hosts) {
+    const prefix = `${host.id}|`;
+    const path = [...project.folders].filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length)).sort()[0];
+    if (path) return { host: host.id, folder: path };
+  }
+  return undefined;
+}
+
+/** The prompt New goal or New lane opens the new-session form with (#9101). It carries the document's format, so a
+ * project with no goal or lane yet can still make its first one. The agent asks the person for what it does not say.
+ * As WorkPlanningStart has it on the window. */
+export function planningStartPrompt(kind: "goals" | "lanes"): string {
+  return kind === "lanes" ? lanePrompt : goalPrompt;
+}
+
+const goalPrompt = `Create a new goal for this project.
+
+Ask me for the title, the intended outcome and the success criteria, if I have not said them. Read the other goals in docs/goals/ first, and use their format.
+
+Write docs/goals/<ref>.md:
+
+---
+type: goal
+ref: <lowercase-slug>
+---
+
+# <title>
+
+## Intended outcome
+
+<what the goal makes true>
+
+## Success criteria
+
+- <a result a person can see>
+
+The ref is a lowercase slug, and it is also the file name. Open a pull request for the new goal.`;
+
+const lanePrompt = `Create a new lane for this project.
+
+Ask me for the title, the rationale and the forge query, if I have not said them. Read the other lanes in docs/lanes/ first, and use their format.
+
+Write docs/lanes/<ref>.md:
+
+---
+type: lane
+ref: <lowercase-slug>
+forge: github
+query: '<repo:OWNER/REPO is:issue is:open ...>'
+order: forge-next
+---
+
+# <title>
+
+## Rationale
+
+<why this work gets its own lane>
+
+The query must contain repo:OWNER/REPO and is:issue. A lane that takes issues by a label uses label:"lane:<ref>". The order is forge-next, updated-asc or updated-desc. The ref is a lowercase slug, and it is also the file name. Link the goal it serves, when one does, as [Goal](../goals/<goal>.md). Open a pull request for the new lane.`;
+
 /** Each project's repos and trackers (#3283): those of the items its folders read, on every machine, before the
  * copies of one ref are merged, so a repo two projects read is in both. The projects in their order, without
  * the ones whose folders read nothing. */

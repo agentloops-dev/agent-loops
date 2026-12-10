@@ -12,7 +12,13 @@ struct WorkGoalsPage: View {
         WorkPlanningPage(projects: model.timelineProjects, selection: selection,
                          machines: model.goalStripMachines, kind: .goals, title: \.title,
                          empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
-                         read: { try await readWorkGoals(model: model, project: $0, host: $1) }) { goals, refresh in
+                         read: { try await readWorkGoals(model: model, project: $0, host: $1) },
+                         startNew: { project, hosts in
+                             guard let folder = WorkPlanningStart.folder(in: project, hosts: hosts) else {
+                                 return "No folder of this project is here."
+                             }
+                             return model.offerStart(AppViewStart(prompt: WorkPlanningStart.prompt(.goals)), in: folder)
+                         }) { goals, refresh in
             WorkPlanningSplit(kind: .goals, records: goals.map(WorkPlanningRecord.init(goal:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
             }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
@@ -38,7 +44,13 @@ struct WorkLanesPage: View {
         WorkPlanningPage(projects: model.timelineProjects, selection: selection,
                          machines: model.laneBoardMachines, kind: .lanes, title: \.title,
                          empty: "No lanes", unavailable: "Lanes unavailable", problem: "Some machines could not read lanes.",
-                         read: { try await readWorkLanes(model: model, project: $0, host: $1) }) { lanes, refresh in
+                         read: { try await readWorkLanes(model: model, project: $0, host: $1) },
+                         startNew: { project, hosts in
+                             guard let folder = WorkPlanningStart.folder(in: project, hosts: hosts) else {
+                                 return "No folder of this project is here."
+                             }
+                             return model.offerStart(AppViewStart(prompt: WorkPlanningStart.prompt(.lanes)), in: folder)
+                         }) { lanes, refresh in
             WorkPlanningSplit(kind: .lanes, records: lanes.map(WorkPlanningRecord.init(lane:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
             }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,

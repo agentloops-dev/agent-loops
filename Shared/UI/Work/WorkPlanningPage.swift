@@ -113,9 +113,13 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
     let unavailable: String
     let problem: String
     let read: @MainActor @Sendable (String, MachineRef) async throws -> ([Item], Bool)
+    /// A new goal or lane in the project on this page (#9101): fills the new-session form, and
+    /// says why it did not.
+    let startNew: (WorkList.Project, [MachineRef]) -> String?
     /// The page's content, given the items and a way to read them again. It scrolls itself.
     let content: ([Item], @escaping () -> Void) -> Content
     @State private var refresh = 0
+    @State private var offerProblem: String?
     @State private var completed: WorkPlanningRequest?
     @State private var answered = 0
     @State private var reads: [MachineRef: WorkPlanningRead<Item>] = [:]
@@ -144,6 +148,13 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
                     .padding(.horizontal, 16).padding(.vertical, 8)
                 Divider()
             }
+            if let offerProblem {
+                Text(offerProblem)
+                    .appText(.fine)
+                    .tinted(.failure)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 6)
+            }
             if !rows.items.isEmpty {
                 content(rows.items) { refresh += 1 }
             } else {
@@ -164,7 +175,14 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
                         count: nil, read: readAt) { refresh += 1 }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if let selected {
+                    Button { offerProblem = startNew(selected, hosts) } label: {
+                        Label(WorkPlanningStart.title(kind), toolbarIcon: "plus")
+                    }
+                    .help("Start an agent to write a new \(kind == .goals ? "goal" : "lane") in this project")
+                    .paperToolbarButton()
+                }
                 WorkRefreshButton(running: reading) { refresh += 1 }
             }
             .paperToolbarBackground()
