@@ -5,7 +5,7 @@ import SwiftUI
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
 /// main window's content: recent projects on the left; on the right
 /// the app, Open Project… / New Project… / Clone from Git URL…, and only the machine and
-/// account cards. No sessions: a project's are in its own window. With `section-rail` on it has
+/// account cards. No sessions: a project's are in its own window. It has
 /// the rail (#9092): Projects, Machines and Status for the whole app. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
 /// cannot be reached, is the main window's, above it: the last list stays under it.
@@ -22,13 +22,11 @@ struct WelcomeView: View {
     @State private var targetHost: MachineRef = .mac
     @State private var addingMachine: ControlSettingsModel?
     @FocusState private var searching: Bool
-    /// Its rail (#9092), with `section-rail` on: the section kept with the window.
+    /// Its rail (#9092): the section kept with the window.
     @State private var rail = WelcomeRailState()
     @SceneStorage("welcome.section") private var storedSection = ""
     /// The page a Machines or Status row opened beside the list; nil shows the app and the cards.
     @State private var pick: SidebarItem?
-
-    private var hasRail: Bool { model.flags.isOn(.sectionRail) }
 
     private var allRows: [WelcomeWindow.Row] {
         WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
@@ -42,7 +40,7 @@ struct WelcomeView: View {
         let state = WelcomeWindow.state(foldersLoaded: model.hasLoadedFolders, rows: rows.count)
         railed(HStack(spacing: 0) {
             Group {
-                switch hasRail ? rail.section : .projects {
+                switch rail.section {
                 case .projects: list(rows, state: state)
                 case .machines: WelcomeMachinesList(pick: $pick)
                 case .status: WelcomeStatusList(pick: $pick)
@@ -52,7 +50,7 @@ struct WelcomeView: View {
             .background(Paper.sidebar)
             Divider()
             Group {
-                if hasRail, rail.section != .projects, let pick {
+                if rail.section != .projects, let pick {
                     page(pick)
                 } else {
                     main(state: state)
@@ -103,31 +101,26 @@ struct WelcomeView: View {
 
     /// The rail at the far left, then the list and the page, which start under the title bar
     /// with a rule, as a project window's do (#9005).
-    @ViewBuilder
     private func railed(_ content: some View) -> some View {
-        if hasRail {
-            HStack(spacing: 0) {
-                WelcomeRailView(rail: rail)
-                VStack(spacing: 0) {
-                    Rectangle().fill(Paper.rule).frame(height: 1)
-                        .background(Paper.rail.ignoresSafeArea(edges: .top))
-                    content
-                }
+        HStack(spacing: 0) {
+            WelcomeRailView(rail: rail)
+            VStack(spacing: 0) {
+                Rectangle().fill(Paper.rule).frame(height: 1)
+                    .background(Paper.rail.ignoresSafeArea(edges: .top))
+                content
             }
-            .focusedSceneValue(\.welcomeRail, rail)
-            .onAppear { rail.section = WelcomeRail.section(stored: storedSection) }
-            .onChange(of: rail.section) { _, section in
-                storedSection = section.rawValue
-                pick = nil
-            }
-            // A section's key (⌘1–⌘3).
-            .onChange(of: rail.sectionAsked) { _, asked in
-                guard let asked else { return }
-                rail.sectionAsked = nil
-                withAnimation(Paper.Motion.standard) { rail.section = asked }
-            }
-        } else {
-            content
+        }
+        .focusedSceneValue(\.welcomeRail, rail)
+        .onAppear { rail.section = WelcomeRail.section(stored: storedSection) }
+        .onChange(of: rail.section) { _, section in
+            storedSection = section.rawValue
+            pick = nil
+        }
+        // A section's key (⌘1–⌘3).
+        .onChange(of: rail.sectionAsked) { _, asked in
+            guard let asked else { return }
+            rail.sectionAsked = nil
+            withAnimation(Paper.Motion.standard) { rail.section = asked }
         }
     }
 
@@ -140,11 +133,11 @@ struct WelcomeView: View {
         }
     }
 
-    /// A project's row's second line and time: with the rail, how many of its sessions work
-    /// and wait, and its last activity (#9092); without, its folders and when it was opened.
+    /// A project's row's second line and time: how many of its sessions work and wait, and its
+    /// last activity (#9092); when its group is not found, its folders and when it was opened.
     private func words(of row: WelcomeWindow.Row) -> (detail: String, time: String?) {
         guard row.offline == nil else { return (row.detail, nil) }
-        guard hasRail, let group = row.key.group(in: model.allProjectGroups) else {
+        guard let group = row.key.group(in: model.allProjectGroups) else {
             return (row.detail, row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
         }
         var working = 0, waiting = 0

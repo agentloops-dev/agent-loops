@@ -78,8 +78,8 @@ struct ProjectWindow: View {
         }
         .paperGround()
         // Its content cannot make it taller than the screen (#5739).
-        // With the rail, high enough for its eight items (#8909).
-        .windowFloor(width: 640, height: model.flags.isOn(.sectionRail) ? SectionRailView.leastWindowHeight : 420)
+        // High enough for the rail's eight items (#8909).
+        .windowFloor(width: 640, height: SectionRailView.leastWindowHeight)
         .navigationTitle(AppCheckout.windowTitle(group.map(title) ?? snapshot?.title))
         .navigationSubtitle(group == nil && snapshot == nil ? "" : subtitle)
         .focusedSceneValue(\.folderWindow, window)

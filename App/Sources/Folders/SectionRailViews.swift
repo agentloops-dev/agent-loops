@@ -2,7 +2,7 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// The section rail of a project's window (#8564, epic #8559), behind `section-rail`: 56 pt at
+/// The section rail of a project's window (#8564, epic #8559): 56 pt at
 /// the far left in the `rail` colour, with a rule to the sidebar, and eight items of 40 × 44.
 /// The chosen one has `selection` and the 3 pt accent bar. It never hides: a narrow window
 /// and a hidden list keep it (`docs/reference/design-system.md`, Layout). VoiceOver reads it
