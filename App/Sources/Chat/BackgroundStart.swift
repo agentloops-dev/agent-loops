@@ -248,9 +248,12 @@ struct BackgroundStartWindow: View {
     /// What Return and Esc do, and Start: the prompt bar's send, in this window's foot.
     private var foot: some View {
         HStack(spacing: Paper.Space.s) {
-            Text(BackgroundStart.footHint)
-                .appText(.fine)
-                .foregroundStyle(Paper.secondary)
+            // Said only when there is a draft to start or keep.
+            if summary != nil {
+                Text(BackgroundStart.footHint)
+                    .appText(.fine)
+                    .foregroundStyle(Paper.secondary)
+            }
             Spacer(minLength: 0)
             Button(BackgroundStart.start) { requests.wantsStart = true }
                 .buttonStyle(.paperProminent)

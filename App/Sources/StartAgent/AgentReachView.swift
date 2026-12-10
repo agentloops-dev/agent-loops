@@ -79,17 +79,19 @@ struct AgentReachView: View {
     /// A folder of another project can be reached by path; it does not join this one.
     private var addFolderMenu: some View {
         let offered = ReachWords.offered(project: projectFolders, cwd: cwd, reached: folders)
-        return Menu(ReachWords.addFolder) {
+        return Menu {
             ForEach(offered, id: \.self) { folder in
                 Button(folder.lastPathComponent) { folders.append(folder) }
                     .help(folder.path(percentEncoded: false))
             }
             if !offered.isEmpty { Divider() }
             Button(ReachWords.otherFolder, action: addFolder)
+        } label: {
+            // A link's look: the accent's words, as the wireframe has it.
+            Text(ReachWords.addFolder).foregroundStyle(Paper.accent)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .tint(Paper.accent)
         .appText(.supporting)
         .fixedSize()
     }
