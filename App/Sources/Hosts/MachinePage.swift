@@ -231,8 +231,8 @@ struct MachinePage: View {
             if !offline { MachineRuntimesSection(host: host) }
         case .worktrees:
             if !offline {
-                // In a project's window, with the flag on, only this project's folders (#8756).
-                if model.flags.isOn(.settingsSharpened), let project = windowProject {
+                // In a project's window, only this project's folders (#8756).
+                if let project = windowProject {
                     ProjectWorktreesSections(host: host, group: project.group, project: project.name)
                 } else {
                     MachineWorktreesSections(host: host)

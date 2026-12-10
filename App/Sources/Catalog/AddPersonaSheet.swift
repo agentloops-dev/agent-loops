@@ -97,8 +97,7 @@ struct AddPersonaSheet: View {
     /// The window's folder, for "this project" (#8759).
     @Environment(\.windowFolder) private var windowFolder
 
-    /// Where Add puts it: where the sheet was opened, or, with `settings-sharpened` on, the
-    /// project or You as Add to says (#8759).
+    /// Where Add puts it: the project or You, as Add to says (#8759).
     @State private var destination: DaemonAPI.SkillDestination
     /// The personas already added from a marketplace here, for the **added** marks.
     var installed: Set<String> = []
@@ -125,7 +124,6 @@ struct AddPersonaSheet: View {
     /// While a search is out, and the folder "this project" writes to (#8759).
     @State private var searching = false
     @State private var project: CatalogProject?
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -141,7 +139,7 @@ struct AddPersonaSheet: View {
                                        self.preview = nil
                                        onAdded()
                                    },
-                                   scope: sharpened ? $destination : nil, project: project)
+                                   scope: $destination, project: project)
             } else {
                 searchPane
             }
@@ -162,47 +160,33 @@ struct AddPersonaSheet: View {
 
     private var searchPane: some View {
         PaperSheet(title: "Add a persona") {
-            if !sharpened {
-                HStack(spacing: 10) {
-                    MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
-                    Text(destination == .personal ? "Adds to ~/.agents" : "Adds to this folder")
-                        .appText(.fine).foregroundStyle(.secondary)
-                }
-            }
             HStack(spacing: Paper.Space.s) {
                 TextField("Search \(marketplace?.name ?? "personas")", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Search personas")
-                if sharpened {
-                    MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
-                }
+                MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
             }
-            if sharpened, let state = searchState {
+            if let state = searchState {
                 CatalogSearchState(kind: .persona, state: state, tryAgain: { Task { await search(query) } })
             } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    if marketplace == nil && !marketplaces.isEmpty {
-                        Text("No GitHub marketplace is on. Manage Marketplaces… in the menu adds or turns one on.")
-                            .appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
-                    } else if let searchError {
-                        CatalogProblemView(error: searchError, retry: { Task { await search(query) } })
-                    } else if let previewError {
-                        CatalogProblemView(error: previewError, retry: nil)
-                    } else if results.isEmpty && searched {
-                        Text("No personas in its personas/ folder match.").appText(.fine).foregroundStyle(.secondary)
-                            .padding(.top, 8)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        if marketplace == nil && !marketplaces.isEmpty {
+                            Text("No GitHub marketplace is on. Manage Marketplaces… in the menu adds or turns one on.")
+                                .appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
+                        } else if let searchError {
+                            CatalogProblemView(error: searchError, retry: { Task { await search(query) } })
+                        } else if let previewError {
+                            CatalogProblemView(error: previewError, retry: nil)
+                        } else if results.isEmpty && searched {
+                            Text("No personas in its personas/ folder match.").appText(.fine).foregroundStyle(.secondary)
+                                .padding(.top, 8)
+                        }
+                        ForEach(results) { result in resultRow(result) }
                     }
-                    ForEach(results) { result in resultRow(result) }
                 }
             }
-            }
-            if sharpened {
-                CatalogAddTo(kind: .persona, project: project, destination: $destination)
-            } else {
-                Text("Personas are personas/<id>.md in a GitHub marketplace's repository. Choose one to read it before adding.")
-                    .appText(.fine).foregroundStyle(.secondary)
-            }
+            CatalogAddTo(kind: .persona, project: project, destination: $destination)
         } actions: {
             Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
@@ -290,21 +274,18 @@ struct PersonaPreviewView: View {
     let addTo: DaemonAPI.SkillDestination
     let back: () -> Void
     let added: (DaemonAPI.ManagedPersona) -> Void
-    /// With `settings-sharpened` on (#8759): Add to, the project or You.
-    var scope: Binding<DaemonAPI.SkillDestination>? = nil
+    /// Add to, the project or You (#8759).
+    let scope: Binding<DaemonAPI.SkillDestination>
     /// The folder "this project" writes to (#8759).
-    var project: CatalogProject? = nil
+    let project: CatalogProject?
 
     @State private var adding = false
     @State private var failure: DaemonAPI.CatalogError?
     @State private var confirmingReplace = false
 
-    private var sharpened: Bool { scope != nil }
-
     var body: some View {
         PaperSheet(title: preview.persona.name,
-                   note: sharpened ? .failure(ifAny: failure.map(CatalogErrorWords.sentence)) : nil, busy: adding) {
-            if !sharpened { Button("‹ Results", action: back).paperLink() }
+                   note: .failure(ifAny: failure.map(CatalogErrorWords.sentence)), busy: adding) {
             HStack(alignment: .top, spacing: 14) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -319,14 +300,12 @@ struct PersonaPreviewView: View {
             .frame(maxHeight: .infinity)
             Text("Taken from github.com/\(preview.result.source) at \(preview.commit.prefix(7)).")
                 .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
-            if let scope {
-                CatalogAddTo(kind: .persona, project: project, destination: scope)
-            }
+            CatalogAddTo(kind: .persona, project: project, destination: scope)
         } actions: {
             Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
             addButton
         } link: {
-            if sharpened { Button(CatalogAddToWords.back, action: back).paperLink() }
+            Button(CatalogAddToWords.back, action: back).paperLink()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: preview.previewID) { failure = nil }
@@ -340,7 +319,6 @@ struct PersonaPreviewView: View {
 
     @ViewBuilder
     private var notes: some View {
-        if let failure, !sharpened { PersonaNote(text: CatalogErrorWords.sentence(failure), attention: true) }
         if let problem = preview.persona.problem {
             PersonaNote(text: "Its front matter cannot be read (\(problem)), so it cannot be added.", attention: true)
         }
@@ -372,7 +350,7 @@ struct PersonaPreviewView: View {
             Button("Replace") { confirmingReplace = true }.buttonStyle(.paperProminent).disabled(blocked)
         case .unavailable:
             Button("Add") {}.buttonStyle(.paperProminent).disabled(true)
-        case .free where sharpened:
+        case .free:
             Button(failure == nil ? CatalogAddToWords.Kind.persona.addButton : CatalogAddToWords.tryAgain) {
                 Task { await add(replace: false) }
             }
@@ -380,9 +358,6 @@ struct PersonaPreviewView: View {
             .paperBusy(adding, verb: CatalogAddToWords.adding)
             .disabled(preview.persona.problem != nil)
             .keyboardShortcut(.defaultAction)
-        case .free:
-            Button("Add") { Task { await add(replace: false) } }
-                .buttonStyle(.paperProminent).disabled(blocked).keyboardShortcut(.defaultAction)
         }
     }
 

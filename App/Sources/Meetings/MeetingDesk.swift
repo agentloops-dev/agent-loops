@@ -466,10 +466,7 @@ final class MeetingDesk {
             return made.agentID
         } catch {
             startError = error.localizedDescription
-            // With settings-sharpened on, the sheet says it in its note and keeps its choices (#8759).
-            if model?.flags.isOn(.settingsSharpened) != true {
-                problem("The meeting did not start: \(error.localizedDescription)")
-            }
+            // The sheet says it in its note and keeps its choices (#8759).
             return nil
         }
     }

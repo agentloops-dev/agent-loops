@@ -6,8 +6,8 @@ import SwiftUI
 /// session, closes, and leaves the main window where it was. The new session shows in the
 /// sidebar, as every new one does; nothing goes to it.
 ///
-/// The form is New Session's own: the Project and On menus over the chat's `PromptBar`, with
-/// its pills, in the mode it is in for a new chat. As in a folder's own window (#1089) there is
+/// The form is New Session's own: the chat's `PromptBar`, with its pills, in the mode it is in
+/// for a new chat. As in a folder's own window (#1089) there is
 /// one draft, and it follows the window in front: this window takes it while it is in front,
 /// and the main window takes it back when it comes to the front.
 enum BackgroundStartScene {
@@ -24,17 +24,6 @@ extension EnvironmentValues {
 }
 
 extension AppModel {
-    /// The folder ⇧⌘N starts in at first: the open session's, else the selected one, else the first.
-    var backgroundStartDefaultFolder: FolderKey? {
-        let live = foldersInListOrder.map(\.key)
-        if let agent = selectedAgent {
-            let key = FolderKey(host: agent.host, folder: agent.folderPath)
-            if live.contains(key) { return key }
-        }
-        if let key = selectedFolderKey, live.contains(key) { return key }
-        return live.first
-    }
-
     /// The project window in front, else none (#8757): the one last in front, while it is open.
     var frontProjectWindow: ProjectWindowKey? {
         guard let key = lastProjectWindow, projectWindows[key] != nil else { return nil }
@@ -52,7 +41,7 @@ extension AppModel {
 
 /// Return starts the session. Escape or the close button closes the window and keeps the prompt.
 ///
-/// With `settings-sharpened` on (#8757, the #8589 wireframes, section 9) it is the front
+/// It is the front (#8757, the #8589 wireframes, section 9)
 /// project's: the subtitle is the project, there is no project or machine menu, and the folder
 /// pill (Start in, #8746) picks among that project's folders and machines. A project with no
 /// folder has Add Folder…; a machine with no agent runtime has Check Again. The foot says what
@@ -70,8 +59,7 @@ struct BackgroundStartWindow: View {
     @State private var checkingAgain = false
 
     private var summary: DaemonAPI.FolderSummary? { model.liveFolders.first { $0.key == key } }
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
-    private var project: ProjectWindowKey? { sharpened ? model.backgroundStartProject : nil }
+    private var project: ProjectWindowKey? { model.backgroundStartProject }
     /// The project's folders on every machine, the main one first.
     private var projectFolders: [FolderKey] { project.map { model.folders(of: $0) } ?? [] }
     private var projectName: String {
@@ -79,24 +67,18 @@ struct BackgroundStartWindow: View {
     }
 
     var body: some View {
-        Group {
-            if sharpened {
-                approved
-            } else {
-                classic
-            }
-        }
+        approved
         .paperGround()
         .navigationTitle(BackgroundStartScene.title)
         .environment(requests)
         .environment(\.windowFolder, key)
         .environment(\.startsInBackground, true)
         .onAppear {
-            if sharpened, model.backgroundStartProject == nil || !isOpen(model.backgroundStartProject) {
+            if model.backgroundStartProject == nil || !isOpen(model.backgroundStartProject) {
                 model.backgroundStartProject = model.frontProjectWindow
             }
             // ⇧⌘N with no project window is off (#8757): the global shortcut too.
-            if sharpened, model.backgroundStartProject == nil {
+            if model.backgroundStartProject == nil {
                 close()
                 return
             }
@@ -129,25 +111,6 @@ struct BackgroundStartWindow: View {
         })
         .onDisappear { leave() }
         .onExitCommand { close() }
-    }
-
-    /// Before the approved design: the Project and On menus over the prompt bar.
-    private var classic: some View {
-        VStack(spacing: 6) {
-            if let summary {
-                OfflineStrip(host: summary.host)
-                FolderGuardedChanges(folder: summary.key)
-                NewSessionHeading(summary: summary) { model.backgroundStartKey = $0 }
-                KeptStarts(folder: summary.key)
-                PromptBar(folderIsFixed: true)
-                    .padding(.top, 10)
-            } else {
-                EmptyState.noFolder
-            }
-        }
-        .padding(.top, 18)
-        .frame(width: 680)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: The approved window (#8757)
@@ -264,16 +227,11 @@ struct BackgroundStartWindow: View {
         .padding(.vertical, Paper.Space.m)
     }
 
-    /// The folder it starts in: with the flag on, one of the front project's (#8757); else the
-    /// open session's, as before.
+    /// The folder it starts in: one of the front project's (#8757).
     private func pickFolder() {
-        if sharpened {
-            let front = model.backgroundStartProject.flatMap { model.projectWindows[$0] }.map { model.newSessionFolder(in: $0) }
-            let chosen = BackgroundStart.folder(kept: key, front: front, folders: projectFolders)
-            if chosen != key { model.backgroundStartKey = chosen }
-        } else if key == nil || summary == nil {
-            model.backgroundStartKey = model.backgroundStartDefaultFolder
-        }
+        let front = model.backgroundStartProject.flatMap { model.projectWindows[$0] }.map { model.newSessionFolder(in: $0) }
+        let chosen = BackgroundStart.folder(kept: key, front: front, folders: projectFolders)
+        if chosen != key { model.backgroundStartKey = chosen }
     }
 
     private func isOpen(_ project: ProjectWindowKey?) -> Bool {

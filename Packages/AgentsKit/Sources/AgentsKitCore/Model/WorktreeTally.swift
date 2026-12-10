@@ -69,7 +69,7 @@ public struct WorktreeTally: Hashable, Sendable {
     public static let cleanUpPrompt = "Remove worktrees and delete branches for any work that has been merged to the default branch."
 }
 
-/// Worktrees on the machine page of a project's window (#8756, behind `settings-sharpened`):
+/// Worktrees on the machine page of a project's window (#8756):
 /// only this project's folders are listed; other projects' worktrees are a count, because
 /// they show in their own windows (#8589, section 8).
 public struct ProjectWorktrees: Hashable, Sendable {
