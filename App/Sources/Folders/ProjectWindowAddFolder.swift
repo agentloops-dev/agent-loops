@@ -5,7 +5,24 @@ import SwiftUI
 extension View {
     /// File ▸ Add Folder… in a project's window (#8736): see `AddsFolderToProject`.
     func addsFolderToProject(_ window: FolderWindowState) -> some View {
-        modifier(AddsFolderToProject(window: window))
+        modifier(AddsFolderToProject(project: window.project, requests: window.requests,
+                                     fallbackName: window.key.folder.lastPathComponent) { [window] in
+            window.pick = .folder($0)
+        })
+    }
+}
+
+/// Add Folder… in New Session in Background's window (#8757): into the window's project, as
+/// in the project's own window; the new folder is where the session starts.
+struct AddsFolderToBackgroundProject: ViewModifier {
+    let project: ProjectWindowKey?
+    let requests: WindowRequests
+    let name: String
+    let picked: @MainActor (FolderKey) -> Void
+
+    func body(content: Content) -> some View {
+        content.modifier(AddsFolderToProject(project: project, requests: requests,
+                                             fallbackName: name.isEmpty ? "this project" : name, picked: picked))
     }
 }
 
@@ -16,7 +33,13 @@ extension View {
 /// window, and the main one, keep the panel with its Project picker (#2671).
 private struct AddsFolderToProject: ViewModifier {
     @Environment(AppModel.self) private var model
-    let window: FolderWindowState
+    /// The window's project; nil adds nothing.
+    let project: ProjectWindowKey?
+    let requests: WindowRequests
+    /// What the warning calls the project when no name is known: its main folder's.
+    let fallbackName: String
+    /// The folder added: the window's new session starts in it.
+    let picked: @MainActor (FolderKey) -> Void
     /// A folder from another project, waiting on the warning's answer.
     @State private var moving: Moving?
 
@@ -31,9 +54,9 @@ private struct AddsFolderToProject: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: window.requests.folderSheet) { _, sheet in
-                guard let project = window.project, case .chooseFolder(let host)? = sheet, model.isOnThisMac(host) else { return }
-                window.requests.folderSheet = nil
+            .onChange(of: requests.folderSheet) { _, sheet in
+                guard let project, case .chooseFolder(let host)? = sheet, model.isOnThisMac(host) else { return }
+                requests.folderSheet = nil
                 Task { await choose(into: project) }
             }
             .heldAlert({ ProjectWindowAddFolder.warningTitle(folder: $0.folder.lastPathComponent) },
@@ -89,13 +112,13 @@ private struct AddsFolderToProject: ViewModifier {
         let key = known ?? model.liveFolders.first {
             model.isOnThisMac($0.key.host) && Folder.standardize($0.key.folder) == folder
         }?.key
-        if let key { window.pick = .folder(key) }
+        if let key { picked(key) }
     }
 
     /// This window's project, as its title names it: with no name known, its main folder's.
     private var here: String {
-        if case .project(let id)? = window.project, let name = model.projectNames.name(of: id) { return name }
-        return window.key.folder.lastPathComponent
+        if case .project(let id)? = project, let name = model.projectNames.name(of: id) { return name }
+        return fallbackName
     }
 
     /// A project's name, or "another project" when it is not known.

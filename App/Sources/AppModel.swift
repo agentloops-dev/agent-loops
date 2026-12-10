@@ -1052,6 +1052,9 @@ final class AppModel {
     var popouts: [UUID: PoppedChat] = [:]
     /// The folder New Session in Background (#5798) starts in, kept between openings.
     var backgroundStartKey: FolderKey?
+    /// The project New Session in Background starts in, with `settings-sharpened` on (#8757): the
+    /// front project's window when it opened. Its folder pill picks only this project's folders.
+    var backgroundStartProject: ProjectWindowKey?
     /// The draft is the background window's while it is in front (#5798): a start from it
     /// opens nothing, and `startedInBackground` closes the window.
     var composingInBackground = false
