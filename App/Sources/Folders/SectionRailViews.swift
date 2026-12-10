@@ -34,7 +34,11 @@ struct SectionRailView: View {
         ScrollView(.vertical) {
             VStack(spacing: Paper.Space.xs) {
                 ForEach(SectionRail.Section.allCases, id: \.self) { section in
-                    SectionRailItem(section: section, isChosen: window.section == section, badge: badges[section]) {
+                    let badge = badges[section]
+                    SectionRailItem(title: section.rawValue, icon: section.railIcon, isChosen: window.section == section,
+                                    badge: badge, keys: MenuKeys.section(section).glyphs,
+                                    label: SectionRail.label(of: section, badge: badge),
+                                    position: SectionRail.position(of: section)) {
                         press(section)
                     }
                 }
@@ -82,19 +86,26 @@ extension SectionRailView {
     }
 }
 
-/// One item of the rail: an icon of 20 and a one-word label in `fine`, and its badge (#8565)
-/// at the icon's top right.
-private struct SectionRailItem: View {
-    let section: SectionRail.Section
+/// One item of a rail: an icon of 20 and a one-word label in `fine`, and its badge (#8565)
+/// at the icon's top right. A project's window's rail and Welcome's (#9092) draw it.
+struct SectionRailItem: View {
+    let title: String
+    let icon: String
     let isChosen: Bool
     let badge: SectionRail.Badge?
+    /// Its key's glyphs, for the help tag: "⌘1".
+    let keys: String
+    /// What VoiceOver says: "Sessions, 2 need you".
+    let label: String
+    /// What VoiceOver says after it: "tab 1 of 8".
+    let position: String
     let press: () -> Void
     @Environment(\.appearsActive) private var appearsActive
     @State private var hovering = false
 
     var body: some View {
         VStack(spacing: 2) {
-            Image(icon: section.railIcon)
+            Image(icon: icon)
                 .glyph(size: 20)
                 .overlay(alignment: .topTrailing) {
                     if let badge {
@@ -106,7 +117,7 @@ private struct SectionRailItem: View {
                 }
                 .animation(Paper.Motion.quick, value: badge)
             // Wider than the item, never wider than the rail: "Connectors" scales a little (#8909).
-            Text(section.rawValue)
+            Text(title)
                 .appText(.fine)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -131,12 +142,11 @@ private struct SectionRailItem: View {
         .onHover { hovering = $0 }
         .animation(Paper.Motion.quick, value: hovering)
         // With its key (#8740): "Sessions: 2 need you (⌘1)".
-        .help((badge.map { "\(section.rawValue): \($0.words)" } ?? section.rawValue)
-              + " (\(MenuKeys.section(section).glyphs))")
+        .help((badge.map { "\(title): \($0.words)" } ?? title) + " (\(keys))")
         // One element, so the label is not stacked on its Text's (stacked labels crash AppKit).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(SectionRail.label(of: section, badge: badge))
-        .accessibilityValue(SectionRail.position(of: section))
+        .accessibilityLabel(label)
+        .accessibilityValue(position)
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { press() }
     }
@@ -202,7 +212,7 @@ struct SectionListTop: View {
             Spacer(minLength: 0)
             if window.section == .machines {
                 PaperIconButton("Add a machine", icon: "plus") {
-                    model.settingsPaneAsked = model.addMachinePane
+                    model.settingsPaneAsked = .yourMachines
                     openSettings()
                 }
             } else {

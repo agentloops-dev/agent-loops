@@ -119,27 +119,6 @@ struct MacSettingsView: View {
     }
 }
 
-/// Settings ▸ Appearance: the theme, kept on this Mac only. Voice mode has its own pane. Show
-/// Thoughts (#1725) is in the View menu, next to the chat (#2383).
-/// The Dock icon always shows the agents' mood (#2156).
-struct AppearanceSettingsView: View {
-    @AppStorage(Appearance.defaultsKey, store: WindowDefaults.store) private var appearance = Appearance.system
-
-    var body: some View {
-        Section {
-            Picker("Appearance", selection: $appearance) {
-                ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-        } footer: {
-            Text("System follows your Mac, and changes with it.")
-                .appText(.fine)
-                .foregroundStyle(.secondary)
-        }
-        .paperListRow()
-    }
-}
-
 /// Settings ▸ Appearance on the approved design (#8751): one `PaperSettingsSection` with the
 /// theme as a segmented row. It applies at once.
 struct AppearancePaperSettings: View {

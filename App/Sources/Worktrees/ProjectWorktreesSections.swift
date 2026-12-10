@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// Worktrees on the machine page of a project's window (#8756, epic #8750, the #8589
-/// wireframes, section 8), behind `settings-sharpened`: only this project's folders, a card
+/// wireframes, section 8): only this project's folders, a card
 /// each with Clean Up…, and the other projects' worktrees as a count, because they show in
 /// their own windows (there are no cross-project features, #8556). States: first load,
 /// empty, failed (the list it had stays) and the Remove alert, whose Return is Cancel.

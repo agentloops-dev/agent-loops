@@ -38,9 +38,6 @@ private struct MeetingDetails: View {
     /// Why the last read failed (#8759): a banner over what was read before, which stays.
     private var readFailure: String? { desk.readFailures[meeting.id] }
 
-    /// One project's window (#8759).
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
-
     /// Nothing heard yet (#8759): a meeting that has not ended, with no line, note or item.
     private var nothingHeard: Bool {
         current.state != .ended && current.lastSeq == 0 && items.isEmpty
@@ -48,7 +45,7 @@ private struct MeetingDetails: View {
     }
 
     var body: some View {
-        if sharpened && nothingHeard && readFailure == nil {
+        if nothingHeard && readFailure == nil {
             ContentUnavailableView(MeetingLines.nothingHeardTitle, icon: "waveform",
                                    description: Text(MeetingLines.nothingHeardLine))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,7 +58,7 @@ private struct MeetingDetails: View {
     private var details: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if sharpened, let readFailure {
+                if let readFailure {
                     // The read failed; what was read before stays under it (#8759, #8585).
                     PaneBanner(tone: .failure, announcement: MeetingLines.readFailed) {
                         PaneBannerWords(line: MeetingLines.readFailed, detail: readFailure)

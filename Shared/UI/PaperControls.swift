@@ -15,6 +15,7 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     /// not get the system's greying.
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.paperInteraction) private var interaction
+    @Environment(\.paperBusy) private var busy
 
     func makeBody(configuration: Configuration) -> some View {
         if PaperSharpened.isOn {
@@ -29,7 +30,8 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
                 .overlay(outline.paperButtonEdge(Paper.rule, lineWidth: 1))
                 .contentShape(outline)
                 .paperTapTarget()
-                .opacity(isEnabled ? 1 : 0.4)
+                // A busy button is off (#9143) but not dimmed: it is working, not unusable.
+                .opacity(isEnabled || busy?.isOn == true ? 1 : 0.4)
         }
     }
 }
@@ -58,11 +60,12 @@ struct PaperBusy: Equatable, Sendable {
 
 extension View {
     /// A paper button that can be busy (#8720): while `isOn`, it shows a spinner and `verb`
-    /// and takes no clicks; its width stays. Make the place's other buttons off yourself.
+    /// and is off, so it takes no click and no key (a default button's Return, #9143); it is
+    /// not dimmed, and its width stays. Make the place's other buttons off yourself.
     /// Only the sharpened look draws it; today's look shows the words as they are.
     func paperBusy(_ isOn: Bool, verb: String) -> some View {
         environment(\.paperBusy, PaperBusy(isOn: isOn, verb: verb))
-            .allowsHitTesting(!isOn)
+            .disabled(isOn)
     }
 }
 
@@ -117,6 +120,9 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
             .onHover { hovering = $0 }
             .animation(Paper.Motion.quick, value: isHovered)
             .opacity(isEnabled || isBusy ? 1 : 0.4)
+            // A busy button is off (`paperBusy`, #9143), but draws as on: the system greys
+            // `accentColor` in an off place, and the button is working, not unusable.
+            .environment(\.isEnabled, isEnabled || isBusy)
     }
 
     /// The label, or while busy the spinner and the verb over it; both are always laid out,
@@ -226,6 +232,7 @@ struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
     var sharpenedRadius: CGFloat = Paper.Radius.control
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.paperInteraction) private var interaction
+    @Environment(\.paperBusy) private var busy
 
     func makeBody(configuration: Configuration) -> some View {
         if PaperSharpened.isOn {
@@ -247,7 +254,7 @@ struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
             .padding(.vertical, 5)
             .background(configuration.isPressed || interaction == .pressed ? Paper.wash : Paper.raised, in: outline)
             .overlay(outline.paperButtonEdge(Paper.accent, lineWidth: 1.5))
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled || busy?.isOn == true ? 1 : 0.4)
             .contentShape(outline)
             .paperTapTarget()
     }

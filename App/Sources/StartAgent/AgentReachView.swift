@@ -15,25 +15,12 @@ struct AgentReachView: View {
     var projectFolders: [URL] = []
     /// The session's machine, beside each folder: "This Mac", "build-01".
     var machine = ""
-    /// The approved sheet (#8757, the #8589 wireframes, section 9), with `settings-sharpened` on.
-    var sharpened = false
-
     @State private var serverName = ""
     @State private var serverCommand = ""
 
-    var body: some View {
-        if sharpened {
-            approved
-        } else {
-            classic
-        }
-    }
-
-    // MARK: The approved sheet (#8757)
-
-    /// A regular sheet of 520: the folders it reaches on one card, Add Folder… with the
+    /// The approved sheet (#8757, the #8589 wireframes, section 9): a regular sheet of 520: the folders it reaches on one card, Add Folder… with the
     /// project's other folders first, then its connectors with the line that adds one.
-    private var approved: some View {
+    var body: some View {
         PaperSheet(title: ReachWords.title) {
             Text(ReachWords.subtitle)
                 .appText(.supporting)
@@ -132,84 +119,6 @@ struct AgentReachView: View {
                 .buttonStyle(.paper)
                 .disabled(serverName.isEmpty || serverCommand.isEmpty)
         }
-    }
-
-    // MARK: Before the approved design
-
-    private var classic: some View {
-        PaperSheet(title: "Folders and connectors") {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Folders").appText(.reading).fontWeight(.semibold)
-                if let cwd {
-                    Label(cwd.lastPathComponent, icon: "folder")
-                        .appText(.reading)
-                        .foregroundStyle(.secondary)
-                        .help(cwd.path(percentEncoded: false))
-                }
-                ForEach(folders, id: \.self) { folder in
-                    HStack {
-                        Label(folder.lastPathComponent, icon: "folder")
-                            .appText(.reading)
-                            .help(folder.path(percentEncoded: false))
-                        Spacer()
-                        Button {
-                            folders.removeAll { $0 == folder }
-                        } label: {
-                            Image(icon: "xmark")
-                        }
-                        .paperIconButton()
-                        .foregroundStyle(.secondary)
-                        .help("Remove \(folder.lastPathComponent)")
-                        .accessibilityLabel("Remove \(folder.lastPathComponent)")
-                    }
-                }
-                Button("Add a folder", action: addFolder)
-                    .buttonStyle(.paper)
-                    .appText(.fine)
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Connectors").appText(.reading).fontWeight(.semibold)
-                ForEach(servers) { server in
-                    HStack {
-                        Text(server.name).appText(.reading)
-                        Spacer()
-                        Button {
-                            servers.removeAll { $0.id == server.id }
-                        } label: {
-                            Image(icon: "xmark")
-                        }
-                        .paperIconButton()
-                        .foregroundStyle(.secondary)
-                        .help("Remove \(server.name)")
-                        .accessibilityLabel("Remove \(server.name)")
-                    }
-                }
-                HStack(spacing: 8) {
-                    TextField("Name", text: $serverName)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 120)
-                    TextField("Command, as you would type it", text: $serverCommand)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Add", action: addServer)
-                        .buttonStyle(.paper)
-                        .disabled(serverName.isEmpty || serverCommand.isEmpty)
-                }
-                Text("A connector that will not start is reported against the agent and does not stop it.")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-            }
-
-        } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-            Button("Done") { dismiss() }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-        }
-        .frame(width: Paper.SheetWidth.regular)
     }
 
     private func addFolder() {

@@ -1,7 +1,7 @@
 import Foundation
 
-/// New Session in Background (⇧⌘N) and Reach for one project (#8757, behind
-/// `settings-sharpened`; the #8589 wireframes, section 9). The window starts a session in the
+/// New Session in Background (⇧⌘N) and Reach for one project (#8757; the #8589
+/// wireframes, section 9). The window starts a session in the
 /// front project: its subtitle is the project, and the folder pill (Start in, #8746) is the one
 /// picker for that project's folders and machines. There is no project picker.
 public enum BackgroundStart {

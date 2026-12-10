@@ -14,8 +14,7 @@ struct AddSkillSheet: View {
     /// The window's folder, for "this project" (#8759).
     @Environment(\.windowFolder) private var windowFolder
 
-    /// Where Add puts a skill: where the sheet was opened, or, with `settings-sharpened` on, the
-    /// project or You as Add to says (#8759).
+    /// Where Add puts a skill: the project or You, as Add to says (#8759).
     @State private var destination: DaemonAPI.SkillDestination
     /// The runtimes the reach dots are drawn for.
     let runtimes: [DaemonAPI.RuntimeName]
@@ -37,9 +36,6 @@ struct AddSkillSheet: View {
     @State private var searching = false
     /// The folder "this project" writes to (#8759).
     @State private var project: CatalogProject?
-
-    /// One project's Catalog (#8759).
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     @State private var query = ""
     @State private var results: [DaemonAPI.CatalogResult] = []
@@ -67,7 +63,7 @@ struct AddSkillSheet: View {
                     Task { await loadMarketplaces() }
                 })
             } else if let preview {
-                SkillPreviewView(preview: preview, addTo: destination, folderName: folderName, runtimes: runtimes,
+                SkillPreviewView(preview: preview, addTo: destination, runtimes: runtimes,
                                  back: { self.preview = nil },
                                  added: { skill in
                                      self.added.insert(skill.name)
@@ -97,45 +93,32 @@ struct AddSkillSheet: View {
 
     private var searchPane: some View {
         PaperSheet(title: "Add a skill") {
-            if !sharpened {
-                HStack(spacing: 10) {
-                    MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
-                    Text(folderName.map { "Adds to \($0)" } ?? "Adds to ~/.agents").appText(.fine).foregroundStyle(.secondary)
-                }
-            }
             HStack(spacing: Paper.Space.s) {
                 TextField("Search \(marketplace?.name ?? "skills")", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Search skills")
-                if sharpened {
-                    MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
-                }
+                MarketplaceMenu(marketplaces: marketplaces, chosen: $chosen, manage: { managing = true })
             }
-            if sharpened, let state = searchState {
+            if let state = searchState {
                 CatalogSearchState(kind: .skill, state: state, tryAgain: { Task { await search(query) } })
             } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    if marketplace == nil && !marketplaces.isEmpty {
-                        Text("Every skills marketplace is off. Manage Marketplaces… in the menu turns one on.")
-                            .appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
-                    } else if let searchError {
-                        CatalogProblemView(error: searchError, retry: { Task { await search(query) } })
-                    } else if let previewError {
-                        CatalogProblemView(error: previewError, retry: nil, refused: refused)
-                    } else if results.isEmpty && searched {
-                        Text("No skills match.").appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        if marketplace == nil && !marketplaces.isEmpty {
+                            Text("Every skills marketplace is off. Manage Marketplaces… in the menu turns one on.")
+                                .appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
+                        } else if let searchError {
+                            CatalogProblemView(error: searchError, retry: { Task { await search(query) } })
+                        } else if let previewError {
+                            CatalogProblemView(error: previewError, retry: nil, refused: refused)
+                        } else if results.isEmpty && searched {
+                            Text("No skills match.").appText(.fine).foregroundStyle(.secondary).padding(.top, 8)
+                        }
+                        ForEach(results) { result in resultRow(result) }
                     }
-                    ForEach(results) { result in resultRow(result) }
                 }
             }
-            }
-            if sharpened {
-                CatalogAddTo(kind: .skill, project: project, destination: $destination)
-            } else {
-                Text("From \(marketplace?.host ?? "no marketplace"). Choose one to see what is in it before adding.")
-                    .appText(.fine).foregroundStyle(.secondary)
-            }
+            CatalogAddTo(kind: .skill, project: project, destination: $destination)
         } actions: {
             Button("Cancel") { dismiss() }.buttonStyle(.paper).keyboardShortcut(.cancelAction)
         }
@@ -230,12 +213,6 @@ struct AddSkillSheet: View {
     }
 
     // MARK: Words
-
-    /// The folder's name when the sheet adds to a folder.
-    private var folderName: String? {
-        guard case .folder(let folder) = destination else { return nil }
-        return model.liveFolders.first { $0.folder.folder.path == folder }?.name ?? URL(filePath: folder).lastPathComponent
-    }
 
     /// 32978 → "33k", 9188 → "9.2k", 951 → "951", as frame B has them.
     static func count(_ n: Int) -> String {

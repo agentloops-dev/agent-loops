@@ -1,19 +1,19 @@
 import AgentsKitCore
 import SwiftUI
 
-// Project Settings (⌥⌘,) on the approved design (#8753, epic #8750; the #8585 spec, section 7),
-// behind the `settings-sharpened` flag: a settings sheet of 820 on the project's own window. A
+// Project Settings (⌥⌘,) on the approved design (#8753, epic #8750; the #8585 spec, section 7):
+// a settings sheet of 820 on the project's own window. A
 // rail of 200 with the project's panes, then "Agent configuration" and its pages, as
 // `PaperGroupHeader` + `PaperRow` with the grey selection, as App Settings has it (#8751). The
 // pane's head says "shop · General" with the chip "shop only"; the foot has Done.
 
 extension ProjectSettingsSheet {
-    /// The rail's width with the flag on (#8585: "Rail (200)").
+    /// The rail's width (#8585: "Rail (200)").
     static let sharpenedRail: CGFloat = 200
 }
 
 extension ProjectSettingsPane {
-    /// The Agent configuration pages the rail lists with the flag on, in the spec's order.
+    /// The Agent configuration pages the rail lists, in the spec's order.
     /// Overview and Other files stay reachable from the pages themselves.
     static let agentPages: [ProjectSettingsPane] = [.instructions, .skills, .personas, .workflows, .mcp, .plugins]
 
@@ -43,7 +43,7 @@ enum ProjectSettingsSharpenedWords {
     static func only(_ project: String) -> String { "\(project) only" }
 }
 
-/// Project Settings' rail with the flag on: the project's panes, then the Agent configuration
+/// Project Settings' rail: the project's panes, then the Agent configuration
 /// group and its pages. A List, so ↑ and ↓ move through the rows.
 struct ProjectSettingsSharpenedRail: View {
     let panes: [ProjectSettingsPane]
@@ -101,7 +101,7 @@ struct ProjectSettingsSharpenedRail: View {
     }
 }
 
-/// The top of Project Settings' pane with the flag on: "shop · General" and the chip "shop only"
+/// The top of Project Settings' pane: "shop · General" and the chip "shop only"
 /// in the accent.
 struct ProjectSettingsSharpenedHead: View {
     let project: String

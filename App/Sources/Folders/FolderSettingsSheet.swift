@@ -33,177 +33,22 @@ struct FolderSettingsAsk: Hashable {
 }
 
 /// One folder's settings, as a sheet over the window (#3280): the path, the machine and the
-/// project it is in, its disk space lines and what in its `.agents` is not committed. Smaller than Project Settings,
-/// with the same rail and Done, and a way to the project's.
+/// project it is in, its disk space lines and what in its `.agents` is not committed. On the
+/// approved design (#8754): its own rail, head and foot. The wide sheet (640); from Project
+/// Settings it takes that sheet's place and size.
 struct FolderSettingsSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(WindowRequests.self) private var requests
     @Binding var ask: FolderSettingsAsk?
 
     static let size = CGSize(width: Paper.SheetWidth.wide, height: 460)
 
     private var summary: DaemonAPI.FolderSummary? { ask.flatMap { model.work.folder($0.folder) } }
-    private var chosen: FolderSettingsPane { ask?.pane ?? .general }
-
-    /// A folder's worktrees are on its machine's page (#3627), not here.
-    private var panes: [FolderSettingsPane] { FolderSettingsPane.allCases }
 
     var body: some View {
-        if model.flags.isOn(.settingsSharpened) {
-            // The approved design (#8754): its own rail, head and foot.
-            // The wide sheet (640); from Project Settings it takes that sheet's place and size.
-            FolderSettingsSharpened(ask: $ask, summary: summary)
-                .frame(minWidth: Self.size.width, idealWidth: Self.size.width, maxWidth: .infinity,
-                       minHeight: Self.size.height, idealHeight: Self.size.height, maxHeight: .infinity)
-                .presentationSizing(.fitted)
-        } else {
-            classic
-        }
-    }
-
-    private var classic: some View {
-        PaperSheet(title: "Folder settings") {
-            HStack(spacing: 0) {
-                rail
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let summary {
-                            switch chosen {
-                            case .general: FolderGeneralPane(summary: summary)
-                            case .diskSpace: FolderDiskSpacePane(summary: summary)
-                            case .notCommitted: FolderNotCommittedPane(summary: summary)
-                            }
-                        } else {
-                            Text("This folder is not here any more.").foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(24)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        } actions: {
-            Button(ProjectSettingsWords.menuItem) { openProjectSettings() }
-                .buttonStyle(.paper)
-                .disabled(summary == nil)
-            Button("Done") { ask = nil }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-        }
-        .frame(minWidth: Self.size.width, idealWidth: Self.size.width, maxWidth: .infinity,
-               minHeight: Self.size.height, idealHeight: Self.size.height, maxHeight: .infinity)
-        .presentationSizing(.fitted)
-    }
-
-    /// The project's settings, kept in this folder: the window shows this folder, so Project
-    /// Settings reads and writes its `.agents`.
-    private func openProjectSettings() {
-        guard let summary else { return }
-        if model.selectedFolderKey != summary.key { model.showFolder(summary.key) }
-        requests.projectSettings = .general
-        ask = nil
-    }
-
-    private var rail: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(summary?.name ?? ProjectSettingsWords.folderTitle)
-                .appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
-            ForEach(panes) { each in
-                RailButton(lit: chosen == each, label: each.title, selected: chosen == each,
-                           action: { ask?.pane = each }) {
-                    HStack(spacing: 8) {
-                        Image(icon: each.symbol)
-                            .frame(width: 20)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Text(each.title).lineLimit(1)
-                        Spacer()
-                    }
-                }
-            }
-            Spacer()
-        }
-        .padding(12)
-        .frame(width: 200)
-        .frame(maxHeight: .infinity)
-        .background(Paper.sidebar)
-    }
-}
-
-/// The folder itself: where it is, on which machine, the project it is in, and what it has
-/// cost.
-private struct FolderGeneralPane: View {
-    @Environment(AppModel.self) private var model
-    let summary: DaemonAPI.FolderSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsPaneTitle(title: FolderSettingsPane.general.title)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                settingsRow("Folder") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(FolderPlace.path(summary.folder.folder, on: summary.host))
-                            .textSelection(.enabled)
-                            .help(summary.folder.folder.path)
-                        if !summary.exists {
-                            Label("Folder is missing", icon: "exclamationmark.triangle")
-                                .appText(.fine)
-                                .tinted(.failure)
-                        } else if summary.host == .mac {
-                            Button("Show in Finder") {
-                                model.reveal(summary.folder.folder, on: summary.host)
-                            }
-                            .buttonStyle(.paper)
-                            .appText(.fine)
-                        }
-                    }
-                }
-                settingsRow("Machine") { Text(model.hosts.label(summary.host)) }
-                // What people work on, across machines (#2317).
-                settingsRow(ProjectWords.title) {
-                    ProjectPicker(control: model.controlRequests, summary: summary) { id in
-                        await model.setProject(id, for: summary.key)
-                    }
-                }
-                settingsRow(HelperLimitWords.helpers) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(HelperLimitWords.helpersNow(summary)).monospacedDigit()
-                        settingsNote(HelperLimitWords.source(summary))
-                    }
-                }
-                settingsRow("Spent") { spent }
-            }
-            .appText(.supporting)
-            Divider().padding(.vertical, 20)
-            Button("Archive Folder") {
-                Task { await model.archiveFolder(summary.key) }
-            }
-            .buttonStyle(.paper)
-            .disabled(model.hosts.isOffline(summary.host))
-            .help("Put this folder away. Its sessions are kept; unarchive it from Archived in the sidebar.")
-        }
-    }
-
-    /// What this folder has cost, in words that say how sure the figure is.
-    ///
-    /// `Cost.total(of:)` returns nil when nothing has been spent, and a zero would be a
-    /// claim the app has not made, so nothing priced says so instead.
-    private var spent: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let total = Cost.total(of: summary.costToDate) {
-                Text("\(total) since it was added")
-            } else {
-                Text("Nothing priced yet").foregroundStyle(.secondary)
-            }
-            if summary.unmeasuredAgents > 0 {
-                let sessions = summary.unmeasuredAgents == 1 ? "1 session" : "\(summary.unmeasuredAgents) sessions"
-                settingsNote("\(sessions) ran on a runtime that reports no price, so this is a minimum.")
-            }
-        }
+        FolderSettingsSharpened(ask: $ask, summary: summary)
+            .frame(minWidth: Self.size.width, idealWidth: Self.size.width, maxWidth: .infinity,
+                   minHeight: Self.size.height, idealHeight: Self.size.height, maxHeight: .infinity)
+            .presentationSizing(.fitted)
     }
 }
 
@@ -211,41 +56,16 @@ private struct FolderGeneralPane: View {
 struct FolderDiskSpacePane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
-    /// The approved rows, with the `settings-sharpened` flag on (#8754).
-    var sharpened = false
-
-    @ViewBuilder var body: some View {
-        if sharpened {
-            PaperSettingsSection(FolderSettingsPane.diskSpace.railTitle, note: DiskSpaceWords.note) {
-                PaperSettingsRow("Low disk space") {
-                    diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
-                }
-                PaperSettingsRow("Critical disk space") {
-                    diskLine("Critical disk space", \.criticalPercent,
-                             default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
-                }
+    /// The approved rows (#8754).
+    var body: some View {
+        PaperSettingsSection(FolderSettingsPane.diskSpace.railTitle, note: DiskSpaceWords.note) {
+            PaperSettingsRow("Low disk space") {
+                diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
             }
-        } else {
-            classic
-        }
-    }
-
-    private var classic: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsPaneTitle(title: FolderSettingsPane.diskSpace.title)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                settingsRow("Low disk space") {
-                    diskLine("Low disk space", \.lowPercent, default: DiskThresholds.defaultLowPercent, choices: DiskThresholds.lowChoices)
-                }
-                settingsRow("Critical disk space") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        diskLine("Critical disk space", \.criticalPercent,
-                                 default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
-                        settingsNote(DiskSpaceWords.note)
-                    }
-                }
+            PaperSettingsRow("Critical disk space") {
+                diskLine("Critical disk space", \.criticalPercent,
+                         default: DiskThresholds.defaultCriticalPercent, choices: DiskThresholds.criticalChoices)
             }
-            .appText(.supporting)
         }
     }
 
@@ -277,23 +97,17 @@ struct FolderDiskSpacePane: View {
 struct FolderNotCommittedPane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
-    /// The approved look, with the `settings-sharpened` flag on (#8754): the pane's title is the
-    /// sheet's, so only the note is drawn here.
-    var sharpened = false
+    // The approved look (#8754): the pane's title is the sheet's, so only the note is drawn here.
     @State private var reading: DaemonAPI.NotCommittedResponse?
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if sharpened {
-                Text(DiskSpaceWords.notCommittedNote)
-                    .appText(.supporting)
-                    .foregroundStyle(Paper.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, Paper.Space.m)
-            } else {
-                SettingsPaneTitle(title: FolderSettingsPane.notCommitted.title, note: DiskSpaceWords.notCommittedNote)
-            }
+            Text(DiskSpaceWords.notCommittedNote)
+                .appText(.supporting)
+                .foregroundStyle(Paper.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Paper.Space.m)
             if let problem {
                 Text(problem).foregroundStyle(.secondary)
             } else if let reading {
@@ -341,7 +155,7 @@ struct FolderNotCommittedPane: View {
     }
 }
 
-/// Words that both looks of Folder Settings say.
+/// Words Folder Settings says.
 enum DiskSpaceWords {
     static let note = "When free space on the disk holding this folder or its worktrees falls below "
         + "these, as a percent of the disk, the machine's row and page say so and "

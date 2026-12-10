@@ -1,7 +1,7 @@
 import Foundation
 
 /// The words of Folder Settings (⌃⌥⌘,) on the approved design (#8754, epic #8750; the #8585
-/// spec, section 7), behind the `settings-sharpened` flag: the title, the General rows, the
+/// spec, section 7): the title, the General rows, the
 /// banners of an offline machine and a missing folder, and Move….
 public enum FolderSettingsWords {
     /// The sheet's title: the folder first, so a person with several folders knows which one

@@ -8,9 +8,6 @@ import SwiftUI
 /// (#3398, #3496).
 struct ControlProvidersPage: View {
     let control: ControlSettingsModel
-    /// Each provider's warm pools under its card. Off with the `settings-sharpened` flag on,
-    /// where Settings ▸ Machines ▸ Warm pools has them (#8752).
-    var showsPools = true
     @State private var adding = false
     @State private var removing: DaemonAPI.ProviderSummary?
     /// New Machine… (US5, L9; was New Machine…).
@@ -37,10 +34,6 @@ struct ControlProvidersPage: View {
             } else {
                 ForEach(control.providers) { provider in
                     providerCard(provider)
-                    // A provider that makes machines can keep some ready (#5366).
-                    if showsPools, control.poolsHere, provider.capabilities.contains("create") {
-                        WarmPoolsSection(control: control, provider: provider)
-                    }
                 }
                 // Only an admin adds one (#1761).
                 if control.isAdmin {
@@ -55,14 +48,6 @@ struct ControlProvidersPage: View {
         .task { await control.listMachinesAgain() }
         // The machine groups from the control plane's records (#7972), never a live call.
         .task(id: showsGroups) { if showsGroups { await control.machineGroups.load() } }
-        // The warm pools, read again every 30 s while the page is open: their machines set
-        // themselves up and are claimed (#5366). The section says when it last read them.
-        .task {
-            while !Task.isCancelled {
-                await control.loadPools()
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
         .sheet(isPresented: $adding) { AddProviderSheet(control: control).paperSheet() }
         .sheet(item: $editing) { provider in EditProviderSheet(control: control, provider: provider).paperSheet() }
         .sheet(item: $reconnecting) { provider in
