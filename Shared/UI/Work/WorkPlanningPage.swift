@@ -157,6 +157,9 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
             }
             if !rows.items.isEmpty {
                 content(rows.items) { refresh += 1 }
+            } else if reading, !projects.isEmpty {
+                // The first read: the shape of the rows, never a blank page or an empty state (#8767).
+                List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
             } else {
                 ScrollView {
                     if projects.isEmpty {

@@ -285,13 +285,15 @@ private struct WorkListPane: View {
         let lines = [list.problem].compactMap { $0 } + errors + (noMachine && !list.all.isEmpty ? [WorkList.noForgeOnline] : [])
         return VStack(spacing: 0) {
             if !lines.isEmpty {
-                PaneBanner(tone: .failure, WorkLook.couldNotRead(kind), detail: lines.joined(separator: "\n")) {
+                // A failed update keeps the rows, with their age in the banner (#8767).
+                let kept = !list.all.isEmpty
+                WorkUpdateFailedBanner(title: kept ? WorkLook.couldNotUpdate(kind) : WorkLook.couldNotRead(kind), lines: lines,
+                                       read: kept ? list.shownRead : nil) {
                     Button(WorkLook.tryAgain) { list.asked += 1 }
-                    if list.all.isEmpty, let action = connectors(lines) {
+                    if !kept, let action = connectors(lines) {
                         Button(action.title, action: action.run)
                     }
                 }
-                .paneBannerInset()
             }
             if noMachine, list.all.isEmpty, lines.isEmpty {
                 WorkEmptyState(symbol: kind.sidebarIcon, title: WorkLook.emptyTitle(kind, state: list.filter.state, filtered: false),
@@ -576,18 +578,29 @@ struct WorkPageBar: View {
     let retry: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            WorkReadLine(state: state, retry: retry)
-            Spacer(minLength: 12)
-            if state != .couldNotRead, state != .loading {
-                if let count { Text(count) }
-                if let read {
-                    if count != nil { Text(verbatim: "·") }
-                    LastUpdateText(read: read)
+        VStack(spacing: 0) {
+            // A failed update with the values kept (#8767): a banner with what failed, their age and Try Again, over
+            // the foot, so every page that has this foot has it; the foot keeps the count and the age.
+            if case .couldNotUpdate(_, let help) = state {
+                WorkUpdateFailedBanner(title: WorkLook.couldNotUpdatePage, lines: help.split(separator: "\n").map(String.init),
+                                       read: read) {
+                    Button(WorkLook.tryAgain, action: retry)
+                }
+                .padding(.bottom, Paper.Space.s)
+            }
+            HStack(spacing: 6) {
+                if case .couldNotUpdate = state {} else { WorkReadLine(state: state, retry: retry) }
+                Spacer(minLength: 12)
+                if state != .couldNotRead, state != .loading {
+                    if let count { Text(count) }
+                    if let read {
+                        if count != nil { Text(verbatim: "·") }
+                        LastUpdateText(read: read)
+                    }
                 }
             }
+            .workFooterBar()
         }
-        .workFooterBar()
     }
 }
 
