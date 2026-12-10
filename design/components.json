@@ -292,9 +292,17 @@
     {
       "name": "Allowance meter",
       "need": "How much of an allowance is used and what is left (#8770): a plan window, a daily limit.",
-      "states": ["normal", "nearly out", "out"],
+      "states": ["normal", "nearly out", "out", "beside"],
       "tier": "mac",
-      "apple": {"symbol": "AllowanceMeter", "file": "Shared/UI/PageFigures.swift", "note": "`AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words."},
+      "apple": {"symbol": "AllowanceMeter", "file": "Shared/UI/PageFigures.swift", "note": "`AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. The name is above its meter, or beside it when the window says it is 860 pt or wider (`windowIsNarrow`, #8775)."},
+      "web": {"note": "Not yet: the port epic of #8769."}
+    },
+    {
+      "name": "Page states",
+      "need": "The states of every page (#8775): Machines, Reports and Status. The first load, a refresh, an offline machine, empty.",
+      "states": ["first load rows", "first load tiles", "first load bars", "updating", "offline machine", "empty"],
+      "tier": "mac",
+      "apple": {"symbol": "PageFirstLoad", "file": "Shared/UI/PageStates.swift", "note": "`PageFirstLoad(.rows | .tiles(n) | .bars, reading:)`: the shape of what comes, with \"Reading 7 of 12 machines…\". `PageUpdating(machines:)`: the rows or bars stay, \"Updating…\". A failed update is `ChartReadFailureBanner` (Try Again, the last values with their age, no rail badge). `MissingMachinesStrip`: a warning strip, \"Without gpu-01: it is offline. The chart has 3 of 4 machines.\" `PageEmpty`: an icon of 28, a title, one line, at most one action. Words in `PageStateWords` (AgentsKitCore)."},
       "web": {"note": "Not yet: the port epic of #8769."}
     }
   ],

@@ -42,13 +42,30 @@ struct StatTile: View {
     }
 }
 
-/// Stat tiles in one line, or 2 across under 860 pt (`StatTileWords.narrowWidth`). Each
-/// tile in a line has the same width and the line's height.
-struct StatTileGrid: Layout {
+/// Stat tiles in one line, or 2 across in a window under 860 pt (#8775). A window that says
+/// whether it is narrow (`windowIsNarrow`) decides it; else the grid's own width does
+/// (`StatTileWords.narrowWidth`). Each tile in a line has the same width and the line's height.
+struct StatTileGrid<Content: View>: View {
     var spacing: CGFloat = Paper.Space.s
+    @ViewBuilder let content: Content
+    @Environment(\.windowIsNarrow) private var windowIsNarrow
+
+    var body: some View {
+        StatTileLayout(spacing: spacing, narrow: windowIsNarrow) { content }
+    }
+}
+
+/// The grid's layout: `narrow` true is 2 across, false is one line, nil goes by its width.
+struct StatTileLayout: Layout {
+    var spacing: CGFloat = Paper.Space.s
+    var narrow: Bool?
 
     private func columns(_ count: Int, _ width: CGFloat) -> Int {
-        StatTileWords.columns(count: count, width: Double(width))
+        switch narrow {
+        case true?: StatTileWords.columns(count: count, width: 0)
+        case false?: max(count, 1)
+        case nil: StatTileWords.columns(count: count, width: Double(width))
+        }
     }
 
     private func cellWidth(_ columns: Int, _ width: CGFloat) -> CGFloat {
@@ -271,9 +288,35 @@ struct AllowanceMeter: View {
         }
     }
 
+    /// In a wide window (#8775) the name is beside its meter; under 860 pt, or in a window that
+    /// does not say, it is above.
+    @Environment(\.windowIsNarrow) private var windowIsNarrow
+
     var body: some View {
+        Group {
+            if windowIsNarrow == false {
+                HStack(alignment: .center, spacing: Paper.Space.m) {
+                    name.frame(maxWidth: .infinity, alignment: .leading)
+                    meter
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                    name
+                    meter
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.title)
+        .accessibilityValue(words.spoken)
+    }
+
+    private var name: some View {
+        Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
+    }
+
+    private var meter: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
-            Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
             Capsule()
                 .fill(Paper.well)
                 .overlay(alignment: .leading) {
@@ -289,8 +332,5 @@ struct AllowanceMeter: View {
                     .foregroundStyle(words.level == .normal ? Paper.secondary : tint)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(words.title)
-        .accessibilityValue(words.spoken)
     }
 }

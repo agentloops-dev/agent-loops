@@ -820,6 +820,36 @@ extension ComponentGallery {
             GalleryEntry("Allowance meter", "normal", width: 300, height: 90) { meter(0.62, "$19 left of $50") },
             GalleryEntry("Allowance meter", "nearly out", width: 300, height: 90) { meter(0.86, "$7 left of $50") },
             GalleryEntry("Allowance meter", "out", width: 300, height: 90) { meter(1, "None left · resets at 4:00 PM") },
+            GalleryEntry("Allowance meter", "beside", width: 560, height: 70) {
+                meter(0.62, "$19 left of $50").environment(\.windowIsNarrow, false)
+            },
+        ] + pageStates
+    }
+
+    /// The states of every page (#8775): first load, refreshing, an offline machine, empty.
+    @MainActor private static var pageStates: [GalleryEntry] {
+        func padded(_ view: some View) -> some View {
+            view.padding(Paper.Space.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        let name = "Page states"
+        return [
+            GalleryEntry(name, "first load rows", width: 480, height: 300) {
+                padded(PageFirstLoad(.rows, reading: PageStateWords.reading(7, of: 12)))
+            },
+            GalleryEntry(name, "first load tiles", width: 480, height: 230) {
+                padded(PageFirstLoad(.tiles(4), reading: PageStateWords.reading(7, of: 12)).environment(\.windowIsNarrow, true))
+            },
+            GalleryEntry(name, "first load bars", width: 480, height: 220) { padded(PageFirstLoad(.bars)) },
+            GalleryEntry(name, "updating", width: 480, height: 50) { padded(PageUpdating(machines: (7, 12))) },
+            GalleryEntry(name, "offline machine", width: 520, height: 70) {
+                padded(MissingMachinesStrip(offline: ["gpu-01"], total: 4))
+            },
+            GalleryEntry(name, "empty", width: 480, height: 260) {
+                padded(PageEmpty("No machines in shop", icon: "desktopcomputer",
+                                 line: "Add a folder of shop to a machine, and it shows here.") {
+                    Button("Add Machine…") {}
+                })
+            },
         ]
     }
 
