@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -50,7 +49,6 @@ func TestPowerListDuringStartDoesNotCountAStop(t *testing.T) {
 // also after a restart. A start that joins one under way makes none, a start that ends
 // "failed" is still one start, and a start the provider refused is taken back.
 func TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts(t *testing.T) {
-	flaky.UnderLoad(t, "#9063")
 	t.Parallel()
 	h := newHarness(t)
 	id := h.add()
