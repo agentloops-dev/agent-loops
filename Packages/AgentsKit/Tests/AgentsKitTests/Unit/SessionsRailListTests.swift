@@ -3,7 +3,7 @@ import Testing
 @testable import AgentsKitCore
 
 /// The rail's Sessions list (#9131): the sessions that need you (#9214), then pinned, then newest
-/// activity, no groups.
+/// created (#9217), no groups.
 @MainActor
 @Suite("The rail's Sessions list")
 struct SessionsRailListTests {
@@ -22,9 +22,9 @@ struct SessionsRailListTests {
 
     private var keys: [FolderKey] { [FolderKey(host: .mac, folder: api), FolderKey(host: .mac, folder: web)] }
 
-    @Test func pinnedComeFirstThenEveryOtherSessionByLastActivity() {
+    @Test func pinnedComeFirstThenEveryOtherSessionNewestCreatedFirst() {
         let model = AgentsModel()
-        // Started first, but busiest: last activity orders the list, not the start.
+        // Started first, but busiest: the start orders the list, not the last activity (#9217).
         let busy = agent(api, .running, "busy", started: 1, active: 50)
         let quiet = agent(web, .finished, "quiet", started: 2, active: 40)
         let done = agent(api, .finished, "done", started: 3, active: 30)
@@ -41,9 +41,23 @@ struct SessionsRailListTests {
         #expect(list.pinned == [.init(folder: keys[0], ids: [pinB.id, pinA.id]), .init(folder: keys[1], ids: [pinWeb.id])])
         // Across folders, no groups, no pinned session twice, never an archived one.
         #expect(list.waiting.isEmpty)
-        #expect(list.recent == [busy.id, quiet.id, done.id])
+        #expect(list.recent == [done.id, quiet.id, busy.id])
         #expect(list.archived.isEmpty)
         #expect(list.count == 6)
+    }
+
+    @Test func aRowDoesNotMoveWhenItsSessionWritesALine() {
+        let model = AgentsModel()
+        let old = agent(api, .running, "old", started: 1, active: 10)
+        let new = agent(web, .finished, "new", started: 2, active: 20)
+        model.replaceAgents([old, new])
+        #expect(SessionsRailList(keys, in: model).recent == [new.id, old.id])
+
+        // The old session writes a line: its last activity is now the newest, its place the same.
+        var wrote = old
+        wrote.lastActivityAt = t0.addingTimeInterval(99)
+        model.replaceAgents([wrote, new])
+        #expect(SessionsRailList(keys, in: model).recent == [new.id, old.id])
     }
 
     @Test func theSessionsThatNeedYouComeFirstNewestFirstPinnedOrNot() {
