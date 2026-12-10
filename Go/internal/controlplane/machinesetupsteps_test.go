@@ -504,6 +504,51 @@ func TestRetrySelectedSetupStep(t *testing.T) {
 	}
 }
 
+// #9077: a retried step resumes from the host's backoff without another Retry request.
+func TestRetriedSetupStepEndsAfterBackoff(t *testing.T) {
+	t.Parallel()
+	for _, end := range []wire.MachineSetupState{wire.MachineSetupStateDone, wire.MachineSetupStateFailed} {
+		t.Run(string(end), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			st := newStoredSetup(now)
+			id := wire.MachineSetupStepIDRuntimes
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			report := func(state wire.MachineSetupState, attempt int64, due *wire.Date) {
+				t.Helper()
+				_, _, err := st.report(wire.MachineSetupReport{
+					Step: id, State: state, Attempt: &attempt, NextAttemptAt: due,
+				}, now)
+				must(t, err)
+			}
+			report(wire.MachineSetupStateRunning, 1, nil)
+			report(wire.MachineSetupStateFailed, 1, nil)
+			if !st.retry() || deref(st.retryNext()) != id {
+				t.Fatal("Try Again did not queue runtimes")
+			}
+			report(wire.MachineSetupStateRunning, 2, nil)
+			due := wire.DateOf(now.Add(time.Minute))
+			report(wire.MachineSetupStateWaiting, 2, &due)
+			report(wire.MachineSetupStateFailed, 1, nil)
+			if step := st.step(id); step.State != wire.MachineSetupStateWaiting || step.NextAttemptAt == nil || st.retryNext() != nil {
+				t.Fatalf("expected runtimes to wait for its retry time: %+v", step)
+			}
+
+			now = due.Time()
+			if end == wire.MachineSetupStateDone {
+				report(wire.MachineSetupStateRunning, 2, nil)
+				if step := st.step(id); step.State != wire.MachineSetupStateRunning || step.NextAttemptAt != nil {
+					t.Errorf("runtimes did not resume after backoff: %+v", step)
+				}
+			}
+			report(end, 2, nil)
+			if step := st.step(id); step.State != end || step.Attempt != 2 || step.Retry || step.NextAttemptAt != nil {
+				t.Fatalf("runtimes did not end as %s: %+v", end, step)
+			}
+		})
+	}
+}
+
 // #9006: a retry of the sign-in step while the installer waits for the person keeps the step
 // as it is, so the clients go on showing the sign-in cards, and the wait's next words are taken.
 // A host whose installer stopped takes the queued retry and runs the step with a new attempt.

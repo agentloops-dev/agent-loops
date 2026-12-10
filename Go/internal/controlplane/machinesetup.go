@@ -520,8 +520,10 @@ func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupR
 	if r.Attempt != nil && attempt < max(1, step.Attempt) {
 		return false
 	}
+	// A retry time comes from the host during an active attempt. That attempt can
+	// resume on its own. A queued retry still waits for a new attempt.
 	if step.Retry && step.State == wire.MachineSetupStateWaiting && step.Attempt != 0 &&
-		attempt <= step.Attempt && !step.RetryNow {
+		attempt <= step.Attempt && !step.RetryNow && (step.NextAttemptAt == nil || r.Attempt == nil) {
 		return false
 	}
 	if attempt > max(1, step.Attempt) {
