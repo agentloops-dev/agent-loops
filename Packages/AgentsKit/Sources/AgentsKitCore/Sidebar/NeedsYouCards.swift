@@ -1,6 +1,6 @@
 import Foundation
 
-/// Needs you at the top of Sessions (#8566, epic #8559), behind `section-rail`: the request
+/// Needs you at the top of Sessions (#8566, epic #8559): the request
 /// cards (join, cap reached, channel link, secret offer, sign-in, lock, achievement, in #8557's
 /// order), then the rows that wait, then Later. At most 3 cards show; the rest fold under "N
 /// more requests" (#8581 card spec).

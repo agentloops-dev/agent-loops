@@ -15,7 +15,7 @@ extension FocusedValues {
     @Entry var welcomeRail: WelcomeRailState?
 }
 
-/// The rail of Welcome to Dragon Rider (#9092), behind `section-rail`: the project window's rail
+/// The rail of Welcome to Dragon Rider (#9092): the project window's rail
 /// (#8564), with Projects, Machines and Status for the whole app. Its badges count across all
 /// projects (#8565's rules).
 struct WelcomeRailView: View {
