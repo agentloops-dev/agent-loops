@@ -51,6 +51,11 @@ enum MenuKeys {
         KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section))")))
     }
 
+    /// A section's key on Welcome's rail (#9092): ⌘1 for Projects to ⌘3 for Status.
+    static func welcomeSection(_ section: WelcomeRail.Section) -> KeyboardShortcut {
+        KeyboardShortcut(KeyEquivalent(Character("\(WelcomeRail.keyNumber(of: section))")))
+    }
+
     /// View ▸ Next Section and Previous Section (#8740): on only while the section's list has
     /// the keyboard, so ⌃Tab in the prompt stays the system's.
     static let nextSection = KeyboardShortcut(.tab, modifiers: .control)

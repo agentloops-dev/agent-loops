@@ -1,0 +1,194 @@
+import AgentsKitCore
+import SwiftUI
+
+/// Welcome's rail (#9092): its section, and what ⌘1–⌘3 ask for while Welcome is in front.
+@MainActor
+@Observable
+final class WelcomeRailState {
+    var section: WelcomeRail.Section = WelcomeRail.first
+    /// A section's key, for the window to show it.
+    var sectionAsked: WelcomeRail.Section?
+}
+
+extension FocusedValues {
+    /// Welcome's rail, when Welcome is the key window and has the rail (#9092).
+    @Entry var welcomeRail: WelcomeRailState?
+}
+
+/// The rail of Welcome to Dragon Rider (#9092), behind `section-rail`: the project window's rail
+/// (#8564), with Projects, Machines and Status for the whole app. Its badges count across all
+/// projects (#8565's rules).
+struct WelcomeRailView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
+    let rail: WelcomeRailState
+
+    var body: some View {
+        let badges = badges
+        VStack(spacing: Paper.Space.xs) {
+            ForEach(WelcomeRail.Section.allCases, id: \.self) { section in
+                let badge = badges[section]
+                SectionRailItem(title: section.rawValue, icon: section.icon, isChosen: rail.section == section,
+                                badge: badge, keys: MenuKeys.welcomeSection(section).glyphs,
+                                label: WelcomeRail.label(of: section, badge: badge),
+                                position: WelcomeRail.position(of: section)) {
+                    withAnimation(Paper.Motion.standard) { rail.section = section }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, Paper.Space.s)
+        .frame(width: Paper.Size.railWidth)
+        .frame(maxHeight: .infinity)
+        // The rail's colour runs up under the title bar, as a project window's does.
+        .background(Paper.rail.ignoresSafeArea())
+        // The rule starts under the title bar, so it never cuts the window's buttons (#9005).
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Paper.rule).frame(width: 1).ignoresSafeArea(edges: .bottom)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sections")
+    }
+
+    /// Each item's badge, across all projects: every folder's Needs you and the machine and
+    /// account cards that ask; every machine that needs something; the runtimes' dot.
+    private var badges: [WelcomeRail.Section: SectionRail.Badge] {
+        let needsYou = SidebarSmartRow.needsYou.count(in: model.work, folders: model.liveFolders.map(\.key),
+                                                      on: SidebarSmartRow.on(off: smartOff))
+            + model.askingAccountCards { _ in true }
+        let machines = ((model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers)
+            .count { model.need(of: $0) != nil }
+        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
+        var badges: [WelcomeRail.Section: SectionRail.Badge] = [:]
+        for section in WelcomeRail.Section.allCases {
+            badges[section] = WelcomeRail.badge(of: section, needsYou: needsYou, machines: machines, status: status)
+        }
+        return badges
+    }
+}
+
+/// Welcome's Machines (#9092): every machine of every project, then All Machines. A row opens
+/// its page beside the list; with none picked, the machine and account cards show there.
+struct WelcomeMachinesList: View {
+    @Environment(AppModel.self) private var model
+    @Binding var pick: SidebarItem?
+
+    var body: some View {
+        let machines = (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers
+        List(selection: $pick) {
+            Section {
+                ForEach(machines, id: \.self) { host in
+                    MachineRow(host: host) { pick = .machine(host) }
+                        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
+                }
+            } header: {
+                Text(WelcomeRail.allMachines).appText(.label).foregroundStyle(Paper.secondary)
+            }
+            Section {
+                Text("All Machines")
+                    .activityIcon("list.bullet.rectangle")
+                    .help("Every machine: search, filter, and start, stop or delete many at once")
+                    .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
+            }
+        }
+        .welcomeRailList(pick: pick)
+    }
+}
+
+/// Welcome's Status (#9092): the App-wide pages (runtimes and allowances, secrets, accounts,
+/// environment, your connectors), then each project's Autopilot and connector health. A
+/// project's row opens its connectors in its own window.
+struct WelcomeStatusList: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    @Binding var pick: SidebarItem?
+    /// Each project's Autopilot, as its main folder's machine says, once read.
+    @State private var autopilot: [ProjectWindowKey: DaemonAPI.AutopilotMode] = [:]
+
+    var body: some View {
+        let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
+        let groups = model.allProjectGroups
+        List(selection: $pick) {
+            Section {
+                RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
+                                           tint: tally?.isLow == true ? .warning : .failure)
+                    .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
+                ForEach([StatusSecretsKind.secrets, .accounts, .environment], id: \.self) { kind in
+                    let item = kind.sidebarItem
+                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
+                        .activityIcon(kind.systemImage)
+                        .appText(.supporting).sidebarInk(item).tag(item)
+                }
+                // A row of the App-wide group's look; it opens Settings, so it is never picked.
+                Text(WelcomeRail.yourConnectors)
+                    .activityIcon("bolt.horizontal.circle")
+                    .appText(.supporting)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: yourConnectors)
+                    .help("Your own connectors, in Settings")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { yourConnectors() }
+            } header: {
+                HStack(spacing: Paper.Space.s) {
+                    Text(WelcomeRail.appWide).appText(.label).foregroundStyle(Paper.secondary)
+                    Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
+                }
+            }
+            if !groups.isEmpty {
+                Section {
+                    ForEach(groups, id: \.main.key) { group in projectRow(group) }
+                } header: {
+                    Text(WelcomeRail.projects).appText(.label).foregroundStyle(Paper.secondary)
+                }
+            }
+        }
+        .welcomeRailList(pick: pick)
+        // Each project's Autopilot, read once Status is on show and again when the projects change.
+        .task(id: groups.map(\.main.key)) {
+            for group in groups {
+                guard let status = try? await model.autopilotStatus(in: group.main.key) else { continue }
+                autopilot[ProjectWindowKey(group.main)] = status.mode
+            }
+        }
+    }
+
+    private func projectRow(_ group: SidebarProjects.Group) -> some View {
+        let key = ProjectWindowKey(group.main)
+        let name = SidebarProjects.label(group, projectName: model.projectNames.name(of: group.main.project),
+                                         hostLabel: { model.hosts.label($0) })
+        let place = connectorsPlace(group)
+        let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
+        let open = { _ = model.showInProjectWindow(folder: place, at: .folderMCPServers(place)) }
+        return PaperRow(name, detail: WelcomeRail.projectHealth(autopilot: autopilot[key], connectors: tally?.words),
+                        icon: "folder", tint: tally?.failing == true ? StateTint.failure.color : nil, time: nil)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .help(WelcomeRail.projectHelp(name))
+            .listRowInsets(EdgeInsets())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+    }
+
+    /// Where a project's connectors are read: as its window's Connectors section reads them,
+    /// this Mac's folder first, then one on a machine that answers.
+    private func connectorsPlace(_ group: SidebarProjects.Group) -> FolderKey {
+        (group.folders.first { $0.host == .mac } ?? group.folders.first { !model.hostUnreachable($0.host) }
+            ?? group.main).key
+    }
+
+    private func yourConnectors() {
+        model.settingsPaneAsked = .connectors
+        openSettings()
+    }
+}
+
+extension View {
+    /// A Welcome rail list's look (#9092): the sidebar's list, its rows' own picks.
+    fileprivate func welcomeRailList(pick: SidebarItem?) -> some View {
+        listStyle(.sidebar)
+            .background(SidebarHighlightOff())
+            .environment(\.sidebarPicks, SidebarPicks(items: Set(pick.map { [$0] } ?? []), listFocused: false))
+            .environment(\.sidebarRowSize, .small)
+            .scrollContentBackground(.hidden)
+    }
+}

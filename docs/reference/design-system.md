@@ -158,7 +158,7 @@ inbox, no cross-project Work view and no All Folders window.
 |---|---|
 | **Project window** | The rail, the section's list, the page or chat, the inspector. Title: the project. Subtitle: "section · page". |
 | **Open Project… (⌘O)** | A small window of its own (560 × 480, level 2), never a sheet. Two groups: **Open** (chip "Open") and **Recent**. The primary is **Show Window** for an open project (it brings that window to the front), else **Open**. Foot link: New Project…. States: search, no match, first load, failed (a banner; the projects this Mac knows stay), empty. A project that is gone shows but cannot be chosen. |
-| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No rail, no sessions. |
+| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No sessions. With `section-rail` on it has the rail, with three sections for the whole app (#9092): Projects (every project, its machines, working and waiting counts and last activity), Machines (every machine, and the machine and account cards) and Status (App-wide, and each project's Autopilot and connector health); its badges count across all projects and ⌘1–⌘3 show its sections. |
 | **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
 | **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
 | **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only project picker in the app. |
@@ -254,6 +254,7 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 | Key | Does |
 |---|---|
 | ⌘1–⌘8 | Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports, Status (#8909) |
+| ⌘1–⌘3 | In Welcome to Dragon Rider: Projects, Machines, Status (#9092) |
 | ⌃Tab, ⌃⇧Tab | Next or previous section, when the list has focus |
 | ⌥⌘1–⌥⌘8, ⌥⌘0 | Inspector panes; show or hide the inspector |
 | ⌥1–⌥9 | A chat question's options, when it has 3 or more (as on the web; replaces ⌘1–⌘9) |

@@ -747,7 +747,8 @@ struct FolderFold: View {
             connectorsRow
             // The archive, a row each for its sessions and its workflows opening a page
             // (#495, #4448): never a fold inside the group. Each only with something in it,
-            // its count in the help, nothing at the row's end (#587).
+            // its count in the help, nothing at the row's end (#587). The rail's list has no
+            // folder groups (#9131): its search finds archived sessions, after the live ones (#9132).
             let sessions = fold.archivedCount(summary)
             if sessions > 0 {
                 FolderPageRow(title: ArchivedPage.Sessions.title, systemImage: ArchivedPage.Sessions.systemImage,

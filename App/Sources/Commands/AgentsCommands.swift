@@ -97,6 +97,8 @@ struct AgentsCommands: Commands {
     @FocusedValue(\.poppedChat) private var popped
     /// The folder in the key window when that is a folder's own (#1089).
     @FocusedValue(\.folderWindow) private var focusedFolderWindow
+    /// Welcome's rail (#9092), while Welcome is the key window and has it.
+    @FocusedValue(\.welcomeRail) private var welcomeRail
     /// The Work page in the key window when that is a window of its own (#5475).
     @FocusedValue(\.workWindow) private var workWindow
     /// A Markdown page on screen in the key window (#1419), for View ▸ Zoom.
@@ -268,7 +270,14 @@ struct AgentsCommands: Commands {
 
         CommandGroup(after: .sidebar) {
             // The rail's sections (#8740), ⌘1–⌘8 in its order, in the project's window in front.
-            if rail {
+            if rail, let welcomeRail {
+                // Welcome's sections (#9092), ⌘1–⌘3, while Welcome is in front.
+                ForEach(WelcomeRail.Section.allCases, id: \.self) { section in
+                    Button(section.rawValue) { welcomeRail.sectionAsked = section }
+                        .keyboardShortcut(MenuKeys.welcomeSection(section))
+                }
+                Divider()
+            } else if rail {
                 ForEach(SectionRail.Section.allCases, id: \.self) { section in
                     Button(section.rawValue) { railWindow?.sectionAsked = section }
                         .keyboardShortcut(MenuKeys.section(section))

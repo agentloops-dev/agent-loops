@@ -5,7 +5,8 @@ import SwiftUI
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
 /// main window's content: recent projects on the left; on the right
 /// the app, Open Project… / New Project… / Clone from Git URL…, and only the machine and
-/// account cards. No rail and no sessions: a project's are in its own window. It is 860 × 560,
+/// account cards. No sessions: a project's are in its own window. With `section-rail` on it has
+/// the rail (#9092): Projects, Machines and Status for the whole app. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
 /// cannot be reached, is the main window's, above it: the last list stays under it.
 struct WelcomeView: View {
@@ -21,6 +22,13 @@ struct WelcomeView: View {
     @State private var targetHost: MachineRef = .mac
     @State private var addingMachine: ControlSettingsModel?
     @FocusState private var searching: Bool
+    /// Its rail (#9092), with `section-rail` on: the section kept with the window.
+    @State private var rail = WelcomeRailState()
+    @SceneStorage("welcome.section") private var storedSection = ""
+    /// The page a Machines or Status row opened beside the list; nil shows the app and the cards.
+    @State private var pick: SidebarItem?
+
+    private var hasRail: Bool { model.flags.isOn(.sectionRail) }
 
     private var allRows: [WelcomeWindow.Row] {
         WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
@@ -32,15 +40,27 @@ struct WelcomeView: View {
     var body: some View {
         let rows = allRows
         let state = WelcomeWindow.state(foldersLoaded: model.hasLoadedFolders, rows: rows.count)
-        HStack(spacing: 0) {
-            list(rows, state: state)
-                .frame(width: 300)
-                .background(Paper.sidebar)
+        railed(HStack(spacing: 0) {
+            Group {
+                switch hasRail ? rail.section : .projects {
+                case .projects: list(rows, state: state)
+                case .machines: WelcomeMachinesList(pick: $pick)
+                case .status: WelcomeStatusList(pick: $pick)
+                }
+            }
+            .frame(width: 300)
+            .background(Paper.sidebar)
             Divider()
-            main(state: state)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .modifier(WindowToasts())
-        }
+            Group {
+                if hasRail, rail.section != .projects, let pick {
+                    page(pick)
+                } else {
+                    main(state: state)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(WindowToasts())
+        })
         // 860 wide, fixed, and 560 tall at least: the main scene's window takes its content's
         // size (`AgentsApp`); the main window's floor lets it grow taller.
         .frame(width: WelcomeWindow.width)
@@ -79,6 +99,72 @@ struct WelcomeView: View {
         }
     }
 
+    // MARK: The rail (#9092)
+
+    /// The rail at the far left, then the list and the page, which start under the title bar
+    /// with a rule, as a project window's do (#9005).
+    @ViewBuilder
+    private func railed(_ content: some View) -> some View {
+        if hasRail {
+            HStack(spacing: 0) {
+                WelcomeRailView(rail: rail)
+                VStack(spacing: 0) {
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                        .background(Paper.rail.ignoresSafeArea(edges: .top))
+                    content
+                }
+            }
+            .focusedSceneValue(\.welcomeRail, rail)
+            .onAppear { rail.section = WelcomeRail.section(stored: storedSection) }
+            .onChange(of: rail.section) { _, section in
+                storedSection = section.rawValue
+                pick = nil
+            }
+            // A section's key (⌘1–⌘3).
+            .onChange(of: rail.sectionAsked) { _, asked in
+                guard let asked else { return }
+                rail.sectionAsked = nil
+                withAnimation(Paper.Motion.standard) { rail.section = asked }
+            }
+        } else {
+            content
+        }
+    }
+
+    /// A Machines or Status row's page, beside the list.
+    @ViewBuilder
+    private func page(_ pick: SidebarItem) -> some View {
+        switch pick {
+        case .machine(let host): MachineDestination(host: host)
+        default: SectionPageDetail(pick: pick)
+        }
+    }
+
+    /// A project's row's second line and time: with the rail, how many of its sessions work
+    /// and wait, and its last activity (#9092); without, its folders and when it was opened.
+    private func words(of row: WelcomeWindow.Row) -> (detail: String, time: String?) {
+        guard row.offline == nil else { return (row.detail, nil) }
+        guard hasRail, let group = row.key.group(in: model.allProjectGroups) else {
+            return (row.detail, row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
+        }
+        var working = 0, waiting = 0
+        var last: Date?
+        for folder in group.folders {
+            for kind in AgentGroup.allCases where kind != .archived {
+                let agents = model.work.agents(in: folder.key, group: kind)
+                switch kind {
+                case .running: working += agents.count
+                case .needsAttention, .blocked, .waiting: waiting += agents.count
+                default: break
+                }
+                if let newest = agents.map(\.lastActivityAt).max(), newest > last ?? .distantPast { last = newest }
+            }
+        }
+        let time = WelcomeRail.lastActivity(sessions: last, opened: row.openedAt)
+        return (WelcomeRail.projectDetail(row.detail, working: working, waiting: waiting),
+                time.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
+    }
+
     // MARK: Recent projects
 
     @ViewBuilder
@@ -108,10 +194,10 @@ struct WelcomeView: View {
                                 .selectionDisabled()
                         } else {
                             ForEach(shown) { row in
-                                PaperRow(row.title, detail: row.detail,
+                                let words = words(of: row)
+                                PaperRow(row.title, detail: words.detail,
                                          availability: row.offline.map { .offline(machine: $0) } ?? .available,
-                                         icon: "folder",
-                                         time: row.offline == nil ? row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) } : nil)
+                                         icon: "folder", time: words.time)
                                     .paperRowSelected(selection == row.key)
                                     .tag(row.key)
                                     .listRowInsets(EdgeInsets())

@@ -59,6 +59,8 @@ public enum ArchivedPage {
         public static let emptyLine = "Sessions you archive in Agents show here."
         public static let noMatch = "No archived sessions match"
         public static let systemImage = "archivebox"
+        /// After an archived session's title in the rail's search matches (#9132).
+        public static let mark = "Archived"
     }
 
     public enum Workflows {
