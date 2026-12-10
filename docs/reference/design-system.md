@@ -816,8 +816,8 @@ Mac window and the iPhone and iPad app hold the same value.
 `#1a1918` in dark, because white on the dark accent `#86b4ff` is only 2.1:1.
 
 The chart colours pass the `dataviz` validator on `ground` and `raised`, light and dark
-(worst colour-blind pair ΔE 9.1 light, 8.4 dark). After these land, the `timeline.*`
-colours go: the Timeline draws in `chart.1`.
+(worst colour-blind pair ΔE 9.1 light, 8.4 dark). The Mac's Timeline draws in `chart.1`
+(#8764); the `timeline.*` colours stay only for the web's Timeline, and go with its port.
 
 ## Shape
 

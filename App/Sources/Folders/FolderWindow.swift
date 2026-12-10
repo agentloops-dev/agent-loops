@@ -368,6 +368,8 @@ struct FolderWindowColumns: View {
         .environment(\.startIn, startIn)
         // The window's own width, not the pane's: only the pill's words follow it.
         .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
+        // Work ▸ Next lays its rows out for it (#8763).
+        .environment(\.narrowWindow, startInNarrow)
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's

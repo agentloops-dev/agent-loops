@@ -432,6 +432,11 @@ public enum WorkNext {
     // MARK: Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
 
     public static let activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs."
+    /// The words at the trailing end of Autopilot activity's filter bar (#8764): which runs, in what order.
+    public static let activityBarWords = "The last 200 runs · newest first"
+    /// The Epic cell of a run that names no epic (#8764), and what VoiceOver says for it.
+    public static let activityNoEpic = "—"
+    public static let activityNoEpicSpoken = "No epic"
     public static let activityEmpty = "Nothing matches these filters."
     public static let activityNotRead = "Could not read what Autopilot did"
     /// Next's summary line when the last read of the activity failed (#8274); the last log read stays.

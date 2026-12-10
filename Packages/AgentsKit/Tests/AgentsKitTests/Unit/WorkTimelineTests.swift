@@ -510,6 +510,31 @@ struct WorkTimelineTests {
         #expect(WorkTimeline.nowWords(Self.now, calendar: utc).hasPrefix("Now · "))
     }
 
+    /// #8764: Show as Table has a row per epic in the list's order, with its group, closed of total, start,
+    /// forecast end and who waits.
+    @Test func showAsTableHasThePlotsFigures() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let timeline = DaemonAPI.WorkTimeline(epics: [
+            Self.epic(56, [Self.child(57, started: -1, closed: -1), Self.child(58)],
+                      forecast: .init(low: Self.h(5), mid: Self.h(6), high: Self.h(9))),
+            Self.epic(60, [Self.child(61, started: -2), Self.child(62, waits: true)],
+                      forecast: .init(low: Self.h(1), mid: Self.h(1), high: Self.h(1), waits: true)),
+        ])
+        let lines = WorkTimeline.lines(timeline, now: Self.now)
+        let rows = WorkTimeline.tableRows(lines, window: Self.axis.interval, now: Self.now, grouping: .goal, calendar: utc)
+        try #require(rows.count == 2)
+        let style = Date.FormatStyle(timeZone: utc.timeZone).hour().minute()
+        #expect(rows[0].epic.hasPrefix("#56 "))
+        #expect(rows[0].group == "No goal")
+        #expect(rows[0].closed == "1 of 2")
+        #expect(rows[0].started == Self.h(-1).formatted(style))
+        #expect(rows[0].forecast == Self.h(6).formatted(style))
+        #expect(rows[0].waits.isEmpty)
+        #expect(rows[1].waits == "1 waits for you")
+        #expect(rows[1].forecast == "No forecast")
+    }
+
     /// #5925: two reads, the first with no epic and the second with one; S11 never shows between them.
     @Test func theWindowIsLoadingNotEmptyUntilEveryReadEnded() {
         let window = WorkTimeline.Range.twoDays.window(now: Self.now)
