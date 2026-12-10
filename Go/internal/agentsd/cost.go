@@ -638,6 +638,7 @@ func (d *Daemon) registerCost() {
 	On(d, wire.CallUsageSpend, func(_ context.Context, _ *Client, r wire.SpendRequest) (wire.SpendBreakdown, error) {
 		return d.localSpend(r, time.Now())
 	})
+	d.registerProjectUsage()
 	On(d, wire.CallTimeHistory, func(ctx context.Context, c *Client, _ wire.Empty) (wire.TimeHistory, error) {
 		h := d.timeHistory()
 		// How long PRs waited for the person (#4553), for Reports ▸ Time.

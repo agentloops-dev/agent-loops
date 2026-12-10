@@ -2659,6 +2659,183 @@
       ],
       "additionalProperties": false
     },
+    "ProjectUsage": {
+      "type": "object",
+      "description": "usage/project's answer (#8772): what one project's folders on this machine used, for the Cost report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing of another project is in it.",
+      "properties": {
+        "range": {
+          "$ref": "#/definitions/ReportRange"
+        },
+        "periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProjectUsagePeriod"
+          },
+          "description": "Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period with nothing used is absent."
+        },
+        "byFolder": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          },
+          "description": "The range's spend by folder name."
+        },
+        "byRuntime": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byFeature": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "byEpic": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpendTotal"
+          }
+        },
+        "today": {
+          "$ref": "#/definitions/ProjectUsagePeriod",
+          "description": "Since this machine's local midnight, whatever the range and the filters but the project."
+        },
+        "allTime": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Every kept day's spend by currency, whatever the range."
+        },
+        "since": {
+          "type": "string",
+          "description": "The oldest kept UTC day with any use (yyyy-MM-dd); absent with none."
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The folder names counted, for the Folder filter."
+        },
+        "runtimes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The runtimes in the range, for the Runtime filter."
+        },
+        "csv": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "range",
+        "periods",
+        "byFolder",
+        "byRuntime",
+        "byFeature",
+        "byEpic",
+        "today",
+        "allTime",
+        "folders",
+        "runtimes"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectUsagePeriod": {
+      "type": "object",
+      "description": "One UTC hour or day of a project's use on one machine (#8772).",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today."
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "By currency, never added across."
+        },
+        "inputTokens": {
+          "type": "integer"
+        },
+        "outputTokens": {
+          "type": "integer"
+        },
+        "thoughtTokens": {
+          "type": "integer"
+        },
+        "cachedReadTokens": {
+          "type": "integer"
+        },
+        "cachedWriteTokens": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "unpricedTurns": {
+          "type": "integer"
+        },
+        "workingSeconds": {
+          "type": "number",
+          "description": "The agents' time: their own, their tools' and waiting on others."
+        }
+      },
+      "required": [
+        "at",
+        "cost",
+        "inputTokens",
+        "outputTokens",
+        "thoughtTokens",
+        "cachedReadTokens",
+        "cachedWriteTokens",
+        "turns",
+        "unpricedTurns",
+        "workingSeconds"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectUsageRequest": {
+      "type": "object",
+      "description": "usage/project (#8772, #8952): the window's project, and what its Cost report filters by.",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project's id. This machine counts its folders that are in it."
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Folder names the client counts in the project as well: a window of a folder in no project names its folder here."
+        },
+        "range": {
+          "$ref": "#/definitions/ReportRange"
+        },
+        "folder": {
+          "type": "string",
+          "description": "Only this folder name; absent for every folder of the project."
+        },
+        "runtime": {
+          "type": "string",
+          "description": "Only this runtime; absent for every runtime."
+        },
+        "exportCSV": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "project",
+        "range"
+      ],
+      "additionalProperties": false
+    },
     "ProviderWorkspaceRequest": {
       "type": "object",
       "description": "providers/deleteWorkspace (#4610): one of a provider's workspaces that no machine is linked to.",

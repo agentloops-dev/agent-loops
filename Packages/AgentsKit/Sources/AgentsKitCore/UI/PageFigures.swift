@@ -132,6 +132,75 @@ public struct BarSeries: Sendable, Equatable {
     }
 }
 
+/// The stacked bar chart (#8772, the Tokens chart of #8588): bars of up to 3 parts, stacked
+/// in `chart.1`–`chart.3` with a legend, for a total that is the sum of its parts. It has no rule.
+public struct StackedBarSeries: Sendable, Equatable {
+    public struct Bar: Sendable, Equatable, Identifiable {
+        /// The bar's x value, unique in the series: "Dec 5".
+        public let id: String
+        /// One value per part, in the parts' order.
+        public let values: [Double]
+        /// The values in the series' unit: "2.9M".
+        public let valueTexts: [String]
+
+        public init(_ id: String, values: [Double], valueTexts: [String]) {
+            self.id = id
+            self.values = values
+            self.valueTexts = valueTexts
+        }
+
+        public var total: Double { values.reduce(0, +) }
+    }
+
+    /// What the chart shows: "Tokens a day".
+    public let title: String
+    /// What the bars are, for the table's head: "Day".
+    public let barName: String
+    /// The parts, bottom first: "Input", "Output", "Cache writes". At most 3: `chart.1`–`chart.3`.
+    public let parts: [String]
+    public let bars: [Bar]
+    /// A total in the series' unit, for the tip, the table and VoiceOver.
+    public let format: @Sendable (Double) -> String
+
+    public init(title: String, barName: String, parts: [String], bars: [Bar],
+                format: @escaping @Sendable (Double) -> String) {
+        self.title = title
+        self.barName = barName
+        self.parts = Array(parts.prefix(3))
+        self.bars = bars
+        self.format = format
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.barName == rhs.barName && lhs.parts == rhs.parts && lhs.bars == rhs.bars
+    }
+
+    /// A bar's parts in words: "Input 2.9M · Output 0.9M · Cache writes 0.5M".
+    public func partsWords(_ bar: Bar) -> String {
+        zip(parts, bar.valueTexts).map { "\($0) \($1)" }.joined(separator: " · ")
+    }
+
+    /// What VoiceOver reads for the whole chart: "Tokens a day, 30 bars, Nov 6 to Dec 5, in
+    /// Input, Output and Cache writes. Highest Nov 25, 4.4M."
+    public func summary() -> String {
+        guard let first = bars.first, let last = bars.last, let high = bars.max(by: { $0.total < $1.total }) else {
+            return "\(title), no bars."
+        }
+        let partNames = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + (parts.last ?? "") : parts.joined()
+        let span = bars.count == 1 ? "1 bar, \(first.id)" : "\(bars.count) bars, \(first.id) to \(last.id)"
+        return "\(title), \(span), in \(partNames). Highest \(high.id), \(format(high.total))."
+    }
+
+    /// The bar after (`by` 1) or before (`by` -1) the one with `id`, for ← and →.
+    public func step(from id: String?, by offset: Int) -> String? {
+        guard !bars.isEmpty else { return nil }
+        guard let id, let index = bars.firstIndex(where: { $0.id == id }) else {
+            return offset < 0 ? bars.last?.id : bars.first?.id
+        }
+        return bars[min(max(index + offset, 0), bars.count - 1)].id
+    }
+}
+
 /// An allowance meter: it fills with what is used, and the words say what is left.
 public struct AllowanceMeterWords: Sendable, Equatable {
     public enum Level: Sendable, Equatable {
