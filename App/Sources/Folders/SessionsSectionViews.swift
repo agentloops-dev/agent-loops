@@ -11,8 +11,8 @@ extension EnvironmentValues {
     @Entry var paperSessionList = false
 }
 
-/// The rail's Sessions list under the Needs you cards (#9131): pinned first, each folder's in
-/// its pin order, dragged to reorder; then every other session by last activity, newest first;
+/// The rail's Sessions list under the Needs you cards (#9131): the sessions that need you first
+/// (#9214), newest first; then pinned, each folder's in its pin order, dragged to reorder; then every other session by last activity, newest first;
 /// while searching, the archived sessions that match. A row names its folder when the project
 /// has more than one. While a session is dragged, a line at the top pins it on a drop.
 struct RailSessionRows: View {
@@ -52,6 +52,9 @@ struct RailSessionRows: View {
         }
         if model.parentDrag != nil, !list.isSearching {
             pinLine
+        }
+        ForEach(FoldedRow.rows(list.waiting.map(RailRowID.init), in: .sessions)) { row in
+            RailSessionRow(id: row.item.id, places: places)
         }
         ForEach(list.pinned, id: \.folder) { pins in
             ForEach(FoldedRow.rows(pins.ids.map(RailRowID.init), in: .smart(.pinned))) { row in
