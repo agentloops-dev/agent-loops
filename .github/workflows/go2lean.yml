@@ -1,10 +1,10 @@
 # go2lean (#8913): the Go functions with `//lean:` contracts (Go/internal/verified/… and
-# Go/internal/sizewords) have Lean models in Go/lean/Verify/Gen and proofs in
-# Go/lean/Verify/Proofs. `gen` checks that the models are the ones `go tool go2lean gen ./...`
+# Go/internal/sizewords) have Lean models and proofs next to their Go source files.
+# `gen` checks that the models are the ones `go tool go2lean gen ./...`
 # makes from the Go code now; `check` builds the proofs with Lean and fails on a proof that
 # fails, on `sorry`, and on an axiom other than Lean's three.
 #
-# Both run only when Go code, go.mod, go.sum, Go/lean or this file change. On a pull request
+# Both run only when Go code, Lean files, module files, or this workflow change. On a pull request
 # the jobs always start and pass at once when nothing they read changed, as docs-check does:
 # a `paths:` filter would leave a required check waiting for ever.
 name: go2lean
@@ -16,7 +16,10 @@ on:
       - "**.go"
       - "Go/go.mod"
       - "Go/go.sum"
-      - "Go/lean/**"
+      - "Go/**/*.lean"
+      - "Go/lakefile.toml"
+      - "Go/lake-manifest.json"
+      - "Go/lean-toolchain"
       - ".github/workflows/go2lean.yml"
   pull_request:
 
@@ -25,7 +28,7 @@ permissions:
   pull-requests: read
 
 env:
-  CHANGED: '\.go$|^Go/go\.(mod|sum)$|^Go/lean/|^\.github/workflows/go2lean\.yml$'
+  CHANGED: '\.go$|^Go/go\.(mod|sum)$|^Go/.*\.lean$|^Go/(lakefile\.toml|lake-manifest\.json|lean-toolchain)$|^\.github/workflows/go2lean\.yml$'
 
 jobs:
   gen:
@@ -57,10 +60,10 @@ jobs:
         working-directory: Go
         run: |
           go tool go2lean gen ./...
-          if [ -n "$(git status --porcelain -- lean)" ]; then
-            git status --porcelain -- lean
-            git diff -- lean
-            echo "::error::Go/lean is not what 'go tool go2lean gen ./...' makes. Run it in Go/ and commit Go/lean."
+          if [ -n "$(git status --porcelain -- .)" ]; then
+            git status --porcelain -- .
+            git diff -- .
+            echo "::error::The Lean files are out of date. Run 'go tool go2lean gen ./...' in Go/ and commit the changes."
             exit 1
           fi
 
@@ -100,9 +103,9 @@ jobs:
         with:
           path: |
             ~/.elan/toolchains
-            Go/lean/.lake
-          key: lean-${{ hashFiles('Go/lean/lean-toolchain', 'Go/lean/lakefile.toml') }}-${{ hashFiles('Go/lean/**/*.lean') }}
-          restore-keys: lean-${{ hashFiles('Go/lean/lean-toolchain', 'Go/lean/lakefile.toml') }}-
+            Go/.lake
+          key: lean-${{ hashFiles('Go/lean-toolchain', 'Go/lakefile.toml', 'Go/lake-manifest.json') }}-${{ hashFiles('Go/**/*.lean') }}
+          restore-keys: lean-${{ hashFiles('Go/lean-toolchain', 'Go/lakefile.toml', 'Go/lake-manifest.json') }}-
       - name: The proofs pass
         if: steps.changed.outputs.changed == 'true'
         working-directory: Go

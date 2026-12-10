@@ -4,11 +4,11 @@ Proofs of the contracts in Sizewords.
 go2lean made this file. `go2lean gen` adds a proof for each new
 function; it does not change the proofs that are here.
 -/
-import Verify.Gen.Sizewords
+import internal.sizewords.sizewords_gen
 
 open Go2Lean Std.WP
 
-namespace Verify.Sizewords
+namespace internal.sizewords
 
 -- vc4 and vc5 are proved by hand: `go_auto` times out on the division by a variable.
 -- The size is one of four constants, so each case is linear and `omega` proves it.
@@ -28,4 +28,4 @@ theorem tenthsOf.correct : tenthsOf.spec := by
   all_goals go_auto
 go_spec tenthsOf.correct
 
-end Verify.Sizewords
+end internal.sizewords
