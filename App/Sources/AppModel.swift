@@ -1052,6 +1052,9 @@ final class AppModel {
     var popouts: [UUID: PoppedChat] = [:]
     /// The folder New Session in Background (#5798) starts in, kept between openings.
     var backgroundStartKey: FolderKey?
+    /// The project New Session in Background starts in, with `settings-sharpened` on (#8757): the
+    /// front project's window when it opened. Its folder pill picks only this project's folders.
+    var backgroundStartProject: ProjectWindowKey?
     /// The draft is the background window's while it is in front (#5798): a start from it
     /// opens nothing, and `startedInBackground` closes the window.
     var composingInBackground = false
@@ -1757,6 +1760,11 @@ final class AppModel {
 
     /// The control plane was reached and then was not, or the first try failed (frame H).
     var controlPlaneAway: Bool { controlLink != nil && controlPlaneMissed && !controlPlaneReachable }
+
+    /// The window reaches the control plane, for the control plane row's dot (#9093): this Mac's
+    /// own daemon when the control plane runs here, else not away. Before the first answer it
+    /// is not yet away, so the row does not say offline at launch.
+    var controlPlaneReached: Bool { controlLink == nil ? isConnected : !controlPlaneAway }
 
     /// The time of the last read that what the window shows comes from, for the away strip's
     /// "Last update" line (#5141): the control plane's, or this device's copy before it answered.
@@ -4069,7 +4077,7 @@ final class AppModel {
         let page = try? answer.decode(DaemonAPI.MachineList.self)
         // Control planes before machines/2 return a plain array.
         guard let fetched = page?.machines ?? (try? answer.decode([DaemonAPI.ControlMachine].self)) else { return }
-        let listed = hostNotes.merge(listed: fetched, current: Array(hosts.controlRows.values), asked: asked)
+        let listed = hostNotes.merge(listed: fetched, current: controlPlaneHosts ?? [], asked: asked)
         controlPlaneHosts = listed
         controlPlaneMachineTotal = page?.total
         controlPlaneMachineOS = Set(page?.counts.os?.filter { $0.value > 0 }.map(\.key) ?? fetched.compactMap(\.os))

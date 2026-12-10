@@ -14,14 +14,13 @@ import (
 )
 
 // bring_back (#2947): a branch of a folder on another machine comes back into the agent's
-// repository through machines/sendFolder, with its uncommitted changes when asked, and only
-// after the person's yes; an offline machine, or a branch it does not have, refuses before
-// the person is asked.
+// repository through machines/sendFolder, with its uncommitted changes when requested.
+// An offline machine or a missing branch blocks the transfer.
 
 func TestBringBackBringsTheBranchHere(t *testing.T) {
 	t.Parallel()
 
-	d, c := start(t, t.TempDir())
+	d, _ := start(t, t.TempDir())
 	defer d.Shutdown()
 	src := repo(t)
 	sendGit(t, src, nil, "checkout", "-q", "-b", "fix-login")
@@ -81,13 +80,9 @@ func TestBringBackBringsTheBranchHere(t *testing.T) {
 		r, _ := json.Marshal(out)
 		return r, nil
 	})
-	l := d.live(a.ID)
-	l.mu.Lock()
-	l.inTurn = true
-	l.mu.Unlock()
 	from := map[string]any{"machine": "pc", "folder": there, "changes": true}
 
-	// Offline: refused before the card, saying how to start it.
+	// Offline: refused before the transfer, saying how to start it.
 	mu.Lock()
 	offline = true
 	mu.Unlock()
@@ -99,34 +94,17 @@ func TestBringBackBringsTheBranchHere(t *testing.T) {
 	offline = false
 	mu.Unlock()
 
-	// A branch it does not have: refused before the card.
+	// A branch it does not have: refused before the transfer.
 	if text, isErr := m.tool(3, "bring_back", map[string]any{"machine": "pc", "folder": there, "branch": "nope"}); !isErr ||
 		text != "Nothing was brought back: "+there+" on pc has no branch nope." {
 		t.Fatal(text)
 	}
 
-	answered := make(chan string, 1)
-	go func() { text, _ := m.tool(4, "bring_back", from); answered <- text }()
-	var pending []wire.ElicitationRequest
-	waitFor(t, "the card", func() bool {
-		mustUnmarshal(t, c.call(t, 1, "elicitations/pending", nil), &pending)
-		return len(pending) == 1
-	})
-	if f := pending[0].Mode.Form.Value; *f.Properties[0].Title != "Bring fix-login, with its uncommitted changes, back from "+there+" on pc into "+shortPath(src)+"?" {
-		t.Fatal(*f.Properties[0].Title)
-	}
-	mu.Lock()
-	if strings.Join(steps, ",") != "facts,facts" {
-		t.Fatalf("before the yes: %v", steps)
-	}
-	steps = nil
-	mu.Unlock()
-	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept", "content": map[string]any{"go": "yes"}})
-	if text := <-answered; text != "Brought fix-login back from "+there+" on pc: it moved forward in "+shortPath(src)+". The uncommitted changes from pc are in "+shortPath(src)+"." {
+	if text, isErr := m.tool(4, "bring_back", from); isErr || text != "Brought fix-login back from "+there+" on pc: it moved forward in "+shortPath(src)+". The uncommitted changes from pc are in "+shortPath(src)+"." {
 		t.Fatal(text)
 	}
 	mu.Lock()
-	if strings.Join(steps, ",") != "pack,read,read" {
+	if strings.Join(steps, ",") != "facts,facts,pack,read,read" {
 		t.Fatalf("%v", steps)
 	}
 	mu.Unlock()
@@ -142,7 +120,7 @@ func TestBringBackBringsTheBranchHere(t *testing.T) {
 		}
 	}
 
-	// Now uncommitted changes here: the changes are refused before the card.
+	// Now uncommitted changes here: the changes are refused before the transfer.
 	if text, isErr := m.tool(5, "bring_back", from); !isErr ||
 		text != "Nothing was brought back: "+shortPath(src)+" has uncommitted changes. Commit or remove them to take the machine's." {
 		t.Fatal(text)

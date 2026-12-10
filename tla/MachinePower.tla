@@ -230,12 +230,14 @@ Tick ==
                    handovers, fresh, done>>
 
 \* The producer lease moves to another daemon (the holder stopped, or its lease ran out).
-\* Today the new holder has no last look: its first look only remembers.
+\* The fixed watcher keeps both the last row and the power key (#9088).
+KeepRows == Fixed
+DropRows == FALSE
 Handover(d) ==
     /\ handovers < MaxHandovers
     /\ d # holder
     /\ holder' = d
-    /\ last' = [e \in Daemons |-> IF e = d /\ Fixed THEN last[holder] ELSE Nil]
+    /\ last' = [e \in Daemons |-> IF e = d /\ KeepRows THEN last[holder] ELSE Nil]
     /\ lastGen' = [e \in Daemons |-> IF e = d /\ Fixed THEN lastGen[holder] ELSE -1]
     /\ handovers' = handovers + 1
     /\ fresh' = FALSE
@@ -257,8 +259,9 @@ TodayList(was, now) ==
 RECURSIVE Gens(_, _)
 Gens(from, to) == IF from > to THEN <<>> ELSE <<<<GenType(from), from>>>> \o Gens(from + 1, to)
 
-FixedList(from, to, now) ==
-    IF now \in {"terminated", "gone"} THEN <<<<"deleted", MachineKey>>>>
+FixedList(was, from, to, now) ==
+    IF now = "gone" THEN (IF was \in {Nil, "gone"} THEN <<>> ELSE <<<<"deleted", MachineKey>>>>)
+    ELSE IF now = "terminated" THEN <<<<"deleted", MachineKey>>>>
     ELSE IF from < 0 THEN <<>>
     ELSE Gens(from + 1, to)
 
@@ -268,7 +271,7 @@ Look ==
          /\ gen' = g
          /\ cpClass' = IF power = "gone" THEN cpClass ELSE SeenClass(power)
          /\ bus' = RaiseAll(bus, holder,
-                     IF Fixed THEN FixedList(lastGen[holder], g, power)
+                     IF Fixed THEN FixedList(last[holder], lastGen[holder], g, power)
                               ELSE TodayList(last[holder], power))
          /\ lastGen' = [lastGen EXCEPT ![holder] = g]
     /\ last' = [last EXCEPT ![holder] = power]

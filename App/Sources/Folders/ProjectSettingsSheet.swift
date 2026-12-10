@@ -813,15 +813,6 @@ private struct ProjectWorkAtOncePane: View {
                         settingsNote(HelperLimitWords.allowanceNote)
                     }
                 }
-                settingsRow(HelperLimitWords.otherMachines) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        // Only the person sets it, here (#2928).
-                        HelperLimitSwitch(limits: limits, title: HelperLimitWords.otherMachinesSwitch, disabled: offline,
-                                          isOn: { $0.agentsMayStartOnMachines == true },
-                                          set: { $0.agentsMayStartOnMachines = $1 ? true : nil }, save: save)
-                        settingsNote(HelperLimitWords.otherMachinesNote)
-                    }
-                }
             }
             .appText(.supporting)
         }

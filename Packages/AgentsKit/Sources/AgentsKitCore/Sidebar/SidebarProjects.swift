@@ -30,6 +30,14 @@ public enum SidebarProjects {
             self.others = others
         }
 
+        /// Whether `a` and `b` are the same but for what each line a session writes
+        /// changes in a folder's summary (#9062, `FolderSummary.sameShape`).
+        public static func sameShape(_ a: Group?, _ b: Group?) -> Bool {
+            guard let a, let b else { return a == nil && b == nil }
+            return a.main.sameShape(b.main) && a.others.count == b.others.count
+                && zip(a.others, b.others).allSatisfy { $0.sameShape($1) }
+        }
+
         /// Whether `key` is one of the group's folders.
         public func holds(_ key: FolderKey) -> Bool {
             folders.contains { $0.host == key.host && $0.folder.folder.standardizedFileURL == key.folder.standardizedFileURL }
@@ -213,5 +221,20 @@ public final class ProjectNames {
         }
         inFlight = task
         await task.value
+    }
+}
+
+public extension DaemonAPI.FolderSummary {
+    /// Whether `other` is this folder as it was, but for what each line or start of one of
+    /// its sessions changes (#9062): its last activity, counts and cost. A view that frames
+    /// a window with a summary takes a new one only when this is false; one that draws those
+    /// values reads the folder's own observed summary.
+    func sameShape(_ other: Self) -> Bool {
+        var mine = self, theirs = other
+        mine.lastActivityAt = .distantPast; theirs.lastActivityAt = .distantPast
+        mine.counts = [:]; theirs.counts = [:]
+        mine.costToDate = [:]; theirs.costToDate = [:]
+        mine.unmeasuredAgents = 0; theirs.unmeasuredAgents = 0
+        return mine == theirs
     }
 }

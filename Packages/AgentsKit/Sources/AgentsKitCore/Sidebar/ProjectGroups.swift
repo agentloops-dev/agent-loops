@@ -48,6 +48,7 @@ public final class ProjectGroups {
     private var groups: [ProjectWindowKey: SidebarProjects.Group] = [:]
     private var summaries: [FolderKey: DaemonAPI.FolderSummary] = [:]
     private var groupCells: [ProjectWindowKey: ObservedProjectGroup] = [:]
+    private var shapeCells: [ProjectWindowKey: ObservedProjectGroup] = [:]
     private var folderCells: [FolderKey: ObservedFolder] = [:]
     /// Every live project's group, in the sidebar's order (#8892).
     public let all = ObservedProjectList([])
@@ -71,6 +72,9 @@ public final class ProjectGroups {
         self.summaries = summaries
         if all.groups != ordered { all.groups = ordered }
         for (key, cell) in groupCells where cell.group != groups[key] { cell.group = groups[key] }
+        for (key, cell) in shapeCells where !SidebarProjects.Group.sameShape(cell.group, groups[key]) {
+            cell.group = groups[key]
+        }
         for (key, cell) in folderCells where cell.summary != summaries[key] { cell.summary = summaries[key] }
     }
 
@@ -79,6 +83,18 @@ public final class ProjectGroups {
         if let cell = groupCells[key] { return cell }
         let cell = ObservedProjectGroup(groups[key])
         groupCells[key] = cell
+        return cell
+    }
+
+    /// The observed group of `key`'s project, set again only when its shape changes (#9062):
+    /// its folders, their names, machines and projects, not what each line a session writes
+    /// changes (`FolderSummary.sameShape`). A project window frames itself with this, so
+    /// a line or a start in its project does not draw the whole window and its list again.
+    /// The values it leaves as they were are read where they are drawn, from `cell(_:)`.
+    public func shapeCell(_ key: ProjectWindowKey) -> ObservedProjectGroup {
+        if let cell = shapeCells[key] { return cell }
+        let cell = ObservedProjectGroup(groups[key])
+        shapeCells[key] = cell
         return cell
     }
 

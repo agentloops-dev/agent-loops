@@ -47,8 +47,9 @@ struct SectionRailView: View {
         .frame(maxHeight: .infinity)
         // The rail's colour runs up under the title bar, as the sidebar's does.
         .background(Paper.rail.ignoresSafeArea())
+        // The rule starts under the title bar, so it never cuts the window's buttons (#9005).
         .overlay(alignment: .trailing) {
-            Rectangle().fill(Paper.rule).frame(width: 1).ignoresSafeArea()
+            Rectangle().fill(Paper.rule).frame(width: 1).ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sections")
@@ -616,8 +617,16 @@ struct SectionPagesList: View {
     }
 
     private func machineRow(_ host: MachineRef) -> some View {
-        MachineRow(host: host) { window.pick = .machine(host) }
-            .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
+        Group {
+            // A machine that runs only the control plane runs no host, so a machine row would
+            // say offline: its row's dot is the window's connection to it (#6591, #9093).
+            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+                ControlPlaneRow(host: host) { window.pick = .machine(host) }
+            } else {
+                MachineRow(host: host) { window.pick = .machine(host) }
+            }
+        }
+        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
     }
 
     // MARK: Reports

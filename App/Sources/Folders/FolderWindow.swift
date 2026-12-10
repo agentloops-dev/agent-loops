@@ -408,8 +408,16 @@ struct FolderWindowColumns: View {
         if hasRail {
             HStack(spacing: 0) {
                 SectionRailView(window: window, folders: [summary] + others, press: press)
-                content
-                    .overlay(alignment: .leading) { listOverPage }
+                // The list and the page start under the title bar, with a rule (#9005): the
+                // list's glass ran up under the title bar from the rail's edge and hid the zoom
+                // button, as the three buttons are wider than the rail.
+                VStack(spacing: 0) {
+                    // The title bar is one band in the rail's colour, the buttons on it.
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                        .background(Paper.rail.ignoresSafeArea(edges: .top))
+                    content
+                        .overlay(alignment: .leading) { listOverPage }
+                }
             }
             .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
             // A pick from outside the list (a notification, a menu, a link) shows its section;
@@ -533,7 +541,8 @@ struct FolderWindowColumns: View {
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
         guard window.project != nil else { return nil }
-        return StartInPlace(window: window, folders: ([summary] + others).map(\.key), isNarrow: startInNarrow)
+        return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
+                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
     }
 
     @ViewBuilder
@@ -921,12 +930,24 @@ private struct FolderWindowToolbar: ToolbarContent {
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
             .paperToolbarButton(isOn: window.terminal.isOpen)
-            if showsChat {
+            if showsChat, !sharpened {
                 SidebarToggle()
             }
         }
+        // On the approved design (#8747), in a narrow window these go to » first.
+        .visibilityPriority(sharpened ? .low : .automatic)
         .paperToolbarBackground()
+        // The inspector toggle last and kept in the bar, with the title, however narrow the
+        // window (#8586): a group of its own, never sent to ».
+        if showsChat, sharpened {
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
+        }
     }
+
+    /// The chat on the approved design (#8741), as `ChatView` reads it.
+    private var sharpened: Bool { model.flags.isOn(.chatSharpened) }
 }
 
 extension EnvironmentValues {

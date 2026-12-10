@@ -337,6 +337,8 @@ final class RemoteModel {
     /// The watch's own client of the control plane while it is connected, for the control
     /// plane's own requests (`machines/start`, #691). Nil against a bridge with no control plane.
     @ObservationIgnored var controlPlane: DaemonClient?
+    /// True after the watch lists the machines on this connection.
+    var machineRowsLive = false
     /// The organisation's cost centres, for Charge to (#8970): nil before they are read,
     /// with no control plane, or for a person who is not an admin.
     var costCentres: DaemonAPI.CostCentres?

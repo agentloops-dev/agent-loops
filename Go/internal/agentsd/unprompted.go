@@ -43,12 +43,21 @@ func endsCycle(meta map[string]any) bool {
 // beginUnprompted begins an unprompted turn when no turn is in flight and the runtime is
 // there; it is false when one was not begun.
 func (l *live) beginUnprompted() bool {
-	return l.beginUnpromptedSaying(false)
+	return l.beginUnpromptedSaying(false, false)
+}
+
+// beginWork is an update that is the runtime working (beginsWork): it begins an unprompted
+// turn, or, while the prompt it answered still has the runtime, is noted late. Both are one
+// look under l.mu (#9091): the run loop letting the runtime go between a refused begin and
+// the note lost the cycle, as beginLate had already run.
+func (l *live) beginWork() {
+	l.beginUnpromptedSaying(false, true)
 }
 
 // beginUnpromptedSaying is beginUnprompted; with late, the turn keeps the words the
-// runtime said after its prompt's answer (noteLate), for its report.
-func (l *live) beginUnpromptedSaying(late bool) bool {
+// runtime said after its prompt's answer (noteLate), for its report. With note, work
+// refused a turn because the prompt's turn or run loop still has the runtime is noted late.
+func (l *live) beginUnpromptedSaying(late, note bool) bool {
 	// No turn starts once the host is going (closeAfterTurns): the runtime's last words
 	// after Shutdown stopped it are no turn to write down (#4744).
 	if l.d.going() {
@@ -56,6 +65,9 @@ func (l *live) beginUnpromptedSaying(late bool) bool {
 	}
 	l.mu.Lock()
 	if l.inTurn || l.running || l.session == nil {
+		if note {
+			l.noteLateLocked()
+		}
 		l.mu.Unlock()
 		return false
 	}
@@ -84,14 +96,14 @@ func (l *live) beginUnpromptedSaying(late bool) bool {
 	return true
 }
 
-// noteLate marks work the runtime began after its prompt's answer while that turn still
-// ends (#4568): words, a thought or a tool call there are a cycle of its own, as they are
-// once the turn is over, and beginLate begins it then. Without this the prompt's end left
-// the agent finished while the runtime worked on, when the cycle came that soon.
-func (l *live) noteLate() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.inTurn && l.answered && !l.unprompted && !l.late {
+// noteLateLocked marks work the runtime began after its prompt's answer while that turn
+// still ends (#4568), or after it ended while the run loop still has the runtime (#9091):
+// words, a thought or a tool call there are a cycle of its own, as they are once the run
+// loop lets the runtime go, and beginLate begins it then. Without this the prompt's end
+// left the agent finished while the runtime worked on, when the cycle came that soon.
+// Called with l.mu held.
+func (l *live) noteLateLocked() {
+	if l.answered && (l.inTurn || l.running) && !l.unprompted && !l.late {
 		l.late, l.latePrefix = true, l.lastMessage.String()
 	}
 }
@@ -104,7 +116,7 @@ func (l *live) beginLate() {
 	l.late = false
 	l.mu.Unlock()
 	if late {
-		l.beginUnpromptedSaying(true)
+		l.beginUnpromptedSaying(true, false)
 	}
 }
 

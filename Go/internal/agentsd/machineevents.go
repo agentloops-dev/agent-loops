@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/machinestate"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -183,6 +184,8 @@ type machineSeen struct {
 	id, name, provider, state, host string
 	addresses                       []string
 	setup                           *wire.MachineSetup
+	// A lease note has lifecycle row fields but no set-up history.
+	restored bool
 	// The control plane's power changes (#9032); nil from an older one.
 	power []wire.MachinePowerChange
 }
@@ -203,13 +206,7 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 // failed, terminated (that begins deleted, not a stop: #9033), or a word the watcher does
 // not know.
 func machinePower(state string) int {
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "running", "starting", "available", "online", "active", "ready":
-		return 1
-	case "stopped", "stopping", "suspended", "shutdown", "off", "hibernated", "deallocated", "shutoff":
-		return -1
-	}
-	return 0
+	return machinestate.Power(strings.ToLower(strings.TrimSpace(state)))
 }
 
 // machineTerminated is a provider state of terminated: the machine is being deleted.
@@ -265,13 +262,13 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		} else if before {
 			out = append(out, windowChanges(w, n, at, with)...)
 		}
-		if was != nil {
+		if was != nil && !w.restored {
 			out = append(out, setupChanges(w.setup, n)...)
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
 		w := was[key]
-		if _, still := seen[key]; still || w.state == "failed" {
+		if _, still := seen[key]; !machinestate.DeletedOnLook(true, true, w.state == "failed", false, !still) {
 			continue
 		}
 		out = append(out, deleted(w))
@@ -284,19 +281,15 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 // deleted has begun. raise is deleted for a terminated row that is not a failed make.
 // done is false for an ordinary look (#9033).
 func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
-	if machineTerminated(n.state) {
-		if n.power != nil {
-			rememberPower(n, keys, key)
-		}
-		return was != nil && w.state != "failed", true
+	terminated := machineTerminated(n.state)
+	priorTerminated := was != nil && before && machineTerminated(w.state)
+	if !machinestate.IgnoreAfterDelete(terminated, priorTerminated) {
+		return false, false
 	}
-	if was != nil && before && machineTerminated(w.state) {
-		if n.power != nil {
-			rememberPower(n, keys, key)
-		}
-		return false, true
+	if n.power != nil {
+		rememberPower(n, keys, key)
 	}
-	return false, false
+	return machinestate.DeletedOnLook(was != nil, before, w.state == "failed", terminated, false), true
 }
 
 // rememberPower keeps the newest power key of n, and raises nothing.
@@ -315,12 +308,13 @@ func rememberPower(n machineSeen, keys map[string]int64, key string) {
 func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
 	last, known := keys[key]
 	rememberPower(n, keys, key)
-	if !known && !isNew || machineTerminated(n.state) {
+	terminated := machineTerminated(n.state)
+	if !known && !isNew || terminated {
 		return nil
 	}
 	var out []lifecycleChange
 	for _, c := range n.power {
-		if c.Key <= last {
+		if !machinestate.PowerAfterLook(last, c.Key, known, isNew, terminated) {
 			continue
 		}
 		name, sentence := machineStarted, "The machine "+n.name+" started."
@@ -336,11 +330,11 @@ func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) 
 // windowChanges is a start or a stop between two looks at a row from an older control plane,
 // which has no power changes: keyed by the window it was seen in.
 func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) map[string]string) []lifecycleChange {
-	switch {
-	case machinePower(w.state) == -1 && machinePower(n.state) == 1:
+	switch machinestate.WindowChange(machinePower(w.state), machinePower(n.state)) {
+	case 1:
 		return []lifecycleChange{{name: machineStarted, machine: n.name, change: machineWindowKey(at),
 			sentence: "The machine " + n.name + " started.", details: with(map[string]string{"host": n.host})}}
-	case machinePower(w.state) == 1 && machinePower(n.state) == -1:
+	case -1:
 		return []lifecycleChange{{name: machineStopped, machine: n.name, change: machineWindowKey(at),
 			sentence: "The machine " + n.name + " stopped.", details: with(map[string]string{"host": n.host})}}
 	}
@@ -358,7 +352,7 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 	started := s.StartedAt.Time().UTC().Format(time.RFC3339)
 	for _, step := range s.Steps {
 		if step.StuckSince != nil {
-			if prior := setupStep(was, step.ID); prior == nil || !sameDate(prior.StuckSince, step.StuckSince) {
+			if prior := setupStep(was, step.ID); machinestate.SetupStuck(true, prior != nil && sameDate(prior.StuckSince, step.StuckSince)) {
 				since := step.StuckSince.Time().UTC().Format(time.RFC3339)
 				at := started
 				if step.StartedAt != nil {
@@ -376,7 +370,8 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 		if step.StartedAt != nil {
 			at = step.StartedAt.Time().UTC().Format(time.RFC3339)
 		}
-		if prior := setupStep(was, step.ID); prior != nil && prior.State == wire.MachineSetupStateFailed && sameDate(prior.StartedAt, step.StartedAt) {
+		prior := setupStep(was, step.ID)
+		if !machinestate.SetupFailed(true, prior != nil && prior.State == wire.MachineSetupStateFailed, prior != nil && sameDate(prior.StartedAt, step.StartedAt)) {
 			continue
 		}
 		errText := deref(step.Error)
@@ -388,7 +383,7 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 			details: map[string]string{"host": n.host, "step": string(step.ID), "error": errText,
 				"started_at": at}})
 	}
-	if s.ReadyAt != nil && (was == nil || was.ReadyAt == nil) {
+	if machinestate.SetupReady(s.ReadyAt != nil, was != nil && was.ReadyAt != nil) {
 		seconds := s.ReadyAt.Time().Sub(s.StartedAt.Time()).Seconds()
 		out = append(out, lifecycleChange{name: machineReady, machine: n.name, change: started,
 			sentence: fmt.Sprintf("The machine %s is ready: its set-up took %s.", n.name, (time.Duration(seconds) * time.Second).String()),
@@ -411,24 +406,64 @@ func setupStep(s *wire.MachineSetup, id wire.MachineSetupStepID) *wire.MachineSe
 
 func sameDate(a, b *wire.Date) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// machineWatch is the lifecycle watcher's memory: the last look, while it holds the lease,
-// and each machine's last power change raised, which it keeps with the lease (#9032).
+// machineWatch is the lifecycle watcher's last list and last power keys.
 type machineWatch struct {
 	last map[string]machineSeen
 	keys map[string]int64
 	held bool
 }
 
-// keep is what the watcher keeps with its lease: its keys, while it holds the lease.
-func (w *machineWatch) keep() map[string]string {
-	if !w.held || w.keys == nil {
-		return nil
+// machineLeaseNote keeps the fields a new holder needs to report a deletion.
+// Set-up records and power histories stay out of the lease.
+type machineLeaseNote struct {
+	Keys map[string]int64           `json:"keys"`
+	Rows map[string]machineLeaseRow `json:"rows"`
+}
+
+type machineLeaseRow struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
+	State    string `json:"state"`
+	Host     string `json:"host,omitempty"`
+}
+
+// keep returns the last look. If the rows do not fit, keep the power keys alone.
+func (w *machineWatch) keep() string {
+	rows := make(map[string]machineLeaseRow, len(w.last))
+	for key, m := range w.last {
+		rows[key] = machineLeaseRow{ID: m.id, Name: m.name, Provider: m.provider, State: m.state, Host: m.host}
 	}
-	data, err := json.Marshal(w.keys)
-	if err != nil || len(data) > machineKeptMost {
-		return nil
+	data, _ := json.Marshal(machineLeaseNote{Keys: w.keys, Rows: rows})
+	if len(data) <= machineKeptMost {
+		return string(data)
 	}
-	return map[string]string{machineLeasePoll: string(data)}
+	data, _ = json.Marshal(w.keys)
+	if len(data) <= machineKeptMost {
+		return string(data)
+	}
+	return "{}"
+}
+
+func (w *machineWatch) restore(kept string) {
+	w.keys = map[string]int64{}
+	if kept == "" {
+		return
+	}
+	var note machineLeaseNote
+	if json.Unmarshal([]byte(kept), &note) == nil && note.Rows != nil {
+		maps.Copy(w.keys, note.Keys)
+		w.last = make(map[string]machineSeen, len(note.Rows))
+		for key, m := range note.Rows {
+			w.last[key] = machineSeen{id: m.ID, name: m.Name, provider: m.Provider, state: m.State, host: m.Host, restored: true}
+		}
+		return
+	}
+	// Older watchers kept a map of power keys.
+	var keys map[string]int64
+	if json.Unmarshal([]byte(kept), &keys) == nil {
+		maps.Copy(w.keys, keys)
+	}
 }
 
 // forget is the watcher's memory when it does not hold the lease: the holder's goes on.
@@ -455,13 +490,13 @@ func (d *Daemon) watchMachines() {
 // lookAtMachines is one look: with the lease, the list now against the last look's.
 // Without producer leases no machine watches, for each would wake its own waits for the
 // same change; the callers' events still come. A look that loses the lease forgets what it
-// saw, so a machine that takes it over starts from what is there then.
+// saw. The next holder reads the last look from the lease.
 func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 	if !d.leasesOn() {
 		w.forget()
 		return
 	}
-	leased := d.askKeepingLease(ctx, []string{machineLeasePoll}, nil, w.keep())
+	leased := d.askLease(ctx, []string{machineLeasePoll}, nil)
 	if leased == nil {
 		return
 	}
@@ -478,11 +513,7 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 	}
 	w.held = true
 	if w.keys == nil {
-		// The lease's last look: this machine goes on from where the last holder was.
-		w.keys = map[string]int64{}
-		if kept != nil {
-			_ = json.Unmarshal([]byte(*kept), &w.keys)
-		}
+		w.restore(deref(kept))
 	}
 	out, err := d.askWorkspacesPatient("", machinesForAgent, map[string]any{}, cardCheckPatience)
 	if err != nil {
@@ -498,6 +529,11 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		d.raiseMachineChange(c)
 	}
 	w.last = seen
+	// Save the look before the lease can pass to another watcher. Only write a
+	// changed note. If the write fails, the next look can try again.
+	if note := w.keep(); note != deref(kept) {
+		d.askKeepingLease(ctx, []string{machineLeasePoll}, nil, map[string]string{machineLeasePoll: note})
+	}
 }
 
 // letGoMachineLease gives the watcher's lease back as the daemon stops, so another machine

@@ -378,18 +378,14 @@ func TestPowerChangesGiveOneEventEachAcrossLooksAndHolders(t *testing.T) {
 
 	// The lease moves (BugHandover): the holder kept its keys with it; a person stops the
 	// machine; the new holder's first look raises that stop, and not the ones before.
-	w := machineWatch{keys: keys, held: true}
-	kept := w.keep()[machineLeasePoll]
-	next := map[string]int64{}
-	if err := json.Unmarshal([]byte(kept), &next); err != nil || next["p/1"] != 7 {
-		t.Fatalf("kept %q: %v", kept, err)
+	var watcher machineWatch
+	watcher.restore((&machineWatch{last: was, keys: keys}).keep())
+	next := watcher.keys
+	if next["p/1"] != 7 {
+		t.Fatalf("restored power keys: %v", next)
 	}
 	now = look("stopped", started(1), stopped(2), started(3), stopped(4), started(5), stopped(6), started(7), stopped(8))
-	sameLifecycle(t, lifecycleChanges(nil, now, next, at), "machine.stopped box-1 power-8")
-	// A machine that does not hold the lease keeps nothing with it.
-	if (&machineWatch{keys: keys}).keep() != nil {
-		t.Fatal("a watcher that does not hold the lease kept its keys")
-	}
+	sameLifecycle(t, lifecycleChanges(watcher.last, now, next, at), "machine.stopped box-1 power-8")
 
 	// A new machine raises its changes since it was made.
 	fresh := map[string]machineSeen{"p/1": now["p/1"], "p/2": {id: "2", name: "box-2", provider: "DO", state: "stopped",
@@ -402,6 +398,70 @@ func TestPowerChangesGiveOneEventEachAcrossLooksAndHolders(t *testing.T) {
 	// A machine no longer listed goes from the keys.
 	if lifecycleChanges(going, look("stopped", stopped(8)), next, at); len(next) != 1 {
 		t.Fatalf("keys %v", next)
+	}
+}
+
+func TestMachineDisappearsDuringWatcherHandover(t *testing.T) {
+	first, _ := start(t, t.TempDir())
+	second, _ := start(t, t.TempDir())
+
+	var holder *Daemon
+	var kept string
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+		ID: "p", Name: "Provider",
+		Workspaces: []wire.AgentMachinesMachine{
+			{ID: "1", Name: "box-1", State: "running", Power: []wire.MachinePowerChange{{Key: 2, Type: "started"}}},
+			{ID: "2", Name: "box-2", State: "failed"},
+		},
+	}}}
+	for _, d := range []*Daemon{first, second} {
+		d.SetControlCapabilities(func() []string { return []string{wire.CapEventsLeases1} })
+		d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+			switch method {
+			case wire.CallBusLease.Name:
+				p := params.(wire.BusLease)
+				if len(p.Release) != 0 && holder == d {
+					holder = nil
+				}
+				if len(p.Polls) == 0 {
+					return json.Marshal(wire.BusLeased{})
+				}
+				if holder == nil {
+					holder = d
+				}
+				if note, ok := p.Keep[machineLeasePoll]; ok && holder == d {
+					kept = note
+				}
+				return json.Marshal(wire.BusLeased{Leases: []wire.BusProducerLease{{
+					Poll: machineLeasePoll, Mine: holder == d, Kept: &kept,
+				}}})
+			case "machine/machines":
+				return json.Marshal(listed)
+			default:
+				return json.RawMessage(`{}`), nil
+			}
+		})
+	}
+	ctx := context.Background()
+	var a, b machineWatch
+	first.lookAtMachines(ctx, &a)
+	first.letGoMachineLease(&a)
+	listed.Providers[0].Workspaces = nil
+	second.lookAtMachines(ctx, &b)
+	second.lookAtMachines(ctx, &b)
+
+	events := second.eventsNamed(machineDeleted)
+	want := machineEventID(machineDeleted, "box-1", "1")
+	if len(events) != 1 || deref(events[0].ID) != want {
+		t.Fatalf("deletion events = %+v, want one with ID %s", events, want)
+	}
+}
+
+func TestMachineWatcherRestoresLegacyPowerKeys(t *testing.T) {
+	var w machineWatch
+	w.restore(`{"p/1":2}`)
+	if w.last != nil || w.keys["p/1"] != 2 {
+		t.Fatalf("legacy note restored as rows %v and keys %v", w.last, w.keys)
 	}
 }
 

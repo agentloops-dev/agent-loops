@@ -109,6 +109,9 @@ func (d *Daemon) retrySetupStep(work wire.MachineSetupWork) {
 		}
 		return
 	}
+	if err := hostsetup.RequestSignInYield(d.Store.Loc.Root, step); err != nil {
+		log.Printf("set-up: make room for retry of %s: %v", step, err)
+	}
 	if d.setupRuns.Swap(true) {
 		return
 	}

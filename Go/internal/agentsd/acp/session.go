@@ -269,7 +269,19 @@ func (s *Session) continueSession(ctx context.Context, id, cwd string, mcp []sdk
 // Prompt sends one turn and waits for its end. The reply can overtake the last updates,
 // so the SDK's notification barrier (it orders notifications before the reply) is relied on.
 func (s *Session) Prompt(ctx context.Context, blocks []sdk.ContentBlock) (sdk.PromptResponse, error) {
+	return s.PromptThen(ctx, blocks, nil)
+}
+
+// PromptThen is Prompt; then, when not nil, runs once the call has come back and before the
+// sink hears anything the runtime sent after its answer (#9091): what the runtime begins
+// from there is its own, and then is where the caller marks that. then must not wait on the
+// runtime.
+func (s *Session) PromptThen(ctx context.Context, blocks []sdk.ContentBlock, then func()) (sdk.PromptResponse, error) {
 	r, err := s.conn.Prompt(ctx, sdk.PromptRequest{SessionId: s.ID, Prompt: blocks})
+	if then != nil {
+		then()
+	}
+	s.client.answers.answered()
 	if err != nil {
 		// The SDK sees the output end before the process is reaped: give the exit a moment, so
 		// a crash says so, with the end of its stderr, not only "peer disconnected" (#6186).
@@ -477,6 +489,9 @@ type client struct {
 	// updates holds the runtime's output while the SDK's queue is full (#3250); nil
 	// holds nothing.
 	updates *updateGate
+	// answers holds the runtime's output after a prompt's answer until its caller has it
+	// (#9091).
+	answers answerGate
 	// raw is each elicitation/create's params as the runtime sent them, oldest first. The
 	// SDK's typed request drops what the form is drawn from (propertyOrder, requestId).
 	raw []json.RawMessage
@@ -618,6 +633,7 @@ var (
 func (e *rawElicitations) Read(b []byte) (int, error) {
 	if len(e.pending) == 0 {
 		e.c.updates.wait()
+		e.c.answers.wait()
 		line, err := e.readLine()
 		if len(line) == 0 {
 			if err != nil {
@@ -626,6 +642,7 @@ func (e *rawElicitations) Read(b []byte) (int, error) {
 			return 0, err
 		}
 		e.c.updates.read(line)
+		e.c.answers.read(line)
 		e.keep(line)
 		e.pending = line
 	}
@@ -758,6 +775,7 @@ func (w *sessionPromptWriter) Write(p []byte) (int, error) {
 		// The line is written before w.buf changes, so it needs no copy of its own.
 		line := w.inject(w.buf[start : start+i+1])
 		start += i + 1
+		w.c.answers.wrote(line)
 		n, err := w.w.Write(line)
 		if err != nil {
 			return 0, err

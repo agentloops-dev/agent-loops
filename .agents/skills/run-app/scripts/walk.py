@@ -3,6 +3,7 @@
 
     walk.py ROOT ping | windows [--all]           --all: minimised and hidden ones too, with identifiers; each with its least size (min WxH)
     walk.py ROOT minimize|close|back [--window N|TITLE]   a window minimised, closed or sent behind (#1454)
+    walk.py ROOT hotkey                          the global New Session in Background shortcut: its window, no key window needed (#8757)
     walk.py ROOT shot OUT.png [--render] [--window N|TITLE] [--view CLASS]
     walk.py ROOT dock OUT.png                    the icon the app gives the Dock tile (#1317), and its badge
     walk.py ROOT tree [DEPTH] [--window …]       the accessibility tree, read in process

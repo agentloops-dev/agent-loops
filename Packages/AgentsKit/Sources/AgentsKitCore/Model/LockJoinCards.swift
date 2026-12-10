@@ -53,6 +53,10 @@ public struct LockJoinCards: Sendable, Equatable {
 
     public func nonce(for request: String) -> Data? { nonces[request] }
 
+    /// Whether `other` has the same requests and nonces: what a card shows, without the
+    /// bookkeeping of a read on its way (#9062).
+    public func sameCards(as other: Self) -> Bool { requests == other.requests && nonces == other.nonces }
+
     /// The requests a card may show for: open ones of other clients than `client`.
     public func open(at now: Date, client: String?) -> [DaemonAPI.LockJoinRequest] {
         requests.filter { $0.expires > now && $0.client.uppercased() != client?.uppercased() }

@@ -258,12 +258,14 @@ private struct ReplyBlocks: View {
 /// "Load steps": a stored turn's steps again, after the chat let them go (#285, #2170).
 private struct LoadStepsControl: View {
     let load: () -> Void
+    @Environment(\.chatSharpened) private var sharpened
     @State private var isHovering = false
 
     var body: some View {
         Button(action: load) {
             // Plain text you click, flush with the turn's edge: no capsule, no padding (#758).
-            Text("Load steps")
+            // Title case on the approved design (#8582, #8747).
+            Text(sharpened ? "Load Steps" : "Load steps")
                 .appText(.fine)
                 .foregroundStyle(isHovering ? .primary : .secondary)
                 .stepsControlFrame()
@@ -281,6 +283,7 @@ private struct LoadStepsControl: View {
 /// it, the steps began part-way through with nothing to say so.
 private struct EarlierStepsControl: View {
     let fetch: () async -> Void
+    @Environment(\.chatSharpened) private var sharpened
     @State private var isFetching = false
     @State private var isHovering = false
 
@@ -293,7 +296,8 @@ private struct EarlierStepsControl: View {
                 isFetching = false
             }
         } label: {
-            Text("Earlier steps")
+            // Title case on the approved design (#8582, #8747).
+            Text(sharpened ? "Earlier Steps" : "Earlier steps")
                 .appText(.fine)
                 .foregroundStyle(isHovering ? .primary : .secondary)
                 .stepsControlFrame()
@@ -381,6 +385,11 @@ private struct EntryRow: View {
     let entry: TranscriptEntry
 
     var body: some View {
+        rows.modifier(FindLit(id: entry.id, lights: sharpened && entry.isMessage))
+    }
+
+    @ViewBuilder
+    private var rows: some View {
         switch entry.kind {
         case .userMessage(let text, let blocks, let from) where sharpened && from != .app:
             // Yours, or another agent's named over it (#560), on the approved design (#8742).
@@ -1561,5 +1570,15 @@ enum ChatSelection {
         #else
         return nil
         #endif
+    }
+}
+
+private extension TranscriptEntry {
+    /// Words said in the chat, yours or the agent's: what Find in Chat finds (#1532).
+    var isMessage: Bool {
+        switch kind {
+        case .userMessage, .agentMessage: true
+        default: false
+        }
     }
 }
