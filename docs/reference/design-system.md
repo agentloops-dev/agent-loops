@@ -706,7 +706,10 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
   `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words.
 - **Connector row:** a health icon, the name and its kind, the health line, one action.
 - **Need card:** the Ask card on top of the machine page, one fix, and the working, failed
-  and settled states.
+  and settled states. On the Mac (#8771): `MachineNeedCard` (AgentsKitCore) says the fix of
+  each need; a project window's machine page has the card, the tiles CPU, Memory, Disk (with
+  its meter) and Working, "Folders of shop on this machine" with the `ProjectOnlyChip`, and
+  Runtimes with "Same in every window". Other projects' folders are not counted there.
 - **Autopilot card:** On · High only · Off, and Paused. **Next** rows: place, title,
   detail, the state with its reason, at most one fix.
 - **States on every page:** refreshing (the rows or bars stay, "Updating…", "Reading 7 of
