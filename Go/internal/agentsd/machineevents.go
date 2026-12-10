@@ -184,6 +184,8 @@ type machineSeen struct {
 	id, name, provider, state, host string
 	addresses                       []string
 	setup                           *wire.MachineSetup
+	// A lease note has lifecycle row fields but no set-up history.
+	restored bool
 	// The control plane's power changes (#9032); nil from an older one.
 	power []wire.MachinePowerChange
 }
@@ -260,7 +262,7 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		} else if before {
 			out = append(out, windowChanges(w, n, at, with)...)
 		}
-		if was != nil {
+		if was != nil && !w.restored {
 			out = append(out, setupChanges(w.setup, n)...)
 		}
 	}
@@ -404,24 +406,64 @@ func setupStep(s *wire.MachineSetup, id wire.MachineSetupStepID) *wire.MachineSe
 
 func sameDate(a, b *wire.Date) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
-// machineWatch is the lifecycle watcher's memory: the last look, while it holds the lease,
-// and each machine's last power change raised, which it keeps with the lease (#9032).
+// machineWatch is the lifecycle watcher's last list and last power keys.
 type machineWatch struct {
 	last map[string]machineSeen
 	keys map[string]int64
 	held bool
 }
 
-// keep is what the watcher keeps with its lease: its keys, while it holds the lease.
-func (w *machineWatch) keep() map[string]string {
-	if !w.held || w.keys == nil {
-		return nil
+// machineLeaseNote keeps the fields a new holder needs to report a deletion.
+// Set-up records and power histories stay out of the lease.
+type machineLeaseNote struct {
+	Keys map[string]int64           `json:"keys"`
+	Rows map[string]machineLeaseRow `json:"rows"`
+}
+
+type machineLeaseRow struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
+	State    string `json:"state"`
+	Host     string `json:"host,omitempty"`
+}
+
+// keep returns the last look. If the rows do not fit, keep the power keys alone.
+func (w *machineWatch) keep() string {
+	rows := make(map[string]machineLeaseRow, len(w.last))
+	for key, m := range w.last {
+		rows[key] = machineLeaseRow{ID: m.id, Name: m.name, Provider: m.provider, State: m.state, Host: m.host}
 	}
-	data, err := json.Marshal(w.keys)
-	if err != nil || len(data) > machineKeptMost {
-		return nil
+	data, _ := json.Marshal(machineLeaseNote{Keys: w.keys, Rows: rows})
+	if len(data) <= machineKeptMost {
+		return string(data)
 	}
-	return map[string]string{machineLeasePoll: string(data)}
+	data, _ = json.Marshal(w.keys)
+	if len(data) <= machineKeptMost {
+		return string(data)
+	}
+	return "{}"
+}
+
+func (w *machineWatch) restore(kept string) {
+	w.keys = map[string]int64{}
+	if kept == "" {
+		return
+	}
+	var note machineLeaseNote
+	if json.Unmarshal([]byte(kept), &note) == nil && note.Rows != nil {
+		maps.Copy(w.keys, note.Keys)
+		w.last = make(map[string]machineSeen, len(note.Rows))
+		for key, m := range note.Rows {
+			w.last[key] = machineSeen{id: m.ID, name: m.Name, provider: m.Provider, state: m.State, host: m.Host, restored: true}
+		}
+		return
+	}
+	// Older watchers kept a map of power keys.
+	var keys map[string]int64
+	if json.Unmarshal([]byte(kept), &keys) == nil {
+		maps.Copy(w.keys, keys)
+	}
 }
 
 // forget is the watcher's memory when it does not hold the lease: the holder's goes on.
@@ -448,13 +490,13 @@ func (d *Daemon) watchMachines() {
 // lookAtMachines is one look: with the lease, the list now against the last look's.
 // Without producer leases no machine watches, for each would wake its own waits for the
 // same change; the callers' events still come. A look that loses the lease forgets what it
-// saw, so a machine that takes it over starts from what is there then.
+// saw. The next holder reads the last look from the lease.
 func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 	if !d.leasesOn() {
 		w.forget()
 		return
 	}
-	leased := d.askKeepingLease(ctx, []string{machineLeasePoll}, nil, w.keep())
+	leased := d.askLease(ctx, []string{machineLeasePoll}, nil)
 	if leased == nil {
 		return
 	}
@@ -471,11 +513,7 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 	}
 	w.held = true
 	if w.keys == nil {
-		// The lease's last look: this machine goes on from where the last holder was.
-		w.keys = map[string]int64{}
-		if kept != nil {
-			_ = json.Unmarshal([]byte(*kept), &w.keys)
-		}
+		w.restore(deref(kept))
 	}
 	out, err := d.askWorkspacesPatient("", machinesForAgent, map[string]any{}, cardCheckPatience)
 	if err != nil {
@@ -491,6 +529,11 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		d.raiseMachineChange(c)
 	}
 	w.last = seen
+	// Save the look before the lease can pass to another watcher. Only write a
+	// changed note. If the write fails, the next look can try again.
+	if note := w.keep(); note != deref(kept) {
+		d.askKeepingLease(ctx, []string{machineLeasePoll}, nil, map[string]string{machineLeasePoll: note})
+	}
 }
 
 // letGoMachineLease gives the watcher's lease back as the daemon stops, so another machine
