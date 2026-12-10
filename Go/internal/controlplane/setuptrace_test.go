@@ -130,6 +130,18 @@ func TestSetupProtocolTrace(t *testing.T) {
 	report(sign, running, 3, 0)               // sign-in again
 	report(sign, done, 3, 0)                  // Ready again
 	report(rt, failed, 3, 0)                  // a later attempt resets the step
+	retry(rt)
+	report(rt, running, 4, 0)
+	report(rt, done, 4, 0, "claude", "codex")
+	report(sign, running, 4, 0)
+	report(sign, needsYou, 4, 0)
+	retry(rt)                // #9078: keep the sign-in cards until the new attempt
+	report(sign, done, 4, 0) // the old sign-in cannot finish while runtimes retry
+	report(rt, running, 5, 0)
+	report(rt, done, 5, 0, "claude", "codex")
+	report(sign, running, 5, 0)
+	report(sign, needsYou, 5, 0)
+	report(sign, done, 5, 0)
 
 	got := "---- MODULE SetupStepsRecorded ----\n" +
 		"\\* Rows of TestSetupProtocolTrace (Go/internal/controlplane/setuptrace_test.go, #9009).\n" +

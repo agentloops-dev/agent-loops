@@ -197,16 +197,18 @@ installer holds the lock.
   or a later attempt does, #7619), `RetryHonoured` (a queued retry runs, #7915) and the weaker
   `RetryEnds` (it runs, or the step shows that it ended).
 - **Trace check:** `TestSetupProtocolTrace` (`Go/internal/controlplane/setuptrace_test.go`) drives
-  the real record through 29 reports and retries and fails when its rows differ from
+  the real record through 41 rows and fails when they differ from
   `SetupStepsRecorded.tla`. `SetupStepsTrace` replays those rows through the model's `Apply` and
   `DoRetry`: each row's record, and each refusal, must be the model's. After a meant change of the
   record, run the test with `-args -update-setup-trace`, then `tla/check.sh`.
+  The trace checks that a retry of runtimes keeps the sign-in row visible and that
+  a new sign-in attempt can wait again after runtimes finishes (#9078).
 
 | Config | Result |
 | --- | --- |
 | `SetupStepsBug9006` | `NeedsYouTold` fails: before #9027, a Retry of sign-in while it waits for the person put it back to waiting, and the wait's reports were then ignored (#9006). |
 | `SetupStepsBug9077` | `DoneDelivered` fails (the code): after Try Again, the new attempt waits once to try a download again, and the control plane ignores its later reports. The host ends the step; the control plane says "Trying again" for ever (#9077). |
-| `SetupStepsBugUpstreamRetry` | `NeedsYouTold` fails (the code): a Retry of runtimes while sign-in waits for the person puts sign-in back to waiting; the installer holds the lock, so the retry does not run either (#9078). |
+| `SetupStepsBugUpstreamRetry` | `NeedsYouTold` fails with the old rules: a retry of runtimes hides the sign-in cards while the installer holds the lock (#9078). |
 | `SetupStepsBugLostRetry` | `RetryHonoured` fails (the code): a Retry of sign-in while it waits is kept as #9027 meant, but when the wait fails after 24 h the retry is gone (#9083). |
 | `SetupStepsFix9077` | passes: #9027 and a fix shape for #9077 (`Fixed9077`: a step that waits for its own scheduled retry takes its attempt's reports), with Try Again and Retry of sign-in. |
 | `SetupStepsTrace`, `SetupStepsTraceControl` | the Go rows match; one row the model cannot give is found. |
@@ -329,7 +331,7 @@ whole `check.sh` run takes about 40 s, including the container's start for each 
 | `SetupStepsBugUpstreamRetry` | `NeedsYouTold` violated | violated | | | |
 | `SetupStepsBugLostRetry` | temporal property violated | violated | | | |
 | `SetupStepsFix9077` | pass | no error | 189020 | 64669 | |
-| `SetupStepsTrace` | pass | no error | 29 | 29 | 29 |
+| `SetupStepsTrace` | pass | no error | 41 | 41 | 41 |
 | `SetupStepsTraceControl` | `TraceMatches` violated | violated | | | |
 
 Bounds: KeepAwake has 3 asks, 1 `letSleep` and 4 timer fires. RunningTool has the titles

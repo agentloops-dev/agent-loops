@@ -41,7 +41,7 @@ func RequestSignInYield(root string, retry wire.MachineSetupStepID) error {
 	if step.Attempt == nil || step.State == wire.MachineSetupStateDone || step.State == wire.MachineSetupStateFailed {
 		return nil
 	}
-	// store-bounds: one fixed-size attempt marker, overwritten in place.
+	// store-bounds: not a store: one fixed-size signal to the installer, overwritten in place.
 	return store.WriteAtomically(signInYieldFile(root), strconv.AppendInt(nil, *step.Attempt, 10), 0o600)
 }
 
@@ -82,10 +82,6 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	var instructions string
 	wake := rep.retryWake(step)
 	retry := setupRetry{wake: func(at time.Time) bool { return rep.signInShouldYield() || wake(at) }}
-	fail := func(err error) error {
-		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
-		return fmt.Errorf("%s: %w", step, err)
-	}
 	for {
 		all, err := signInRuntimes(ctx, d, &retry, rep.signInShouldYield, func(next time.Time, detail string) {
 			if last == "" {
@@ -96,13 +92,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			last = detail
 		})
 		if err != nil {
-			if errors.Is(err, errSignInYielded) {
-				return err
-			}
-			if context.Cause(ctx) == errPersonWait {
-				return fail(errors.New(instructions))
-			}
-			return fail(err)
+			return signInFailure(ctx, rep, err, instructions)
 		}
 		mine := installedOf(all, ids)
 		waiting, ready := splitSignedIn(all, mine)
@@ -135,7 +125,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		select {
 		case <-ctx.Done():
 			if context.Cause(ctx) == errPersonWait {
-				return fail(errors.New(instructions))
+				return signInFailure(ctx, rep, ctx.Err(), instructions)
 			}
 			problem := fmt.Sprintf("The installer stopped before %s signed in. Run it again to finish the set-up.", strings.Join(waiting, ", "))
 			rep.Say(step, wire.MachineSetupStateFailed, "", problem)
@@ -144,6 +134,18 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		case <-time.After(d.Poll):
 		}
 	}
+}
+
+func signInFailure(ctx context.Context, rep *Reporter, err error, instructions string) error {
+	if errors.Is(err, errSignInYielded) {
+		return err
+	}
+	if context.Cause(ctx) == errPersonWait {
+		err = errors.New(instructions)
+	}
+	step := wire.MachineSetupStepIDSignIn
+	rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+	return fmt.Errorf("%s: %w", step, err)
 }
 
 // OpenCodeDataHome is the XDG_DATA_HOME used by Dragon Rider's OpenCode processes.
