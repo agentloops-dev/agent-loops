@@ -39,6 +39,9 @@ struct FolderListView: View {
     /// What the folds filter by: the field's words once typing pauses, so a keystroke
     /// costs the field and not a pass over every folder (#176).
     @State private var searched = ""
+    /// Names this window's session search to the model (#9213): another window's search
+    /// leaves its matches and More matches… as they are.
+    @State private var searchID = UUID()
     /// Bumped to make the list again when its outline has drifted from the model (#237).
     @State private var outlineRebuilds = 0
     /// The archived folder Delete… is asking about, and why one could not go (#677).
@@ -251,8 +254,8 @@ struct FolderListView: View {
 
             Section {
                 // A host had more matches than its page: the next page, on asking (#176).
-                if !searched.isEmpty, model.searchHasMore {
-                    Button("More matches…") { Task { await model.searchMore() } }
+                if !searched.isEmpty, model.searchHasMore(in: searchID) {
+                    Button("More matches…") { Task { await model.searchMore(in: searchID) } }
                         .paperLink()
                         .appText(.fine)
                         .foregroundStyle(.secondary)
@@ -330,8 +333,10 @@ struct FolderListView: View {
                 showingAllMatches = []
                 Perf.endWhenDrawn(timing, "\(words.count) characters")
             }
-            await model.searchSessions(words)
+            await model.searchSessions(words, in: searchID)
         }
+        .onDisappear { model.endSessionSearch(in: searchID) }
+        .environment(\.sessionSearchWords, searched)
         .searchFocused($searchFocused)
         .heldAlert(DeletionWords.folderConfirmTitle(deletingFolder.map(label) ?? ""),
                    isPresented: Binding(get: { deletingFolder != nil },

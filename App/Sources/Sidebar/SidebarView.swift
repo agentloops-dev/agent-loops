@@ -109,7 +109,7 @@ struct SidebarView: View {
             }
             // The agent's plan as it is now (#9094).
             if shows(.tasks, state) {
-                TasksPane(agent: agent, state: state, isVisible: frame.pane == .tasks)
+                TasksPane(plan: agent.planInForce, state: state, isVisible: frame.pane == .tasks)
                     .opacity(frame.pane == .tasks ? 1 : 0)
                     .allowsHitTesting(frame.pane == .tasks)
             }

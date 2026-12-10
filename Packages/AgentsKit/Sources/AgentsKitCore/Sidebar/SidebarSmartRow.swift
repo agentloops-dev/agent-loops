@@ -216,7 +216,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
     public func agents(in work: AgentsModel, folders: [FolderKey], query: String = "",
                        on: Set<SidebarSmartRow> = all) -> [Agent] {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matcher = words.isEmpty ? nil : SessionLabelQuery(words, said: work.saidLines, onIssue: work.issueSessions)
+        let matcher = work.searchMatcher(for: words)
         guard on.contains(self) else { return [] }
         // A search for an epic lists its sessions under their issues in the folders (#3900).
         if matcher != nil, SidebarIssueGroup.isOn(query: words, in: work) { return [] }
@@ -269,7 +269,7 @@ public enum SidebarSmartRow: String, CaseIterable, Hashable, Sendable {
         -> [(folder: FolderKey, workflow: WorkflowSummary)] {
         guard self == .pinned else { return [] }
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matcher = words.isEmpty ? nil : SessionLabelQuery(words, said: work.saidLines, onIssue: work.issueSessions)
+        let matcher = work.searchMatcher(for: words)
         return folders.flatMap { key in
             Self.pinnedWorkflows(in: work, key)
                 .filter { matcher?.matches($0) ?? true }
