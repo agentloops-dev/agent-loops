@@ -178,7 +178,7 @@ func (j *lockJoins) tell(r lockJoinRecord) {
 
 // held is a request the person's clients do not see yet (#8345): a machine approved without
 // its person whose compare step still runs. No client shows a card for it, and compared tells
-// it once that step ends.
+// it once that step ends. Model: tla/MachineLock.tla, config MachineLockFixed.
 func (j *lockJoins) held(r lockJoinRecord) bool {
 	if !r.Machine || !j.s.approvedWithoutPerson(context.Background(), r.Client) {
 		return false

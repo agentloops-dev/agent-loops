@@ -168,6 +168,77 @@ a later report of the same attempt still counts (`failLate`), and then a slow ho
 cost of a new state in the wire, the shown status (#9012) and every client. The choice is
 Alex's and the Product Owner's (#9034); the models are ready for either.
 
+### SetupSteps: the set-up step protocol
+
+`Go/internal/controlplane/machinesetup.go` (`report`, `acceptAttempt`, `mark`, `retry`,
+`retryNext`), `Go/internal/hostsetup` (`reportqueue.go`, `tryagain.go`, `install.go`'s
+`installRuntimes`, `signin.go`) and `Go/internal/agentsd` (`setupforward.go`, `setupwork.go`)
+(#9009, the epic's
+[clarification](https://github.com/agentloops-dev/agent-loops/issues/9008#issuecomment-7541578934)).
+The host runs the steps and writes each report to its queue. agentsd sends the queue in order,
+and a line stays until the control plane answers it. The control plane keeps the record. A
+person or an agent asks for Try Again or a targeted Retry, and the host runs it when no
+installer holds the lock.
+
+- **Covers:** three steps of the record: join (a made machine's, with its deadline, #6581),
+  runtimes (some, none or all installed, and a wait to try a download again, #8307) and sign-in
+  (keys, then the person, #9006). Each step's state and attempt on the host and on the control
+  plane, the queue (in order, compaction past its limit, a refused head, an answer lost and the
+  line sent again), offline and online, an installer killed and resumed at its attempt, Try Again,
+  a targeted Retry (with `RetryNow` for a step that waits), and Ready.
+- **Leaves out:** the other steps (Go's `waits` keeps only the steps a record has: here runtimes
+  waits for nothing), Your set-up (it runs again while Ready stays, by design, #7155), a pool's
+  claim, the compare digits, a join past its code (`pendingjoin.go`), progress with no report and
+  `machine.stuck` (MachineStartup), the power events (MachinePower) and the shown status (#9012).
+- **Checks:** `QueueMoves` (the queue's head is never refused), `NeedsYouTold` (a host that waits
+  for the person is needs-you on the control plane once its report is sent), `ReadyOnlyWhenAllDone`
+  (and no retry waits), `InstalledTold` (a done runtimes step says what its attempt installed;
+  Ready needs one runtime), `JoinEnds`, `DoneDelivered` (a done report reaches the control plane,
+  or a later attempt does, #7619), `RetryHonoured` (a queued retry runs, #7915) and the weaker
+  `RetryEnds` (it runs, or the step shows that it ended).
+- **Trace check:** `TestSetupProtocolTrace` (`Go/internal/controlplane/setuptrace_test.go`) drives
+  the real record through 29 reports and retries and fails when its rows differ from
+  `SetupStepsRecorded.tla`. `SetupStepsTrace` replays those rows through the model's `Apply` and
+  `DoRetry`: each row's record, and each refusal, must be the model's. After a meant change of the
+  record, run the test with `-args -update-setup-trace`, then `tla/check.sh`.
+
+| Config | Result |
+| --- | --- |
+| `SetupStepsBug9006` | `NeedsYouTold` fails: before #9027, a Retry of sign-in while it waits for the person put it back to waiting, and the wait's reports were then ignored (#9006). |
+| `SetupStepsBug9077` | `DoneDelivered` fails (the code): after Try Again, the new attempt waits once to try a download again, and the control plane ignores its later reports. The host ends the step; the control plane says "Trying again" for ever (#9077). |
+| `SetupStepsBugUpstreamRetry` | `NeedsYouTold` fails (the code): a Retry of runtimes while sign-in waits for the person puts sign-in back to waiting; the installer holds the lock, so the retry does not run either (#9078). |
+| `SetupStepsBugLostRetry` | `RetryHonoured` fails (the code): a Retry of sign-in while it waits is kept as #9027 meant, but when the wait fails after 24 h the retry is gone (#9083). |
+| `SetupStepsFix9077` | passes: #9027 and a fix shape for #9077 (`Fixed9077`: a step that waits for its own scheduled retry takes its attempt's reports), with Try Again and Retry of sign-in. |
+| `SetupStepsTrace`, `SetupStepsTraceControl` | the Go rows match; one row the model cannot give is found. |
+
+**What this says about Ready and runtimes.** A runtimes step that installed some runtimes is
+done with a warning, and Ready shows once sign-in and the rest are done; the step's words name
+what its attempt installed, and a late report of an older attempt does not change them. A step
+that installed none fails, and nothing after it runs. Ready never shows with a step not done or a
+retry queued.
+
+### Go proofs of machine transitions
+
+Run `go tool go2lean check ./...` from `Go/`. The contracts in
+`Go/internal/verified/machinestate` name the model definitions they check.
+
+| Model | Go decisions |
+| --- | --- |
+| `SetupSteps` | `Apply` checks the attempt and decides if a new attempt resets the step. `Accepted` gives the new state and decides if the step ended. `AllDone` combines the step states for Ready. `Touched`, `DoRetry` and `RetryNext` decide which steps a retry changes and which are eligible to run. |
+| `MachineLock` | `ApprovedWithoutPerson` and `ShowsCompared` decide what to show and when a signer can approve a made machine. |
+| `MachinePower` | `Class` groups normalized provider states. `TodayList` gives the legacy power edge. `FixedList` selects unseen power keys and gives deletion priority. |
+| `MachineStartup` | `Deliver` and `Deadline` select ready, failed and stuck events from changes in the set-up record. |
+
+Lean checks the decisions on one step or machine row at a time. Go supplies
+the prerequisite and prior-row facts, scans rows in order, and writes the
+timestamps, records and events. The existing trace check connects the set-up
+record to the model. TLC checks the protocol across reports, retries and lease
+handovers.
+
+The set-up proof uses the current attempt rule (`Fixed9077 = FALSE`). For
+power, the Go code only has the prior list in the current watcher. If a
+machine disappears during handover, its deletion can be lost (#9088).
+
 ### MachineRows: a client's row from lists and notes out of order
 
 `Web/src/model/hostNotes.ts` and `Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/HostRowNotes.swift`
@@ -184,10 +255,69 @@ time and can come before or after notes sent later.
 | `MachineRowsNotes` | `notes` (#8250, before #9035) | `NeverOlder` fails: a list answer with version 2 comes before note 1, and note 1 then puts version 1 back, until note 2 comes (#9035). Only when an answer can overtake a note. |
 | `MachineRowsVersion` | `version` (#9035, today) | passes: rows and notes carry their version, and the client keeps the newest. The version is `seq`, the control plane's count of `control/hostChanged` notes, read with the row's state under one lock. A count from another run of the control plane (`seqFrom`) is not compared: that case, a restart or another copy, is not modelled. |
 
+### MachineLock: a machine joins its person's lock
+
+`Go/internal/controlplane/lockjoins.go`, `pendingjoin.go` and `machinesetup.go` (#9010,
+epic #9008). A machine enrols with a code. The control plane made the code for a machine it
+made (`pendingJoin.Manual` false, `storedCode.Made`), so the machine's set-up keeps the digits
+the control plane made from its token (`storedSetup.Expect`, #5359). A code a person pasted
+does not: a person compares for that machine. A made machine's compare step is done when the
+host shows those digits, failed when it shows others, and none before it reports.
+
+A pending join code is fresh until a key claims it (`pendingJoin.claimPendingJoin`): the same
+key may claim it again, and another key is refused (`Spent`), so one code admits one machine.
+A code that expired (`Deadline`, `CodeExpiry`) admits none.
+
+The machine asks to join its person's lock (`machine/lockJoin`, #3491): one
+`lockJoinRecord`. The control plane tells it to the person's clients
+(`control/lockJoinRequested`) and lists it (`lock/joinRequests`). A signer sends a nonce
+(`lock/joinAnswer`), the machine shows its own (`machine/lockJoinReveal`), and the signer
+whose nonce it is checks the commitment and signs `addMachine` (`lock/add`). The control plane
+marks the request approved when the lock grows (`lockGrew`), and signs nothing.
+
+- **Covers:** a fresh, claimed, spent and expired pending join code, a made and a pasted
+  machine, the compare step (running, done, failed), the lock join record, a signer's nonce,
+  the machine's reveal, the person's client (a note or a list answer) and its card, the
+  person's answer and approval, and a signer that answers a compared machine by itself.
+- **Leaves out:** more than one request at a time, the code's delivery (carrier, marker,
+  bootstrap), the `lock/add` signature check (`machinelock`), the machine's own notes, and
+  another copy of the control plane. Time is not a number: the run ends at a quiet point
+  (`End`), which stands for a person who is away.
+- **Checks:** `NoCard` (a card shows only for a machine that waits for a person),
+  `MatchedJoins` (a made machine whose digits matched and whose reveal checks is in the lock),
+  `OnlyMatched` (only that machine joins with no person), `StaleNeverApproves` (an approval
+  names the machine's own nonce), `StaleCodeAdmitsNobody` (a spent or expired code admits no
+  machine), `AnsweredOnce` and `OneKeyClaims` (the record's nonce, and the code's key, never
+  change) and `RevealedOnce`.
+- **Constants:** `Hold` (#8345), `Mark` (#5776) and `Eager` (a fix that is not the code)
+  choose which rule each config runs.
+
+**The bugs (fixed).** `MachineLockBug8345` keeps the code before #8345: a made machine's request
+is told to the person while its compare step is not done, so a card shows for a machine a
+signer approves by itself. TLC's trace: `EnrolMade`, `Ask`, `Hear` (`NoCard` violated).
+`MachineLockBug5776` keeps the code before #5776: the compare step ends, and nothing says so
+to the person's clients, so the machine waits for a person to compare digits again. TLC's
+trace: `EnrolMade`, `BeginCompare`, `ReportsMatch`, `Ask`, `Hear`, `End` (`MatchedJoins`
+violated).
+
+| Config | Check | TLC's trace |
+| --- | --- | --- |
+| `MachineLockBug8345` | `NoCard` | `Hold = FALSE`: a made machine asks while it compares, and the card shows. |
+| `MachineLockBug5776` | `MatchedJoins` | `Mark = FALSE`: its digits match, and the request is not marked compared. |
+| `MachineLockEager` | `OnlyMatched` | `Eager = TRUE`: every made machine is compared at once, and a signer adds one that showed no matching digits. |
+
+**The fix.** `held` (#8345) keeps a made machine that is approved without its person but whose
+compare step is not done from the person's clients, in `tell` and in `lock/joinRequests`.
+`compared` (#5776) tells each open request again when the compare step ends, and `row` marks
+it compared when `madeAndCompared`. A compared machine is answered and added by the signer
+with no card, unless its reveal does not check; then the card shows (#5819). Go tests:
+`TestAMadeMachineAsksNobodyWhileItCompares` and `TestAMadeMachineWhoseDigitsMatchedIsCompared`.
+`TestANewClientJoinsTheLockByApproval` checks one answer and a stale reveal.
+
 ## Configs and results
 
-TLC 2.16 with 1 worker in `eclipse-temurin:21-jre` (colima, Apple silicon), 2026-12-08. The
-whole `check.sh` run takes about 5 s, including Java startup.
+TLC 2.16 with 1 worker in `eclipse-temurin:21-jre` (colima, Apple silicon), 2026-12-09. The
+whole `check.sh` run takes about 40 s, including the container's start for each config.
 
 | Config | Expect | Result | Generated | Distinct | Depth |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -212,12 +342,24 @@ whole `check.sh` run takes about 5 s, including Java startup.
 | `MachineRowsBug8205` | `NeverOlder` violated | violated, 6-state trace | 117 | 81 | 6 |
 | `MachineRowsNotes` | `NeverOlder` violated | violated, 7-state trace | 134 | 89 | 7 |
 | `MachineRowsVersion` | pass | no error | 689 | 292 | 11 |
+| `MachineLockBug8345` | `NoCard` violated | violated, 4-state trace | 25 | 14 | 4 |
+| `MachineLockBug5776` | `MatchedJoins` violated | violated, 7-state trace | 82 | 37 | 7 |
+| `MachineLockEager` | `OnlyMatched` violated | violated, 7-state trace | 110 | 44 | 7 |
+| `MachineLockFixed` | pass | no error | 135 | 60 | 10 |
+| `SetupStepsBug9006` | `NeedsYouTold` violated | violated | | | |
+| `SetupStepsBug9077` | temporal property violated | violated | | | |
+| `SetupStepsBugUpstreamRetry` | `NeedsYouTold` violated | violated | | | |
+| `SetupStepsBugLostRetry` | temporal property violated | violated | | | |
+| `SetupStepsFix9077` | pass | no error | 189020 | 64669 | |
+| `SetupStepsTrace` | pass | no error | 29 | 29 | 29 |
+| `SetupStepsTraceControl` | `TraceMatches` violated | violated | | | |
 
 Bounds: KeepAwake has 3 asks, 1 `letSleep` and 4 timer fires. RunningTool has the titles
 `""`, `ls` and `git`, 4 changes and 1 `forgetTools`. MachinePower has two daemons, 3 changes
 (1 or 2 in the bug configs), windows 0 to 2 and at most 1 lease move. MachineStartup has 2
-attempts and 2 power changes. MachineRows has 2 changes and 2 asks. The machine models add
-about 40 s to `check.sh`, most of it TLC's start in a container for each config.
+attempts and 2 power changes. SetupSteps has 1 retry, 1 kill of the installer, 1 lost answer, 1 wait
+to try again, 1 time offline and a queue of 3 lines; `SetupStepsFix9077` takes about 40 s. MachineRows has 2 changes and 2 asks. MachineLock has 2
+signers. TLC starts a container for each config, which is most of the run.
 
 ## Other models
 
