@@ -11,7 +11,12 @@ struct YourConnectionsView: View {
     @State private var connections: [DaemonAPI.Connection]?
     /// What the host connects (#3824): Connect… offers only that.
     @State private var offered: [DaemonAPI.ConnectionProvider] = []
+    /// Each folder's set-up, read when Disconnect is pressed (#9173), for the words of its alert.
     @State private var setups: [FolderKey: DaemonAPI.ConnectorSetup] = [:]
+    /// Why `connections/list` failed. The last list stays under it, and Retry reads it again (#9173).
+    @State private var readProblem: String?
+    @State private var reading = false
+    /// Why the last Disconnect did not go.
     @State private var problem: String?
     @State private var connecting: DaemonAPI.ConnectionProvider?
     @State private var disconnecting: DaemonAPI.Connection?
@@ -24,15 +29,7 @@ struct YourConnectionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // With the `settings-sharpened` flag on, the pane head names the page (#8752).
-            if !model.flags.isOn(.settingsSharpened) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Connectors").appText(.title).fontWeight(.semibold)
-                    Text("Your connections, and the connectors in your own ~/.agents/mcp.json. They reach every folder.")
-                        .appText(.supporting).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            // The pane head names the page (#8752).
             HStack {
                 heading("Connections")
                 Spacer()
@@ -44,27 +41,36 @@ struct YourConnectionsView: View {
                         .accessibilityRepresentation { Menu("Connect\u{2026}") { connectItems } }
                 }
             }
+            if let readProblem {
+                PaneBanner(tone: .failure, "Could not read connections.", detail: readProblem) {
+                    Button("Retry") { Task { await load() } }
+                        .disabled(reading)
+                }
+            }
             if let problem {
                 SheetNote(text: problem, reservesSpace: false)
             }
-            card {
-                if let connections, !connections.isEmpty {
-                    ForEach(Array(connections.enumerated()), id: \.element.provider) { index, c in
-                        if index > 0 { Divider().padding(.leading, 58) }
-                        connectionRow(c)
-                        // The person's agents' bot (#3858), on a host that makes one.
-                        if c.provider == .github, c.state == .connected, model.host(.mac, has: Capability.connectionsBot1) {
-                            Divider().padding(.leading, 58)
-                            AgentsBotRow(host: .mac)
+            // With no list yet and a failed read, the banner says it all: no "no connections" under it.
+            if connections != nil || readProblem == nil {
+                card {
+                    if let connections, !connections.isEmpty {
+                        ForEach(Array(connections.enumerated()), id: \.element.provider) { index, c in
+                            if index > 0 { Divider().padding(.leading, 58) }
+                            connectionRow(c)
+                            // The person's agents' bot (#3858), on a host that makes one.
+                            if c.provider == .github, c.state == .connected, model.host(.mac, has: Capability.connectionsBot1) {
+                                Divider().padding(.leading, 58)
+                                AgentsBotRow(host: .mac)
+                            }
                         }
+                    } else if connections != nil {
+                        Text(ConnectorSetupWords.noConnections)
+                            .appText(.supporting).foregroundStyle(.secondary)
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        ProgressView().controlSize(.small).padding(12)
                     }
-                } else if connections != nil {
-                    Text(ConnectorSetupWords.noConnections)
-                        .appText(.supporting).foregroundStyle(.secondary)
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    ProgressView().controlSize(.small).padding(12)
                 }
             }
         }
@@ -122,7 +128,7 @@ struct YourConnectionsView: View {
                 Button("Repositories on github.com") { open(ConnectorSetupWords.installationsURL) }
                     .paperLink().appText(.fine)
             }
-            Button("Disconnect") { disconnecting = c }
+            Button("Disconnect") { Task { await askToDisconnect(c) } }
                 .buttonStyle(.paper).appText(.fine).tinted(.failure)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -151,16 +157,27 @@ struct YourConnectionsView: View {
         })
     }
 
+    /// One `connections/list` read (#9173). A failure keeps the last list.
     private func load() async {
+        reading = true
+        defer { reading = false }
         switch await model.connectionsList(on: .mac) {
         case .success(let list):
-            connections = list.connections; problem = nil; model.endedConnections.set(list.connections, on: .mac)
+            connections = list.connections; readProblem = nil; model.endedConnections.set(list.connections, on: .mac)
             offered = list.offered(hostHasEmail: model.host(.mac, has: Capability.connectionsEmail1))
-        case .failure(let failure): connections = []; problem = failure.words
+        case .failure(let failure): readProblem = failure.words
         }
+    }
+
+    /// Reads each folder's stored set-up only when Disconnect is pressed (#9173), so the alert names
+    /// the folders that lose slots; opening the pane reads none.
+    private func askToDisconnect(_ c: DaemonAPI.Connection) async {
+        var read: [FolderKey: DaemonAPI.ConnectorSetup] = [:]
         for p in folders {
-            if case .success(let setup) = await model.connectorSetup(p.key, reading: .stored) { setups[p.key] = setup }
+            if case .success(let setup) = await model.connectorSetup(p.key, reading: .stored) { read[p.key] = setup }
         }
+        setups = read
+        disconnecting = c
     }
 
     private func disconnect(_ c: DaemonAPI.Connection) async {

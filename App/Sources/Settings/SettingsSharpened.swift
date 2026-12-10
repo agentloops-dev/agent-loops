@@ -2,13 +2,13 @@ import AgentsKitCore
 import SwiftUI
 
 // App Settings (⌘,) on the approved design (#8751, epic #8750; the #8585 spec, section 6),
-// behind the `settings-sharpened` flag: one window for the app, "Same in every window". The
+// one window for the app, "Same in every window". The
 // rail (220) has a search field, then the groups You · This app · Agents · Machines · Control
 // plane as `PaperGroupHeader` + `PaperRow` with the grey selection and the 3 pt bar. Each pane
 // has a head with the chip, then a form column of at most 640.
 
 extension SettingsWindow {
-    /// The least size with the flag on (#8585: "at least 860 × 600").
+    /// The least size (#8585: "at least 860 × 600").
     static let sharpenedSize = CGSize(width: 860, height: 600)
     /// The rail's width.
     static let sharpenedRail: CGFloat = 220
@@ -16,35 +16,15 @@ extension SettingsWindow {
     static let sharpenedColumn: CGFloat = 640
 }
 
-extension SettingsScope {
-    /// The panes of each group with the flag on: You holds the person's own (Account, Sign-ins,
-    /// Connectors, Secrets), which were in Control plane and Status ▸ App-wide (#8585, #8584).
-    /// Machines is This Mac, Machines (yours, and Add Machine…), Providers (from Control
-    /// plane), Warm pools (from each provider's card) and Runtimes, then the rest under More
-    /// (#8752).
-    func panes(sharpened: Bool) -> [SettingsPane] {
-        guard sharpened else { return panes }
-        return switch self {
-        case .you: [.account, .signIns, .connectors, .secrets]
-        case .machines: [.machines, .yourMachines, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
-        case .controlPlane: panes.filter { ![.account, .signIns, .providers].contains($0) }
-        default: panes
-        }
-    }
-}
-
 extension SettingsPane {
     /// The Machines panes under the rail's More (#8752, the #8585 spec, section 6).
     static let moreMachines: [SettingsPane] = [.autoDetect, .machineScripts, .browser, .imageHosts, .agentConfiguration]
 
-    /// Panes drawn only with the flag on: a window left on one opens another with it off.
-    var sharpenedOnly: Bool { [.secrets, .yourMachines, .warmPools].contains(self) }
-
-    /// Its icon in the rail with the flag on: This Mac is a laptop, as the wireframe draws it,
+    /// Its icon in the rail: This Mac is a laptop, as the wireframe draws it,
     /// beside Machines' screen.
     var railSymbol: String { self == .machines ? "laptopcomputer" : symbol }
 
-    /// Its name in the rail with the flag on: Machines' rows are short, as the wireframe has them
+    /// Its name in the rail: Machines' rows are short, as the wireframe has them
     /// (#8752).
     var railTitle: String {
         switch self {
@@ -74,7 +54,7 @@ extension SettingsPane {
     }
 }
 
-/// App Settings' rail with the flag on: the search field, then each group's header and rows.
+/// App Settings' rail: the search field, then each group's header and rows.
 /// A List, so ↑ and ↓ move through the rows (#8585, "Keys").
 struct SettingsSharpenedRail: View {
     let pane: Binding<SettingsPane>
@@ -197,7 +177,7 @@ enum SettingsRailWords {
     }
 }
 
-/// The top of a pane with the flag on: its name, the chip "Same in every window", and its
+/// The top of a pane: its name, the chip "Same in every window", and its
 /// fixed scope when it has one (#2410).
 struct SettingsPaneHead: View {
     let title: String

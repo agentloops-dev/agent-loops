@@ -5,8 +5,7 @@ Token rules fail on any finding not in design/usage-baseline.txt. Component rule
 allow-lists from the "lint" block of design/components.json and fail when a file's count of a
 rule is over design/lint-baseline.json, or under it: then lower the baseline in the same PR
 (scripts/lint.sh --baseline design-tokens), so it only goes down (#8607). A
-`design-token-ignore <rule>: <reason>` comment lets one use through; it is a design-system
-change, so it waits for Alex (#8626)."""
+`design-token-ignore <rule>: <reason>` comment lets one use through."""
 import argparse
 from bisect import bisect_right
 from collections import Counter

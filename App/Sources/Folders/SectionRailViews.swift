@@ -212,7 +212,7 @@ struct SectionListTop: View {
             Spacer(minLength: 0)
             if window.section == .machines {
                 PaperIconButton("Add a machine", icon: "plus") {
-                    model.settingsPaneAsked = model.addMachinePane
+                    model.settingsPaneAsked = .yourMachines
                     openSettings()
                 }
             } else {

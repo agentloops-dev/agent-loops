@@ -67,7 +67,7 @@ needs). "Landing a change" is for the lanes that build, not for you.
   | Input | Points |
   |---|---|
   | Clients it changes: none (daemon, wire, tooling, docs) / one / two / all three (Core) | 0 / 1 / 2 / 3 |
-  | It adds a new screen, control or layout, so its PR waits for Alex (AGENTS.md, #3474) | +2 |
+  | It adds a new screen, control or layout | +2 |
   | It touches a third-party integration, or testing it needs an outside account | +2 |
   | It needs a spec or a decision first (a spike, or open questions in the issue) | +1 |
   | It changes the wire (`Packages/Wire`), so every client and the daemon change with it | +1 |

@@ -2,13 +2,13 @@ import AgentsKitCore
 import SwiftUI
 
 // Folder Settings (⌃⌥⌘,) on the approved design (#8754, epic #8750; the #8585 spec, section 7),
-// behind the `settings-sharpened` flag: a wide sheet (640) with the rail's grey selection, the
+// a wide sheet (640) with the rail's grey selection, the
 // title "shop-api · General" with the machine chip, the app Settings sections and rows, and a
 // foot of Show in Finder and Done. Move… opens a narrow sheet with the project picker, the only
 // one in the app. A machine that is offline and a folder that is missing each have a banner.
 
 extension FolderSettingsPane {
-    /// Its name in the rail and the title with the flag on: sentence case, as the approved
+    /// Its name in the rail and the title: sentence case, as the approved
     /// pictures have it.
     var railTitle: String {
         switch self {
@@ -24,7 +24,7 @@ extension FolderSettingsSheet {
     static let sharpenedRail: CGFloat = 200
 }
 
-/// The sheet with the flag on: the rail on the left from top to bottom, then the head, the
+/// The sheet: the rail on the left from top to bottom, then the head, the
 /// banners, the pane and the foot.
 struct FolderSettingsSharpened: View {
     @Environment(AppModel.self) private var model
@@ -33,6 +33,8 @@ struct FolderSettingsSharpened: View {
 
     @State private var moving = false
     @State private var removing = false
+    /// Why the last write in a pane failed (#9170), shown above the foot.
+    @State private var writes = SettingsWriteNote()
 
     private var chosen: FolderSettingsPane { ask?.pane ?? .general }
 
@@ -48,8 +50,8 @@ struct FolderSettingsSharpened: View {
                             banners(summary)
                             switch chosen {
                             case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving)
-                            case .diskSpace: FolderDiskSpacePane(summary: summary, sharpened: true)
-                            case .notCommitted: FolderNotCommittedPane(summary: summary, sharpened: true)
+                            case .diskSpace: FolderDiskSpacePane(summary: summary)
+                            case .notCommitted: FolderNotCommittedPane(summary: summary)
                             }
                         } else {
                             Text("This folder is not here any more.").foregroundStyle(Paper.secondary)
@@ -60,10 +62,17 @@ struct FolderSettingsSharpened: View {
                     .padding(.bottom, Paper.Space.l)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.settingsWriteNote, writes)
+                if let note = writes.note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .padding(.horizontal, Paper.Space.xl)
+                        .padding(.vertical, Paper.Space.s)
+                }
                 Divider()
                 foot
             }
         }
+        .onChange(of: chosen) { writes.clear() }
         .sheet(isPresented: $moving) {
             if let summary {
                 FolderMoveSheet(summary: summary) { moved in
@@ -186,7 +195,7 @@ private struct FolderSettingsRail: View {
     }
 }
 
-/// General with the flag on: Name, Place, Project with Move…, Helpers and Cost on one card,
+/// General: Name, Place, Project with Move…, Helpers and Cost on one card,
 /// then Archive.
 private struct FolderGeneralSharpenedPane: View {
     @Environment(AppModel.self) private var model

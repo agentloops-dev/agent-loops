@@ -37,7 +37,7 @@ This skill is the lifecycle of one feature, from a missing behavior to all clien
   before: that is what the build waits for.
 - **Each epic is "blocked by" the one before it:** MVP by design, port by MVP.
 - **A proof of concept is not thrown away.** It can become the MVP. When it merges, it
-  follows the normal rules: gate 2, the flag, and Alex's approval of a new screen.
+  follows the normal rules: gate 2 and the flag.
 - **A port of one issue gets no epic.** It goes to the standing epic #4208: file it with
   no parent, "blocked by" the MVP epic.
 - **A follow-up at the end of an epic** does not hold the epic open: the `lead` skill,
@@ -133,8 +133,8 @@ lanes. Build the first version on one lead client, normally the Mac window.
   Until #6254 lands, the first epic that needs a flag builds it.
 - Build from the bottom up: the store and the wire first, then the cache, then the
   screens.
-- The UI rules of AGENTS.md still apply. A PR that adds a screen, control or layout
-  waits for Alex. Its commit says what the other two clients do. While the flag is off
+- The UI rules of AGENTS.md still apply. Each PR auto-merges when CI is green (#9184):
+  Alex chose the design at gates 1 and 2. Its commit says what the other two clients do. While the flag is off
   on the other clients, write `remote: #NNN` and `web: #NNN` for the port issues of
   stage 9: the children of the port epic, or the one port issue.
 

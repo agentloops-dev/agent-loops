@@ -10,6 +10,10 @@ public enum ChatLines {
     public static let wellLines = 14
     /// A diff in the chat folds after this many lines: a longer one reads better in Changes.
     public static let diffLines = 40
+    /// The most lines a diff shows in the chat, also after "Show N more lines" (#9164). Each
+    /// line is a view in one transcript row: a 3,000-line edit drawn in full made a row about
+    /// 68,000 pt tall and the window did not answer for minutes. The rest is in Changes.
+    public static let diffMostLines = 400
     /// A plan of more steps than this shows the three done before "now" and the rest after.
     public static let planSteps = 12
 
@@ -108,9 +112,24 @@ public enum ChatLines {
         ("+\(added)", "\u{2212}\(removed)")
     }
 
-    /// "Show 22 more lines" under a diff folded at `diffLines`; nil for a diff that fits.
+    /// The lines a diff of `rows` shows: `diffLines` folded, at most `diffMostLines` open.
+    public static func diffShown(_ rows: Int, open: Bool) -> Int {
+        min(rows, open ? diffMostLines : diffLines)
+    }
+
+    /// "Show 22 more lines" under a diff folded at `diffLines`, up to `diffMostLines`; nil for
+    /// a diff that fits.
     public static func diffMore(_ rows: Int) -> String? {
-        rows > diffLines ? "Show \(rows - diffLines) more lines" : nil
+        rows > diffLines ? "Show \(diffShown(rows, open: true) - diffLines) more lines" : nil
+    }
+
+    /// Under an open diff past `diffMostLines`: "2600 more lines are in Changes", or, where
+    /// there is no Changes, "2600 more lines are not shown"; nil for a diff it shows in full.
+    public static func diffRest(_ rows: Int, inChanges: Bool) -> String? {
+        guard rows > diffMostLines else { return nil }
+        let rest = rows - diffMostLines
+        let lines = rest == 1 ? "1 more line is" : "\(rest) more lines are"
+        return inChanges ? "\(lines) in Changes" : "\(lines) not shown"
     }
 
     // MARK: A plan

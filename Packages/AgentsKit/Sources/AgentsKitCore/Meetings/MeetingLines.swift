@@ -325,7 +325,7 @@ public enum MeetingLines {
     public static let sheetNote = "A rising tone plays when the Mac starts to listen. Audio is never kept."
     public static let microphone = "The microphone"
 
-    /// The sheet's title for one project's window (#8759, behind settings-sharpened): "New meeting in shop".
+    /// The sheet's title for one project's window (#8759): "New meeting in shop".
     public static func sheetTitle(in project: String) -> String { "\(sheetTitle) in \(project)" }
     /// The primary's verb while the meeting starts.
     public static let starting = "Starting…"

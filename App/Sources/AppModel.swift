@@ -1052,7 +1052,7 @@ final class AppModel {
     var popouts: [UUID: PoppedChat] = [:]
     /// The folder New Session in Background (#5798) starts in, kept between openings.
     var backgroundStartKey: FolderKey?
-    /// The project New Session in Background starts in, with `settings-sharpened` on (#8757): the
+    /// The project New Session in Background starts in (#8757): the
     /// front project's window when it opened. Its folder pill picks only this project's folders.
     var backgroundStartProject: ProjectWindowKey?
     /// The draft is the background window's while it is in front (#5798): a start from it
@@ -3286,8 +3286,9 @@ final class AppModel {
     }
 
     /// The person's helper limits for a folder (#64). Through the window only: the
-    /// daemon refuses the method to agents and phones.
-    func setHelperLimits(_ limits: HelperLimits, for key: FolderKey) async {
+    /// daemon refuses the method to agents and phones. Nil, or why not (#9170).
+    @discardableResult
+    func setHelperLimits(_ limits: HelperLimits, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetHelperLimits,
@@ -3295,8 +3296,9 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
@@ -3429,7 +3431,9 @@ final class AppModel {
         await settleApproval(denial.approval, .deny, for: denial.folder)
     }
 
-    func setDiskSpace(_ lines: DiskThresholds, for key: FolderKey) async {
+    /// The folder's disk space lines (#195). Nil, or why not (#9170).
+    @discardableResult
+    func setDiskSpace(_ lines: DiskThresholds, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetDiskSpace,
@@ -3437,8 +3441,9 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
@@ -3471,7 +3476,9 @@ final class AppModel {
     }
 
     /// The project's working hours (#4821); nil takes them out, back to 09:00-17:00 Mon-Fri.
-    func setWorkingHours(_ hours: WorkflowHours?, for key: FolderKey) async {
+    /// Nil, or why not (#9170).
+    @discardableResult
+    func setWorkingHours(_ hours: WorkflowHours?, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetWorkingHours,
@@ -3479,12 +3486,15 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 
-    func setPRCostComment(_ choice: PRCostComment, for key: FolderKey) async {
+    /// What the host says on merged pull requests (#2352). Nil, or why not (#9170).
+    @discardableResult
+    func setPRCostComment(_ choice: PRCostComment, for key: FolderKey) async -> String? {
         do {
             var summary = try await client(for: key.host).call(
                 DaemonAPI.Method.foldersSetPRCostComment,
@@ -3492,8 +3502,9 @@ final class AppModel {
                 returning: DaemonAPI.FolderSummary.self)
             summary.host = key.host
             upsert(summary)
+            return nil
         } catch {
-            problem = describe(error)
+            return describe(error)
         }
     }
 

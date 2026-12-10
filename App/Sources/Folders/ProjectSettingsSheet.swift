@@ -136,6 +136,8 @@ struct ProjectSettingsSheet: View {
     @State private var project: DaemonAPI.Project?
     /// The owner's name, from `people/list`; nil when it could not be read.
     @State private var owner: String?
+    /// Why the last write in a pane failed (#9170), shown above the foot.
+    @State private var writes = SettingsWriteNote()
 
     private var panes: [ProjectSettingsPane] {
         isOnMac ? ProjectSettingsPane.allCases : ProjectSettingsPane.rail
@@ -145,9 +147,6 @@ struct ProjectSettingsSheet: View {
         guard let pane, panes.contains(pane) else { return .general }
         return pane
     }
-
-    /// The approved design (#8753), behind the `settings-sharpened` flag.
-    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
 
     /// The project's name, as the title and the chip say it.
     private var projectName: String { project?.name ?? summary?.name ?? ProjectWords.title }
@@ -184,27 +183,11 @@ struct ProjectSettingsSheet: View {
         }
         .task(id: summary?.project) { await loadProject() }
         .onChange(of: chosen) { _, now in
+            writes.clear()
             if now.page != nil { Task { await refreshSnapshot() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshSnapshot() }
-        }
-    }
-
-    @ViewBuilder private var sheet: some View {
-        if sharpened {
-            sharpenedSheet
-        } else {
-            PaperSheet(title: "Project settings") {
-                HStack(spacing: 0) {
-                    rail
-                    Divider()
-                    content
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
-            } actions: {
-                done
-            }
         }
     }
 
@@ -214,9 +197,9 @@ struct ProjectSettingsSheet: View {
             .keyboardShortcut(.defaultAction)
     }
 
-    /// The settings sheet on the approved design (#8585, section 7): the rail on the sheet's
+    /// The settings sheet on the approved design (#8753; #8585, section 7): the rail on the sheet's
     /// edge, then the pane's head, the pane, and the foot with Done.
-    private var sharpenedSheet: some View {
+    private var sheet: some View {
         HStack(spacing: 0) {
             ProjectSettingsSharpenedRail(
                 panes: ProjectSettingsPane.rail,
@@ -230,7 +213,13 @@ struct ProjectSettingsSheet: View {
                 Divider()
                 content
                     .environment(\.settingsPaneNamedAbove, true)
+                    .environment(\.settingsWriteNote, writes)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if let note = writes.note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .padding(.horizontal, Paper.Space.xl)
+                        .padding(.vertical, Paper.Space.s)
+                }
                 Divider()
                 HStack(spacing: Paper.Space.m) {
                     if isOnMac, let folder {
@@ -264,56 +253,12 @@ struct ProjectSettingsSheet: View {
         owner = project.flatMap { project in people?.first { $0.id == project.owner }?.name }
     }
 
-    private var rail: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(project?.name ?? summary?.name ?? ProjectWords.title)
-                .appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
-            ForEach(ProjectSettingsPane.rail) { each in
-                paneItem(each, title: each.title, symbol: each.symbol, lit: chosen == each,
-                         waiting: waiting(each))
-            }
-            if isOnMac {
-                paneItem(chosen.page == nil ? .overview : chosen, title: SettingsPane.agentConfiguration.title,
-                         symbol: SettingsPane.agentConfiguration.symbol,
-                         lit: chosen.page != nil, waiting: waitingPlugins > 0)
-            }
-            Spacer()
-        }
-        .padding(12)
-        .frame(width: 236)
-        .frame(maxHeight: .infinity)
-        .background(Paper.sidebar)
-    }
-
     private func waiting(_ each: ProjectSettingsPane) -> Bool {
         let changes = summary?.guardedChanges ?? []
         switch each {
         case .general: return !changes.isEmpty
         case .policy: return changes.contains { $0.policy != nil }
         default: return false
-        }
-    }
-
-    private func paneItem(_ each: ProjectSettingsPane, title: String, symbol: String,
-                          lit: Bool, waiting: Bool) -> some View {
-        RailButton(lit: lit, label: title + (waiting ? ", waiting for your OK" : ""),
-                   selected: lit, action: { if !lit { $leaving.leave(unsaved: unsaved) { pane = each } } }) {
-            HStack(spacing: 8) {
-                Image(icon: symbol)
-                    .frame(width: 20)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .lineLimit(1)
-                Spacer()
-                if waiting {
-                    Circle().fill(StateTint.attention.style(or: .secondary)).frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                }
-            }
         }
     }
 
@@ -328,7 +273,7 @@ struct ProjectSettingsSheet: View {
                                    page: Binding(get: { page }, set: { pane = ProjectSettingsPane($0) }),
                                    waiting: waitingPlugins > 0 ? [.plugins] : [],
                                    refresh: { await refreshSnapshot() }, unsaved: $unsaved,
-                                   listsPages: !sharpened)
+                                   listsPages: false)
         } else if chosen == .policy, let summary {
             // The project's Session capacity is the policy's, under Work at once (#8907).
             if model.sessionRefsOn {
@@ -442,6 +387,7 @@ private func writtenIn(_ summary: DaemonAPI.FolderSummary, model: AppModel) -> S
 /// pull requests say (#2352).
 private struct ProjectGeneralPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.settingsWriteNote) private var writes
     @Environment(WindowRequests.self) private var requests
     @Environment(\.dismiss) private var dismiss
     let summary: DaemonAPI.FolderSummary
@@ -638,7 +584,7 @@ private struct ProjectGeneralPane: View {
         let current = summary.folder.workingHours ?? .working
         return HoursWindowControls(current: current, whose: "the working") { chosen in
             guard let chosen, chosen != current else { return }
-            Task { await model.setWorkingHours(chosen.limits ? chosen : nil, for: summary.key) }
+            Task { model.settingsWrite(await model.setWorkingHours(chosen.limits ? chosen : nil, for: summary.key), into: writes) }
         }
         .disabled(model.hosts.isOffline(summary.host))
     }
@@ -648,7 +594,7 @@ private struct ProjectGeneralPane: View {
     private var prCostComment: some View {
         let current = summary.folder.prCostComment ?? .off
         return Picker("Cost on pull requests", selection: Binding(get: { current }, set: { chosen in
-            Task { await model.setPRCostComment(chosen, for: summary.key) }
+            Task { model.settingsWrite(await model.setPRCostComment(chosen, for: summary.key), into: writes) }
         })) {
             ForEach(PRCostComment.allCases, id: \.self) { choice in
                 Text(choice == .off ? "\(choice.words) (default)" : choice.words).tag(choice)
@@ -805,7 +751,10 @@ private struct ProjectWorkAtOncePane: View {
 
     private var limits: HelperLimits { summary.folder.helperLimits ?? HelperLimits() }
     private var offline: Bool { model.hosts.isOffline(summary.host) }
-    private func save(_ limits: HelperLimits) async { await model.setHelperLimits(limits, for: summary.key) }
+    @Environment(\.settingsWriteNote) private var writes
+    private func save(_ limits: HelperLimits) async {
+        model.settingsWrite(await model.setHelperLimits(limits, for: summary.key), into: writes)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -832,7 +781,10 @@ private struct ProjectSessionsPane: View {
 
     private var limits: HelperLimits { summary.folder.helperLimits ?? HelperLimits() }
     private var offline: Bool { model.hosts.isOffline(summary.host) }
-    private func save(_ limits: HelperLimits) async { await model.setHelperLimits(limits, for: summary.key) }
+    @Environment(\.settingsWriteNote) private var writes
+    private func save(_ limits: HelperLimits) async {
+        model.settingsWrite(await model.setHelperLimits(limits, for: summary.key), into: writes)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

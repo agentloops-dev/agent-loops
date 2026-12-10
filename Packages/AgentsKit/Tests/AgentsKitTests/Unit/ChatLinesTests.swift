@@ -44,9 +44,24 @@ struct ChatLinesTests {
     @Test func aDiffFoldsAfterFortyLines() {
         #expect(ChatLines.diffMore(40) == nil)
         #expect(ChatLines.diffMore(62) == "Show 22 more lines")
+        #expect(ChatLines.diffShown(62, open: false) == 40)
+        #expect(ChatLines.diffShown(62, open: true) == 62)
+        #expect(ChatLines.diffRest(62, inChanges: true) == nil)
         let counts = ChatLines.diffCounts(added: 12, removed: 3)
         #expect(counts.added == "+12")
         #expect(counts.removed == "\u{2212}3")
+    }
+
+    /// #9164: Show all on a 3,000-line edit made one transcript row of every line, and the
+    /// window did not answer for minutes. An open diff stops at 400 lines; the rest is in Changes.
+    @Test func anOpenDiffStopsAtFourHundredLines() {
+        #expect(ChatLines.diffMore(4000) == "Show 360 more lines")
+        #expect(ChatLines.diffShown(4000, open: true) == 400)
+        #expect(ChatLines.diffShown(400, open: true) == 400)
+        #expect(ChatLines.diffRest(400, inChanges: true) == nil)
+        #expect(ChatLines.diffRest(4000, inChanges: true) == "3600 more lines are in Changes")
+        #expect(ChatLines.diffRest(4000, inChanges: false) == "3600 more lines are not shown")
+        #expect(ChatLines.diffRest(401, inChanges: true) == "1 more line is in Changes")
     }
 
     @Test func aPlanSaysHowManyStepsAreDone() {

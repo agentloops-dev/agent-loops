@@ -13,8 +13,7 @@ import Testing
 ///
 ///     scripts/gallery-snapshots.sh record
 ///
-/// Then commit them: they are a design-system path (design/review-paths.txt), so the pull
-/// request waits for Alex's Approve (#8626).
+/// Then commit them with the change. The pull request auto-merges when CI is green (#9184).
 @MainActor
 @Suite("Component gallery snapshots")
 struct GallerySnapshotTests {

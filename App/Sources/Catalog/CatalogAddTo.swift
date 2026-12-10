@@ -1,8 +1,8 @@
 import AgentsKitCore
 import SwiftUI
 
-// The Catalog sheets for one project (#8759, epic #8750; the #8589 wireframes, section 11),
-// behind `settings-sharpened`: **Add to** says "shop (this project)" or "You (every project)",
+// The Catalog sheets for one project (#8759, epic #8750; the #8589 wireframes, section 11):
+// **Add to** says "shop (this project)" or "You (every project)",
 // with the path in the field note, in place of "Add to folder" and "Add to ~/.agents". The
 // search has its states: before a search, no match, first load and a registry that cannot be
 // reached.

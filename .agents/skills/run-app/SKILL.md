@@ -524,50 +524,34 @@ opens it in headless Chrome. Run it once per press, on the same profile.
 3. A gap you don't close in the same branch gets a parity issue, named in the commit, when the row's
    tier names that client (#2796). A Mac + web row gets no Remote issue: its line is `remote: tier mac+web`.
 
-## Screenshots for Alex (#2811)
+## Screenshots and clips (optional)
 
-Every UI enhancement puts screenshots on its PR. One that adds a new screen, control or
-layout merges only after Alex approves them; every other one merges at once, and Alex can
-look later and comment (AGENTS.md, "A UI enhancement waits for Alex", #3474). Alex reviews
-the pictures, not the walk, so take a set that shows the change as a person meets it:
+A UI PR needs no screenshots: it auto-merges when CI is green (AGENTS.md, #9184). Walk a
+change to see it work, and take a shot when you need to look at it yourself. Take pictures
+for someone else only when they are asked for: a design gate's wireframes on an epic
+(`epic-lifecycle`, "Where wireframes go"), or a person who asks on an issue or a PR. Then:
 
-- **One shot per state and per client.** The states are the ones the change draws: for
-  example empty, filled, while it works, an error, and a sheet or a card open. Take each
-  state on every client that draws it: the Mac window (`$S/walk.py $ROOT shot`, or
-  `$S/shot.sh $ROOT`), the Remote in the walk simulator (`$S/walk.py remote shot`, with
-  `key escape` first) and the web page in the app's browser (`browser_take_screenshot`) or headless Chrome
-  (`cdp.mjs`'s screenshot). The
-  iPad (`AGENTS_WALK_SIM`) only when the change draws differently there. A client that
-  does not have the change gets no shot; the PR says why, as its parity line does.
+- **One shot per state and per client** that draws the change: the Mac window
+  (`$S/walk.py $ROOT shot`, or `$S/shot.sh $ROOT`), the Remote in the walk simulator
+  (`$S/walk.py remote shot`, with `key escape` first) and the web page in the app's browser
+  (`browser_take_screenshot`) or headless Chrome (`cdp.mjs`'s screenshot).
 - **Name each file `<client>-<state>.png`**, with `mac`, `remote`, `ipad` or `web` and a
   short state: `mac-empty.png`, `web-error.png`, `remote-question.png`.
 - **Only scratch data.** The repo is public: a scratch root and the fake runtime, never a
   real name, path, token, session or Alex's own windows. Read each PNG before you upload it:
   GitHub has no way to delete one.
-- **Not a video, but a clip for motion.** Screenshots are easier to review, so each state
-  still gets one. When the change is a motion (a scroll, a gesture, an animation), add a
-  short silent clip of it beside them (below). Voice mode is the other exception: Alex
-  tests it on the installed Mac app, because a scratch app has no microphone or speech,
-  and a PR whose change is a sound gets a clip with sound as well (below).
 
-Put them on the PR with `pr-shots.sh`. It uploads them with `gh pr edit --attach` (#6963: no
-branch, no push, no `ci` lease) and replaces what is under `## Screenshots` in the PR's body:
-
-```sh
-$S/pr-shots.sh 2850 /tmp/run-mychange-shots/*.png
-```
-
-Write captions after it, not before: it rewrites the whole section. When Alex asks for
-changes, take the whole set again and run it again: Alex sees only the new set. The upload
-uses the person's own `gh` login, because GitHub refuses the bot's App token (cli/cli#14309;
-Alex, 2026-11-23); the PR stays the bot's. Use that login for nothing else. On a machine with
-no such login it stops and says so. Never push to the old branch `screenshots`; it stays
-because old PRs link to it.
-The shots go with the root in "When you are done"; keep them under `/tmp/run-<slug>-*`.
+`pr-shots.sh` uploads them with `gh pr edit --attach` (#6963: no branch, no push, no `ci`
+lease): `$S/pr-shots.sh <pr> <file>...` puts them under `## Screenshots` in a PR's body, and
+`$S/pr-shots.sh comment <issue> <body.md> <file>...` posts them in a comment. The upload uses
+the person's own `gh` login, because GitHub refuses the bot's App token (cli/cli#14309; Alex,
+2026-11-23). Use that login for nothing else. Never push to the old branch `screenshots`; it
+stays because old PRs link to it. The shots go with the root in "When you are done"; keep
+them under `/tmp/run-<slug>-*`.
 
 ### A silent clip (#4094)
 
-A change that is a motion (a scroll, a gesture, an animation) also gets a short clip of it:
+To show a motion (a scroll, a gesture, an animation), make a short clip of it:
 an animated WebP, which plays inline in the PR, as the PNGs show. `scripts/video/clip.sh` records the window
 through its walk socket (make.py's recorder), so no other window can be in it and a locked
 screen does not stop it; it works for `remote` too. Give it the walk steps after `--`, and
@@ -588,9 +572,9 @@ for every shot. A frame in which the window is resized is padded to the largest 
 
 ### A clip with sound (#4856)
 
-A PR whose change is a sound (voice mode's speech or its sounds) also gets a short MP4 with
-sound, which plays inline in the PR beside its screenshots. Every other PR keeps the silent
-clip (above). A walk plays nothing out loud, so the sound comes from voice mode's tape
+To show a sound (voice mode's speech or its sounds), make a short MP4 with sound, which
+plays inline in a PR or comment. Voice mode is Alex's test on the installed Mac app, because a
+scratch app has no microphone or speech. A walk plays nothing out loud, so the sound comes from voice mode's tape
 (#4854):
 
 1. **Make the take** with a scene that calls `v.tape()`: `scripts/video/make.sh voice-tape`

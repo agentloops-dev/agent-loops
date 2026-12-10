@@ -59,45 +59,10 @@ starts lanes.
    says `Fixes #<n>`. Turn on squash auto-merge at once, with the commit trailers (#6362): call
    the app's tool `commit_trailers` with `pr: <n>`, write its lines, as they come, to a file, and run
    `scripts/automerge.sh <n> <file>`, never a bare `gh pr merge --auto --squash`. Each time
-   below that you turn squash auto-merge on (again), do the same, so the totals count the new work. Request no review from Alex: only a PR that waits for Alex's
-   approval (below) does (#6045). When GitHub adds Alex as a reviewer anyway, remove it:
-   `gh pr edit <n> --remove-reviewer alexec`. **A UI enhancement is different** (an `enhancement` that changes
-   `App/Sources`, `Remote/Sources`, `Shared/UI` or `Web/src`; AGENTS.md, "A UI
-   enhancement waits for Alex", #2811, #3474):
-   - Take screenshots, one per state and per client, with the run-app skill's
-     "Screenshots for Alex". Put them on the PR with `pr-shots.sh`, which
-     writes them under `## Screenshots`.
-   - Decide if it waits for Alex: only when it adds a new screen (a window, sheet,
-     pane, page, popover, tab or Settings section), a new control (a button, menu item,
-     toggle, field, picker, gesture or keyboard shortcut) or a new layout (it moves,
-     regroups or removes sections or controls, or changes navigation). Write one line in
-     the PR body: `Approval: needed (new control: …)` or `Approval: not needed (no new
-     screen, control or layout)`. When you are not sure, it is needed.
-   - Not needed (copy, colour, spacing, fonts, icons, the look or state of an existing
-     control, empty states, polish): turn on squash auto-merge at once and go on to
-     step 7, as for a bug fix.
-   - Needed: open the PR with auto-merge **off**, as the agents' bot, and request Alex's
-     review: `gh pr edit <n> --add-reviewer alexec` (epic #5802). Add no label.
-   - Needed: fix nothing until Alex answers: no CI fixes, rebases or conflict fixes. Wait with
-     `wait_for_event` on `pr.reviewed`, `pr.commented` and `pr.closed`, `where: {"pr": <n>}`,
-     and end your turn (#2838, #3860): each wakes you with the review or the comment itself
-     (author, state, url, body), so there is no timer to re-check on and no need to re-read
-     the PR by hand. A comment you write as `alexec` starts with `<!-- agent -->`
-     (AGENTS.md, "Who an agent posts as"): `pr.commented` leaves those out, and a bot's,
-     so a comment it raises is always Alex's. Do not add `pr.blocked` to this wait: a PR
-     with a review requested from a person is never blocked (#5803), so it cannot fire.
-   - Alex approves: only Alex's own review with **Approve** (`pr.reviewed`, state
-     `approved`), from github.com or from Approve in the app, which makes the same review.
-     Write `Alex approved (<review link>)` in the PR body, fix the checks, merge main in
-     (`git merge origin/main`, never a rebase), turn on squash auto-merge and go on to step 7. A comment, a message in chat or a label does
-     not approve: when Alex says "approved" that way, ask on the PR for a review with
-     Approve, and wait again.
-   - Alex asks for changes: a review with **Request changes** (state `changes_requested`)
-     or any other comment. Make the changes, take a new set of screenshots, say on the PR
-     what you changed, request Alex's review again (`gh pr edit <n> --add-reviewer
-     alexec`) and wait again. A review with only words (state `commented`) is a comment.
-     When you cannot tell what Alex wants changed, ask on the PR.
-   - Closed: Alex dropped it. Go to step 9.
+   below that you turn squash auto-merge on (again), do the same, so the totals count the new work. Request no review from Alex (#6045). When GitHub adds Alex as a reviewer anyway, remove it:
+   `gh pr edit <n> --remove-reviewer alexec`. A UI or design-system change follows this same
+   path (#9184): no screenshots for Alex, no `Approval:` line, no wait for a review. Walk it
+   with run-app to see it work; CI (the design lint, the gallery snapshot tests) is the gate.
 7. Wait for the pull request to merge. Use one `wait_for_event` call with
    `events: ["pr.merged", "pr.closed", "pr.blocked", "pr.commented", "checks.passed"]`,
    `where: {"pr": <n>}` and `until_minutes: 60`, and end your turn. Any one of the

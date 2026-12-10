@@ -21,8 +21,7 @@ struct AgentConfigurationView: View {
     /// The Skills, Personas or Workflows page has edits not saved (#2745): the container's,
     /// when it has ways out of its own to guard, such as Folder Settings' Done.
     var unsaved: Binding<Bool>?
-    /// Whether the pane lists its pages: Project Settings' rail lists them itself with the
-    /// `settings-sharpened` flag on (#8753).
+    /// Whether the pane lists its pages: Project Settings' rail lists them itself (#8753).
     var listsPages = true
     @State private var ownUnsaved = false
     @State private var leaving: UnsavedLeave?
