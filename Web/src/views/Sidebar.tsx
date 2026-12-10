@@ -25,7 +25,7 @@ import { folds } from "../model/folds";
 import { smartGroupsOn } from "../model/smartGroups";
 import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice";
 import { Capability } from "../protocol/capabilities.generated";
-import { parseQuery, queryMatches, type LabelQuery } from "../model/labels";
+import { queryMatches, type LabelQuery } from "../model/labels";
 import { searchPrompt, sidebarSearch } from "../model/sessionSearch";
 import { orderedFolders } from "../model/sidebar";
 import { inProject, pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
@@ -431,7 +431,7 @@ function SmartFold({ row, store, folders, places, query, linkDown, readSince }: 
   readSince?: number | undefined;
 }) {
   const r = route.value;
-  const parsed = query ? { ...parseQuery(query), said: store.saidLines.value, onIssue: store.issueSessions.value, issueHeadings: store.issueHeadings.value } : undefined;
+  const parsed = query ? store.sidebarQuery(query) : undefined;
   // Pinned workflows of folded folders are listed too, held while Pinned is drawn (#432).
   const flowPinned = row !== "pinned" ? [] : folders.filter(({ host, folder }) =>
     store.hostIsOnline(host.id) && store.workflowPinsIn(host.id, folder.folder.folder).length > 0);
@@ -662,7 +662,7 @@ const FolderFold = memo(function FolderFold({ store, host, folder: summary, quer
 
   const view = store.folderView(host.id, folder);
   // The matcher is made once per fold, not per row.
-  const parsed = searching ? { ...parseQuery(query), said: store.saidLines.value, onIssue: store.issueSessions.value, issueHeadings: store.issueHeadings.value } : undefined;
+  const parsed = searching ? store.sidebarQuery(query) : undefined;
   const live = view.headings.flatMap((h) => h.agents).filter((a) => isAlone || keptByState(a, stateFilter.value));
   const on = smartGroupsOn.value;
   // The project's other folders' live sessions too (#3278), each still its own folder's.

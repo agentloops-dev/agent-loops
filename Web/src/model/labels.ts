@@ -106,6 +106,8 @@ export interface LabelQuery {
   text: string;
   /** The sessions whose prompts or replies hold the words, by id, as their hosts found them (agents/said, #1585). */
   said?: Readonly<Record<string, string>>;
+  /** The sessions a host's list page matched for the plain words. */
+  found?: ReadonlySet<string> | undefined;
   /** The sessions Lineage links to the issue, its sub-issues or their PRs, by id (lineage/sessions, #3899). */
   onIssue?: Readonly<Record<string, unknown>>;
   /** The issue, then its sub-issues in the epic's order, as the hosts said them (lineage/sessions, #3900). */
@@ -165,5 +167,6 @@ export function queryMatches(query: LabelQuery, agent: Agent): boolean {
   }
   if (!query.text) return true;
   return [agent.title, agent.report?.message].some((value) => value !== undefined && containsIgnoringCase(value, query.text))
-    || query.said?.[agent.id] !== undefined;
+    || query.said?.[agent.id] !== undefined
+    || query.found?.has(agent.id) === true;
 }
