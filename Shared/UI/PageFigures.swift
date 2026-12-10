@@ -1,0 +1,296 @@
+import AgentsKitCore
+import Charts
+import SwiftUI
+
+// The pages' figures (#8770; `docs/reference/design-system.md`, "Pages (Approved, #8584,
+// #8587, #8588)"): the stat tile, the bar chart and the allowance meter, for Machines,
+// Reports and Status. `AgentsKitCore`'s `PageFigures` says their words and numbers.
+
+/// A stat tile: the key, the value (22, semibold, tabular figures) and a detail. VoiceOver
+/// reads it as one sentence. Put tiles in a `StatTileGrid`.
+struct StatTile: View {
+    let words: StatTileWords
+
+    init(_ words: StatTileWords) {
+        self.words = words
+    }
+
+    init(key: String, value: String, detail: String? = nil) {
+        self.init(StatTileWords(key: key, value: value, detail: detail))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            Text(words.key).appText(.fine).foregroundStyle(Paper.secondary)
+            Text(words.value)
+                .appText(.title)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(Paper.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let detail = words.detail {
+                Text(detail).appText(.fine).foregroundStyle(Paper.tertiary).lineLimit(2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Paper.Space.m)
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.spoken)
+    }
+}
+
+/// Stat tiles in one line, or 2 across under 860 pt (`StatTileWords.narrowWidth`). Each
+/// tile in a line has the same width and the line's height.
+struct StatTileGrid: Layout {
+    var spacing: CGFloat = Paper.Space.s
+
+    private func columns(_ count: Int, _ width: CGFloat) -> Int {
+        StatTileWords.columns(count: count, width: Double(width))
+    }
+
+    private func cellWidth(_ columns: Int, _ width: CGFloat) -> CGFloat {
+        max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+
+    private func rowHeights(_ subviews: Subviews, columns: Int, cell: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: cell, height: nil)).height }
+                .max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? StatTileWords.narrowWidth
+        let across = columns(subviews.count, width)
+        let heights = rowHeights(subviews, columns: across, cell: cellWidth(across, width))
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let across = columns(subviews.count, bounds.width)
+        let cell = cellWidth(across, bounds.width)
+        let heights = rowHeights(subviews, columns: across, cell: cell)
+        var y = bounds.minY
+        for (row, height) in heights.enumerated() {
+            for column in 0..<across {
+                let index = row * across + column
+                guard index < subviews.count else { break }
+                let x = bounds.minX + CGFloat(column) * (cell + spacing)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: cell, height: height))
+            }
+            y += height + spacing
+        }
+    }
+}
+
+/// The one bar chart shape: `chart.1` bars with a 2 pt gap and `radius.bar`, a dashed
+/// average or P85 rule with its value on it, a tip on hover, ← → between bars, and Show as
+/// Table (⌥⌘T while the chart has focus). VoiceOver reads one element with a summary; each
+/// bar is a child.
+struct BarChart: View {
+    let series: BarSeries
+    /// The value in the series' unit, for the rule: "$8.20".
+    let format: (Double) -> String
+    var height: CGFloat = 180
+
+    /// Show as Table: the chart's own, so each chart on a page keeps its choice.
+    @State private var showsTable: Bool
+    @State private var hovered: String?
+    @State private var picked: String?
+    @FocusState private var isFocused: Bool
+
+    init(_ series: BarSeries, height: CGFloat = 180, showsTable: Bool = false, picked: String? = nil,
+         format: @escaping (Double) -> String) {
+        self.series = series
+        self.height = height
+        self.format = format
+        _showsTable = State(initialValue: showsTable)
+        _picked = State(initialValue: picked)
+    }
+
+    static let tableShortcut = KeyboardShortcut("t", modifiers: [.option, .command])
+
+    /// The other bars fade while one has the tip, so it stands out.
+    private static func barOpacity(tipped: String?, bar: String) -> Double {
+        tipped == nil || tipped == bar ? 1 : 0.55
+    }
+
+    /// The bar with the tip: the one under the pointer, else the one the arrows picked.
+    private var tipped: String? { hovered ?? picked }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            HStack(spacing: Paper.Space.s) {
+                Text(series.title).appText(.label).foregroundStyle(Paper.ink)
+                Spacer(minLength: 0)
+                PaperIconButton(showsTable ? "Show as Chart" : "Show as Table",
+                                icon: showsTable ? "chart.bar" : "list.bullet.rectangle",
+                                shortcut: isFocused ? Self.tableShortcut : nil, isOn: showsTable) {
+                    showsTable.toggle()
+                }
+                .controlSize(.small)
+            }
+            if showsTable {
+                table
+            } else {
+                chart
+            }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onKeyPress(.leftArrow) { move(-1) }
+        .onKeyPress(.rightArrow) { move(1) }
+    }
+
+    private func move(_ offset: Int) -> KeyPress.Result {
+        guard !showsTable, !series.bars.isEmpty else { return .ignored }
+        picked = series.step(from: picked, by: offset)
+        return .handled
+    }
+
+    private var chart: some View {
+        Chart {
+            ForEach(series.bars) { bar in
+                BarMark(x: .value(series.barName, bar.id), y: .value(series.valueName, bar.value), width: .inset(1))
+                    .cornerRadius(Paper.Radius.bar)
+                    .foregroundStyle(Paper.chart1)
+                    .opacity(Self.barOpacity(tipped: tipped, bar: bar.id))
+                    .accessibilityLabel(bar.id)
+                    .accessibilityValue(bar.valueText)
+                    .annotation(position: .top, spacing: Paper.Space.xs,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        if tipped == bar.id { tip(bar) }
+                    }
+            }
+            if let value = series.ruleValue, let words = series.ruleWords(format) {
+                RuleMark(y: .value(words, value))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .foregroundStyle(Paper.secondary)
+                    .accessibilityHidden(true)
+                    .annotation(position: .top, alignment: .leading, spacing: 2) {
+                        Text(words).appText(.fine).monospacedDigit().foregroundStyle(Paper.secondary)
+                            .padding(.horizontal, Paper.Space.xs)
+                            .background(Paper.ground, in: RoundedRectangle(cornerRadius: Paper.Radius.bar))
+                    }
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading) { _ in
+                AxisGridLine().foregroundStyle(Paper.rule)
+                AxisValueLabel().foregroundStyle(Paper.tertiary)
+            }
+        }
+        .chartXAxis {
+            AxisMarks { _ in AxisValueLabel().foregroundStyle(Paper.tertiary) }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            guard let plot = proxy.plotFrame else { return }
+                            hovered = proxy.value(atX: point.x - geometry[plot].origin.x, as: String.self)
+                        case .ended:
+                            hovered = nil
+                        }
+                    }
+            }
+        }
+        .frame(height: height)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(series.summary(format))
+    }
+
+    private func tip(_ bar: BarSeries.Bar) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(bar.id).appText(.fine).foregroundStyle(Paper.secondary)
+            Text(bar.valueText).appText(.supporting).fontWeight(.semibold).monospacedDigit().foregroundStyle(Paper.ink)
+        }
+        .padding(.horizontal, Paper.Space.s)
+        .padding(.vertical, Paper.Space.xs)
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
+    }
+
+    /// Show as Table: the bars as rows, the rule as the last row. It is as tall as its rows,
+    /// and never less than the chart, so nothing is cut off and the page does not jump.
+    private var table: some View {
+        Grid(alignment: .leading, horizontalSpacing: Paper.Space.l, verticalSpacing: Paper.Space.xs) {
+            GridRow {
+                Text(series.barName)
+                Text(series.valueName).gridColumnAlignment(.trailing)
+            }
+            .appText(.fine)
+            .fontWeight(.semibold)
+            .foregroundStyle(Paper.secondary)
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(series.bars) { bar in
+                GridRow {
+                    Text(bar.id)
+                    Text(bar.valueText).monospacedDigit()
+                }
+                .appText(.supporting)
+                .foregroundStyle(Paper.ink)
+            }
+            if let rule = series.rule, let value = series.ruleValue {
+                GridRow {
+                    Text(rule.name)
+                    Text(format(value)).monospacedDigit()
+                }
+                .appText(.supporting)
+                .foregroundStyle(Paper.secondary)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+    }
+}
+
+/// An allowance meter: it fills with what is used, and the words say what is left. The
+/// accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words.
+struct AllowanceMeter: View {
+    let words: AllowanceMeterWords
+    var width: CGFloat? = 240
+
+    init(_ words: AllowanceMeterWords, width: CGFloat? = 240) {
+        self.words = words
+        self.width = width
+    }
+
+    private var tint: Color {
+        switch words.level {
+        case .normal: Paper.accent
+        case .nearlyOut: StateTint.warning.color ?? Paper.accent
+        case .out: StateTint.failure.color ?? Paper.accent
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
+            Capsule()
+                .fill(Paper.well)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geometry in
+                        Capsule().fill(tint).frame(width: geometry.size.width * words.fill)
+                    }
+                }
+                .overlay(Capsule().strokeBorder(Paper.rule, lineWidth: 0.5))
+                .frame(width: width, height: 6)
+            HStack(spacing: Paper.Space.xs) {
+                Image(icon: words.icon).glyph(size: 12).foregroundStyle(words.level == .normal ? Paper.secondary : tint)
+                Text(words.left).appText(.fine).monospacedDigit()
+                    .foregroundStyle(words.level == .normal ? Paper.secondary : tint)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.title)
+        .accessibilityValue(words.spoken)
+    }
+}

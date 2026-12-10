@@ -508,6 +508,9 @@ lets one use through.
 | Notice or transcript row | One entry in a chat. | `TranscriptRow` (`Chat/TranscriptRows.swift`). `TranscriptRow` and `TurnView`. | `EntryRow` (`chat/Rows.tsx`). `EntryRow` and `TurnView`. | normal, working, failure | Core |
 | Start in picker | Where a new session in a project's window starts (#8746): the folder pill, and its list of the project's folders and the machines that have them. | `StartInList` (`Chat/StartInPicker.swift`). `StartInPillLabel` in the prompt bar's tools, `StartInList` in its popover (⌃⌘P). The App's `StartInPill` gives them the window's project; `StartIn` (AgentsKitCore) groups the folders and says the words. | Not yet: the port epic of #8741. | one place, pill, narrow, open | Mac only |
 | Chat line | A tool call, its result, a diff or a plan in the chat, on the approved design (#8582). | `ResultWell` (`Chat/ChatLineViews.swift`). On the Mac (#8743): a run's counts by kind and "Failed:" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`. | Not yet: the port epic of #8741. | tool run, failed call, result well, diff, plan | Mac only |
+| Stat tile | One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail. | `StatTile` (`PageFigures.swift`). `StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. | Not yet: the port epic of #8769. | one line, two across | Mac only |
+| Bar chart | The one bar chart shape on a page (#8770): one series over days, weeks or items. | `BarChart` (`PageFigures.swift`). `BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. | Not yet: the port epic of #8769. | average, P85, tip, table | Mac only |
+| Allowance meter | How much of an allowance is used and what is left (#8770): a plan window, a daily limit. | `AllowanceMeter` (`PageFigures.swift`). `AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. | Not yet: the port epic of #8769. | normal, nearly out, out | Mac only |
 <!-- /design.sh gen -->
 
 ### Approved components (#8585)
@@ -524,8 +527,10 @@ redesign built (#8720–#8725, #8866). The Mac draws only this look (#8727). Use
 - **The rules for each are below:** [Buttons](#buttons-approved-8585),
   [Controls](#controls-approved-8585), [Rows and group headers](#rows-and-group-headers-approved-8583),
   [Cards](#cards-approved-8581) and [Sheets and settings](#sheets-and-settings-approved-8585).
-- **Not built yet:** the stat tile, the bar chart and the allowance meter (#8584). They come
-  in #8770, behind `pages-sharpened`, and then get their rows.
+- **The pages' figures (#8584):** the stat tile, the bar chart and the allowance meter are
+  `StatTile`, `BarChart` and `AllowanceMeter` (#8770, `Shared/UI/PageFigures.swift`), with
+  their rows in the table above. Machines, Reports and Status use them; they draw no figure of
+  their own.
 
 ### Buttons (Approved, #8585)
 

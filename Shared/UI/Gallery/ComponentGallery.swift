@@ -492,7 +492,7 @@ extension ComponentGallery {
                     notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
             preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
             preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ] + settings + toolbar + chatLines + startIn
+        ] + settings + toolbar + chatLines + startIn + pageFigures
         #else
         return []
         #endif
@@ -779,6 +779,47 @@ extension ComponentGallery {
                 StartInList(folders: folders, current: web, project: "shop", choose: { _ in }, addFolder: nothing)
                     .background(Paper.raised)
             },
+        ]
+    }
+
+    /// The pages' figures (#8770): the stat tile, the bar chart and the allowance meter.
+    @MainActor private static var pageFigures: [GalleryEntry] {
+        let tiles = [
+            StatTileWords(key: "This month", value: "$612", detail: "30 days · Nov 6 to Dec 5"),
+            StatTileWords(key: "Sessions", value: "48", detail: "12 more than last month"),
+            StatTileWords(key: "Merged", value: "31", detail: "65 % of sessions"),
+            StatTileWords(key: "Cycle time", value: "3 h 10 min", detail: "P85 · 41 items"),
+        ]
+        func grid() -> some View {
+            StatTileGrid { ForEach(tiles, id: \.key) { StatTile($0) } }.padding(Paper.Space.s)
+        }
+        func dollars(_ value: Double) -> String { value.formatted(.currency(code: "USD").locale(Locale(identifier: "en_US"))) }
+        func hours(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) + " h" }
+        let spend = BarSeries(title: "Spend by day", barName: "Day", valueName: "Spend", bars: zip(
+            ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], [18.4, 26.1, 41.75, 22.3, 30.9, 6.2, 3.8]
+        ).map { BarSeries.Bar($0, value: $1, valueText: dollars($1)) })
+        let cycle = BarSeries(title: "Cycle time by week", barName: "Week", valueName: "Cycle time", bars: zip(
+            ["Oct 27", "Nov 3", "Nov 10", "Nov 17", "Nov 24", "Dec 1"], [2.5, 4.1, 3.2, 7.8, 2.9, 3.6]
+        ).map { BarSeries.Bar($0, value: $1, valueText: hours($1)) }, rule: .p85)
+        func chart(_ series: BarSeries, table: Bool = false, picked: String? = nil,
+                   format: @escaping (Double) -> String) -> some View {
+            BarChart(series, showsTable: table, picked: picked, format: format).padding(Paper.Space.m)
+        }
+        func meter(_ used: Double, _ left: String) -> some View {
+            AllowanceMeter(AllowanceMeterWords(title: "Claude Max, 5-hour window", used: used, left: left))
+                .padding(Paper.Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        return [
+            GalleryEntry("Stat tile", "one line", width: 900, height: 110) { grid() },
+            GalleryEntry("Stat tile", "two across", width: 480, height: 200) { grid() },
+            GalleryEntry("Bar chart", "average", width: 480, height: 260) { chart(spend, format: dollars) },
+            GalleryEntry("Bar chart", "P85", width: 480, height: 260) { chart(cycle, format: hours) },
+            GalleryEntry("Bar chart", "tip", width: 480, height: 260) { chart(spend, picked: "Wed", format: dollars) },
+            GalleryEntry("Bar chart", "table", width: 480, height: 320) { chart(spend, table: true, format: dollars) },
+            GalleryEntry("Allowance meter", "normal", width: 300, height: 90) { meter(0.62, "$19 left of $50") },
+            GalleryEntry("Allowance meter", "nearly out", width: 300, height: 90) { meter(0.86, "$7 left of $50") },
+            GalleryEntry("Allowance meter", "out", width: 300, height: 90) { meter(1, "None left · resets at 4:00 PM") },
         ]
     }
 
