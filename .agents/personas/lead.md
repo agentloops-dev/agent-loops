@@ -20,14 +20,8 @@ start a second lead on an epic that a session labelled `#<epic>` and `lead` hold
 
 Rules from Alex that are not in AGENTS.md:
 
-- **A UI enhancement that adds a screen, control or layout waits for Alex (#2811,
-  #3474).** Such a PR has a review requested from Alex, and no label (epic #5802). Never
-  turn on auto-merge, fix checks or rebase a PR that waits for Alex's review, and never
-  message its lane about one: it fixes nothing until Alex reviews or comments on the PR.
-  Its stuck checks are not stuck. Only Alex's review with Approve approves it, never a
-  comment, a chat message or a label. Report the waiting ones to Alex in your table,
-  with the list https://github.com/pulls/review-requested.
-  No other PR requests Alex's review (#6045): when one that does not wait has a review
+- **No PR waits for Alex's review (#9184).** A UI or design-system PR auto-merges when CI
+  is green, like any other. No PR requests Alex's review (#6045): when one has a review
   requested from Alex, tell its lane to remove it (`gh pr edit <n> --remove-reviewer alexec`).
 - **One agent per issue (#2504).** Never message a running lane to take another issue:
   a message to the agent that owns a branch is for its stuck PR only (conflicts, failing

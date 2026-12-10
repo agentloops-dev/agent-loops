@@ -48,9 +48,7 @@ that is not archived is the issue lead.
   tell". The order of work is `forge/next` ("The order", below). The lead does not
   count as a lane; its lanes count towards the folder's lane and open-PR limits.
 - **Places:** the folder's limits give places, not another agent. Start no new lane
-  while more than the folder's open-PR limit of pull requests are open: land first. A PR
-  with a review requested from Alex (`gh pr view <n> --json reviewRequests`) does not
-  count: it waits for Alex, and its lane holds no running place.
+  while more than the folder's open-PR limit of pull requests are open: land first.
 - **Wait with `wait_for_event`, never by polling.** To wait on lanes themselves, wait on
   `agent.ended` alone, with `agent` their ids and `wake_on: any`.
 - **Name people in questions:** "Claude (the epic's lead) will…", "Alex, do you want…?".
@@ -148,7 +146,7 @@ only the keys it has. A wait that names nothing is refused. When you start again
 - **`pr.blocked`** on a child's PR (#5321: a conflict, a failed required check, changes
   requested, auto-merge off; its `reasons` say which): its lane fixes it. If the lane
   has ended or stopped, message it about its own PR (`message_session`), never to widen
-  its work. Leave a PR with a review requested from Alex alone: it waits for Alex. A failed
+  its work. A failed
   check that main also fails, with the same test, is not the lane's to fix: the lane
   waits for main to go green, then runs its checks again (`fix-failed-checks`, step 2a,
   #5589). Do not message the lane, and do not start a lane to fix main: the Fix main
@@ -191,7 +189,7 @@ only the keys it has. A wait that names nothing is refused. When you start again
   MVP epic. Do not start a port epic's lanes before the MVP epic is closed.
 - **A child that is no longer needed:** close it as not planned, with one line that says
   why, and remove the "blocked by" links that point to it.
-- **A child that is stuck** (its lane asks Alex, or its PR waits for approval): it is not
+- **A child that is stuck** (its lane asks Alex): it is not
   yours to answer. Say it in your report and go on with the other children.
 
 ## 5. Close the epic

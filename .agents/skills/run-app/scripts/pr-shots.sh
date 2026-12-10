@@ -1,6 +1,7 @@
 #!/bin/zsh
-# pr-shots.sh <pr> <file>... — put a UI enhancement's screenshots under `## Screenshots` in
-# its PR's body (#2811). It replaces what is in that section, so a second round shows only
+# An optional tool (#9184): a UI PR needs no screenshots. Use it when pictures are asked for.
+# pr-shots.sh <pr> <file>... — put screenshots under `## Screenshots` in a PR's body.
+# It replaces what is in that section, so a second round shows only
 # the new set; write captions after it, not before.
 # pr-shots.sh comment <issue> <body.md> <file>... — post body.md as a comment on an issue or
 # an epic with the pictures. body.md refers to each one as ![alt](./<file name>); one it does
