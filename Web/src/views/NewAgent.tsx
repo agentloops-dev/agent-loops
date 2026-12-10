@@ -49,7 +49,8 @@ import { MachinePicker } from "./MachinePicker";
 import { newSessionProjects, projectFolder, rememberProjectFolder, rememberedProjectFolders } from "../model/projects";
 import { hostAnswers } from "../model/capabilities";
 import { autoIsChosen, autoOffWords, autoOffered, autoRowWords, autoUsable, namedMachine } from "../model/autoMachine";
-import type { AutoMachinePick } from "../protocol/generated";
+import type { AutoMachinePick, CostCentres } from "../protocol/generated";
+import { chargeCentreName } from "../model/costCentres";
 import { GuardedChangeCards } from "./GuardedChange";
 import { KeptBubbles } from "./Kept";
 import { Icon } from "./Icon";
@@ -227,6 +228,13 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
     void store.previewAutoMachine(project, previewRuntime).then((p) => { if (current) autoMachine.value = p; });
     return () => { current = false; };
   }, [project, previewRuntime, store.hosts.value]);
+  // The organisation's cost centres, for Charge to (#8970): none for a person who may not read them.
+  const costCentres = useSignal<CostCentres | null>(null);
+  useEffect(() => {
+    let current = true;
+    void store.link.call("reports/costCentres", {}).then((c) => { if (current) costCentres.value = c; }, () => {});
+    return () => { current = false; };
+  }, [host, folderKey(folder)]);
   store.drafts.move(newSessionDraftKey(host, folderKey(folder), undefined), draftKey);
   useEffect(() => {
     if (!offered || offered.host !== host || folderKey(offered.folder) !== folderKey(folder)) return;
@@ -581,7 +589,7 @@ export function NewAgent({ store, host, folder, folderName, down, inBackground }
           </p>
         )}
         <button type="button" disabled={down} onClick={() => { pickingCharge.value = true; }}>
-          Charge to · {chargePreview(workRefs.value, labels.value, chargePrompt.value)}
+          Charge to · {chargePreview(workRefs.value, labels.value, chargePrompt.value, chargeCentreName(costCentres.value, project, labels.value))}
         </button>
         {workRefs.value?.length ? <button type="button" onClick={() => { workRefs.value = undefined; }}>Clear charge choice</button> : null}
         {pickingCharge.value && <ChargePicker store={store} host={host} folder={folder} forSession={false}

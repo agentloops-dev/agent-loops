@@ -18,12 +18,14 @@ public enum ShellCommandActions {
         if shell.isAttached, !shell.state.isLive { await shell.startAgain() }
         guard shell.isAttached, shell.state.isLive else { return false }
         shell.beginRecent()
-        shell.type(ShellCommand.typed(command))
+        shell.type(ShellCommand.typed(command, program: shell.program))
         return true
     }
 
-    /// Build the prompt for Tell the Agent from the command and the shell's recent output.
+    /// Build the prompt for Tell the Agent from the command and the shell's recent output:
+    /// what it printed, and the exit status the shell reported in it, if any (#9029).
     public static func report(_ command: String, recent: Data) -> String {
-        ShellCommand.report(command: command, printed: ShellCommand.tail(recent))
+        ShellCommand.report(command: command, printed: ShellCommand.tail(recent),
+                            status: ShellCommand.status(in: recent))
     }
 }

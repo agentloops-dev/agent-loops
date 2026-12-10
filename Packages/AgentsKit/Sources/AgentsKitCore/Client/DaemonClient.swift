@@ -29,14 +29,35 @@ public actor DaemonClient {
     /// than this app then says it needs an update. Nil for the control plane's own client.
     private let machine: MachineRef?
 
-    public init(link: any DaemonLink, machine: MachineRef? = nil) {
+    /// Finds the project of a project-scoped call that names none (#8960): the project of the
+    /// folder or session it names. Nil: calls go as they are made.
+    private var projectOf: ProjectOfCall?
+
+    public init(link: any DaemonLink, machine: MachineRef? = nil, projectOf: ProjectOfCall? = nil) {
         self.link = link
         self.machine = machine
+        self.projectOf = projectOf
+    }
+
+    /// The project a client that shows one at a time shows (#8961): its ID goes on every
+    /// project-scoped call that names none (`ProjectPick.withProject`). Nil sends what is asked.
+    public private(set) var project: String?
+
+    /// `project`, and how to find the project of a call that names a folder or session:
+    /// for a client whose project is chosen after it is made (the Remote, #8961).
+    public func setProject(_ project: String?, projectOf: ProjectOfCall? = nil) {
+        self.project = project
+        if let projectOf { self.projectOf = projectOf }
     }
 
     /// A connection that ended is not one: a host client the control plane dropped would
     /// otherwise look connected, never be dialled again, and fail every call (#62).
-    public var isConnected: Bool { connection.map { !$0.isClosed } ?? false }
+    /// Which connection this is: one more at each that opens, so a listener can tell the
+    /// connection it hears is still the one (#8963).
+    public private(set) var connectionNumber = 0
+
+    /// One whose notifications nobody can hear any more is not one either (#8963).
+    public var isConnected: Bool { connection.map { !$0.isClosed && $0 !== unheard } ?? false }
 
     /// Connect, starting the far end if nothing answers and there is anything to start.
     ///
@@ -69,6 +90,13 @@ public actor DaemonClient {
     }
 
     private func connectBody(startIfNeeded: Bool, timeout: Duration) async throws {
+        // A connection whose notifications a listener gave up answers pings and says nothing
+        // again (#8963): it is let go, so this connect opens one that is heard.
+        if let connection, connection === unheard {
+            await connection.close()
+            self.connection = nil
+        }
+        unheard = nil
         if let connection {
             // A connection that has quietly died still looks like one, so it is asked
             // before it is trusted — and a quiet one is not waited on for ever.
@@ -78,6 +106,7 @@ public actor DaemonClient {
         }
         if let connection = try? await open() {
             self.connection = connection
+            connectionNumber &+= 1
             return
         }
         guard startIfNeeded, link.startsSomething else { throw ConnectError.couldNotConnect }
@@ -90,6 +119,7 @@ public actor DaemonClient {
         while ContinuousClock.now < deadline {
             if let connection = try? await open() {
                 self.connection = connection
+                connectionNumber &+= 1
                 return
             }
             let left = deadline - ContinuousClock.now
@@ -195,7 +225,17 @@ public actor DaemonClient {
 
     @discardableResult
     public func call(_ method: String, _ params: (some Encodable)? = Optional<String>.none) async throws -> JSONValue {
-        let value = try params.map { try JSONValue.encoding($0) }
+        let encoded = try params.map { try JSONValue.encoding($0) }
+        let found: JSONValue?
+        if let projectOf {
+            let machine = machine
+            found = await ProjectScope.scoped(method, encoded) { await projectOf(machine, $0) }
+        } else {
+            found = encoded
+        }
+        // A client that shows one project (#8961): a call that names no folder or session of
+        // a project goes in the shown one.
+        let value = ProjectPick.withProject(method, found, project: project)
         guard let patience = Self.patience else { return try await unbounded(method, value) }
         return try await answered(method, within: patience) { try await self.unbounded(method, value) }
     }
@@ -294,11 +334,24 @@ public actor DaemonClient {
                     if Task.isCancelled { break }
                     continuation.yield(notification)
                 }
+                // A connection has one stream of notifications, and a listener that stops
+                // (the window replaces its own at each connect) ends it for good. The
+                // connection still answers pings, so the next connect would keep it, and
+                // every listener after this one would hear nothing (#8963).
+                if !connection.isClosed { await self.unheard(connection) }
                 continuation.finish()
             }
             // The listener going away used to leave this task reading for good (#285).
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// The connection whose notifications nobody can hear any more, while it is this client's
+    /// (#8963): the next connect opens another.
+    private weak var unheard: JSONRPCConnection?
+
+    private func unheard(_ connection: JSONRPCConnection) {
+        if connection === self.connection { unheard = connection }
     }
 
     public func disconnect() async {

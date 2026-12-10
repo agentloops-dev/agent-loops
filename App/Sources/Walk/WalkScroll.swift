@@ -26,7 +26,8 @@ enum WalkScroll {
         if request["text"] != nil, let match = try matches(request).last {
             scroller = WalkText.view(of: match.element)?.enclosingScrollView
         }
-        if scroller == nil, let content = window.contentView {
+        // A sheet's scroll views are in the sheet's window (#8907), as `key` takes it.
+        if scroller == nil, let content = (window.attachedSheet ?? window).contentView {
             scroller = content.subviews(of: NSScrollView.self)
                 .max(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height })
         }

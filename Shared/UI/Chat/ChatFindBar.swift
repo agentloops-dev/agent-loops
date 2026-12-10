@@ -24,6 +24,8 @@ struct ChatFindBar: View {
     /// The last search did not reach the host, or the host could not do it (#1680).
     @State private var searchFailed = false
     @FocusState private var focused: Bool
+    /// The approved design (#8582, #8747): a level-1 bar at the top of the column.
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         HStack(spacing: 8) {
@@ -57,10 +59,10 @@ struct ChatFindBar: View {
         }
         .paperIconButton(.borderless)
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .paperWell(in: Capsule())
+        .padding(.vertical, sharpened ? 8 : 6)
+        .modifier(FindBarLevel(sharpened: sharpened))
         .chatColumn()
-        .padding(.vertical, 6)
+        .padding(.vertical, sharpened ? 8 : 6)
         .onAppear { focused = true }
         // A pause in the typing, then the host is asked; a newer word cancels the ask.
         .task(id: text) {
@@ -109,5 +111,19 @@ struct ChatFindBar: View {
         guard result.matches.indices.contains(next) else { return }
         self.at = next
         Task { await go(result.matches[next]) }
+    }
+}
+
+/// The find bar's ground: a well before the approved design; level 1 on it (#8580): `raised`,
+/// a rule and `shadow.floating`, rounded as the prompt bar is.
+private struct FindBarLevel: ViewModifier {
+    let sharpened: Bool
+
+    func body(content: Content) -> some View {
+        if sharpened {
+            content.paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
+        } else {
+            content.paperWell(in: Capsule())
+        }
     }
 }

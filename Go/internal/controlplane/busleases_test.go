@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,5 +95,41 @@ func TestProducerLeaseRefusesABadPoll(t *testing.T) {
 		if _, err := p.s.busLeaseCall(context.Background(), a, wire.BusLease{Polls: []string{bad}}, time.Now()); err == nil {
 			t.Fatalf("%q was taken", bad)
 		}
+	}
+}
+
+// #9032: what the holder keeps with a lease stays when the lease moves, so the lifecycle
+// watcher on the next holder goes on from the last one's look. A machine that does not hold
+// the lease writes nothing to it.
+func TestProducerLeaseKeepsTheHoldersNoteAcrossAMove(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	a, b := p.host("MAC-A").member.Host, p.host("LINUX-B").member.Host
+	p.waitFor(func() bool { return p.s.router.Holds(a) && p.s.router.Holds(b) }, "the machines held")
+	const poll = "machines-lifecycle"
+	ask := func(host string, keep map[string]string, release ...string) wire.BusProducerLease {
+		t.Helper()
+		got := busSay[wire.BusLeased](t, p, host, wire.CallBusLease.Name, wire.BusLease{Polls: []string{poll}, Release: release, Keep: keep})
+		return got.Leases[0]
+	}
+	if l := ask(a, nil); !l.Mine || l.Kept != nil {
+		t.Fatalf("A took it: %+v", l)
+	}
+	if l := ask(a, map[string]string{poll: `{"p/1":7}`}); !l.Mine || l.Kept == nil || *l.Kept != `{"p/1":7}` {
+		t.Fatalf("A kept: %+v", l)
+	}
+	// B stands by: what it sends is not written, and it is told what A kept.
+	if l := ask(b, map[string]string{poll: `{"p/1":1}`}); l.Mine || l.Kept == nil || *l.Kept != `{"p/1":7}` {
+		t.Fatalf("B stands by: %+v", l)
+	}
+	// A lets it go as its Mac sleeps; B takes it over and goes on from A's note.
+	busSay[wire.BusLeased](t, p, a, wire.CallBusLease.Name, wire.BusLease{Polls: []string{}, Release: []string{poll}})
+	if l := ask(b, nil); !l.Mine || l.Kept == nil || *l.Kept != `{"p/1":7}` {
+		t.Fatalf("B took over: %+v", l)
+	}
+	// Too much to keep is refused.
+	big := strings.Repeat("x", busKeepMost+1)
+	if _, err := p.s.busLeaseCall(context.Background(), b, wire.BusLease{Polls: []string{poll}, Keep: map[string]string{poll: big}}, time.Now()); err == nil {
+		t.Fatal("a note over the bound was kept")
 	}
 }

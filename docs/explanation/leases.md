@@ -106,9 +106,10 @@ turn. When the resource comes free, the event starts the agent again with the le
 in its hands. If you have sent it something in the meantime, the event's message waits until
 that turn is over.
 
-An agent that calls `wait_for_event` on `lease.granted` itself must name its own session ID
-in `where.agent`. A wait that names only a resource is refused before it starts: it would
-also wake when the resource goes to another session, which still cannot use it (#8927).
+For `wait_for_event` on `lease.granted` or `lease.*`, Dragon Rider uses the caller's
+session ID when `where.agent` is missing. A call that names a different session is
+refused. If the caller is already in line for the resource, it is told to end its turn
+and its place in line is kept (#9056).
 Workflow triggers on `lease.granted` do not need `agent`.
 
 The wait shows as the wait card at the end of the agent's chat: "Waiting for build · held by

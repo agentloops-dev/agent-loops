@@ -6,7 +6,7 @@ import SwiftUI
 /// control plane's hosts, the phone through its home host and the others it has a link to.
 /// A place outside Work that a fix on Work ▸ Next opens (#8278).
 enum WorkOutside: Equatable, Sendable {
-    /// Project Settings ▸ Work at once of the folder's project: how many sessions may run and stay.
+    /// Project Settings ▸ Policy of the folder's project: how many sessions may run and stay (#8907).
     case limits(FolderKey)
     /// Project Settings ▸ Autopilot of the folder's project.
     case autopilot(FolderKey)

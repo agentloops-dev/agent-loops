@@ -20,25 +20,36 @@ struct WelcomeWindowTests {
 
     private func label(_ host: MachineRef) -> String { host == .mac ? "This Mac" : host.rawValue }
 
-    @Test func rowsAreProjectsTheLastActiveFirst() throws {
+    @Test func rowsAreProjectsTheLastOpenedFirstThenByName() throws {
         let groups = SidebarProjects.groups([
             summary("/src/docs", active: 100),
             summary("/src/shop-web", project: "shop", active: 50),
             summary("/src/shop-api", on: build, project: "shop", active: 300),
+            summary("/src/blog", project: "blog", active: 900),
+            summary("/src/api", project: "api", active: 800),
         ])
-        let rows = WelcomeWindow.rows(groups, projectName: { $0 == "shop" ? "shop" : nil },
+        let docs = try #require(groups.first { $0.main.project == nil })
+        // Recent means opened on this Mac, as in Open Project and Open Recent (#8889): the
+        // last opened first, then the never opened by name, whatever their activity.
+        let recents = [RecentProject(key: .project("shop"), name: "shop", openedAt: Date(timeIntervalSince1970: 20)),
+                       RecentProject(key: .folder(docs.main.key), name: "docs", openedAt: Date(timeIntervalSince1970: 10))]
+        let rows = WelcomeWindow.rows(groups, recents: recents, projectName: { $0 },
                                       hostLabel: label, isOffline: { _ in false })
-        try #require(rows.map(\.title) == ["shop", "docs"])
-        let docs = try #require(groups.first)
-        #expect(rows.map(\.key) == [.project("shop"), .folder(docs.main.key)])
-        #expect(rows.map(\.detail) == ["2 folders · This Mac, build-01", "1 folder · This Mac"])
-        #expect(rows.first?.lastActive == Date(timeIntervalSince1970: 300))
+        try #require(rows.map(\.title) == ["shop", "docs", "api", "blog"])
+        #expect(rows.prefix(2).map(\.key) == [.project("shop"), .folder(docs.main.key)])
+        #expect(rows.prefix(2).map(\.detail) == ["2 folders · This Mac, build-01", "1 folder · This Mac"])
+        #expect(rows.map(\.openedAt) == [Date(timeIntervalSince1970: 20), Date(timeIntervalSince1970: 10), nil, nil])
         #expect(rows.allSatisfy { $0.offline == nil })
+    }
+
+    @Test func theFirstRunAndSearchSayWhatOpenProjectSays() {
+        #expect(WelcomeWindow.noProjectsDetail == OpenProjectList.Words.emptyDetail)
+        #expect(WelcomeWindow.search == OpenProjectList.Words.search)
     }
 
     @Test func aProjectWhoseMachinesAreAllOfflineSaysSo() {
         let groups = SidebarProjects.groups([summary("/srv/site", on: build, active: 1)])
-        let rows = WelcomeWindow.rows(groups, projectName: { _ in nil }, hostLabel: label, isOffline: { $0 == build })
+        let rows = WelcomeWindow.rows(groups, recents: [], projectName: { _ in nil }, hostLabel: label, isOffline: { $0 == build })
         #expect(rows.first?.offline == "build-01")
     }
 
@@ -47,7 +58,7 @@ struct WelcomeWindowTests {
             summary("/src/docs", active: 1),
             summary("/srv/infra", on: build, active: 2),
         ])
-        let rows = WelcomeWindow.rows(groups, projectName: { _ in nil }, hostLabel: label, isOffline: { _ in false })
+        let rows = WelcomeWindow.rows(groups, recents: [], projectName: { _ in nil }, hostLabel: label, isOffline: { _ in false })
         #expect(WelcomeWindow.filter(rows, query: "").count == 2)
         #expect(WelcomeWindow.filter(rows, query: "build").map(\.detail) == ["1 folder · build-01"])
         #expect(WelcomeWindow.filter(rows, query: "DOCS this").count == 1)

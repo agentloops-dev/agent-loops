@@ -24,7 +24,7 @@ struct ReportProblemSheet: View {
     }
 
     private var form: some View {
-        PaperSheet(title: "Report a problem") {
+        PaperSheet(title: "Report a problem", note: .failure(ifAny: failure), busy: making) {
             Text("This makes a new issue on GitHub, posted from your own account. You see all of it first.")
                 .appText(.fine).foregroundStyle(.secondary)
             field("What happened", id: "report-happened", text: $happened)
@@ -34,19 +34,17 @@ struct ReportProblemSheet: View {
                 .accessibilityLabel("Add this Mac’s recent log lines")
             Text("Tokens and the paths in home folders are cut out.")
                 .appText(.fine).foregroundStyle(.secondary)
-            if let failure {
-                Text(failure)
-                    .appText(.fine)
-                    .foregroundStyle(StateTint.failure.style(or: .secondary))
-            }
         } actions: {
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.paper)
-            Button("Review…", action: make)
+                .disabled(making)
+            // Failed: the words stay and the primary says Try Again (#8755).
+            Button(failure == nil ? "Review…" : "Try Again", action: make)
                 .keyboardShortcut(.defaultAction)
-                .disabled(making || happened.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(happened.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .buttonStyle(.paperProminent)
+                .paperBusy(making, verb: "Making…")
         }
     }
 
@@ -80,7 +78,6 @@ struct ReportProblemSheet: View {
             .frame(height: 260)
             .background(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(.separator))
         } actions: {
-            Button("Back") { self.report = nil }.buttonStyle(.paper)
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.paper)
@@ -90,6 +87,8 @@ struct ReportProblemSheet: View {
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.paperProminent)
+        } link: {
+            AskDecline("Back") { self.report = nil }
         }
     }
 

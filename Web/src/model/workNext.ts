@@ -444,7 +444,7 @@ export function fixHelp(f: Fix): string {
     case "takeOffHold": return "Let Autopilot start this epic in its turn";
     case "showPlaces": return "The sessions that use the places now";
     case "showPullRequests": return "The open pull requests";
-    case "limits": return "Project Settings ▸ Work at once: how many sessions may run and stay";
+    case "limits": return "Project Settings ▸ Policy: how many sessions may run and stay";
     case "machineUse": return "What uses this machine now";
     case "openFixMain": return "The Fix main session, which makes main green again";
     case "openRun": return "Main's newest failed run";

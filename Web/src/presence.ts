@@ -11,6 +11,7 @@ import { alone } from "./route";
 import { faviconFor, iconMood, type MoodCounts } from "./model/iconMood";
 import { hostAnswers } from "./model/capabilities";
 import { groupOf } from "./model/groups";
+import { wireProject } from "./model/projectPick";
 
 const settle = 500;
 
@@ -66,7 +67,10 @@ export function startPresence(store: Store): void {
     for (const host of store.hosts.value) {
       if (!hostAnswers(host.state)) continue;
       const session = shown?.host === host.id ? shown.session as never : undefined;
-      void store.link.call("presence/report", { active, ...(session ? { watching: session, showing: session } : {}) }, host.id)
+      // The one project the page shows (#8961): a host that scopes sends only its notifications.
+      const project = wireProject(store.shownProject.peek());
+      void store.link.call("presence/report", { active, ...(session ? { watching: session, showing: session } : {}),
+        ...(project ? { projects: [project] } : {}) }, host.id)
         .catch(() => {});
     }
   };
@@ -85,6 +89,12 @@ export function startPresence(store: Store): void {
   effect(() => {
     void store.hosts.value;
     soon();
+  });
+  // Another project picked (#8961): said at once, so its notifications start coming.
+  effect(() => {
+    void store.shownProject.value;
+    clearTimeout(timer);
+    report();
   });
   // A session opened or closed: said at once, before its transcript is read, so nothing it says
   // meanwhile goes only to the pages already showing it (#203).

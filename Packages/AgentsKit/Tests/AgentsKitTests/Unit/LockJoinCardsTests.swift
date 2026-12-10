@@ -24,6 +24,20 @@ struct LockJoinCardsTests {
         #expect(cards.open(at: Date(), client: Self.window).map(\.request) == ["r1"])
     }
 
+    @Test("a read that finds the same requests leaves the same cards (#9062)")
+    func aSameReadIsTheSameCards() {
+        var cards = LockJoinCards()
+        cards.heard(Self.request("r1"))
+        cards.sent(Data([9]), for: "r1")
+        let before = cards
+        cards.reading()
+        #expect(cards.sameCards(as: before))
+        cards.read([Self.request("r1")])
+        #expect(cards.sameCards(as: before))
+        cards.sent(Data([8]), for: "r1")
+        #expect(!cards.sameCards(as: before))
+    }
+
     @Test("a read that fails keeps the cards, and their nonces")
     func aFailedReadKeeps() {
         var cards = LockJoinCards()

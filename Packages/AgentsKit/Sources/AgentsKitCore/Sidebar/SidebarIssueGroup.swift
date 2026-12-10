@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Only while a search names an epic: the sidebar's own layout stays one list (#495, #2381).
 /// Worked out here for the Mac's window and the Remote; the web's `issueGroups` is the same.
-public struct SidebarIssueGroup: Identifiable {
+public struct SidebarIssueGroup: Identifiable, Equatable, Sendable {
     public let issue: DaemonAPI.LineageSessionIssue
     /// The live sessions newest started first, then the archived newest archived first.
     public let sessions: [Agent]

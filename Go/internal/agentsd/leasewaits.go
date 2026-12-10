@@ -23,6 +23,56 @@ func linePattern(agent wire.UUID, name wire.ResourceName) waitPattern {
 	return waitPattern{name: "lease.granted", filters: map[string][]string{"agent": {string(agent)}, "resource": {string(name)}}}
 }
 
+// bindLeaseGrantWaits uses the caller's ID only on patterns for lease grants. A grant
+// to another session cannot give the caller a turn with the resource (#9056).
+func bindLeaseGrantWaits(agent wire.UUID, patterns []waitPattern) error {
+	for _, p := range patterns {
+		if p.name != "lease.granted" && p.name != "lease.*" {
+			continue
+		}
+		for _, id := range p.filters["agent"] {
+			if id != string(agent) {
+				return eventRefused(p.name + ": A lease grant wait can only name your own session ID in agent. Nothing is waiting.")
+			}
+		}
+		p.filters["agent"] = []string{string(agent)}
+	}
+	return nil
+}
+
+// queuedGrantResource finds a place whose grant would answer this wait. The lease
+// queue already wakes the caller on that grant.
+func (d *Daemon) queuedGrantResource(agent wire.UUID, patterns []waitPattern) wire.ResourceName {
+	for _, p := range patterns {
+		if p.name == "lease.granted" || p.name == "lease.*" {
+			return d.matchingLeaseLine(agent, patterns)
+		}
+	}
+	return ""
+}
+
+func (d *Daemon) matchingLeaseLine(agent wire.UUID, patterns []waitPattern) wire.ResourceName {
+	d.leaseMu.Lock()
+	loaded := d.loadLeases()
+	var matched wire.ResourceName
+	for name, entry := range d.book.Entries {
+		if lineIndex(entry, agent) < 0 || (matched != "" && name >= matched) {
+			continue
+		}
+		grant := wire.Event{Name: "lease.granted", Scope: macScope(),
+			Details: map[string]string{"agent": string(agent), "resource": string(name)}}
+		for _, p := range patterns {
+			if p.matches(grant) {
+				matched = name
+				break
+			}
+		}
+	}
+	d.leaseMu.Unlock()
+	d.settle(loaded)
+	return matched
+}
+
 // lineWaitResource is the resource whose line this wait is, when it is a line's wait: one
 // pattern, lease.granted, for this agent and one resource.
 func lineWaitResource(w *wire.EventWait, agent wire.UUID) (wire.ResourceName, bool) {

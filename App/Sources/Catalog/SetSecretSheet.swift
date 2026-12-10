@@ -30,8 +30,9 @@ struct SetSecretSheet: View {
                 Text(failure).appText(.fine).foregroundStyle(SharedInk.warning)
             }
         } actions: {
-            Button("Cancel") { dismiss() }.buttonStyle(.paper)
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             Button(replacing ? "Replace" : "Save") { Task { await save() } }
+                .keyboardShortcut(.defaultAction)
                 .buttonStyle(.paperProminent)
                 .disabled(saving || names.contains { (values[$0] ?? "").isEmpty })
         }

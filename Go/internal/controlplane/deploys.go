@@ -118,7 +118,7 @@ func (m *Methods) deploysReadMethod(ctx context.Context, params json.RawMessage,
 		return nil, err
 	}
 	user := m.s.actorFor(from.Client).User
-	facts, resolving, err := m.s.scopeDeploys(ctx, request.Scope, user)
+	facts, resolving, err := m.s.scopeDeploys(ctx, request.Scope, user, request.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +131,12 @@ func (m *Methods) deploysReadMethod(ctx context.Context, params json.RawMessage,
 
 // scopeDeploys is the deploys of the machines whose people the scope takes, each once, and
 // whether any of them is still working out what some bring.
-func (s *Service) scopeDeploys(ctx context.Context, scope *wire.ReportScope, user string) ([]wire.DeployDeliveryFact, bool, error) {
+func (s *Service) scopeDeploys(ctx context.Context, scope *wire.ReportScope, user string, project *string) ([]wire.DeployDeliveryFact, bool, error) {
 	_, keep, err := s.reportScope(ctx, scope, user, s.isAdmin(user))
+	if err != nil {
+		return nil, false, err
+	}
+	in, err := s.projectHosts(project)
 	if err != nil {
 		return nil, false, err
 	}
@@ -151,11 +155,11 @@ func (s *Service) scopeDeploys(ctx context.Context, scope *wire.ReportScope, use
 			continue
 		}
 		// A machine removed since: its person is not known, so only an admin sees it.
-		person := ""
-		if id := known[host]; id != "" {
+		person, id := "", known[host]
+		if id != "" {
 			person = s.ownerOf(id)
 		}
-		if keep(person) {
+		if keep(person) && (in == nil || in[id]) {
 			read = append(read, k)
 		}
 	}

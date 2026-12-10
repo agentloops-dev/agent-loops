@@ -39,7 +39,7 @@ func (m *Methods) addArtifactLineage(ctx context.Context, g *mergedLineage, node
 		}
 	}
 
-	deploys, _, err := m.s.scopeDeploys(ctx, scope, person)
+	deploys, _, err := m.s.scopeDeploys(ctx, scope, person, nil)
 	if err != nil {
 		return node, err
 	}

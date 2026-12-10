@@ -43,8 +43,12 @@ func fanEach[T any](hosts []string, ask func(host string) (T, bool)) fanEachAnsw
 
 // askEach asks each of the caller's machines with the capability the same method, and gives
 // each answer to into, with the machine's id and name.
-func askEach[T any](m *Methods, user, capability, method string, params any, from Caller, into func(host, name string, answer T)) (unreached []wire.ProjectMachine, notAsked int64) {
-	hosts, skipped := m.fanHosts(user, capability)
+// With a project (#8959), only the machines with a folder in it are asked.
+func askEach[T any](m *Methods, user, capability, method string, params any, project *string, from Caller, into func(host, name string, answer T)) (unreached []wire.ProjectMachine, notAsked int64, err error) {
+	hosts, skipped, err := m.fanHostsIn(user, capability, project)
+	if err != nil {
+		return nil, 0, err
+	}
 	got := fanEach(hosts, func(host string) (T, bool) {
 		var answer T
 		return answer, m.askHost(host, method, params, from, &answer)
@@ -52,7 +56,7 @@ func askEach[T any](m *Methods, user, capability, method string, params any, fro
 	for _, item := range got.Items {
 		into(item.Host, m.hostName(item.Host), item.Item)
 	}
-	return m.fanProjectMachines(got.Unreached), int64(skipped)
+	return m.fanProjectMachines(got.Unreached), int64(skipped), nil
 }
 
 const (
@@ -75,49 +79,55 @@ func (m *Methods) fanAllMethod(_ context.Context, method string, params json.Raw
 		}
 		return m.forgeListAll(request, user, from)
 	case wire.CallForgeBoardsAll.Name:
+		// It took no params before #8954, so params that are not a ProjectScope are none.
+		var scope wire.ProjectScope
+		_ = json.Unmarshal(params, &scope)
+		var err error
 		out := wire.ForgeBoardsAll{Boards: []wire.MachineForgeBoards{}}
-		out.Unreached, out.NotAsked = askEach(m, user, wire.CapForgeBoards1, wire.CallForgeBoards.Name, wire.ForgeBoardsRequest{}, from,
+		out.Unreached, out.NotAsked, err = askEach(m, user, wire.CapForgeBoards1, wire.CallForgeBoards.Name, wire.ForgeBoardsRequest{Project: scope.Project}, scope.Project, from,
 			func(host, name string, b wire.ForgeBoards) {
 				out.Boards = append(out.Boards, wire.MachineForgeBoards{Machine: wire.MachineRef(host), MachineName: name, Boards: b})
 			})
-		return out, nil
+		return out, err
 	case wire.CallLineageForecastAll.Name:
 		request, err := require[wire.LineageForecastRequest](params, "LineageForecastRequest")
 		if err != nil {
 			return nil, err
 		}
 		out := wire.LineageForecastAll{Forecasts: []wire.MachineLineageForecast{}}
-		out.Unreached, out.NotAsked = askEach(m, user, wire.CapLineageForecast1, wire.CallLineageForecast.Name, request, from,
+		out.Unreached, out.NotAsked, err = askEach(m, user, wire.CapLineageForecast1, wire.CallLineageForecast.Name, request, request.Project, from,
 			func(host, name string, f wire.LineageForecast) {
 				out.Forecasts = append(out.Forecasts, wire.MachineLineageForecast{Machine: wire.MachineRef(host), MachineName: name, Forecast: f})
 			})
-		return out, nil
+		return out, err
 	case wire.CallReportsFeaturesAll.Name:
 		out := wire.FeatureUsageAll{Usage: []wire.MachineFeatureUsage{}}
-		out.Unreached, out.NotAsked = askEach(m, user, wire.CapFeatures1, wire.CallReportsFeatures.Name, wire.Empty{}, from,
+		var err error
+		out.Unreached, out.NotAsked, err = askEach(m, user, wire.CapFeatures1, wire.CallReportsFeatures.Name, wire.Empty{}, nil, from,
 			func(host, name string, u wire.FeatureUsage) {
 				out.Usage = append(out.Usage, wire.MachineFeatureUsage{Machine: wire.MachineRef(host), MachineName: name, Usage: u})
 			})
-		return out, nil
+		return out, err
 	case wire.CallEventsListAll.Name:
 		request, err := require[wire.EventsListAllRequest](params, "EventsListAllRequest")
 		if err != nil {
 			return nil, err
 		}
-		ask := wire.EventsListRequest{Limit: int64(fanLimit(request.Limit, defaultEvents, mostEventsPage))}
+		ask := wire.EventsListRequest{Limit: int64(fanLimit(request.Limit, defaultEvents, mostEventsPage)), Project: request.Project}
 		out := wire.EventsListAll{Pages: []wire.MachineEventsPage{}}
-		out.Unreached, out.NotAsked = askEach(m, user, wire.CapEvents1, wire.CallEventsList.Name, ask, from,
+		out.Unreached, out.NotAsked, err = askEach(m, user, wire.CapEvents1, wire.CallEventsList.Name, ask, request.Project, from,
 			func(host, name string, page wire.EventsPage) {
 				out.Pages = append(out.Pages, wire.MachineEventsPage{Machine: wire.MachineRef(host), MachineName: name, Page: page})
 			})
-		return out, nil
+		return out, err
 	case wire.CallConnectionsListAll.Name:
 		out := wire.ConnectionsListAll{Lists: []wire.MachineConnections{}}
-		out.Unreached, out.NotAsked = askEach(m, user, wire.CapConnections1, wire.CallConnectionsList.Name, wire.Empty{}, from,
+		var err error
+		out.Unreached, out.NotAsked, err = askEach(m, user, wire.CapConnections1, wire.CallConnectionsList.Name, wire.Empty{}, nil, from,
 			func(host, name string, c wire.ConnectionsList) {
 				out.Lists = append(out.Lists, wire.MachineConnections{Machine: wire.MachineRef(host), MachineName: name, Connections: c})
 			})
-		return out, nil
+		return out, err
 	}
 	return nil, notFound(method)
 }
@@ -138,7 +148,10 @@ func (m *Methods) forgeListAll(request wire.ForgeListAllRequest, user string, fr
 		// Only a machine that knows boards is asked for a board's list, as one that does not would list it all (#3282).
 		capability = wire.CapForgeBoards1
 	}
-	hosts, notAsked := m.fanHosts(user, capability)
+	hosts, notAsked, err := m.fanHostsIn(user, capability, request.Project)
+	if err != nil {
+		return wire.ForgeListAll{}, err
+	}
 	cursors := map[string]string{}
 	if request.Pages != nil {
 		if len(request.Pages) > mostFanMachines {
@@ -160,7 +173,7 @@ func (m *Methods) forgeListAll(request wire.ForgeListAllRequest, user string, fr
 	got := fanEach(hosts, func(host string) (wire.ForgeList, bool) {
 		// A label, an assignee, the sort and a Refresh's fresh (#6642) go to each machine, so a narrowed list is one call (#6383, #6538).
 		ask := wire.ForgeListRequest{State: request.State, Board: request.Board, Label: request.Label, Assignee: request.Assignee, Sort: request.Sort,
-			Limit: limit, Fresh: request.Fresh}
+			Limit: limit, Fresh: request.Fresh, Project: request.Project}
 		if c, ok := cursors[host]; ok && c != "" {
 			ask.Cursor = &c
 		}

@@ -308,7 +308,7 @@ extension TranscriptItem {
         return isPassing
     }
 
-    var isAgentMessage: Bool {
+    public var isAgentMessage: Bool {
         if case .entry(let entry) = self, case .agentMessage = entry.kind { return true }
         return false
     }

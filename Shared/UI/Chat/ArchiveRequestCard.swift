@@ -14,6 +14,9 @@ struct ArchiveRequestCard: View {
     var isDisabled = false
 
     @State private var busy = false
+    /// The answer on its way, for the sharpened chat's spinner and verb (#8744, #8581).
+    @State private var verb: String?
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
         // An Ask (#5031): the question as the title, Keep Session and Archive in the foot.
@@ -24,22 +27,31 @@ struct ArchiveRequestCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         } buttons: {
             Group {
-                Button(ArchiveRequestWords.keep) { answer(keep) }
+                Button(ArchiveRequestWords.keep) { answer(keep, verb: "Keeping…") }
                     .buttonStyle(.paper)
-                Button(ArchiveRequestWords.archive) { answer(approve) }
+                Button(ArchiveRequestWords.archive) { answer(approve, verb: "Archiving…") }
                     .buttonStyle(.paperProminent)
+                    .askPrimaryKey()
                     .help(ArchiveRequestWords.archiveHelp)
                     .accessibilityHint(ArchiveRequestWords.archiveHelp)
             }
             .disabled(busy || isDisabled)
         }
+        .askAnswer(sharpened ? verb.map { AskCardAnswer.answering(verb: $0) } ?? .loaded : .loaded)
+        .askVoiceOverActions(sharpened ? [
+            AskCardAction(ArchiveRequestWords.keep) { answer(keep, verb: "Keeping…") },
+            AskCardAction(ArchiveRequestWords.archive) { answer(approve, verb: "Archiving…") },
+        ] : [])
     }
 
-    private func answer(_ action: @escaping () async -> Void) {
+    private func answer(_ action: @escaping () async -> Void, verb: String) {
+        guard !busy else { return }
         busy = true
+        self.verb = verb
         Task {
             await action()
             busy = false
+            self.verb = nil
         }
     }
 }

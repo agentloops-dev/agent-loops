@@ -222,6 +222,42 @@ func TestATerminal(t *testing.T) {
 	})
 }
 
+// TestATerminalSaysItsShellAndAStatus: shell/attach names the shell, and the request Run
+// adds to a command's last line (ShellCommand.typed) prints its exit status as an OSC the
+// app reads for Tell the Agent (#9029).
+func TestATerminalSaysItsShellAndAStatus(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	work, _ := store.Resolve(t.TempDir())
+	id := anAgentIn(t, d, work)
+	var attached struct {
+		Program string `json:"program"`
+	}
+	if err := json.Unmarshal(c.call(t, 1, "shell/attach", map[string]any{"agentID": id, "shell": 0, "rows": 24, "cols": 80}), &attached); err != nil {
+		t.Fatal(err)
+	}
+	if attached.Program != "sh" {
+		t.Fatalf("program = %q, want sh", attached.Program)
+	}
+	defer func() {
+		if t.Failed() {
+			shellPostmortem(t, d.shellFor(id, 0))
+		}
+	}()
+	in := base64.StdEncoding.EncodeToString([]byte("(exit 3); printf '\\033]1533;%s\\007' \"$?\"\r"))
+	var seen strings.Builder
+	c.callHearing(t, 2, "shell/input", map[string]any{"agentID": id, "shell": 0, "bytes": in}, "the status", func(method string, p json.RawMessage) bool {
+		var o struct {
+			Bytes []byte `json:"bytes"`
+		}
+		if method == "shell/output" && json.Unmarshal(p, &o) == nil {
+			seen.Write(o.Bytes)
+		}
+		return strings.Contains(seen.String(), "\x1b]1533;3\a")
+	})
+}
+
 // shellPostmortem logs a shell's scrollback (its whole output, also what came before the
 // test read it) and, where there is a /proc, the state, wait channel and command line of
 // the shell and of each process below it.

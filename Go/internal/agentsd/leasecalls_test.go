@@ -197,11 +197,9 @@ func TestAPlaceInLineIsAWait(t *testing.T) {
 	waitFor(t, "its turn over", func() bool { return d.Store.Agent(a.ID).State == wire.AgentStateFinished })
 }
 
-// A wait on lease.granted names a session in agent, or it is refused before it is
-// registered (#8927): with resource alone it woke on a grant to another session. A grant
-// wakes the wait that names its session and no other, and the line's own wait still starts
-// the session that gets the lease.
-func TestAGrantWakesOnlyTheNamedSession(t *testing.T) {
+// A wait without agent is for the caller's grant. A session in line keeps its
+// original wait and wakes when it gets the lease (#9056).
+func TestAGrantWakesOnlyItsSession(t *testing.T) {
 	t.Parallel()
 
 	fakeRuntimes(t)
@@ -214,48 +212,70 @@ func TestAGrantWakesOnlyTheNamedSession(t *testing.T) {
 		return m
 	}
 	holder := client(seeded(t, d, dir, nil))
+	first := seeded(t, d, dir, nil)
+	firstM := client(first)
 	queued := seeded(t, d, dir, nil)
 	inLine := client(queued)
-	other := seeded(t, d, dir, nil)
-	otherM := client(other)
 	watcher := seeded(t, d, dir, nil)
 	watcherM := client(watcher)
 
-	for i, args := range []map[string]any{
-		{"events": "lease.granted", "where": map[string]any{"resource": "screen"}},
-		{"events": "lease.granted"},
-		{"events": "lease.granted", "where": map[string]any{"agent": "", "resource": "screen"}},
-		{"events": "lease.granted", "where": map[string]any{"agent": []string{string(other.ID), " "}}},
-		{"events": []string{"pr.merged", "lease.granted"}, "where": map[string]any{"pr": 1, "resource": "screen"}},
-		{"events": "lease.*", "where": map[string]any{"resource": "screen"}},
+	for i, where := range []map[string]any{
+		{"agent": string(queued.ID)},
+		{"agent": []string{string(watcher.ID), string(queued.ID)}},
 	} {
-		args["until_minutes"] = 10
-		text, isErr := otherM.tool(10+i, "wait_for_event", args)
-		if !isErr || !strings.Contains(text, "Name your session ID in `agent`") || !strings.HasSuffix(text, "Nothing is waiting.") {
-			t.Fatal(args, text)
-		}
-		if d.Store.Agent(other.ID).EventWait != nil {
-			t.Fatal("a refused wait was registered", args)
+		words, isErr := watcherM.tool(10+i, "wait_for_event", map[string]any{
+			"events": "lease.granted", "where": where, "until_minutes": 10,
+		})
+		if !isErr || !strings.Contains(words, "only name your own session ID") || d.Store.Agent(watcher.ID).EventWait != nil {
+			t.Fatal(where, words)
 		}
 	}
 
 	holder.tool(2, "lease_resource", map[string]any{"name": "screen"})
+	firstM.tool(2, "lease_resource", map[string]any{"name": "screen"})
 	inLine.tool(2, "lease_resource", map[string]any{"name": "screen"})
-	wait := func(m *mcpClient, id wire.UUID, who wire.UUID) chan string {
-		answered := make(chan string, 1)
-		go func() {
-			text, _ := m.tool(20, "wait_for_event", map[string]any{"events": "lease.granted",
-				"where": map[string]any{"agent": string(who), "resource": "screen"}, "until_minutes": 10})
-			answered <- text
-		}()
-		waitFor(t, "the wait", func() bool { w := d.Store.Agent(id).EventWait; return w != nil && w.Ending == nil })
-		return answered
+	lineWait := d.Store.Agent(queued.ID).EventWait
+	if lineWait == nil {
+		t.Fatal("the queued session has no wait")
 	}
-	notWoken := wait(otherM, other.ID, other.ID)
-	woken := wait(watcherM, watcher.ID, queued.ID)
+	for i, event := range []string{"lease.granted", "lease.*"} {
+		words, isErr := inLine.tool(10+i, "wait_for_event", map[string]any{
+			"events": event, "where": map[string]any{"resource": "screen"}, "until_minutes": 10,
+		})
+		if isErr || !strings.Contains(words, "already in line for screen. End your turn.") {
+			t.Fatal(event, words)
+		}
+		if w := d.Store.Agent(queued.ID).EventWait; w == nil || w.ID != lineWait.ID || w.Ending != nil {
+			t.Fatalf("the queue's wait changed: %+v", w)
+		}
+	}
+
+	type answer struct {
+		words string
+		isErr bool
+		err   error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		words, isErr, err := watcherM.tryTool(20, "wait_for_event", map[string]any{
+			"events": "lease.*", "where": map[string]any{"resource": "screen"}, "until_minutes": 10,
+		})
+		answered <- answer{words, isErr, err}
+	}()
+	waitFor(t, "the wait without agent", func() bool {
+		w := d.Store.Agent(watcher.ID).EventWait
+		return w != nil && w.Ending == nil
+	})
 
 	holder.tool(3, "release_resource", map[string]any{"name": "screen"})
-	// The line's own wait starts the session that got the lease.
+	waitFor(t, "the first session's grant", func() bool { return d.heldLease(first.ID, "screen") != nil })
+	if w := d.Store.Agent(queued.ID).EventWait; w == nil || w.ID != lineWait.ID || w.Ending != nil {
+		t.Fatalf("the first grant changed the second session's wait: %+v", w)
+	}
+	// A resumed turn changes the tool token. Release through the daemon after a grant.
+	screen := map[string]json.RawMessage{"name": json.RawMessage(`"screen"`)}
+	_, err := d.releaseResource(first.ID, screen)
+	must(t, err)
 	waitFor(t, "the queued session started", func() bool {
 		for _, u := range userMessages(d, queued.ID) {
 			if strings.HasPrefix(u, "The event you were waiting for happened.\n\nlease.granted at ") {
@@ -264,22 +284,22 @@ func TestAGrantWakesOnlyTheNamedSession(t *testing.T) {
 		}
 		return false
 	})
-	// The wait that names the queued session wakes.
+	if w := d.Store.Agent(watcher.ID).EventWait; w == nil || w.Ending != nil {
+		t.Fatalf("another session's grant ended the wait without agent: %+v", w)
+	}
+	_, err = d.releaseResource(queued.ID, screen)
+	must(t, err)
+	_, err = d.leaseResource(watcher.ID, screen)
+	must(t, err)
 	select {
-	case <-woken:
+	case a := <-answered:
+		must(t, a.err)
+		if a.isErr || !strings.Contains(a.words, "lease.granted") || !strings.Contains(a.words, string(watcher.ID)) {
+			t.Fatal(a.words)
+		}
 	case <-afterLimit(t):
-		t.Fatal("the grant did not wake the wait that names its session")
+		t.Fatal("the caller's grant did not answer its wait")
 	}
-	// The wait that names another session does not.
-	if w := d.Store.Agent(other.ID).EventWait; w == nil || w.Ending != nil {
-		t.Fatalf("a grant to another session woke the wait: %+v", w)
-	}
-	select {
-	case text := <-notWoken:
-		t.Fatal("a grant to another session answered the wait:", text)
-	default:
-	}
-	d.endWait(other.ID, "agent", true)
 }
 
 // The line and the waits outlive a restart and agree after it: a place whose wait was lost

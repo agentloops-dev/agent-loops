@@ -1268,11 +1268,17 @@ func (m *Methods) hostRow(h records.MachineRecord) wire.ControlMachine {
 }
 
 func (m *Methods) hostRowWithLabels(h records.MachineRecord, labels, automatic []string) wire.ControlMachine {
-	state, _ := m.router.Described(h.ID)["state"].(string)
+	described := m.router.Described(h.ID)
+	state, _ := described["state"].(string)
 	row := wire.ControlMachine{ID: wire.MachineRef(h.ID), Name: h.Name, Platform: h.Platform, Version: h.Version, State: state,
 		Reach: "dialOut", MachineID: h.MachineID,
 		Owner: optional(m.s.ownerOf(h.ID))}
 	row.Roles = machineRoles(h)
+	// The count of the last note, read with its state (#9035): a client keeps the newest.
+	if seq, ok := described["seq"].(int64); ok {
+		from, _ := described["seqFrom"].(string)
+		row.Seq, row.SeqFrom = &seq, &from
+	}
 	row.Group, row.Environment = h.Group, h.Environment
 	machineOS, machineArch := h.OSArch()
 	row.Os, row.Arch = optional(wire.MachineOS(machineOS)), optional(wire.MachineArch(machineArch))
@@ -2051,7 +2057,7 @@ func (m *Methods) hello(ctx context.Context, host string, hello wire.MachineHell
 		m.s.log("could not keep " + host + "'s version: " + err.Error())
 	}
 	if changed {
-		m.router.BroadcastHost(host, "control/hostChanged", m.router.Described(host))
+		m.router.HostChanged(host, nil)
 	}
 	m.s.tellHostClients(host)
 	m.s.sendMachineEnvironment(host)

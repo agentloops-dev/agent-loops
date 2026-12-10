@@ -651,6 +651,9 @@ extension RemoteModel {
             // that host is away (#208).
             try await sendOnce(method, request)
             return true
+        } catch where work.dropGoneQueued(agentID, after: act, failed: error) {
+            // A queued start that went while the Remote did not hear it (#9007): gone.
+            return true
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.folderGone
                     || error.code == DaemonAPI.Failure.notAllowed {
             // The Mac's own reason: a folder gone, or Start now past the total (#5156).
@@ -738,7 +741,8 @@ extension RemoteModel {
     }
 
     /// The walk's machines that set themselves up (`-canned-setup`, #6012): one from a warm pool
-    /// at step 6, one that failed at step 3, beside the canned daemon's Mac.
+    /// at step 6, one that failed at step 3, one gone offline while it set itself up (#9013),
+    /// beside the canned daemon's Mac.
     private func cannedSetup() {
         let now = Date()
         func step(_ id: String, _ state: DaemonAPI.MachineSetupStep.State, _ from: TimeInterval?, _ took: TimeInterval?,
@@ -758,9 +762,10 @@ extension RemoteModel {
                       step("install", .failed, 247, 95, error: "apt-get could not reach the package mirror (exit 100)."),
                       step("compare", .waiting, nil, nil), step("runtimes", .waiting, nil, nil),
                       step("projects", .waiting, nil, nil), step("signIn", .waiting, nil, nil), step("smoke", .waiting, nil, nil)]
-        func row(_ id: String, _ name: String, _ steps: [DaemonAPI.MachineSetupStep], from: TimeInterval) -> DaemonAPI.ControlMachine {
+        func row(_ id: String, _ name: String, _ steps: [DaemonAPI.MachineSetupStep], from: TimeInterval,
+                 state: String = "online") -> DaemonAPI.ControlMachine {
             var machine = DaemonAPI.ControlMachine(id: MachineRef(rawValue: id), name: name, platform: "linux", version: "0.0.0",
-                                                   state: "online", reach: "direct", machineID: nil)
+                                                   state: state, reach: "direct", machineID: nil)
             machine.setup = DaemonAPI.MachineSetup(steps: steps, startedAt: now.addingTimeInterval(-from))
             return machine
         }
@@ -771,6 +776,7 @@ extension RemoteModel {
                                      reach: "direct", machineID: nil),
             row("walk-pooled", "machine-3", pooled, from: 14),
             row("walk-failed", "machine-4", failed, from: 300),
+            row("walk-gone", "machine-5", pooled, from: 14, state: "offline"),
         ]
     }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The menu bar, the Window menu and the Dock with one main window per project (#8734, epic
-/// #8728, behind `project-windows`; `docs/reference/design-system.md`, "Menu bar, Window menu
+/// #8728; `docs/reference/design-system.md`, "Menu bar, Window menu
 /// and Dock").
 public enum ProjectMenus {
     /// File ▸ New Project…: a folder makes a project.

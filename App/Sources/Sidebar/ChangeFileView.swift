@@ -34,6 +34,12 @@ struct ChangeFileView: View {
     /// The change Next and Previous last went to, and where to scroll for it (041 FR-012).
     @State private var stop: Int?
     @State private var scrollTarget: Int?
+    /// The edit Previous Change and Next Change last went to in Edits, by its place, and its
+    /// id to scroll to (#8748).
+    @State private var editStop: Int?
+    @State private var editTarget: String?
+    /// The inspector on the approved design (#8748): `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
 
     /// More changed lines than this and the edits wait to be asked for.
     static let drawLimit = 2_000
@@ -70,8 +76,20 @@ struct ChangeFileView: View {
             if file?.beyondReported == true {
                 beyondReported
             }
+            if sharpened { changeSteps }
             Divider()
             if view == .whole { wholeFile } else { content }
+        }
+        // Another file starts its steps again (#8748).
+        .onChange(of: selection.path) { _, _ in editStop = nil }
+        // ⌥↑ and ⌥↓ step between changes while the focus is in this file (#8582), not window-wide:
+        // in the prompt field they move the caret.
+        .onKeyPress(keys: [.upArrow, .downArrow], phases: .down) { press in
+            guard sharpened, press.modifiers == .option else { return .ignored }
+            let steps = ChangeSteps(count: stepCount, current: stepCurrent)
+            if press.key == .upArrow, steps.hasPrevious { step(to: steps.previous) }
+            if press.key == .downArrow, steps.hasNext { step(to: steps.next) }
+            return .handled
         }
         .task(id: Watch(path: selection.path, editCount: listed?.editCount,
                         added: listed?.added, removed: listed?.removed)) {
@@ -205,6 +223,53 @@ struct ChangeFileView: View {
         .paperIconButton(.borderless)
     }
 
+    /// The approved stepper (#8582, #8748): Previous Change and Next Change in words, with
+    /// "Change 1 of 3" between them, in Edits and in Whole file. ⌥↑ and ⌥↓ press them while the
+    /// focus is in the file.
+    @ViewBuilder
+    private var changeSteps: some View {
+        let steps = ChangeSteps(count: stepCount, current: stepCurrent)
+        if steps.count > 0 {
+            HStack(spacing: Paper.Space.s) {
+                Button(InspectorWords.previousChange) { step(to: steps.previous) }
+                    .disabled(!steps.hasPrevious)
+                Spacer(minLength: 0)
+                Text(steps.words)
+                    .appText(.fine)
+                    .monospacedDigit()
+                    .foregroundStyle(Paper.secondary)
+                Spacer(minLength: 0)
+                Button(InspectorWords.nextChange) { step(to: steps.next) }
+                    .disabled(!steps.hasNext)
+            }
+            .buttonStyle(.paper)
+            .appText(.fine)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var stepCount: Int {
+        view == .whole ? (wholeRows?.stops.count ?? 0) : (detail?.edits.count ?? 0)
+    }
+
+    private var stepCurrent: Int? {
+        if view == .whole { return stop.flatMap { wholeRows?.stops.firstIndex(of: $0) } }
+        return editStop
+    }
+
+    private func step(to index: Int) {
+        if view == .whole {
+            guard let stops = wholeRows?.stops, stops.indices.contains(index) else { return }
+            go(to: stops[index])
+        } else {
+            guard let edits = detail?.edits, edits.indices.contains(index) else { return }
+            editStop = index
+            editTarget = nil
+            DispatchQueue.main.async { editTarget = edits[index].id }
+        }
+    }
+
     private func go(to row: Int) {
         stop = row
         // Set to nil first, so going to the same change twice still scrolls.
@@ -242,7 +307,7 @@ struct ChangeFileView: View {
                 }
             }
             Spacer(minLength: 8)
-            if view == .whole, let stops = wholeRows?.stops, !stops.isEmpty {
+            if !sharpened, view == .whole, let stops = wholeRows?.stops, !stops.isEmpty {
                 stepButtons(stops)
             }
             if file?.state != .deleted {
@@ -318,6 +383,10 @@ struct ChangeFileView: View {
         .task(id: Arrival(toolCallID: selection.toolCallID, count: edits.count)) {
             await bringIntoView(edits, with: reader)
         }
+        .onChange(of: editTarget) {
+            guard let editTarget else { return }
+            withAnimation(ResponseMotion.response) { reader.scrollTo(editTarget, anchor: .top) }
+        }
         }
     }
 
@@ -375,3 +444,4 @@ private struct WholeRows {
         language = CodeLanguage.detect(path: path, firstLine: nil)
     }
 }
+

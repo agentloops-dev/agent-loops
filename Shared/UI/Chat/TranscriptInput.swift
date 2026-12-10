@@ -3,6 +3,8 @@ import SwiftUI
 /// A key that moves the transcript (#378).
 enum TranscriptKey {
     case pageUp, pageDown, top, end
+    /// ⌥↑ and ⌥↓: the previous or next turn's head, on the approved design (#8747).
+    case previousTurn, nextTurn
 }
 
 /// Which way a hand moved the transcript: up it, back through what was said, or down.
@@ -19,7 +21,8 @@ import AppKit
 /// the conversation grows in that same frame and the geometry cannot tell the two apart.
 /// And the keys that read the transcript whenever nothing else is taking them: Page Up and
 /// Page Down, Space and Shift-Space a pane at a time, Home and ⌘↑ to the top, End to the
-/// end (⌘↓ is View ▸ Jump to Latest).
+/// end (⌘↓ is View ▸ Jump to Latest). With `turns`, ⌥↑ and ⌥↓ go to the previous and next
+/// turn's head (#8747).
 ///
 /// The transcript never holds the focus — a click on it leaves the focus where it was,
 /// usually the sidebar — so the keys are taken from the window as they arrive, before the
@@ -29,6 +32,7 @@ import AppKit
 private struct TranscriptInput: ViewModifier {
     let key: (TranscriptKey) -> Void
     let hand: (TranscriptHand) -> Void
+    let turns: Bool
     @State private var holder = Holder()
 
     private final class Holder {
@@ -36,11 +40,13 @@ private struct TranscriptInput: ViewModifier {
         var monitor: Any?
         var key: (TranscriptKey) -> Void = { _ in }
         var hand: (TranscriptHand) -> Void = { _ in }
+        var turns = false
     }
 
     func body(content: Content) -> some View {
         holder.key = key
         holder.hand = hand
+        holder.turns = turns
         return content
             .background(ViewReader { holder.view = $0 })
             .onAppear(perform: install)
@@ -62,7 +68,7 @@ private struct TranscriptInput: ViewModifier {
                 }
                 return event
             }
-            guard let key = Self.key(for: event, responder: window.firstResponder) else { return event }
+            guard let key = Self.key(for: event, responder: window.firstResponder, turns: holder.turns) else { return event }
             holder.key(key)
             return nil
         }
@@ -73,7 +79,7 @@ private struct TranscriptInput: ViewModifier {
         holder.monitor = nil
     }
 
-    private static func key(for event: NSEvent, responder: NSResponder?) -> TranscriptKey? {
+    private static func key(for event: NSEvent, responder: NSResponder?, turns: Bool) -> TranscriptKey? {
         // Whatever takes typing keeps every key: the field editor and text views (the
         // prompt, the search field) and a terminal (#482), all NSTextInputClient.
         if responder is NSText || responder is NSTextInputClient { return nil }
@@ -83,6 +89,9 @@ private struct TranscriptInput: ViewModifier {
         case (121, []): return .pageDown
         case (115, []), (126, [.command]): return .top
         case (119, []): return .end
+        // ⌥↑ and ⌥↓ (#8582): free in the transcript; ⌥⌘↑ and ⌥⌘↓ stay the sessions'.
+        case (126, [.option]) where turns: return .previousTurn
+        case (125, [.option]) where turns: return .nextTurn
         case (49, []), (49, [.shift]):
             // A focused control or list reads Space as its own: press, or find a row.
             if responder is NSControl || responder is NSTableView { return nil }
@@ -121,9 +130,10 @@ extension View {
     /// finger is on the transcript, and its geometry which way it went.
     @ViewBuilder
     func transcriptInput(key: @escaping (TranscriptKey) -> Void,
-                         hand: @escaping (TranscriptHand) -> Void) -> some View {
+                         hand: @escaping (TranscriptHand) -> Void,
+                         turns: Bool = false) -> some View {
         #if os(macOS)
-        modifier(TranscriptInput(key: key, hand: hand))
+        modifier(TranscriptInput(key: key, hand: hand, turns: turns))
         #else
         self
         #endif

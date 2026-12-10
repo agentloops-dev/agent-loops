@@ -95,3 +95,39 @@ test("a board keeps the newest look of each copy, and a notice moves one", () =>
   assert.equal(m.runsCopy(rows[0], rows), true);
   assert.equal(m.lookOn("cp", rows).level, "full");
 });
+
+// #9093: the row's dot comes from the connection, not from the capacity reading, as the window's ControlPlaneRowStatusTests.
+test("no reading yet, or a failed read, is not offline while the page reaches the control plane", () => {
+  const found = m.lookFor("cp", [], 1);
+  assert.equal(found, null);
+  for (const words of [m.noReadingWords(true, null), m.noReadingWords(false, null)]) {
+    assert.equal(m.rowTone(found, true), "accent");
+    assert.equal(m.statusLine(found, true, words.line), words.line);
+  }
+});
+
+test("an empty read is not offline while the page reaches the control plane", () => {
+  const words = m.noReadingWords(false, 15_000);
+  assert.equal(m.rowTone(m.lookFor("cp", [], 1), true), "accent");
+  assert.equal(m.statusLine(null, true, words.line), words.line);
+});
+
+test("a copy that names another machine, or no machine among several, is not offline while reached", () => {
+  for (const [copies, machines] of [[[look("ok", { machine: null })], 2], [[look("ok", { machine: null }), look("ok", { copy: "c2", machine: null })], 1],
+    [[look("ok", { machine: "other" })], 1]]) {
+    const found = m.lookFor("cp", copies, machines);
+    assert.equal(found, null);
+    assert.equal(m.rowTone(found, true), "accent");
+    assert.equal(m.statusLine(found, true, m.noReading), m.noReading);
+  }
+});
+
+test("the level tints a reached row; only a row the page cannot reach is offline", () => {
+  assert.equal(m.rowTone(look("near"), true), "attention");
+  assert.equal(m.rowTone(look("full"), true), "failure");
+  assert.equal(m.rowTone(look("ok"), true), "accent");
+  assert.equal(m.rowTone(null, false), "failure");
+  assert.equal(m.rowTone(look("ok"), false), "failure");
+  assert.equal(m.statusLine(look("near"), true, "-"), "Near capacity");
+  assert.equal(m.statusLine(null, false, m.noReading), "Offline · No capacity reading yet");
+});

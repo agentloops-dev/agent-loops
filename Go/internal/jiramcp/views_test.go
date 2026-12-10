@@ -31,10 +31,9 @@ func (fakeViews) IssueDetails(_ context.Context, key string) (map[string]any, er
 	return map[string]any{"key": key, "description": "*Text*", "descriptionHTML": "<p><strong>Text</strong></p>\n"}, nil
 }
 
-// The bridge, the Lineage section and the styles are the github server's, word for word: one
-// host draws both (#2941).
+// The bridge and styles match the GitHub server's copies.
 func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
-	for _, name := range []string{"bridge.js", "lineage.js", "common.css"} {
+	for _, name := range []string{"bridge.js", "common.css"} {
 		ours, err := pageFiles.ReadFile("pages/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -46,10 +45,6 @@ func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
 		if string(ours) != string(theirs) {
 			t.Errorf("pages/%s is not the github server's: copy it again", name)
 		}
-	}
-	html := page("issues.html")
-	if strings.Contains(html, "/*lineage.js*/") || !strings.Contains(html, "lineageSection(ui, issue.url)") {
-		t.Error("the Issues page has no Lineage section")
 	}
 	raw, _ := pageFiles.ReadFile("pages/issues.html")
 	for _, word := range []string{"Linear issue", "mcp.linear.app", "identifier", "stateType", "found.teams"} {

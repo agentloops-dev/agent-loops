@@ -108,11 +108,11 @@ public enum MachineScriptWords {
 
     // MARK: Approving a script (#7157, gate 2 boards *approve first*, *approve changed*, *approve token*)
 
-    /// The approval sheet's title: *Approve setup.sh?* for a first use, *root.sh changed since
-    /// you approved it* for a change; for both scripts at once, *Approve your scripts?*.
+    /// The approval sheet's title, action + object (#8755): *Approve setup.sh* for a first use,
+    /// *Approve the changed root.sh* for a change; for both scripts at once, *Approve your scripts*.
     public static func reviewTitle(_ scripts: [DaemonAPI.SetupScript]) -> String {
-        guard scripts.count == 1, let script = scripts.first else { return "Approve your scripts?" }
-        return script.approvedText == nil ? "Approve \(script.file)?" : "\(script.file) changed since you approved it"
+        guard scripts.count == 1, let script = scripts.first else { return "Approve your scripts" }
+        return script.approvedText == nil ? "Approve \(script.file)" : "Approve the changed \(script.file)"
     }
 
     /// The line over a script's diff: where it is, how much changed, and how it runs.

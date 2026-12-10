@@ -9,6 +9,29 @@ struct ChatMetricsTests {
     /// chat; 2,000 is wider than any display this runs on.
     private let widths = stride(from: 200.0, through: 2_000.0, by: 1)
 
+    // MARK: The approved column (#8742, chat-sharpened)
+
+    @Test func theSharpenedColumnIsCentredAt760WithSpaceXL() {
+        let wide = ChatMetrics.forPane(width: 1_400, sharpened: true)
+        #expect(wide.measure == 760)
+        #expect(wide.padding == 20)
+        #expect(ChatMetrics.surplus(pane: 1_400, sharpened: true) == (1_400 - 40 - 760) / 2)
+        // Off, the column is as it was.
+        #expect(ChatMetrics.forPane(width: 1_400, sharpened: false) == ChatMetrics.forPane(width: 1_400))
+    }
+
+    @Test func theSharpenedColumnKeepsTheInvariants() {
+        var last = 0.0
+        for width in widths {
+            let metrics = ChatMetrics.forPane(width: width, sharpened: true)
+            #expect(metrics.measure > metrics.padding * 2)
+            #expect(metrics.measure <= ChatMetrics.sharpenedCap)
+            #expect(metrics.padding >= ChatMetrics.tightPadding)
+            #expect(metrics.measure >= last, "the measure shrank at \(width)pt")
+            last = metrics.measure
+        }
+    }
+
     // MARK: The four invariants (contracts/ui.md)
 
     @Test func textAlwaysBeatsMargin() {

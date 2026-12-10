@@ -17,6 +17,8 @@ import SwiftUI
 struct FolderAgentsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appearsActive) private var appearsActive
+    /// Behind, its folder's summary at most once every 3 s (#8946).
+    @Environment(\.sessionPace) private var pace
     @Environment(WindowRequests.self) private var requests
     /// The folder of the window this is in, when that is a folder's own (#1089): its
     /// folder, whatever the main window has selected.
@@ -32,7 +34,7 @@ struct FolderAgentsView: View {
     private var summary: DaemonAPI.FolderSummary? {
         guard let windowFolder else { return model.selectedFolderSummary }
         // Its own folder, observed alone: not every folder's change (#8883).
-        return model.observedFolder(windowFolder).flatMap { $0.folder.isArchived ? nil : $0 }
+        return model.observedFolder(windowFolder, pace: pace).flatMap { $0.folder.isArchived ? nil : $0 }
     }
 
     var body: some View {
@@ -81,7 +83,8 @@ struct FolderAgentsView: View {
         .onChange(of: folder) { _, folder in
             adopt(folder)
         }
-        // One draft for every window: it follows the one in front (#1089).
+        // One draft for every window: it follows the one in front (#1089), and the
+        // form of the one at the back is parked (#8888).
         .onChange(of: appearsActive) { _, active in
             if active { adopt(folder, again: true) }
         }
@@ -90,18 +93,10 @@ struct FolderAgentsView: View {
         }
     }
 
-    /// Point the prompt at this folder, so what you type starts an agent here.
+    /// Point the prompt at this folder, so what you type starts an agent here. A switch
+    /// back to this window takes back its parked form, with no call to the host (#8888).
     private func adopt(_ folder: URL?, again: Bool = false) {
-        let window = model.composingWindow
-        let host = model.draftHost
-        if model.draftCwd != folder { model.draftMachineOS = nil }
-        model.composingWindow = windowFolder
-        // The draft is this window's again, not New Session in Background's (#5798).
-        model.composingInBackground = false
-        guard let folder, model.draftCwd != folder || (again && window != windowFolder) else { return }
-        if model.draftCwd == folder, host != model.draftHost { model.reloadDraftFolderChoices() }
-        model.draftCwd = folder
-        Task { await model.loadDraftOptions() }
+        model.adoptDraft(folder: folder, window: windowFolder, again: again)
     }
 }
 

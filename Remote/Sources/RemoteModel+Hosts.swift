@@ -246,7 +246,7 @@ extension RemoteModel {
             let row = try await control.call(DaemonAPI.Method.hostsStart, DaemonAPI.MachineRequest(host: host),
                                              returning: DaemonAPI.ControlMachine.self)
             // A note heard while the start was out is newer than the snapshot it returns (#8205).
-            if hostNotes.startReplaces(row.id, asked: asked), let index = controlHosts.firstIndex(where: { $0.id == row.id }) {
+            if hostNotes.startReplaces(row, asked: asked), let index = controlHosts.firstIndex(where: { $0.id == row.id }) {
                 controlHosts[index] = row
             }
         } catch {

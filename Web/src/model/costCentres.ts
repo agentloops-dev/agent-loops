@@ -25,6 +25,32 @@ export function utcDay(at: Date): string {
   return at.toISOString().slice(0, 10);
 }
 
+/** The centre of work on day with this feature label and project id: the rule of that day for its
+ * feature, else its project, as the control plane's spendreport.Resolver does (#8970). The person's
+ * rule is left out: the page does not know its person's control plane id. */
+export function centreOn(c: CostCentres, day: string, feature: string | undefined, project: string | undefined): CostCentre | null {
+  for (const [match, value] of [["feature", feature], ["project", project]] as const) {
+    if (!value) continue;
+    let id = "";
+    let from = "";
+    for (const rule of c.rules) {
+      // The last rule from on or before the day; of two on one day, the later in the list.
+      if (rule.match === match && rule.value === value && rule.from <= day && rule.from >= from) {
+        id = rule.centre;
+        from = rule.from;
+      }
+    }
+    if (id) return c.centres.find((centre) => centre.id === id) ?? { id, name: id, holders: [], showPeople: false };
+  }
+  return null;
+}
+
+/** The name of the centre a new session in project with labels is charged to today (#8970), or null. */
+export function chargeCentreName(c: CostCentres | null, project: string | undefined, labels: readonly string[], at = new Date()): string | null {
+  if (!c) return null;
+  return centreOn(c, utcDay(at), labels.find((label) => label.startsWith("feature:")), project)?.name ?? null;
+}
+
 /** A UTC day as people read it: "1 Oct 2026". */
 export function dayWords(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);

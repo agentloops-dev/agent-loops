@@ -1,11 +1,14 @@
 // What the page holds and what each notification means: the Store class, in slices under ./store (#5384).
 import { sendPreferencesWith } from "./preferences";
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
+import { pickChoices, pickedProject, shownProject, wireProject } from "./projectPick";
+import { orderedFolders } from "./sidebar";
 import type { BrowserFrame, ControlMachine, JSONValue, RuntimeAccount, RuntimeStatus, UUID, AutoMappings, AutoSettings, BusEvent, CostState, ListRequest, SandboxChoice, PolicySetBy, RuntimeAllowances, MachineJoinStatus, KeptDelivered, KeptList, UsageHistory, TimeHistory, VelocityHistory, CycleTimeHistory, CapReached, ChannelLinkDecided, ChannelLinkRequest, ConnectReport, JoinDecided, JoinRequest, SecretsLeft, SignInDecided, PolicyView, SignInRequest, CatalogRequest, BudgetRequest, ClientPermissionSettings, LineageNode, LineageSessionIssue, PlaneMoveReport, WebRemoteStatus, ControlMove, ControlCapacityCopy, MachineGroupSummary } from "../protocol/generated";
 import { takeMove } from "./controlMove";
 import { takeLook } from "./controlPlaneMachine";
 import { type Link } from "../wire/link";
 import type { FolderGoneAsk } from "./missingFolder";
+import type { HostNote } from "./hostNotes";
 import { describe } from "./errors";
 import { addCap } from "./teamGroups";
 import { withGovernanceRequest } from "./governance";
@@ -61,10 +64,29 @@ export class Store extends Work {
   /** How often this tab's link opened (#7056); with linkOpen, what readsUp is made of. */
   private readonly opens = signal(0);
   private readonly linkOpen = signal(false);
+  /** The page reaches the control plane now: its link is open (#9093, the control plane row's dot). */
+  get linkUp(): boolean {
+    return this.linkOpen.value;
+  }
+
+  /** The list has arrived on this connection. Cached rows can say a machine is online. */
+  private readonly machineRowsLive = signal(false);
+
+  acceptMachineStatusRows(): void {
+    this.machineRowsLive.value = this.linkOpen.peek();
+  }
+
+  machineStatusOnline(host: string): boolean {
+    return this.machineRowsLive.value && this.hostIsOnline(host);
+  }
   /** The key of a page's reads (#7056, model/linkReads.ts): null while the link is not open; it changes each time the
    * link opens and each time this browser's place in the lock changes, so a page that read too early reads again. */
   readonly readsUp: ReadonlySignal<string | null> = computed(() =>
     readsKey(this.linkOpen.value, this.opens.value, this.machineLock.device.value.kind));
+
+  /** The project the page shows (#8961): the one picked while it has a folder, else the first in the sidebar's order. */
+  readonly shownProject: ReadonlySignal<string | undefined> = computed(() =>
+    shownProject(pickChoices(orderedFolders(this.hosts.value, this.folders.value, this.macHostID.value)), pickedProject.value));
 
   /** The server runtime being signed in (#3349), drawn at the page's root and not modal (#5203):
    * a sign-in waits on another tab for minutes, and the person works on meanwhile. */
@@ -93,6 +115,23 @@ export class Store extends Work {
     }, undefined, (error) => this.say(describe(error)));
     // A test's fake link has none.
     link.setLock?.(() => this.machineLock.signer());
+    // One project at a time (#8961): its ID on every project-scoped call, and a host that scopes by it
+    // (project.scope/1) lists again for the new one when it changes. One that does not sent everything already.
+    link.setProject?.(() => wireProject(this.shownProject.peek()));
+    let shown: string | undefined;
+    effect(() => {
+      const now = this.shownProject.value;
+      if (shown === undefined || now === shown) {
+        shown = now;
+        return;
+      }
+      shown = now;
+      for (const host of this.hosts.peek()) {
+        if (!this.hostIsOnline(host.id) || !this.has(host.id, Capability.projectScope1)) continue;
+        this.listPoints.delete(host.id);
+        void this.loadHost(host.id);
+      }
+    });
     // In its lock, the page asks each machine itself for what the control plane would ask them all (#5996).
     link.setAnswerHere?.(async (method, params) => {
       if (!(await this.machineLock.signer())) return undefined;
@@ -304,6 +343,7 @@ export class Store extends Work {
       // A page's reads wait for this (#7056): see readsUp.
       if ((state.kind === "open") !== this.linkOpen.peek()) {
         if (state.kind === "open") this.opens.value++;
+        else this.machineRowsLive.value = false;
         this.linkOpen.value = state.kind === "open";
       }
       if (state.kind === "open") {
@@ -326,7 +366,7 @@ export class Store extends Work {
 
   /** Host notes heard, so a list or a start asked before the latest one does not cover it (#8205). */
   hostNoteGeneration = 0;
-  hostNotes = new Map<string, { generation: number; removed: boolean }>();
+  hostNotes = new Map<string, HostNote>();
 
   /** The folders whose archived sessions are on screen: the limit each view asked for, and the
    *  most listed since this connection opened. The sidebar's fold and the Archive page each hold

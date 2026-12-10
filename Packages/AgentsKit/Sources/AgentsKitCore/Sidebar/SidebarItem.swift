@@ -25,10 +25,6 @@ public enum SidebarItem: Hashable, Sendable {
     /// The Achievements page (#3986): what the window shows with nothing else open, first under
     /// Usage so there is a way back to it. The Mac window's only: the Remote never has it.
     case achievements
-    /// The Dashboard (#5534, a PoC on the Mac first): each work item on this Mac, its sessions,
-    /// pull request and checks, with the questions and approvals answered in place. The Mac
-    /// window's for now: web #5536, Remote #5537.
-    case dashboard
     case spending
     /// The tokens the work used, and the token limits (#956): Cost's figures in tokens.
     case tokens
@@ -82,4 +78,7 @@ public enum SidebarItem: Hashable, Sendable {
     /// A change waiting for an OK, on its Review page (#1472), by its `Approval.id`, from
     /// its row under Needs You or Review… on its card.
     case review(String, in: FolderKey)
+    /// A card of Needs you in a project window's Sessions (#8951), by its id: picked with ↑ ↓
+    /// as a row is, so ⌘↩ and Delete can press it. It opens no page. The Mac window's only.
+    case card(String)
 }

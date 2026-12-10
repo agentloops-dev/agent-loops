@@ -10,7 +10,6 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/forgejomcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
-	sdk "github.com/coder/acp-go-sdk"
 )
 
 func (f *fakeForgeForgejo) Node(_ context.Context, repo string, number int) (forgejomcp.Node, error) {
@@ -125,55 +124,6 @@ func TestIssueOfURLOn(t *testing.T) {
 	}
 	if r, n, ok := issueOfURLOn("https://git.example.com/forgejo/walkalex/app/issues/2", "https://git.example.com/forgejo/"); !ok || r.path != "walkalex/app" || n != 2 {
 		t.Errorf("a Forgejo under a path: %+v %d %v", r, n, ok)
-	}
-}
-
-// #3850: the forgejo server's views ask for lineage, by an issue's or a pull request's address
-// on the connected Forgejo, and its pull requests' addresses are on the Forgejo's own root.
-func TestTheForgejoServersViewsAskForLineage(t *testing.T) {
-	t.Parallel()
-
-	d, _, _, _ := forgejoDaemon(t)
-	repo := forgeRepo{"forgejo", "walkalex/app"}
-	folder := d.repoFolder(repo)
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		title := "Fix the walk"
-		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}, {Value: "P#8", Owner: wire.SessionLabelOwnerPerson}}
-	})
-	d.noteLineage(nil, a)
-	d.lineageEvent(wire.Event{Name: "pr.opened", Details: map[string]string{"payload": `{"pr":{"number":8,"branch":"b",` +
-		`"title":"Fix it","url":"http://localhost:3753/walkalex/App/pulls/8","fixes":["#7"]}}`}})
-
-	forgejo := viewServer{name: "forgejo", filled: sdk.McpServer{Stdio: &sdk.McpServerStdio{Name: "forgejo", Command: "forgejo-mcp"}}}
-	ask := func(url string) lineageView {
-		t.Helper()
-		raw, err := d.lineageViewResult(forgejo, json.RawMessage(`{"url":"`+url+`"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var r struct {
-			StructuredContent lineageView `json:"structuredContent"`
-			IsError           bool        `json:"isError"`
-		}
-		if json.Unmarshal(raw, &r) != nil || r.IsError {
-			t.Fatalf("%s: %s", url, raw)
-		}
-		return r.StructuredContent
-	}
-	v := ask("http://localhost:3753/walkalex/App/issues/7")
-	if v.Ref != repo.issue(7).Ref || len(v.Sessions) != 1 || v.Sessions[0].Title != "Fix the walk" {
-		t.Errorf("the issue's: %+v", v)
-	}
-	if len(v.PRs) != 1 || v.PRs[0].URL != "http://localhost:3753/walkalex/app/pulls/8" {
-		t.Errorf("the issue's pull requests: %+v", v.PRs)
-	}
-	v = ask("http://localhost:3753/walkalex/App/pulls/8")
-	if v.Ref != repo.pr(8).Ref || len(v.Sessions) != 1 {
-		t.Errorf("the pull request's: %+v", v)
-	}
-	if len(v.Issues) != 1 || v.Issues[0].URL != "http://localhost:3753/walkalex/app/issues/7" {
-		t.Errorf("the pull request's issues: %+v", v.Issues)
 	}
 }
 

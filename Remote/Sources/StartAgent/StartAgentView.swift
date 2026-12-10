@@ -116,8 +116,11 @@ struct StartAgentView: View {
                 Button("Search issues and epics…") { pickingCharge = true }
                 Button("Clear choice") { draftWorkRefs = nil }
             } label: {
-                LabeledContent("Charge to", value: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))
+                LabeledContent("Charge to", value: SessionWorkRefs.chargePreview(
+                    refs: draftWorkRefs, labels: draftLabels, prompt: text,
+                    costCentre: model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: draftLabels)))
             }
+            .task(id: key) { await model.loadCostCentres() }
             personaHeading
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.

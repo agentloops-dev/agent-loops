@@ -4,57 +4,57 @@
 /// The feature flags in work, from Packages/Wire/feature-flags.json (#6254). FeatureFlag.swift
 /// says where each one is kept and how a client reads it.
 public enum FeatureFlag: String, CaseIterable, Sendable {
-    /// Dashboard (#6572).
-    case dashboard = "dashboard"
+    /// Sharpened chat (#8741).
+    case chatSharpened = "chat-sharpened"
     /// Lane and issue leads (#7946).
     case laneLeads = "lane-leads"
     /// Meeting mode (#7327).
     case meetingMode = "meeting-mode"
-    /// Paper, sharpened (#8718).
-    case paperSharpened = "paper-sharpened"
-    /// Project windows (#8729).
-    case projectWindows = "project-windows"
+    /// Section rail (#8559).
+    case sectionRail = "section-rail"
     /// Session work and capacity (#7932).
     case sessionRefs = "session-refs"
     /// Session summary (#7318).
     case sessionSummary = "session-summary"
+    /// Settings, sharpened (#8750).
+    case settingsSharpened = "settings-sharpened"
 
     /// What Settings calls it.
     public var title: String {
         switch self {
-        case .dashboard: "Dashboard"
+        case .chatSharpened: "Sharpened chat"
         case .laneLeads: "Lane and issue leads"
         case .meetingMode: "Meeting mode"
-        case .paperSharpened: "Paper, sharpened"
-        case .projectWindows: "Project windows"
+        case .sectionRail: "Section rail"
         case .sessionRefs: "Session work and capacity"
         case .sessionSummary: "Session summary"
+        case .settingsSharpened: "Settings, sharpened"
         }
     }
 
     /// What it turns on, in one line.
     public var about: String {
         switch self {
-        case .dashboard: "The Dashboard on the Mac: each work item with its sessions. The window opens to it."
+        case .chatSharpened: "On the Mac: the chat on the approved design. A centred 760 pt column; your message, sending, not sent and queued at the right; each turn's head says \"#n · time\" and a quiet foot says how it ended; the Now card is one line that opens."
         case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
-        case .paperSharpened: "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718)."
-        case .projectWindows: "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front."
+        case .sectionRail: "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."
         case .sessionSummary: "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away."
+        case .settingsSharpened: "On the Mac: App Settings (⌘,) is one window for every project, with a search field and the rail's groups You, This app, Agents, Machines and Control plane, drawn with the approved rows; Project Settings and Folder Settings are sheets on the approved design."
         }
     }
 
     /// The issue of the feature in work.
     public var issue: Int {
         switch self {
-        case .dashboard: 6572
+        case .chatSharpened: 8741
         case .laneLeads: 7946
         case .meetingMode: 7327
-        case .paperSharpened: 8718
-        case .projectWindows: 8729
+        case .sectionRail: 8559
         case .sessionRefs: 7932
         case .sessionSummary: 7318
+        case .settingsSharpened: 8750
         }
     }
 }

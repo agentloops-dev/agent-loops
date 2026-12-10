@@ -106,6 +106,7 @@ control/status
     "policy.ask/1",
     "policy/1",
     "pools/1",
+    "project.scope/1",
     "projects.boards/1",
     "projects.repository/1",
     "projects.sessions/1",
@@ -187,7 +188,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "<host b>",
@@ -210,7 +213,9 @@ machines/list
     "autoLabels": [
       "os=darwin",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "mac",
@@ -235,7 +240,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   }
 ]
 
@@ -415,6 +422,7 @@ control/status
     "policy.ask/1",
     "policy/1",
     "pools/1",
+    "project.scope/1",
     "projects.boards/1",
     "projects.repository/1",
     "projects.sessions/1",
@@ -496,7 +504,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "<host b>",
@@ -519,7 +529,9 @@ machines/list
     "autoLabels": [
       "os=darwin",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   },
   {
     "id": "mac",
@@ -544,7 +556,9 @@ machines/list
     "autoLabels": [
       "os=linux",
       "arch=arm64"
-    ]
+    ],
+    "seq": <seq>,
+    "seqFrom": <seq>
   }
 ]
 

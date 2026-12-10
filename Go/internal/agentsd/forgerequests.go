@@ -321,7 +321,7 @@ func (d *Daemon) forgeRequestSeen(l forgeRequestLabel, it forgeRequestItem, body
 	d.saveRequestLocked(r)
 	c := copyRequest(r)
 	d.requests.mu.Unlock()
-	Broadcast(d, wire.NotifyRequestsChanged, wire.RequestUpdate{Request: c})
+	tellRequestChanged(d, c)
 	if opened {
 		d.raiseRequestEvent("request.opened", c, nil, nil)
 	}
@@ -450,7 +450,7 @@ func (d *Daemon) answerForgeChecklist(ctx context.Context, gh forgeGitHub, rec w
 			rec = copyRequest(r)
 		}
 		d.requests.mu.Unlock()
-		Broadcast(d, wire.NotifyRequestsChanged, wire.RequestUpdate{Request: rec})
+		tellRequestChanged(d, rec)
 		return "", &wire.RequestUpdate{Request: rec}, nil
 	}
 	if err := gh.SetLabels(ctx, f.Repo, number, nil, []string{f.Label}); err != nil {

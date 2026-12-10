@@ -20,11 +20,39 @@ extension AppModel {
         projectGroups.cell(key).group
     }
 
+    /// `key`'s project's group as a window frames itself with it (#9062): set again only when
+    /// its folders, names or machines change, not for each line or start of a session, which
+    /// changes its folders' summaries. The views that draw those values read them themselves.
+    func projectShape(_ key: ProjectWindowKey) -> SidebarProjects.Group? {
+        projectGroups.shapeCell(key).group
+    }
+
+    /// Every live project's group, in the sidebar's order, grouped once for each change of the
+    /// folders (#8892). Welcome, Open Project, Open Recent and the Dock menu read it.
+    var allProjectGroups: [SidebarProjects.Group] { projectGroups.all.groups }
+
     /// The folder `key`, archived or not (#8883). A view that reads it draws again only for a
     /// change in that folder, where `liveFolders` draws it again for every folder's.
     func observedFolder(_ key: FolderKey?) -> DaemonAPI.FolderSummary? {
         guard let key else { return nil }
         return projectGroups.cell(key).summary
+    }
+
+    /// The folder `key` as a window with `pace` shows it (#8946): live in front, and behind
+    /// taken at most once every 3 s, since its summary changes with each line a session writes.
+    func observedFolder(_ key: FolderKey?, pace: SessionPace?) -> DaemonAPI.FolderSummary? {
+        guard let key, let pace, !pace.isLive else { return observedFolder(key) }
+        return pace.value(key) { [weak self] in self?.observedFolder(key) }
+    }
+
+    /// Reads the organisation's cost centres again (#8970), for the Charge to pill. With no
+    /// control plane, or for a person who may not read them, there are none: the pill says
+    /// "Unassigned" as before.
+    func loadCostCentres() async {
+        guard let controlRequests else { return }
+        let read = try? await controlRequests.call(DaemonAPI.Method.reportsCostCentres, DaemonAPI.Empty(),
+                                                   returning: DaemonAPI.CostCentres.self)
+        if costCentres != read { costCentres = read }
     }
 
     /// Groups the folders again each time they or the servers change: once for every window.
@@ -201,8 +229,12 @@ extension AppModel {
     }
 
     /// Agent status on the Dock tile (#1317), from the same groups the sidebar shows.
+    /// With windows open, only their projects' (Alex, 2026-12-08, #8960): the hosts tell
+    /// this Mac nothing of a project with no window, so its sessions here are as they were.
     var iconMood: IconMood {
-        IconMood(counts: liveFolders.lazy.map { self.work.counts(in: $0.key) })
+        let watched = watchedProjects.map(Set.init)
+        return IconMood(counts: liveFolders.lazy.filter { self.countsOnDock($0, watched: watched) }
+            .map { self.work.counts(in: $0.key) })
     }
 
     /// Whether the daemon is bringing this chat back by itself after a restart.

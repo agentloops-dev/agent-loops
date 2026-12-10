@@ -66,7 +66,7 @@ struct SessionSecretSheet: View {
             }
             .paperForm()
         } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.paper)
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
             Button("Add") {
                 guard let session else { return }
                 Task {

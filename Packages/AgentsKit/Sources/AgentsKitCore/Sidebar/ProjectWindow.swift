@@ -68,25 +68,33 @@ extension ProjectWindowKey: Codable {
 /// The words of a project window's title bar (#8729): the title is the project, and the
 /// subtitle is "section · page" (`docs/reference/design-system.md`, Windows).
 public enum ProjectWindowTitle {
-    /// One of the rail's five places (the design system's word list).
+    /// One of the rail's eight places (the design system's word list). Workflows, Artifacts
+    /// and Connectors are project work, so they go after Work and before the app's places
+    /// (#8909).
     public enum Section: String, Sendable, CaseIterable {
         case sessions = "Sessions"
         case work = "Work"
+        case workflows = "Workflows"
+        case artifacts = "Artifacts"
+        case connectors = "Connectors"
         case machines = "Machines"
         case reports = "Reports"
         case status = "Status"
     }
 
     /// The section that a pick in a project window is in. A session, the new session, a
-    /// folder's pages and its archive are Sessions; workflows are Work; artifacts are
-    /// Reports; connectors are Status (#8584, #8588).
+    /// folder's pages and its archive are Sessions; workflows, artifacts and connectors
+    /// have sections of their own (#8584, #8588, #8909).
     public static func section(of pick: SidebarItem?) -> Section {
         switch pick {
-        case .workflow, .archivedWorkflows, .work, .docs, .messages: .work
-        case .projectArtifacts, .spending, .tokens, .time, .velocity, .cycletime, .achievements, .dashboard: .reports
+        case .work, .docs, .messages: .work
+        case .workflow, .archivedWorkflows: .workflows
+        case .projectArtifacts: .artifacts
+        case .folderMCPServers: .connectors
+        case .spending, .tokens, .time, .velocity, .cycletime, .achievements: .reports
         case .machine, .allMachines, .resources: .machines
-        case .folderMCPServers, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus: .status
-        case nil, .folder, .session, .pin, .archivedSessions, .review: .sessions
+        case .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus: .status
+        case nil, .folder, .session, .pin, .archivedSessions, .review, .card: .sessions
         }
     }
 
@@ -243,4 +251,11 @@ public enum PromptBarFolder {
     public static func caption(_ folder: DaemonAPI.FolderSummary?, projectName: (String?) -> String?) -> String? {
         folder.map { projectName($0.project) ?? $0.name }
     }
+}
+
+/// The folder Project Settings keeps its settings in (#9142): a project window's own folder,
+/// else the main window's selected folder. Its panes, Folder Settings…, Move… and the
+/// catalog's Add go by it, so a project window never changes another project's settings.
+public enum ProjectSettingsFolder {
+    public static func key(window: FolderKey?, selected: FolderKey?) -> FolderKey? { window ?? selected }
 }

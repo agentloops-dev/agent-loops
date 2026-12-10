@@ -28,14 +28,18 @@ struct RecordLine<More: View>: View {
     var openHelp: (show: String, hide: String) = ("Show more", "Show less")
     /// Gone to from elsewhere, so opened (#1315). Still closed by a click.
     var isFocused = false
+    /// A spinner of 12 after the words, while what the line says still runs (#8743).
+    var busy = false
     let more: More
     @State private var isExpanded = false
     @State private var isHovering = false
+    /// The approved design (#8743): a fold opens with no animation (#5189, #8582).
+    @Environment(\.chatSharpened) private var sharpened
 
     init(lead: String? = nil, head: String? = nil, detail: String? = nil, tone: Tone = .plain,
          oneLine: Bool = false, action: StripButton? = nil, onClick: (() -> Void)? = nil, clickHelp: String? = nil,
          openHelp: (show: String, hide: String) = ("Show more", "Show less"), isFocused: Bool = false,
-         @ViewBuilder more: () -> More) {
+         busy: Bool = false, @ViewBuilder more: () -> More) {
         self.lead = lead
         self.head = head
         self.detail = detail
@@ -46,6 +50,7 @@ struct RecordLine<More: View>: View {
         self.clickHelp = clickHelp
         self.openHelp = openHelp
         self.isFocused = isFocused
+        self.busy = busy
         self.more = more()
     }
 
@@ -83,7 +88,11 @@ struct RecordLine<More: View>: View {
                 .accessibilityHint(clickHelp ?? "")
         } else if opens {
             Button {
-                withAnimation(ResponseMotion.response) { isExpanded.toggle() }
+                if sharpened {
+                    isExpanded.toggle()
+                } else {
+                    withAnimation(ResponseMotion.response) { isExpanded.toggle() }
+                }
             } label: {
                 words
             }
@@ -104,6 +113,11 @@ struct RecordLine<More: View>: View {
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: !oneLine)
                 .textSelection(.enabled)
+            if busy {
+                ProgressView()
+                    .controlSize(.mini)
+                    .accessibilityLabel("Running")
+            }
             if opens || onClick != nil {
                 Image(icon: "chevron.right")
                     .appText(.fine)
@@ -138,8 +152,9 @@ struct RecordLine<More: View>: View {
 
 extension RecordLine where More == EmptyView {
     init(lead: String? = nil, head: String? = nil, detail: String? = nil, tone: Tone = .plain,
-         oneLine: Bool = false, action: StripButton? = nil, onClick: (() -> Void)? = nil, clickHelp: String? = nil) {
+         oneLine: Bool = false, action: StripButton? = nil, onClick: (() -> Void)? = nil, clickHelp: String? = nil,
+         busy: Bool = false) {
         self.init(lead: lead, head: head, detail: detail, tone: tone, oneLine: oneLine, action: action,
-                  onClick: onClick, clickHelp: clickHelp) { EmptyView() }
+                  onClick: onClick, clickHelp: clickHelp, busy: busy) { EmptyView() }
     }
 }

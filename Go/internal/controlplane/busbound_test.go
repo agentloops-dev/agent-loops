@@ -322,7 +322,7 @@ func BenchmarkBusLeaseAtTheLiveShape(b *testing.B) {
 			now := time.Now()
 			b.ResetTimer()
 			for b.Loop() {
-				if _, err := s.busTake(ctx, bus, "MAC-A", "0123456789abcdef0123456789abcdef", now); err != nil {
+				if _, err := s.busTake(ctx, bus, "MAC-A", "0123456789abcdef0123456789abcdef", nil, now); err != nil {
 					b.Fatal(err)
 				}
 			}

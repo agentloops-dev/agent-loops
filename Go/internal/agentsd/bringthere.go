@@ -17,7 +17,7 @@ import (
 // as the window's Bring Back from ‹machine›… does (bringback.go), but with no window. The
 // other machine packs it (folders/sendPack), less the commits this one has, this host reads
 // it in parts (folders/sendRead), each through the control plane (machines/sendFolder), and
-// folders/bringBack here moves the branch forward. The person says yes first, every time.
+// folders/bringBack here moves the branch forward.
 
 // bringingBranch is what bring_back brings: the branch, from folder on machine, into the
 // repository at path here, with the uncommitted changes there when changes.
@@ -40,36 +40,24 @@ func (d *Daemon) bringBackTool(caller wire.UUID, args map[string]json.RawMessage
 		}
 		return "", &Error{Code: code, Message: msg}
 	}
-	what := b.branch
-	if b.changes {
-		what += ", with its uncommitted changes,"
+	done, err := d.bringFromThere(me, b)
+	if err != nil {
+		code, msg := errMessage(err)
+		return "", &Error{Code: code, Message: b.branch + " was not brought back from " + b.machine + ": " + msg}
 	}
-	return d.personSaysYes(me.ID, d.agentWho(me.ID)+" wants to bring back a branch from "+b.machine,
-		fmt.Sprintf("Bring %s back from %s on %s into %s?", what, b.folder, b.machine, shortPath(b.path)), "Bring it back",
-		func(yes bool) (string, error) {
-			if !yes {
-				return "Nothing was brought back: the person said no, or didn’t answer.", nil
-			}
-			done, err := d.bringFromThere(me, b)
-			if err != nil {
-				code, msg := errMessage(err)
-				return "", &Error{Code: code, Message: b.branch + " was not brought back from " + b.machine + ": " + msg}
-			}
-			out := fmt.Sprintf("%s already had every commit of %s on %s.", shortPath(b.path), b.branch, b.machine)
-			if len(done.Moved) > 0 {
-				out = fmt.Sprintf("Brought %s back from %s on %s: it moved forward in %s.", b.branch, b.folder, b.machine, shortPath(b.path))
-			}
-			if done.Applied {
-				out += " The uncommitted changes from " + b.machine + " are in " + shortPath(b.path) + "."
-			} else if b.changes {
-				out += " " + b.folder + " had no uncommitted changes."
-			}
-			return out, nil
-		})
+	out := fmt.Sprintf("%s already had every commit of %s on %s.", shortPath(b.path), b.branch, b.machine)
+	if len(done.Moved) > 0 {
+		out = fmt.Sprintf("Brought %s back from %s on %s: it moved forward in %s.", b.branch, b.folder, b.machine, shortPath(b.path))
+	}
+	if done.Applied {
+		out += " The uncommitted changes from " + b.machine + " are in " + shortPath(b.path) + "."
+	} else if b.changes {
+		out += " " + b.folder + " had no uncommitted changes."
+	}
+	return out, nil
 }
 
-// branchToBring is what bring_back is to bring, or why it can't: checked before the card,
-// so the person is never asked about what can't be done (#855).
+// branchToBring checks the source and destination for bring_back.
 func (d *Daemon) branchToBring(me *wire.Agent, args map[string]json.RawMessage) (bringingBranch, error) {
 	b := bringingBranch{
 		machine: strings.TrimSpace(argString(args, "machine")),

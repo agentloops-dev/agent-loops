@@ -717,7 +717,7 @@ func TestRetryMachineSetupAsksForTheMachinesHost(t *testing.T) {
 	})
 
 	text, isErr := m.tool(2, "retry_machine_setup", map[string]any{"host": "machine-3"})
-	if isErr || text != `Trying its failed set-up step again on machine-3. Wait for machine.ready or machine.setup_failed, with where {"machine": "machine-3"}, before you do anything more with it.` {
+	if isErr || text != `Trying its failed or stuck set-up step again on machine-3. Wait for machine.ready, machine.setup_failed or machine.stuck, with where {"machine": "machine-3"}, before you do anything more with it.` {
 		t.Fatal(text)
 	}
 	if text, isErr := m.tool(3, "retry_machine_setup", map[string]any{"host": "h-3", "step": "runtimes"}); isErr || !strings.HasPrefix(text, "Trying its set-up step runtimes again on machine-3.") {

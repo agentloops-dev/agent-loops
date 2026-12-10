@@ -417,8 +417,9 @@ struct RuntimesRow: View {
                 Text("Runtimes").foregroundStyle(.primary)
                 Spacer()
             }
-            if let low = tally?.lowWords {
-                Text(low).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+            // None working says so too (#8565): the red icon and the Status dot are never alone.
+            if let words = tally?.rowWords {
+                Text(words).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         // The detail ends in a full stop of its own (#5000): the join adds one.

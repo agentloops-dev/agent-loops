@@ -16,6 +16,8 @@ struct FilesPane: View {
     @Environment(SidebarFrame.self) private var frame
     @Environment(WebHolders.self) private var holders
     @Environment(\.openURL) private var openURL
+    /// The inspector on the approved design (#8748): `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
     let agent: Agent
     let state: AgentPaneState
 
@@ -293,8 +295,19 @@ struct FilesPane: View {
 
     @ViewBuilder
     private var listingView: some View {
-        if let problem = reads.problems[Self.key(root)] {
+        if sharpened, let problem = reads.problems[Self.key(root)] {
+            // The approved failed read (#8748): a banner at the top, Try Again.
+            VStack(spacing: 0) {
+                InspectorFailed(what: "Could not read this folder.", why: problem) { reloadListing(of: root) }
+                Spacer()
+            }
+        } else if let problem = reads.problems[Self.key(root)] {
             Gone(message: problem) { reloadListing(of: root) }
+        } else if sharpened, reads.listings[Self.key(root)] != nil,
+                  reads.lines(root: root, expanded: state.expanded).isEmpty {
+            ContentUnavailableView(InspectorWords.folderEmpty, icon: SidebarPane.files.symbol,
+                                   description: Text("Files the agent makes here appear as soon as they are written."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if reads.listings[Self.key(root)] != nil {
             let lines = reads.lines(root: root, expanded: state.expanded)
             ScrollViewReader { reader in
@@ -327,6 +340,8 @@ struct FilesPane: View {
                 .onChange(of: lines.map(\.id)) { bringMarkedIntoView(lines, reader) }
                 .onChange(of: state.place.toScroll) { bringMarkedIntoView(lines, reader) }
             }
+        } else if sharpened {
+            InspectorLoading()
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -377,8 +392,11 @@ struct FilesPane: View {
                            action: action)
         // The file last open, so Back shows where it is (#66).
         .accessibilityAddTraits(isMarked ? .isSelected : [])
+        .paperRowSelected(sharpened && isMarked)
+        .listRowInsets(sharpened ? EdgeInsets(top: 0, leading: Paper.Space.s, bottom: 0, trailing: Paper.Space.s) : nil)
+        .listRowSeparator(sharpened ? .hidden : .automatic)
         .listRowBackground(Group {
-            if isMarked {
+            if !sharpened, isMarked {
                 RoundedRectangle(cornerRadius: Paper.Radius.code)
                     .fill(Paper.selection)
                     .padding(.horizontal, 10)

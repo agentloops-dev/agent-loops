@@ -104,8 +104,12 @@ extension AppModel {
         return lead
     }
 
-    /// Whether New Session offers the Lead chip: a host that says it, and a lead.
-    var offersDraftLead: Bool {
+    /// Whether New Session offers the Lead chip: a host that says it, and a lead. Worked out
+    /// once for each change, not in each window's prompt bar for each line (#8946).
+    var offersDraftLead: Bool { draftLeadOffer.value }
+
+    /// `offersDraftLead`, worked out now.
+    var offersDraftLeadNow: Bool {
         host(draftHost, has: Capability.agentsParent1)
             && agents.contains { $0.host == draftHost && (sessionRefsOn ? SessionParents.isEligibleParent($0) : SessionParents.isLead($0)) }
     }

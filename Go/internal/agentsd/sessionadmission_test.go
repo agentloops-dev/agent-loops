@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -283,12 +284,27 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 			t.Fatalf("%s: the queued start is still there", name)
 		}
 	}
+	// A client holds every row at this point and does not hear the live agent/removed (its
+	// window closed, asleep): its next catch-up from the point names each start that went,
+	// so the Queued row does not stay for ever (#9007).
+	held := d.catchUp(wire.CatchUpRequest{}).AgentChanges
+	point := wire.ListRevision{Epoch: held.Epoch, Revision: held.Revision}
+	toldGone := func(name string) {
+		t.Helper()
+		back := d.catchUp(wire.CatchUpRequest{Agents: &wire.ListRequest{Lean: true, ChangedSince: &point}}).AgentChanges
+		if back.All || !slices.Contains(back.Removed, queued[name]) {
+			t.Fatalf("%s: the catch-up from before the cancel does not name the start: %+v", name, back)
+		}
+	}
 	c.call(t, 5, "agents/archive", map[string]any{"agentID": queued["archive"]})
 	gone("archive")
+	toldGone("archive")
 	c.call(t, 6, "agents/stop", map[string]any{"agentID": queued["stop"]})
 	gone("stop")
+	toldGone("stop")
 	c.call(t, 7, "agents/delete", map[string]any{"agentID": queued["delete"]})
 	gone("delete")
+	toldGone("delete")
 
 	m := appClient(t, d, first)
 	m.post("initialize", map[string]any{}, 1)
@@ -298,6 +314,7 @@ func TestArchivingAQueuedStartCancelsIt(t *testing.T) {
 			t.Fatalf("%s: %s", name, text)
 		}
 		gone(name)
+		toldGone(name)
 	}
 
 	// The control plane does not answer: the start goes here at once, and the ledger hears

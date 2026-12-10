@@ -315,9 +315,6 @@ func TestAzureBoardsKeysInLabelsTitlesAndURLs(t *testing.T) {
 			t.Fatalf("%s: %+v", url, n)
 		}
 	}
-	if refName(boardsItem.Ref, "") != "AB#12" {
-		t.Fatalf("name: %q", refName(boardsItem.Ref, ""))
-	}
 }
 
 // #3816: an Azure Boards board narrows Work to its team: the work items under the team's area

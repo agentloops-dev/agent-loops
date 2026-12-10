@@ -49,3 +49,43 @@ struct RequestCardLater: View {
         .appText(.fine)
     }
 }
+
+/// Later as a link on an Ask's foot in the chat (#8744, behind `chat-sharpened`; #8581):
+/// after the ways to say no, **Later ▾** opens the times (In 1 Hour … At My Mac). ⌘L puts it
+/// in Later for an hour at once, as a key cannot open a menu. In Later, when it comes back
+/// and Bring Back Now.
+struct RequestLaterLink: View {
+    @Environment(AppModel.self) private var model
+    let request: NeedRequest
+
+    var body: some View {
+        if let deferred = request.deferred {
+            HStack(spacing: Paper.Space.xs) {
+                Text("In Later · \(deferred.back())").foregroundStyle(Paper.secondary)
+                AskDecline("Bring Back Now") { Task { await model.undeferRequest(request) } }
+            }
+        } else {
+            Menu {
+                ForEach(NeedRequest.Later.allCases, id: \.self) { later in
+                    if later == .atMac { Divider() }
+                    Button(later.word) { put(later) }
+                }
+            } label: {
+                Text("Later")
+            } primaryAction: {
+                put(.hour)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain) // design-token-ignore button-style: Later ▾ is a Menu drawn as the card's tinted link (#8581); .paperLink's .link style does not apply to a Menu's button.
+            .menuIndicator(.visible)
+            .foregroundStyle(.tint)
+            .fixedSize()
+            .keyboardShortcut("l", modifiers: .command)
+            .help("Out of Needs you, back in 1 hour (⌘L). Open the menu for other times.")
+        }
+    }
+
+    private func put(_ later: NeedRequest.Later) {
+        Task { await model.deferRequest(request, later.params(id: request.id)) }
+    }
+}

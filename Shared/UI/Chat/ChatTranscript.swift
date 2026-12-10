@@ -62,6 +62,8 @@ struct ChatTranscript: View {
     /// go only while it is, so nothing leaves from above somebody reading back.
     var onFollowing: (Bool) -> Void = { _ in }
 
+    /// The chat on the approved design (#8742): the Mac's `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
     /// Whether the agent's thoughts are drawn (#1725), from Settings ▸ Appearance.
     @AppStorage(ChatThoughts.showsKey, store: WindowDefaults.store) private var showsThoughts = ChatThoughts.showsAtFirst
     /// The stored turns whose entries were let go, by id (#285). Kept until the chat is left.
@@ -282,7 +284,9 @@ struct ChatTranscript: View {
         let turnRows = cut(rows, liveID: liveID)
         let ids = [Self.head] + turnRows.map(\.id) + [Self.foot]
         let drawn = drawnRows(ids, turns: [Self.head] + turnRows.map(\.turn.id) + [Self.foot])
-        let column = paneWidth > 0 ? ChatMetrics.forPane(width: paneWidth) : nil
+        let column = paneWidth > 0 ? ChatMetrics.forPane(width: paneWidth, sharpened: sharpened) : nil
+        // Each turn's "#n" (#8742), known only once the start of the conversation is in hand.
+        let numbers = sharpened && !hasMore ? Self.numbers(rows) : [:]
         ScrollViewReader { scroller in
             ScrollView {
                 TranscriptStack(ids: ids, geometry: geometry, pass: layoutPass) {
@@ -310,14 +314,15 @@ struct ChatTranscript: View {
                                  allowanceLine: onThisTurn,
                                  allowanceAt: onThisTurn == nil ? nil : allowanceResetsAt,
                                  allowanceCanStart: onThisTurn != nil && allowanceCanStart,
-                                 allowanceAccounts: onThisTurn == nil ? [] : allowanceAccounts)
+                                 allowanceAccounts: onThisTurn == nil ? [] : allowanceAccounts,
+                                 number: numbers[turn.id])
                             .equatable()
                             .inColumn(column)
                             .layoutValue(key: TranscriptRowID.self, value: part.id)
                             .id(part.id)
                     }
                     .environment(\.backgroundWork, agent.background)
-                    .environment(\.chatSurplus, paneWidth > 0 ? ChatMetrics.surplus(pane: paneWidth) : 0)
+                    .environment(\.chatSurplus, paneWidth > 0 ? ChatMetrics.surplus(pane: paneWidth, sharpened: sharpened) : 0)
                     foot(column)
                         .layoutValue(key: TranscriptRowID.self, value: Self.foot)
                 }
@@ -343,7 +348,7 @@ struct ChatTranscript: View {
             // height is the sum of the rows' own, so the foot is where it says (#2310).
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(isFollowing ? .bottom : nil, for: .sizeChanges)
-            .transcriptInput(key: { read($0) }, hand: hand)
+            .transcriptInput(key: { read($0) }, hand: hand, turns: sharpened)
             // The text stops above the floating prompt, and so does the scrollbar.
             // Insetting the content alone left the bar running the whole height of the
             // pane and disappearing under the glass, where it could be neither read nor
@@ -439,11 +444,20 @@ struct ChatTranscript: View {
                 // against each other for the length of the ease.
                 ZStack(alignment: .bottom) {
                     if canScroll, !isFollowing {
-                        JumpToEnd { goToEnd() }
-                            // Clear of the floating prompt, whose height the chat has
-                            // already measured for the transcript's own bottom inset.
-                            .padding(.bottom, bottomInset + 12)
-                            .transition(.opacity)
+                        if sharpened {
+                            // Round, level 1, at the lower right of the column (#8582, #8747).
+                            JumpToEnd(round: true) { goToEnd() }
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .inColumn(column)
+                                .padding(.bottom, bottomInset + 12)
+                                .transition(.opacity)
+                        } else {
+                            JumpToEnd { goToEnd() }
+                                // Clear of the floating prompt, whose height the chat has
+                                // already measured for the transcript's own bottom inset.
+                                .padding(.bottom, bottomInset + 12)
+                                .transition(.opacity)
+                        }
                     }
                 }
                 .animation(ResponseMotion.response, value: canScroll && !isFollowing)
@@ -479,7 +493,7 @@ struct ChatTranscript: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Sent and on its way (#4814): the person's bubble at once, until its entry lands.
                 ForEach(actions.sending(agent.id)) { sending in
-                    SendingPromptRow(prompt: sending)
+                    SendingPromptRow(prompt: sending, agentID: agent.id)
                 }
                 ForEach(agent.queuedPrompts) { queued in
                     // A queued session's first words carry its Start now, as Send now (#5156).
@@ -518,11 +532,28 @@ struct ChatTranscript: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// The turns the person asked, numbered from 1 in the order they were asked (#8742).
+    private static func numbers(_ turns: [ChatTurn]) -> [UUID: Int] {
+        var numbers: [UUID: Int] = [:]
+        for turn in turns where turn.ask != nil {
+            numbers[turn.id] = numbers.count + 1
+        }
+        return numbers
+    }
+
     /// The cards that are Asks (#5031); the rest are parts of the Now card (#5033).
     private var askCards: [WaitingCard] { cards.filter(\.asks) }
 
     private var nowCard: NowCard {
-        NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions)
+        guard sharpened, isWorking, let live = rows.last else {
+            return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions)
+        }
+        // The approved design (#8742): "Writing a reply" while the live turn's last words are
+        // the reply, and the time since the person asked.
+        var since: Date?
+        if case .entry(let ask)? = live.ask { since = ask.at }
+        return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions,
+                       writesReply: live.items.last?.isAgentMessage == true, since: since)
     }
 
     /// The turns among the rows drawn, as indices into the turns: the rows less the head
@@ -685,7 +716,12 @@ struct ChatTranscript: View {
     /// hand would.
     private func read(_ key: TranscriptKey) {
         let page = max(40, Double(paneHeight ?? 400) - 60)
+        unlight()
         switch key {
+        case .previousTurn:
+            goToTurn(back: true)
+        case .nextTurn:
+            goToTurn(back: false)
         case .end:
             goToEnd()
         case .top:
@@ -745,9 +781,33 @@ struct ChatTranscript: View {
         clearFocus()
     }
 
-    /// The line gone to, lit for a moment so the eye finds it (#2860).
+    /// ⌥↑ and ⌥↓ (#8747): the head of the turn before or after the one at the top of the
+    /// screen, put where `goTo` puts a turn. Past the last head, the end.
+    private func goToTurn(back: Bool) {
+        let rows = self.rows
+        var seen = Set<UUID>()
+        // A turn's first row, for the turns the person asked: those have a head (#8742).
+        let heads = cut(rows, liveID: isWorking ? rows.last?.id : nil)
+            .filter { $0.turn.ask != nil && seen.insert($0.turn.id).inserted }
+            .compactMap { part in geometry.top(of: part.id).map { (id: part.id, top: $0) } }
+        if let head = TurnStep.target(heads, visibleTop: motion.visibleTop + motion.barInset, back: back) {
+            goTo(head)
+        } else if !back {
+            goToEnd()
+        }
+    }
+
+    /// A find's match stays lit on the approved design until the reader moves (#8747).
+    private func unlight() {
+        guard sharpened, highlightedEntry != nil else { return }
+        highlightedEntry = nil
+    }
+
+    /// The line gone to, lit for a moment so the eye finds it (#2860). On the approved
+    /// design a match stays lit until the reader moves the pane (#8582, #8747).
     private func light(_ id: UUID) {
         withAnimation(ResponseMotion.response) { highlightedEntry = id }
+        guard !sharpened else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard highlightedEntry == id else { return }
@@ -761,12 +821,15 @@ struct ChatTranscript: View {
         let pane = Double(paneHeight ?? 800)
         drawnSpan = (top - pane)...(top + pane * 2)
         geometry.anchor = (id, top)
-        scroll(to: max(geometry.slack, top - 20))
+        // Under the bar over the pane (the window's title bar), not behind it: the screen's
+        // top in the rows' places is under that bar (#8747).
+        scroll(to: max(geometry.slack, top - TurnStep.lead - motion.barInset))
     }
 
     /// A hand moved the pane. Up it, by any amount, is reading back: following ends at
     /// once, and nothing that arrives moves the pane after that (#378).
     private func hand(_ way: TranscriptHand) {
+        unlight()
         switch way {
         case .up:
             guard hasSettled, canScroll else { return }

@@ -326,10 +326,22 @@ final class RemoteModel {
     /// a client of its own over one more connection (058, US4). Empty against a bridge
     /// with no control plane.
     @ObservationIgnored var otherHosts: [MachineRef: DaemonClient] = [:]
+    /// The project the person picked last (#8961): the Remote shows one project at a time,
+    /// as a Mac window does. Kept on this device; `shownProject` is the one drawn.
+    var pickedProject: ProjectWindowKey? = WindowDefaults.store.string(forKey: RemoteModel.pickedProjectKey)
+        .flatMap(ProjectWindowKey.init(stored:))
+    /// The project ID the clients send now, and `presence/report` names: nil until the folders
+    /// say which project is shown, and for a folder in no project.
+    @ObservationIgnored var sentProject: String?
     @ObservationIgnored var hostWatch: Task<Void, Never>?
     /// The watch's own client of the control plane while it is connected, for the control
     /// plane's own requests (`machines/start`, #691). Nil against a bridge with no control plane.
     @ObservationIgnored var controlPlane: DaemonClient?
+    /// True after the watch lists the machines on this connection.
+    var machineRowsLive = false
+    /// The organisation's cost centres, for Charge to (#8970): nil before they are read,
+    /// with no control plane, or for a person who is not an admin.
+    var costCentres: DaemonAPI.CostCentres?
     /// The names of the projects the sidebar groups (#3278).
     let projectNames = ProjectNames()
     /// People (#994): the machines waiting for this person's approval, fed from the watch.

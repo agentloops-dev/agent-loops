@@ -25,6 +25,8 @@ import SwiftUI
 ///      "items": [...], "age": 300}}                                   Meeting pane's read
 ///     {"cmd": "meeting", "meetingID": "…", "walkRead": {"failNotes": {"attempted": "…"},
 ///      "failItem": {"field": "owner", "attempted": "Sam"}}}           Meeting pane's failures
+///     {"cmd": "meeting", "meetingID": "…", "walkRead": {"items": [...], "failRead": "…"}}
+///                                                                     a read that failed (#8759)
 @MainActor
 enum WalkMeeting {
     /// This Mac's host, from the app model.
@@ -155,7 +157,8 @@ enum WalkMeeting {
             let age = walkedDouble(read["age"], fallback: 300)
             desk.walkRead(id: id, notes: notes, items: items,
                           readAt: Date().addingTimeInterval(-age),
-                          failedNotes: failedNotes, failedItem: failedItem)
+                          failedNotes: failedNotes, failedItem: failedItem,
+                          readFailure: read["failRead"] as? String)
             return ["ok": true]
         }
         if let capsule = request["capsule"] as? String {

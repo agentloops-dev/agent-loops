@@ -1,8 +1,9 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Project Settings ▸ Work at Once ▸ Session capacity (#7938, wireframes of #7934, "Project
-/// settings"): the project total, its use, and requests waiting for capacity.
+/// Project Settings ▸ Policy ▸ Session capacity (#7938, wireframes of #7934, "Project
+/// settings"; under the policy's Work at once since #8907): the project total, its use, and
+/// requests waiting for capacity. The policy pane's section header gives its title.
 struct ProjectCapacitySection: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
@@ -23,11 +24,7 @@ struct ProjectCapacitySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(ProjectCapacityWords.title).appText(.reading).fontWeight(.semibold)
-                Spacer()
-                if let read { LastUpdateText(read: read) }
-            }
+            if let read { LastUpdateText(read: read) }
             if unsupported {
                 policyLimit
                 settingsNote("This machine's host is too old to say the project's session limits. Update it.")

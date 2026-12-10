@@ -101,6 +101,12 @@ enum WalkCommands {
             let window = try anyWindow(request)
             window.orderBack(nil)
             return ["ok": true, "did": "sent \(window.title) behind"]
+        // The global New Session in Background shortcut (#8757), as macOS hands it to the app:
+        // it opens the window with no key window, which File ▸ New Session in Background needs.
+        case "hotkey":
+            guard let open = BackgroundStartShortcut.shared.openWindow else { throw WalkError("no window to open yet") }
+            open()
+            return ["ok": true, "did": "opened \(BackgroundStartScene.title)"]
         case "shot":
             let window = try target(request)
             let drawn = (request["view"] as? String).map { WalkShot.picture(ofView: $0, in: window) }

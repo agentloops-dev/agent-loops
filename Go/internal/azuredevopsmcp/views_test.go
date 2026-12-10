@@ -106,7 +106,7 @@ func TestEachViewHasAToolThatFeedsItAndAPage(t *testing.T) {
 		}
 		html := r.Contents[0].Text
 		if r.Contents[0].MIMEType != viewMime || !strings.HasPrefix(html, "<!doctype html>") || strings.Contains(html, "/*common.css*/") ||
-			strings.Contains(html, "/*bridge.js*/") || strings.Contains(html, "/*lineage.js*/") || strings.Contains(html, "/*prpage.js*/") ||
+			strings.Contains(html, "/*bridge.js*/") || strings.Contains(html, "/*prpage.js*/") ||
 			!strings.Contains(html, "const bridge") || !strings.Contains(html, "const prPage") {
 			t.Errorf("%s is not a whole page", uri)
 		}
@@ -126,7 +126,7 @@ func TestEachViewHasAToolThatFeedsItAndAPage(t *testing.T) {
 // The shared script and styles are the github server's, word for word, as on the other
 // servers' pages: a change there is made in each copy.
 func TestThePagesShareTheGitHubServersBridge(t *testing.T) {
-	for _, name := range []string{"bridge.js", "common.css", "lineage.js", "prpage.css"} {
+	for _, name := range []string{"bridge.js", "common.css", "prpage.css"} {
 		ours, err := pageFiles.ReadFile("pages/" + name)
 		if err != nil {
 			t.Fatal(err)

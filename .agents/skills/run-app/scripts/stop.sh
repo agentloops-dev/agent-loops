@@ -78,6 +78,15 @@ for WALK_DEFAULTS in "$HOME/Library/Preferences/com.alexecollins.agents.host.wal
   rm -f "$WALK_DEFAULTS.plist"
 done
 
+# The copy of the app that --outside-checkout made in the root leaves Launch Services
+# before it goes, so that nothing opens it by bundle id in place of the person's own
+# window (#9064). Also with --keep: the root stays to read, not to be opened.
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+for copy in "$ROOT"/app/*.app; do
+  [ -d "$copy" ] || continue
+  "$LSREGISTER" -u "$copy" 2>/dev/null && echo "removed $copy from Launch Services" || true
+done
+
 if [ "$KEEP" = 0 ]; then
   rm -rf "$ROOT"
   echo "removed $ROOT"

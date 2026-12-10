@@ -16,6 +16,12 @@ struct PromptBar: View {
     /// In New Session in Background's window (#5798): always a new session, in that window's folder.
     @Environment(\.startsInBackground) private var startsInBackground
     @Environment(\.windowFolder) private var windowFolder
+    /// Start in (#8746): in a project's window, the new session's folder pill.
+    @Environment(\.startIn) private var startIn
+    /// New Session in Background's window on the approved design (#8757): its foot's Start sends.
+    @Environment(\.backgroundStartFoot) private var backgroundStartFoot
+    /// Behind, its folder's summary at most once every 3 s (#8946).
+    @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
     @Environment(\.openSettings) private var openSettings
     /// Whether the folder is the caller's to decide rather than this bar's.
@@ -65,6 +71,8 @@ struct PromptBar: View {
     /// Prompts this bar has sent that the host has not yet taken (#87). The send button
     /// spins meanwhile; past a beat, the bar says so in words too.
     @State private var sending = 0
+    /// The prompt bar on the approved design (#8745, epic #8741): `chat-sharpened`.
+    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpened = false
 
     private var agent: Agent? {
         // The background window's bar is never the main window's session's (#5798).
@@ -98,7 +106,7 @@ struct PromptBar: View {
             return .newAgent(folder: nil)
         }
         // Its folder alone, so the bar does not draw again for every folder's change (#8883).
-        let live = model.observedFolder(key).flatMap { $0.folder.isArchived ? nil : $0 }
+        let live = model.observedFolder(key, pace: pace).flatMap { $0.folder.isArchived ? nil : $0 }
         return .newSession(in: key, folders: live.map { [$0] } ?? [])
     }
 
@@ -169,17 +177,17 @@ struct PromptBar: View {
             if isCompleting {
                 CommandList(commands: matchingCommands, selected: selectedCommand,
                             choose: accept)
+                    .paperRowMatch(commandQuery.map { "/" + $0.term } ?? "")
                     .transition(.opacity)
             }
             if isMentioning {
                 MentionList(mentions: mentions, selected: selectedMention, choose: accept)
+                    .paperRowMatch(mentionQuery?.term ?? "")
                     .transition(.opacity)
             }
-            if agent == nil, let refusal = model.draftSandboxRefusal {
-                sandboxRefusal(refusal)
-            }
-            if agent == nil, let reasons = model.draftAutoRefusal {
-                autoRefusal(reasons)
+            // On the approved design they are in the bar, over the field (#8745).
+            if !sharpened {
+                refusals
             }
             // On its way (#87): a start can take seconds, making a worktree and a
             // runtime. A send has only the spinner in the button (#5856).
@@ -191,8 +199,11 @@ struct PromptBar: View {
                 FieldNote(tone: .neutral, text: PromptWords.preparing(preparing))
             }
             field
-            options
+            if !sharpened || !optionsInBar {
+                options
+            }
         }
+        .environment(\.chatSharpened, sharpened)
         // The same column the transcript draws in, so the bar's edges track its edges
         // at every width (FR-021).
         .chatColumn()
@@ -225,7 +236,10 @@ struct PromptBar: View {
                            folders: Binding(get: { model.draftFolders },
                                             set: { model.draftFolders = $0 }),
                            servers: Binding(get: { model.draftServers },
-                                            set: { model.draftServers = $0 }))
+                                            set: { model.draftServers = $0 }),
+                           projectFolders: reachProjectFolders,
+                           machine: model.hosts.label(folderHost),
+                           sharpened: model.flags.isOn(.settingsSharpened))
                 .paperSheet()
         }
         // Voice mode listens with its own dictation (#2445).
@@ -269,6 +283,8 @@ struct PromptBar: View {
         }
         .onAppear { prepare() }
         .onChange(of: model.availableRuntimes.map(\.id)) { prepare() }
+        // New Session in Background's foot (#8757): its Start is this bar's send.
+        .modifier(FootStart(on: footStarts, canStart: canSend, requests: requests) { send() })
         // Back in touch (#1047): choices that failed, or never came, are asked again,
         // as Try again would, rather than kept until the form is closed and opened.
         .modifier(OnReachable(reachable: hostReachable) { prepare() })
@@ -308,6 +324,17 @@ struct PromptBar: View {
             text = PromptQuote.adding(quote.words, to: text)
             focused = true
             model.offeredQuote = nil
+        }
+    }
+
+    /// Why a new session would not start: its sandbox, or no runtime Auto may use.
+    @ViewBuilder
+    private var refusals: some View {
+        if agent == nil, let refusal = model.draftSandboxRefusal {
+            sandboxRefusal(refusal)
+        }
+        if agent == nil, let reasons = model.draftAutoRefusal {
+            autoRefusal(reasons)
         }
     }
 
@@ -518,10 +545,14 @@ struct PromptBar: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if sharpened {
+                refusals
+            }
             if !attachments.isEmpty {
                 AttachmentStrip(attachments: attachments,
                                 refusal: { refusal($0) },
-                                remove: { attachment in attachments.removeAll { $0.id == attachment.id } })
+                                remove: { attachment in attachments.removeAll { $0.id == attachment.id } },
+                                sharpened: sharpened)
             }
             // Voice mode (#2322) takes only the field's place: the pills stay, to change an
             // option while it listens (Alex, 2026-10-29).
@@ -537,7 +568,8 @@ struct PromptBar: View {
                 TextField(placeholder, text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .appText(.reading)
-                    .lineLimit(2...12)
+                    // The approved bar starts at one line and grows to 10, then scrolls (#8745).
+                    .lineLimit(sharpened ? 1...10 : 2...12)
                     .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
                     .focused($focused)
                     .onChange(of: focused) { presence?(focused, text.count) }
@@ -645,46 +677,226 @@ struct PromptBar: View {
                               let range = FieldEditorCursor.range(of: editor, in: text) else { return }
                         dictation.selected(range)
                     }
-                    .frame(minHeight: 44, alignment: .topLeading)
+                    .frame(minHeight: sharpened ? 24 : 44, alignment: .topLeading)
             }
 
-            HStack(spacing: 8) {
-                Button(action: chooseAttachment) {
-                    Image(icon: "paperclip")
-                        .appText(.reading).fontWeight(.semibold)
-                        .frame(width: 22, height: 22)
+            if sharpened {
+                tools
+            } else {
+                todayTools
+            }
+        }
+        // The approved bar's padding is 10 × 12 (#8582); today's is 10 all round.
+        .padding(EdgeInsets(top: 10, leading: sharpened ? 12 : 10, bottom: 10, trailing: sharpened ? 12 : 10))
+        .frame(minHeight: sharpened ? 0 : 94, alignment: .topLeading)
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
+        // Typing: the edge becomes `edge`, with no glow (#8582).
+        .overlay {
+            if sharpened, focused {
+                RoundedRectangle(cornerRadius: Paper.Radius.floating).strokeBorder(Paper.edge, lineWidth: 1)
+            }
+        }
+        // A file dragged onto the prompt is a file you are talking about.
+        .dropDestination(for: URL.self) { urls, _ in
+            for url in urls { attach(url) }
+            return !urls.isEmpty
+        }
+        .onPasteCommand(of: [.fileURL] + PromptPaste.pictureTypes + [.image]) { providers in
+            for provider in providers { paste(provider) }
+        }
+        // Auto's preview picks a runtime that takes what the draft has attached (#3162).
+        .onChange(of: attachments, initial: true) { draftAttachmentsChanged() }
+    }
+
+    private var attachButton: some View {
+        Button(action: chooseAttachment) {
+            Image(icon: "paperclip")
+                .appText(.reading).fontWeight(.semibold)
+                .frame(width: 22, height: 22)
+        }
+        .buttonStyle(.paper)
+        .buttonBorderShape(.circle)
+        .help("Attach a file or a picture")
+        .accessibilityLabel("Attach")
+    }
+
+    /// The approved bar's one row of tools (#8582, #8745): Attach, the model and level pills
+    /// and the context meter, then Dictate and Send at the right. While the agent works: Stop
+    /// and a Queue pill.
+    private var tools: some View {
+        HStack(spacing: 8) {
+            Button(action: chooseAttachment) {
+                Image(icon: "paperclip")
+                    .glyph(size: 16)
+            }
+            .paperIconButton()
+            // No ⇧⌘A as the spec has it: that is File ▸ Add Folder (`MenuKeys.addFolder`).
+            .help("Attach a file or a picture")
+            .accessibilityLabel("Attach")
+
+            if optionsInBar {
+                options
+            } else {
+                startInPill
+                Spacer(minLength: 0)
+            }
+
+            dictateButton(sharpened: true)
+            VoiceModeButton(agentID: agent?.id, vocabulary: { speechSeeds }, send: sendSpoken)
+
+            if voiceIsOn {
+                VoiceStopButton()
+            } else if let agent, model.canStop(agent) {
+                stopButton(agent)
+                // Send while only a question holds it (#7853); else Queue.
+                if willQueue {
+                    queueButton
+                } else {
+                    sendButton
                 }
-                .buttonStyle(.paper)
-                .buttonBorderShape(.circle)
-                .help("Attach a file or a picture")
-                .accessibilityLabel("Attach")
+            } else if !footStarts {
+                sendButton
+            }
+        }
+    }
+
+    /// The folder pill of a new session in a project's window (#8746): Start in (⌃⌘P).
+    @ViewBuilder private var startInPill: some View {
+        if agent == nil, folderIsFixed, let startIn, let key = folderKey {
+            StartInPill(place: startIn, current: key)
+        }
+    }
+
+    /// Whether the model and level pills are in the bar's row of tools: on the approved design,
+    /// when there are pills to show. A note (loading, failed) stays under the bar.
+    private var optionsInBar: Bool {
+        guard sharpened else { return false }
+        if agent == nil, model.isAutoDraft { return true }
+        if case .controls = controlsState { return true }
+        return false
+    }
+
+    private func dictateButton(sharpened: Bool) -> some View {
+        // Dictate and voice mode sit with send, on the right (#2634).
+        PushToTalkButton(tap: toggleDictation, begin: beginDictation, end: finishPushToTalk,
+                         cancel: dictation.stop) {
+            // The microphone, blue while it listens: the waveform is voice mode's (Alex, 2026-10-29).
+            if sharpened {
+                Image(icon: "microphone")
+                    .glyph(size: 16)
+                    .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(Paper.secondary))
+                    .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
+            } else {
+                Image(icon: "microphone")
+                    .appText(.reading).fontWeight(.semibold)
+                    .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .frame(width: 22, height: 22)
+                    .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
+            }
+        }
+        .modifier(DictateLook(sharpened: sharpened))
+        .help(dictation.isListening ? "Stop dictating" : "Dictate")
+        .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
+        // Voice mode listens already, in this window or another (#2445).
+        .disabled(VoiceMode.shared.isOn && !dictation.isListening)
+        .heldAlert({ _ in "Dictation" }, item: { dictation.problem.map(AlertValue.init) },
+                   dismiss: { if dictation.problem == $0.value { dictation.dismissProblem() } }) { shown in
+            if let permission = shown.value.permission {
+                Button("Open Settings") { openURL(permission.settings) }
+            }
+            Button("OK", role: .cancel) {}
+        } message: { shown in
+            Text(shown.value.message)
+        }
+    }
+
+    /// Send on the approved design: round 28, the accent's fill, the one filled control.
+    private var sendButton: some View {
+        Button(action: send) {
+            Group {
+                if isGoing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(icon: PromptWords.sendSymbol(willQueue: false))
+                        .glyph(size: 14, weight: .semibold)
+                }
+            }
+            .frame(width: 28, height: 28)
+        }
+        .buttonStyle(PromptRoundButtonStyle(kind: .send)) // design-token-ignore button-style: The approved prompt bar's Send, round 28 with the accent's fill (#8582).
+        // Bright while its own spinner turns (#86); `send()` refuses the press meanwhile.
+        .disabled(!canSend && !isGoing)
+        .keyboardShortcut(.return, modifiers: .command)
+        .help(sendHelp(willQueue: false))
+        .accessibilityLabel(PromptWords.sendLabel(willQueue: false))
+        .accessibilityValue(isGoing ? Telling.words(doing: isNew ? AgentState.startingLabel : "Sending", host: recipient) : "")
+    }
+
+    /// Stop on the approved design: round 28, `raised` with the `edge`, a square. Shown the
+    /// whole time the agent works, beside Queue (#8582).
+    private func stopButton(_ agent: Agent) -> some View {
+        let acting = model.acting(agent.id)
+        return Button {
+            Task { await model.stop(agent.id) }
+        } label: {
+            Group {
+                if acting == .stop {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(icon: "square")
+                        .glyph(size: 12, weight: .semibold)
+                }
+            }
+            .frame(width: 28, height: 28)
+        }
+        .buttonStyle(PromptRoundButtonStyle(kind: .stop)) // design-token-ignore button-style: The approved prompt bar's Stop, round 28, raised with the edge (#8582).
+        // Held while something else is on its way to this agent; not while it is Stop (#86).
+        .disabled(acting != nil && acting != .stop)
+        .help(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : PromptWords.stopHelp + " (⌘.)")
+        .accessibilityLabel("Stop")
+        .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : "")
+    }
+
+    /// Queue on the approved design: a pill, `list-end` and "Queue", next to Stop. Not a second
+    /// meaning of Send: two round buttons with arrows are easy to mix up (#8582).
+    private var queueButton: some View {
+        Button(action: send) {
+            HStack(spacing: Paper.Space.xs) {
+                if isGoing {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(icon: PromptWords.queueSymbol).glyph(size: 12)
+                }
+                Text(PromptWords.sendLabel(willQueue: true))
+            }
+            .appText(.fine)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain) // design-token-ignore button-style: The approved Queue is a pill (#8582); the pill is drawn by paperPill.
+        .paperPill()
+        .disabled(!canSend && !isGoing)
+        .opacity(canSend || isGoing ? 1 : 0.5)
+        .keyboardShortcut(.return, modifiers: .command)
+        .help(sendHelp(willQueue: true))
+        .accessibilityLabel(PromptWords.sendLabel(willQueue: true))
+        .accessibilityValue(isGoing ? Telling.words(doing: "Sending", host: recipient) : "")
+    }
+
+    private func sendHelp(willQueue: Bool) -> String {
+        targetOffline ? model.offlineHelp(for: targetHost)
+            : targetSettingUp ? MachineSetupWords.noSessionYet(model.hosts.label(targetHost))
+            : PromptWords.sendHelp(willQueue: willQueue)
+    }
+
+    /// The row of tools as it is with the flag off.
+    private var todayTools: some View {
+            HStack(spacing: 8) {
+                attachButton
 
                 Spacer(minLength: 0)
-                // Dictate and voice mode sit with send, on the right (#2634).
-                PushToTalkButton(tap: toggleDictation, begin: beginDictation, end: finishPushToTalk,
-                                 cancel: dictation.stop) {
-                    // The microphone, blue while it listens: the waveform is voice mode's (Alex, 2026-10-29).
-                    Image(icon: "microphone")
-                        .appText(.reading).fontWeight(.semibold)
-                        .foregroundStyle(dictation.isListening ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                        .frame(width: 22, height: 22)
-                        .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
-                }
-                .buttonStyle(.paper)
-                .buttonBorderShape(.circle)
-                .help(dictation.isListening ? "Stop dictating" : "Dictate")
-                .accessibilityLabel(dictation.isListening ? "Stop dictating" : "Dictate")
-                // Voice mode listens already, in this window or another (#2445).
-                .disabled(VoiceMode.shared.isOn && !dictation.isListening)
-                .heldAlert({ _ in "Dictation" }, item: { dictation.problem.map(AlertValue.init) },
-                           dismiss: { if dictation.problem == $0.value { dictation.dismissProblem() } }) { shown in
-                    if let permission = shown.value.permission {
-                        Button("Open Settings") { openURL(permission.settings) }
-                    }
-                    Button("OK", role: .cancel) {}
-                } message: { shown in
-                    Text(shown.value.message)
-                }
+                dictateButton(sharpened: false)
 
                 // Voice mode (#2322), while Settings ▸ Appearance has it on: in this chat, or in a
                 // new session that its first words start (#2375).
@@ -721,7 +933,7 @@ struct PromptBar: View {
                     .help(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : PromptWords.stopHelp)
                     .accessibilityLabel("Stop")
                     .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : "")
-                } else {
+                } else if !footStarts {
                     Button(action: send) {
                         Group {
                             if isGoing {
@@ -747,20 +959,6 @@ struct PromptBar: View {
                     .accessibilityValue(isGoing ? Telling.words(doing: isNew ? AgentState.startingLabel : "Sending", host: recipient) : "")
                 }
             }
-        }
-        .padding(10)
-        .frame(minHeight: 94, alignment: .topLeading)
-        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
-        // A file dragged onto the prompt is a file you are talking about.
-        .dropDestination(for: URL.self) { urls, _ in
-            for url in urls { attach(url) }
-            return !urls.isEmpty
-        }
-        .onPasteCommand(of: [.fileURL] + PromptPaste.pictureTypes + [.image]) { providers in
-            for provider in providers { paste(provider) }
-        }
-        // Auto's preview picks a runtime that takes what the draft has attached (#3162).
-        .onChange(of: attachments, initial: true) { draftAttachmentsChanged() }
     }
 
     private func draftAttachmentsChanged() {
@@ -1024,17 +1222,30 @@ struct PromptBar: View {
     /// takes the slack; wider and the floor does nothing and the row scrolls as before.
     private func optionsRow(_ shown: [ConfigOption]) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 10) {
-                permissionOptions(shown)
-                sandboxCapsule(shown)
-                Spacer(minLength: 16)
-                otherOptions(shown)
-                // What it has used, beside how it thinks.
-                if let agent {
-                    ContextMeter(agent: agent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .paperPill()
+            HStack(spacing: sharpened ? Paper.Space.s : 10) {
+                if sharpened {
+                    // The approved order (#8582): the model, the level, then what it has used.
+                    otherOptions(shown)
+                    permissionOptions(shown)
+                    sandboxCapsule(shown)
+                    // Where it starts (#8746), between the level and what it has used.
+                    startInPill
+                    if let agent {
+                        ContextMeter(agent: agent)
+                            .padding(.horizontal, 4)
+                    }
+                } else {
+                    permissionOptions(shown)
+                    sandboxCapsule(shown)
+                    Spacer(minLength: 16)
+                    otherOptions(shown)
+                    // What it has used, beside how it thinks.
+                    if let agent {
+                        ContextMeter(agent: agent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .paperPill()
+                    }
                 }
             }
             // The raised capsules are drawn to their own edge, and a scroll view clips
@@ -1056,23 +1267,17 @@ struct PromptBar: View {
 
     /// The permission mode, as its value alone: it is the leftmost pill, and that is
     /// what it is.
-    /// Folders and MCP servers a new agent may reach, beside where it starts.
+    /// Folders and MCP servers a new agent may reach, beside where it starts: the same
+    /// pill as its neighbours (#8969), with the name in its tooltip and at the top of its list.
     private var reachButton: some View {
-        Button {
-            isShowingReach = true
-        } label: {
-            HStack(spacing: 4) {
-                Text(reachTitle)
-                Image(icon: "chevron.down")
-                    // Decorative: a glyph in a capsule, not text (FR-015).
-                    .glyph(size: 8, weight: .semibold)
-                    .foregroundStyle(.secondary)
+        SelectCapsule(name: "Reach", title: reachTitle) { dismiss in
+            SelectChoice(title: "Choose folders and connectors…", description: nil, isChosen: false) {
+                dismiss()
+                // After the popover has closed: a sheet does not open over one closing.
+                Task { @MainActor in isShowingReach = true }
             }
         }
-        .buttonStyle(.paper)
-        .appText(.fine)
-        .fixedSize()
-        .help("Folders and connectors this agent may reach")
+        .accessibilityLabel("Reach")
     }
 
     @ViewBuilder
@@ -1140,7 +1345,12 @@ struct PromptBar: View {
                     }
                 }
             }
-            Spacer(minLength: 16)
+            if sharpened {
+                // Where it starts (#8746, #9072), after the sandbox as in `optionsRow`.
+                startInPill
+            } else {
+                Spacer(minLength: 16)
+            }
             LevelPill(field: .model, chosen: model.draftLevels.model?.rawValue,
                       runtimeName: nil, owner: "auto",
                       cell: { _ in nil }) {
@@ -1151,27 +1361,39 @@ struct PromptBar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// A refusal's icon: today the failure's; on the approved design an icon of 12 in
+    /// `tint.warning` (#8582).
+    @ViewBuilder private var refusalIcon: some View {
+        if sharpened {
+            MessageIcon(tone: .warning).glyph(size: 12)
+        } else {
+            MessageIcon(tone: .failure).appText(.fine)
+        }
+    }
+
     /// No runtime Auto may use can take the session (FR-011): each runtime and why, with
     /// the way to Settings ▸ Agent Runtimes ▸ Auto. The prompt stays in the field.
     private func autoRefusal(_ reasons: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            MessageIcon(tone: .failure).appText(.fine)
+            refusalIcon
             Text(reasons)
                 .appText(.fine)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(sharpened ? AnyShapeStyle(Paper.ink) : AnyShapeStyle(.secondary))
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer()
+            if !sharpened {
+                Spacer()
+            }
             Button(LevelWords.openAutoSettings) {
                 // store-bounds: not a store: one fixed key, an id
                 WindowDefaults.store.set(LevelWords.autoID, forKey: "settingsRuntimeID")
                 openSettings()
             }
-            .controlSize(.small)
+            .modifier(RefusalLinkLook(sharpened: sharpened))
+            if sharpened {
+                Spacer(minLength: 0)
+            }
         }
-        .padding(10)
-        // A message never fills its ground with a tint: the tint is on the icon (#8618).
-        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
+        .modifier(RefusalNoteLook(sharpened: sharpened))
     }
 
     /// The command sandbox, beside the mode it is so often mistaken for (064, FR-004).
@@ -1284,6 +1506,9 @@ struct PromptBar: View {
         return model.policyState?.composerReason
     }
 
+    /// The foot's Start (#8757) is the new session's send, in place of the bar's own.
+    private var footStarts: Bool { backgroundStartFoot && agent == nil }
+
     private var canSend: Bool {
         guard policyRefusal == nil else { return false }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -1306,12 +1531,12 @@ struct PromptBar: View {
     private func sandboxRefusal(_ refusal: DaemonAPI.SandboxWillNotStart) -> some View {
         let name = RuntimeCatalog.runtime(id: refusal.runtimeID)?.name ?? refusal.runtimeID
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            MessageIcon(tone: .failure).appText(.fine)
+            refusalIcon
             VStack(alignment: .leading, spacing: 2) {
                 Text(SandboxWords.cardTitle(name)).appText(.fine).fontWeight(.semibold)
                 Text(refusal.detail.split(separator: "\n").first.map(String.init) ?? "")
                     .appText(.fine)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(sharpened ? AnyShapeStyle(Paper.ink) : AnyShapeStyle(.secondary))
                     .lineLimit(2)
                     .help(refusal.detail)
             }
@@ -1321,25 +1546,38 @@ struct PromptBar: View {
                     model.draftSandbox = .off
                     send()
                 }
-                .controlSize(.small)
+                .modifier(RefusalLinkLook(sharpened: sharpened))
             }
         }
-        .padding(10)
-        // A message never fills its ground with a tint: the tint is on the icon (#8618).
-        .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
+        .modifier(RefusalNoteLook(sharpened: sharpened))
     }
 
+    /// Charge to, as the same pill as its neighbours (#8917): what the session is charged
+    /// to, the chosen issue or else its cost centre (#8970) ("Unassigned" when nothing is), with the name in its tooltip and at the top of
+    /// its list.
     private var draftCharge: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Menu {
-                Button("Search issues and epics…") { pickingCharge = true }
-                Button("Clear choice") { draftWorkRefs = nil }
-            } label: {
-                Text("Charge to · \(SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text))")
+            SelectCapsule(name: "Charge to",
+                          title: SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels, prompt: text,
+                                                               costCentre: model.costCentres?.chargeName(project: model.observedFolder(folderKey)?.project,
+                                                                                                         labels: draftLabels))) { dismiss in
+                SelectChoice(title: "Search issues and epics…", description: nil, isChosen: false) {
+                    dismiss()
+                    // After the popover has closed: a sheet does not open over one closing.
+                    Task { @MainActor in pickingCharge = true }
+                }
+                SelectChoice(title: "Clear choice", description: nil, isChosen: false) {
+                    draftWorkRefs = nil
+                    dismiss()
+                }
+                .disabled(draftWorkRefs == nil)
             }
+            .accessibilityLabel("Charge to")
+            .task(id: folderKey) { await model.loadCostCentres() }
+            // Level with the pills beside it; the caption hangs below.
+            .alignmentGuide(VerticalAlignment.center) { $0[VerticalAlignment.center] }
             // Its folder alone, observed, so the bar does not draw again for every folder's change (#8883).
-            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey), projectName: model.projectNames.name(of:)) {
+            if let caption = PromptBarFolder.caption(model.observedFolder(folderKey, pace: pace), projectName: model.projectNames.name(of:)) {
                 Text(caption)
                     .appText(.fine)
                     .foregroundStyle(.secondary)
@@ -1435,22 +1673,32 @@ struct PromptBar: View {
             // The field empties at once so sending feels immediate, but a prompt that
             // did not go is given back rather than lost, unless something new has been
             // typed in the meantime.
-            if !went, text.isEmpty, attachments.isEmpty {
+            // Kept in the chat as Not sent instead (#8742), with Edit to bring it back here.
+            if !went, text.isEmpty, attachments.isEmpty,
+               !(agentID.map { model.work.holdsNotSent(outgoing, to: $0) } ?? false) {
                 text = outgoing
                 attachments = going
             }
         }
     }
 
-    /// What an agent can reach beyond its own folder, said in the control itself.
+    /// Reach's Add Folder… (#8757): the project's other folders on the new session's machine,
+    /// in a project's window or New Session in Background's.
+    private var reachProjectFolders: [URL] {
+        let host = folderHost
+        return (startIn?.folders ?? []).filter { $0.host == host }.map(\.folder)
+    }
+
+    /// What an agent can reach beyond its own folder, said in the pill itself; the name
+    /// "Reach" is in its tooltip (#8969).
     private var reachTitle: String {
         let folders = model.draftFolders.count
         let servers = model.draftServers.count
-        if folders == 0 && servers == 0 { return "Reach: this folder" }
+        if folders == 0 && servers == 0 { return "This folder" }
         var parts: [String] = []
         if folders > 0 { parts.append("\(folders + 1) folders") }
         if servers > 0 { parts.append(servers == 1 ? "1 connector" : "\(servers) connectors") }
-        return "Reach: " + parts.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
 
     /// Said in the runtime list, so a runtime that cannot be used says why there, and
@@ -1560,8 +1808,15 @@ struct PromptBar: View {
     // MARK: Under a lead (#7539)
 
     /// Lead: the live leads of this machine, No lead first; only with the flag on and a lead.
-    @ViewBuilder
-    private var leadChooser: some View {
+    /// A view of its own (#8946): whether there is a lead reads every session, and the
+    /// bar is not drawn again each time one writes a line.
+    private var leadChooser: some View { DraftLeadChip() }
+}
+
+private struct DraftLeadChip: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
         if model.offersDraftLead {
             let title = model.draftLead.map { SessionParents.under(SessionParents.title($0)) } ?? SessionParents.noLead
             SelectCapsule(name: SessionParents.chipName, title: title) { dismiss in
@@ -1574,7 +1829,9 @@ struct PromptBar: View {
             }
         }
     }
+}
 
+extension PromptBar {
     // MARK: Where in the folder (030)
 
     /// Folder, a new worktree, or one already there. Only on a repository;
@@ -1774,6 +2031,25 @@ private struct ScrollingChoices<Content: View>: View {
     }
 }
 
+/// New Session in Background's foot (#8757): the bar says whether its Start can go, and sends
+/// when Start is pressed. Its own modifier, so the prompt bar's body stays small to type-check.
+private struct FootStart: ViewModifier {
+    let on: Bool
+    let canStart: Bool
+    let requests: WindowRequests
+    let send: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: on && canStart, initial: true) { _, can in requests.canStart = can }
+            .onChange(of: requests.wantsStart) { _, wants in
+                guard wants else { return }
+                requests.wantsStart = false
+                if on { send() }
+            }
+    }
+}
+
 /// Runs `act` each time `reachable` turns true. Its own modifier, so the prompt bar's
 /// long chain stays one the compiler can check in time.
 private struct OnReachable: ViewModifier {
@@ -1810,5 +2086,75 @@ private struct DraftFolderWatch: View {
         Color.clear
             .onChange(of: agentCount) { onAgentArrived() }
             .onChange(of: draftFolderAgentCount) { onFolderAgentsChanged() }
+    }
+}
+
+/// A refusal note's ground: today a `well` with a rule; on the approved design no fill, an
+/// icon and words in the bar over the field (#8582: the audit's warning fill with no icon).
+private struct RefusalNoteLook: ViewModifier {
+    let sharpened: Bool
+
+    func body(content: Content) -> some View {
+        if sharpened {
+            content
+        } else {
+            content
+                .padding(10)
+                // A message never fills its ground with a tint: the tint is on the icon (#8618).
+                .background(Paper.well, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+                .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
+        }
+    }
+}
+
+/// A refusal note's one action: a small button today, a link on the approved design (#8582).
+private struct RefusalLinkLook: ViewModifier {
+    let sharpened: Bool
+
+    func body(content: Content) -> some View {
+        if sharpened {
+            content.paperLink().appText(.fine)
+        } else {
+            content.controlSize(.small)
+        }
+    }
+}
+
+/// Dictate: a circled paper button today, an icon button on the approved design (#8582).
+private struct DictateLook: ViewModifier {
+    let sharpened: Bool
+
+    func body(content: Content) -> some View {
+        if sharpened {
+            content.paperIconButton()
+        } else {
+            content.buttonStyle(.paper).buttonBorderShape(.circle)
+        }
+    }
+}
+
+/// Send and Stop on the approved prompt bar (#8582, "Send / Stop / Queue"): round 28. Send has
+/// the accent's fill, the one filled control; Stop is `raised` with the `edge`. Off is dimmed.
+struct PromptRoundButtonStyle: ButtonStyle {
+    enum Kind { case send, stop }
+    let kind: Kind
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        switch kind {
+        case .send:
+            configuration.label
+                .foregroundStyle(isEnabled ? Paper.onAccent : Paper.tertiary)
+                .background(Circle().fill(isEnabled ? AnyShapeStyle(Paper.accent) : AnyShapeStyle(Paper.wash)))
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .contentShape(Circle())
+        case .stop:
+            configuration.label
+                .foregroundStyle(Paper.ink)
+                .background(Circle().fill(configuration.isPressed ? Paper.wash : Paper.raised))
+                .overlay(Circle().strokeBorder(Paper.edge, lineWidth: 1))
+                .opacity(isEnabled ? 1 : 0.5)
+                .contentShape(Circle())
+        }
     }
 }

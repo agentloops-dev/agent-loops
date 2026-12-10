@@ -22,7 +22,7 @@ struct ProjectWindowRestoreTests {
     }
 
     @Test func aPickThatIsNotAProjectWindowsIsNotKept() {
-        #expect(ProjectWindowPick.stored(.dashboard) == nil)
+        #expect(ProjectWindowPick.stored(.achievements) == nil)
         #expect(ProjectWindowPick.stored(nil) == nil)
         #expect(ProjectWindowPick.item(stored: "") == nil)
         #expect(ProjectWindowPick.item(stored: #"{"kind":"session","id":"not-a-uuid"}"#) == nil)
@@ -53,6 +53,15 @@ struct ProjectWindowRestoreTests {
     @Test func aRemovedProjectDoesNotOpen() {
         #expect(state(.project("p1"), projects: ["p2"], hosts: [devbox], offline: [devbox]) == .removed)
         #expect(state(.folder(api)) == .removed)
+    }
+
+    /// `projects/list` answers before `folders/list` at start-up: the window waits, and
+    /// does not close as removed (#8887).
+    @Test func aProjectNotListedBeforeThisMacsFoldersLoadIsNotRemoved() {
+        #expect(state(.project("p1"), projects: ["p2"], loaded: false) == .loading)
+        #expect(state(.project("p1"), projects: [], loaded: false, hosts: [.mac]) == .loading)
+        // Then this Mac's folders come, and none names the project: now it is gone.
+        #expect(state(.project("p1"), projects: ["p2"], loaded: true) == .removed)
     }
 
     @Test func aProjectWhoseMachinesAreAllOfflineShowsItsLastRows() {

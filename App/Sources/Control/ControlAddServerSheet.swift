@@ -149,7 +149,7 @@ struct ControlAddServerSheet: View {
                         if expires <= context.date {
                             Text("The join code expired.").appText(.supporting).foregroundStyle(.secondary)
                             if let setup = shown?.setupId {
-                                Button("Retry") { replaceCode(setup) }
+                                Button("Try Again") { replaceCode(setup) }
                                     .buttonStyle(.paper)
                                     .disabled(replacingCode)
                             }

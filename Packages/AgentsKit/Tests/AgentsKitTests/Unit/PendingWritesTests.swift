@@ -52,6 +52,30 @@ struct PendingWritesTests {
         #expect(!HelperLimit.canStartNow(persons))
     }
 
+    /// Stop or Archive on a queued row whose start went while this client was away comes
+    /// back "no such session" (#9007): the row goes and the press counts as done. Another
+    /// failure, another state or another act keeps the row.
+    @Test func aGoneQueuedRowGoesOnStopOrArchive() async {
+        let model = AgentsModel()
+        let gone = JSONRPCError(code: DaemonAPI.Failure.noSuchAgent, message: "That agent is not here.")
+        let queued = agent(state: .queued)
+        let finished = agent(state: .finished)
+        model.upsert(queued)
+        model.upsert(finished)
+        #expect(!model.dropGoneQueued(queued.id, after: .startNow, failed: gone))
+        #expect(!model.dropGoneQueued(queued.id, after: .archive,
+                                      failed: JSONRPCError(code: DaemonAPI.Failure.notAllowed, message: "no")))
+        #expect(!model.dropGoneQueued(finished.id, after: .archive, failed: gone))
+        // Archive draws the row archived first: the host's record says it was queued.
+        let sent = await model.optimistically(.archive, on: queued.id) {
+            model.dropGoneQueued(queued.id, after: .archive, failed: gone)
+        }
+        #expect(sent)
+        #expect(model.agent(queued.id) == nil)
+        #expect(!model.agents.contains { $0.id == queued.id })
+        #expect(model.agent(finished.id) != nil)
+    }
+
     @Test func aFailedCallPutsTheRecordBack() {
         let model = AgentsModel()
         let held = agent(state: .finished, title: "Old")

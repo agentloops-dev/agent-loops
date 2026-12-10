@@ -91,6 +91,12 @@ struct MachineSetupSection<SignIn: View>: View {
             #if os(iOS)
             .buttonStyle(.paper)
             #endif
+        } else if onRetryStep == nil, MachineSetupWords.stuckStep(setup) != nil {
+            // A stuck step still runs (#9034): Retry runs it again, and it can still end well.
+            Button("Retry", action: onRetry)
+            #if os(iOS)
+            .buttonStyle(.paper)
+            #endif
         }
     }
 

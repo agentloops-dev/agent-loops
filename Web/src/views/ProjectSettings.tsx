@@ -15,7 +15,7 @@ import { limits as hoursLimit, workingHours, workingSentence } from "../model/wo
 import { HoursDays, HoursWindowMenus } from "./WorkflowSettings";
 import { prCostCommentChoices, prCostCommentHelp, prCostCommentTitle, prCostCommentWords } from "../model/prCostComment";
 import {
-  diskChoices, diskDefaults, folderPanes, folderPathOf, helperDefaults, projectPanes, projectSettingsWords, helpersNow, sessionLimitNote, sessionLimitSource,
+  diskChoices, diskDefaults, folderPanes, folderPathOf, helperDefaults, projectPanes, projectSettingsWords, helpersNow, sessionLimitSource,
   removeQuestion, withDiskLine, withLimit, writtenIn, type FolderPane, type ProjectPane,
 } from "../model/projectSettings";
 import { autopilotModes, autopilotWords, lastRunLine, limitsLine, needsConfirm } from "../model/autopilotSettings";
@@ -154,26 +154,14 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
     </dl>
   </>;
 
+  // The session limit is the policy's (Agents ▸ Policy ▸ Work at once, #8907).
   const workAtOnce = <dl class="settings-grid">
-    <dt>Session limit</dt>
-    <dd>
-      {helpersNow(summary)}
-      <p class="sheet-note">{sessionLimitSource(summary)} {sessionLimitNote}</p>
-    </dd>
     <dt>Allowance spent</dt>
     <dd>
       <Switch label="Helpers continue when the allowance is back" disabled={off} on={limits?.continueWhenBack === true}
         set={(on) => void setLimits(withLimit(limits, "continueWhenBack", on || undefined, undefined))} />
       <p class="sheet-note">A session started by a session waits for the allowance and carries on when it is back, as if
         you had chosen Continue. Off, it stops until you do.</p>
-    </dd>
-    <dt>Other machines</dt>
-    <dd>
-      <Switch label="Agents may start sessions on my other machines without asking" disabled={off}
-        on={limits?.agentsMayStartOnMachines === true}
-        set={(on) => void setLimits(withLimit(limits, "agentsMayStartOnMachines", on || undefined, undefined))} />
-      <p class="sheet-note">On, a session here may start a session on another of your machines without asking you first.
-        The new session's chat still says which session started it, and from which machine. Off, it asks you each time.</p>
     </dd>
   </dl>;
 
@@ -212,7 +200,7 @@ export function ProjectSettingsModal({ store, host, folder, summary, down, close
   </>;
 
   const autopilot = <AutopilotPane store={store} host={host} folder={folder} summary={summary} off={off}
-    save={save} openLimits={() => (pane.value = "workAtOnce")}
+    save={save} openLimits={() => { close(); go({ nav: "settings", section: "settings", item: policyItem(folder) }); }}
     seeWhatWaits={() => { close(); go({ nav: "work", section: "next" }); }} />;
 
   const panes = { general, tools, workAtOnce, sessions, autopilot, policy, agentConfiguration };

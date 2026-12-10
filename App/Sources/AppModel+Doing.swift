@@ -57,6 +57,31 @@ extension AppModel {
         }
     }
 
+    /// Remove the worktrees Clean Up… ticked (#8756), one at a time, then list them again
+    /// once. The daemon checks each again and refuses one that would lose work the sheet did
+    /// not show (#9141). Returns what stopped one, or nil when all went.
+    func removeWorktrees(_ worktrees: [DaemonAPI.WorktreeSummary], in folder: URL, on host: MachineRef) async -> String? {
+        defer { Task { await loadWorktrees(on: host) } }
+        for worktree in worktrees {
+            do {
+                var confirmed = false
+                if (worktree.status?.unmerged ?? 0) > 0 {
+                    let check = try await worktreeClient(host).call(DaemonAPI.Method.worktreesCheck,
+                                                                    DaemonAPI.WorktreeRemovalRequest(folder: folder, root: worktree.root),
+                                                                    returning: DaemonAPI.RemovalCheck.self)
+                    confirmed = ProjectWorktrees.cleanUpConfirms(worktree, check: check)
+                }
+                _ = try await worktreeClient(host).call(DaemonAPI.Method.worktreesRemove,
+                                                        DaemonAPI.WorktreeRemovalRequest(folder: folder, root: worktree.root,
+                                                                                         confirmed: confirmed),
+                                                        returning: DaemonAPI.WorktreeRemoved.self)
+            } catch {
+                return describe(error)
+            }
+        }
+        return nil
+    }
+
     /// Remove one of a folder's worktrees. `confirmed` is the person having seen
     /// what would be lost; the daemon checks again either way.
     func removeWorktree(_ root: URL, in folder: URL, on host: MachineRef = .mac, confirmed: Bool) async {
@@ -114,16 +139,18 @@ extension AppModel {
     func loadDraftWorktrees() async {
         draftWorktreesGeneration += 1
         let generation = draftWorktreesGeneration
+        draftWorktreesAnswered = false
         guard let folder = draftCwd else { return }
         // Each of the form's calls with a deadline (#1096): a reply lost on the way from a
         // server is a failure the form asks again for, not a wait for ever.
-        let answer = (try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.worktreesList),
-                                                            DaemonAPI.Method.worktreesList,
-                                                            DaemonAPI.WorktreesListRequest(folder: folder),
-                                                            returning: DaemonAPI.WorktreesListResponse.self))
-            ?? .notARepository
+        let answered = try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.worktreesList),
+                                                             DaemonAPI.Method.worktreesList,
+                                                             DaemonAPI.WorktreesListRequest(folder: folder),
+                                                             returning: DaemonAPI.WorktreesListResponse.self)
         guard generation == draftWorktreesGeneration else { return }
+        let answer = answered ?? .notARepository
         draftWorktrees = answer
+        draftWorktreesAnswered = answered != nil
         // A worktree chosen before the answer came, as a view's start does (#834), is no
         // choice in a folder that has none: the chooser is hidden, so it could not be undone.
         if !answer.isRepository { draftWorktree = nil }
@@ -133,12 +160,15 @@ extension AppModel {
     /// offers none, and the choice is not drawn.
     func loadDraftPersonas() async {
         guard let key = draftFolderKey else { return }
-        let listed = (try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.personasList),
-                                                            DaemonAPI.Method.personasList,
-                                                            DaemonAPI.PersonasListRequest(folder: key.folder),
-                                                            returning: [Persona].self)) ?? []
+        draftPersonasAnswered = false
+        let answered = try? await draftHostClient.callWithin(StartPageAsks.patience(for: DaemonAPI.Method.personasList),
+                                                             DaemonAPI.Method.personasList,
+                                                             DaemonAPI.PersonasListRequest(folder: key.folder),
+                                                             returning: [Persona].self)
         guard key == draftFolderKey else { return }
+        let listed = answered ?? []
         draftPersonas = listed
+        draftPersonasAnswered = answered != nil
         if let draftPersona, !listed.contains(where: { $0.id == draftPersona && $0.problem == nil }) {
             self.draftPersona = nil
         }
@@ -337,6 +367,8 @@ extension AppModel {
     /// The runtime starting behind a form drawn from memory has answered at last, and
     /// either offers something else or will not start at all.
     func settleDraft(_ notification: DaemonAPI.DraftOptionsNotification) {
+        // A parked form's draft (#8888): said when its window is in front again.
+        if noteParked(notification) { return }
         guard notification.draftID == draftID else { return }
         if let failure = notification.failure {
             // Said in the row rather than the banner, the same as a form that failed to
@@ -476,8 +508,19 @@ extension AppModel {
         // In the chat at once, as the person's bubble, until the host's entry lands (#4814).
         let target = agentID ?? selection
         let drawn = target.flatMap { work.beginSending(text, to: $0) }
+        let problemBefore = problem
         let sent = await deliver(text, attachments: attachments, to: agentID, voice: voice)
-        if let target { work.endSending(drawn, to: target, sent: sent) }
+        // On the approved chat (#8742), words alone that did not go stay in the chat as Not
+        // sent, saying why, with Try Again and Edit; the reason is not said a second time.
+        // A refusal said elsewhere (the folder's strip, a sign-in sheet) sets no problem, and
+        // its bubble goes as before.
+        var failure: String?
+        if !sent, drawn != nil, attachments.isEmpty, flags.isOn(.chatSharpened),
+           let said = problem, said != problemBefore {
+            failure = said
+            problem = problemBefore
+        }
+        if let target { work.endSending(drawn, to: target, sent: sent, failure: failure) }
         return sent
     }
 

@@ -601,7 +601,7 @@ func (m *Methods) removeMachineGroup(ctx context.Context, request wire.MachineGr
 			continue
 		}
 		m.s.sendMachineEnvironment(host.ID)
-		m.router.BroadcastHost(host.ID, "control/hostChanged", m.router.Described(host.ID))
+		m.router.HostChanged(host.ID, nil)
 	}
 	m.s.announce("machineGroupRemoved", group.ID, person)
 	m.s.machineGroupChanged(*removed)

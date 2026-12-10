@@ -135,6 +135,11 @@
       "name": "providers.carry/2",
       "by": "host",
       "description": "providers/ssh as 0.19.0 asked it, with keepAwake and letSleep (#4637). providers.carry/6 (#7971) adds installMember: the host installs Agents on a machine group's member over its own ssh, with no codespace or token, and takes the member's host key the first time; with noRuntimes (#8086), the host only, with no runtime."
+    },
+    {
+      "name": "project.scope/1",
+      "by": "host",
+      "description": "The host uses the optional project param of the project-scoped methods (#8952): a list returns only that project's records, a call about a folder, session or record checks that it is in the project (notInProject if not), and a project-scoped notification goes only to the connections whose presence/report names its project. A client stops filtering by project itself only when the host declares it."
     }
   ],
   "components": {
@@ -314,6 +319,10 @@
       "notInLock": {
         "code": -32104,
         "message": "notInLock"
+      },
+      "notInProject": {
+        "code": -32118,
+        "message": "notInProject"
       },
       "notInWorkflowFolder": {
         "code": -32016,

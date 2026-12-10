@@ -81,8 +81,14 @@ final class LockState {
     /// The control plane answered and the lock was read, or it has none.
     private var settled = false
     /// The open requests and the nonces sent for them; kept through a lost connection (#6625).
-    private var cards = LockJoinCards()
-    var requests: [DaemonAPI.LockJoinRequest] { cards.requests }
+    /// Not observed (#9062): a read every 10 s changes its bookkeeping twice, and each window's
+    /// cards were drawn again for it. Views read `shown`, set only when the cards change.
+    @ObservationIgnored private var cards = LockJoinCards() {
+        didSet { if !cards.sameCards(as: shown) { shown = cards } }
+    }
+    /// `cards` as the views read them: the same requests and nonces.
+    private var shown = LockJoinCards()
+    var requests: [DaemonAPI.LockJoinRequest] { shown.requests }
     /// A read of the requests on its way: another waits for the next turn.
     private var rechecking = false
     /// Requests answered from here and not decided yet: their buttons wait.
@@ -222,7 +228,7 @@ final class LockState {
     /// when approving it by itself failed, or its reveal did not check (#5776).
     func open(at now: Date = Date()) -> [DaemonAPI.LockJoinRequest] {
         guard place == .member else { return [] }
-        return cards.open(at: now, client: client).filter {
+        return shown.open(at: now, client: client).filter {
             !Self.compared($0) || failures[$0.request] != nil || step($0) == .mismatch
         }
     }
@@ -250,7 +256,7 @@ final class LockState {
 
     func step(_ request: DaemonAPI.LockJoinRequest) -> Step {
         guard request.nonce != nil else { return .waiting }
-        guard request.answeredBy?.uppercased() == client?.uppercased(), let mine = cards.nonce(for: request.request) else { return .elsewhere }
+        guard request.answeredBy?.uppercased() == client?.uppercased(), let mine = shown.nonce(for: request.request) else { return .elsewhere }
         guard let reveal = request.reveal else { return .revealing }
         guard MachineLock.commitment(key: request.key, nonce: reveal) == request.commitment else { return .mismatch }
         return .compare(MachineLock.digits(key: request.key, clientNonce: reveal, signerNonce: mine))

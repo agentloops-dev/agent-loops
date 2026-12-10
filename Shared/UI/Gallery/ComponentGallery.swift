@@ -18,7 +18,7 @@ enum ComponentGallery {
     /// Every entry, in the order of `design/components.json`. The tests check that each
     /// component and state there has exactly one entry here.
     @MainActor static var entries: [GalleryEntry] {
-        buttons + compactButtons + rows + requestCards + containers + messages + states + controls + macOnly + transcript
+        buttons + compactButtons + requestCards + containers + messages + states + controls + macOnly + transcript
     }
 }
 
@@ -35,11 +35,20 @@ struct GalleryEntry: Identifiable {
     var notDrawn: String?
     /// False for a state the system draws: the gallery shows only why there is no picture.
     var hasView = true
-    let view: AnyView
-    /// The entry on the sharpened Paper look (`paper-sharpened`, epic #8718), drawn as a second
-    /// picture while the flag is on the Mac; nil for an entry the flag does not change. A state
-    /// the system draws today can have one: the sharpened look draws hover itself.
+    var view: AnyView
+    /// The entry on the sharpened Paper look (epic #8718), the only look the Mac draws (#8727);
+    /// nil for an entry that look does not change. The Remote draws `view` until the port epic.
+    /// A state the system draws on the Remote can have one: the sharpened look draws hover itself.
     var sharpened: GallerySharpened?
+
+    /// The sharpened picture on the Mac; nil on the Remote.
+    var macSharpened: GallerySharpened? { PaperSharpened.isOn ? sharpened : nil }
+
+    /// Whether this client draws a picture of the state.
+    var isDrawn: Bool { macSharpened != nil || notDrawn == nil }
+
+    /// The name of the picture this client draws, without the look and the extension.
+    var pictureName: String { macSharpened != nil ? sharpenedFileName : fileName }
 
     var id: String { "\(component)/\(state)" }
 
@@ -251,25 +260,9 @@ extension ComponentGallery {
             }
         }
         return button("Button", buttons, sharp: sharpButtons, sharpHeight: 88)
-            + button("Prominent button", { Button("Approve", action: nothing).buttonStyle(.paperProminent) },
+            + button("Primary button", { Button("Approve", action: nothing).buttonStyle(.paperProminent) },
                      sharp: sharpProminent, sharpHeight: 52)
             + button("Card button", cards, height: 88, sharp: cards, sharpHeight: 88)
-    }
-
-    @MainActor private static var rows: [GalleryEntry] {
-        let row = Text("Retry failed Stripe webhooks").frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Paper.Space.m).padding(.vertical, Paper.Space.s).paperRow()
-        let selection = Text("Fix the checkout total rounding")
-            .padding(.horizontal, 20).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        return [
-            GalleryEntry("Row", "normal") { row },
-            GalleryEntry("Row", "hover") { row.environment(\.paperInteraction, .hover) },
-            GalleryEntry("Selection row", "normal") { selection },
-            GalleryEntry.system("Selection row", "hover", "The system list draws the pointer's row."),
-            GalleryEntry("Selection row", "chosen") { selection.background { PaperSelectionRow() } },
-            GalleryEntry.system("Selection row", "focused", "The system list draws the focused row."),
-        ]
     }
 
     @MainActor private static var compactButtons: [GalleryEntry] {
@@ -311,9 +304,9 @@ extension ComponentGallery {
             GalleryEntry("Icon button", "disabled") { icons().disabled(true) }
                 .sharpened { sharpIcons().disabled(true) },
             GalleryEntry.system("Icon button", "focused", "The system draws focus."),
-            GalleryEntry("Inline link", "normal") { link() },
-            GalleryEntry("Inline link", "disabled") { link().disabled(true) },
-            GalleryEntry.system("Inline link", "focused", "The system draws focus."),
+            GalleryEntry("Link", "normal") { link() },
+            GalleryEntry("Link", "disabled") { link().disabled(true) },
+            GalleryEntry.system("Link", "focused", "The system draws focus."),
         ]
     }
 
@@ -342,15 +335,17 @@ extension ComponentGallery {
     }
 
     @MainActor private static var containers: [GalleryEntry] {
-        func sheet(busy: Bool) -> some View {
-            PaperSheet(title: "Declare a resource") {
+        func sheet(busy: Bool = false, note: PaperSheetNote? = nil, primary: String = "Declare") -> some View {
+            PaperSheet(title: "Declare a resource", note: note, busy: busy) {
                 Text("A resource is something only one agent may use at a time, such as a simulator or a port.")
                     .appText(.supporting).foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if busy { SheetNote(tone: .neutral, text: "Declaring…") }
             } actions: {
-                Button("Cancel", action: nothing)
-                Button("Declare", action: nothing).buttonStyle(.paperProminent).disabled(busy)
+                Button("Cancel", action: nothing).disabled(busy)
+                Button(primary, action: nothing).buttonStyle(.paperProminent)
+                    .paperBusy(busy, verb: "Declaring…")
+            } link: {
+                AskDecline("About resources", action: nothing)
             }
         }
         return [
@@ -364,7 +359,13 @@ extension ComponentGallery {
                 .paperForm()
             },
             GalleryEntry("Sheet", "open", width: 460, height: 150) { sheet(busy: false) },
-            GalleryEntry("Sheet", "busy", width: 460, height: 180) { sheet(busy: true) },
+            GalleryEntry("Sheet", "busy", width: 460, height: 150) { sheet(busy: true) },
+            GalleryEntry("Sheet", "failed", width: 460, height: 200) {
+                sheet(note: .failure("Could not declare simulator: the machine is offline."), primary: "Try Again")
+            },
+            GalleryEntry("Sheet", "warning", width: 460, height: 200) {
+                sheet(note: .warning("An agent holds simulator now. It keeps it until it is done."), primary: "Declare Anyway")
+            },
         ]
     }
 
@@ -393,7 +394,7 @@ extension ComponentGallery {
                 }
             },
         ]
-        // The banners on the sharpened look (#8724): the same views, drawn with the flag on.
+        // The banners on the sharpened look (#8724): the same views, which the Mac draws sharpened.
         entries = entries.map { entry in entry.sharpened { entry.view } }
         entries += tones.map { name, tone in
             GalleryEntry("Field note", name, height: 44) { FieldNote(tone: tone, text: "A name has letters, digits and - only.") }
@@ -480,7 +481,7 @@ extension ComponentGallery {
             }
             .paperForm()
         }
-        return paperRows + groupHeaders + [
+        return macButtons + paperRows + groupHeaders + popoverAndHelpTag + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
             preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
@@ -491,13 +492,76 @@ extension ComponentGallery {
                     notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
             preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
             preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
-        ] + settings
+        ] + settings + toolbar + chatLines + startIn
         #else
         return []
         #endif
     }
 
     #if os(macOS)
+    /// The destructive button and the menu and split buttons (#8720): today's look, and the
+    /// sharpened one.
+    @MainActor private static var macButtons: [GalleryEntry] {
+        func destructive() -> some View {
+            HStack(spacing: Paper.Space.s) {
+                Button("Cancel", action: nothing)
+                Button("Remove Machine", role: .destructive, action: nothing)
+            }
+            .buttonStyle(.paper)
+        }
+        func menu() -> some View {
+            Menu { Button("In an Hour", action: nothing) } label: { PaperMenuLabel("Later") }
+                .paperMenu()
+        }
+        func split() -> some View {
+            PaperSplitButton("Approve", menuLabel: "More Ways to Approve", action: nothing) {
+                Button("Approve for This Session", action: nothing)
+            }
+        }
+        return [
+            GalleryEntry("Destructive button", "normal", height: 52) { destructive() }
+                .sharpened(height: 52) { destructive() },
+            GalleryEntry("Destructive button", "disabled", height: 52) { destructive().disabled(true) }
+                .sharpened(height: 52) { destructive().disabled(true) },
+            GalleryEntry("Menu and split button", "menu", height: 52) { menu() }
+                .sharpened(height: 52) { menu() },
+            GalleryEntry("Menu and split button", "split", height: 52) { split() }
+                .sharpened(height: 52) { split() },
+        ]
+    }
+
+    /// The popover's content on paper and the help tag (#8724).
+    @MainActor private static var popoverAndHelpTag: [GalleryEntry] {
+        [
+            GalleryEntry("Popover", "open", width: 320, height: 130) {
+                PaperPopoverContent {
+                    Text("build-01").appText(.supporting).fontWeight(.semibold)
+                    Text("Online · 3 sessions · macOS 27").appText(.supporting).foregroundStyle(Paper.secondary)
+                    Button("Open Machine", action: nothing)
+                }
+                .background(Paper.raised)
+            },
+            GalleryEntry.system("Help tag", "normal", "The system draws a tool tip while the pointer rests on the control."),
+        ]
+    }
+
+    /// The window toolbar's icon buttons (#8866), on the Mac only.
+    @MainActor private static var toolbar: [GalleryEntry] {
+        func buttons(on: Bool) -> some View {
+            HStack(spacing: Paper.Space.xs) {
+                Button(action: nothing) { Label("Reload", icon: "arrow.clockwise") }
+                    .paperToolbarButton()
+                Button(action: nothing) { Label("Show Inspector", icon: "sidebar.right") }
+                    .paperToolbarButton(isOn: on)
+            }
+            .padding(.horizontal, Paper.Space.s)
+        }
+        return [
+            GalleryEntry("Toolbar", "normal", width: 200, height: 52) { buttons(on: false) },
+            GalleryEntry("Toolbar", "on", width: 200, height: 52) { buttons(on: true) },
+        ]
+    }
+
     /// The settings section and row (#8725), with each state of the switch.
     @MainActor private static var settings: [GalleryEntry] {
         func row(_ isOn: Bool, _ state: PaperSettingState = .ready) -> some View {
@@ -545,7 +609,7 @@ extension ComponentGallery {
 
     /// `PaperRow` (#8722) in each state of the approved row spec (#8583), at the sidebar's width.
     @MainActor private static var paperRows: [GalleryEntry] {
-        let name = "Paper row"
+        let name = "Row"
         func entry(_ state: String, height: CGFloat = 40, width: CGFloat = 300,
                    @ViewBuilder _ row: () -> some View) -> GalleryEntry {
             GalleryEntry(name, state, width: width, height: height) {
@@ -602,6 +666,10 @@ extension ComponentGallery {
             entry("folder missing") {
                 PaperRow("Clean up the docs site", availability: .folderMissing,
                          icon: "checkmark", tint: Paper.accent, time: "3 Dec")
+            },
+            entry("search match") {
+                PaperRow("Price cache for 5 minutes", icon: "checkmark", tint: Paper.accent, time: "Tue")
+                    .paperRowMatch("cache")
             },
             entry("reading size", height: 96, width: 480) {
                 PaperRow("Add Apple Pay to checkout", detail: "The card form now offers Apple Pay when the browser supports it, and the tests cover both paths.",
@@ -679,6 +747,87 @@ extension ComponentGallery {
             GalleryEntry("Notice or transcript row", "working", width: 480, height: 56) { TranscriptRow(item: run("in_progress", id: 2)) },
             GalleryEntry("Notice or transcript row", "failure", width: 480, height: 56) { TranscriptRow(item: run("failed", id: 3)) },
         ]
+    }
+
+    /// The chat's Lines on the approved design, behind `chat-sharpened` (#8743): Mac only until
+    /// the chat's port epic.
+    /// Start in (#8746): the folder pill and its list, for project `shop` with `web` on this Mac
+    /// and build-01, `api` on build-01 and `docs` on build-02, offline (#8586).
+    @MainActor private static var startIn: [GalleryEntry] {
+        let name = "Start in picker"
+        let build01 = MachineRef(rawValue: "build-01"), build02 = MachineRef(rawValue: "build-02")
+        let web = FolderKey(folder: URL(filePath: "/Users/me/code/shop/web"))
+        func row(_ key: FolderKey, _ machine: String, offline: Bool = false) -> StartIn.Row {
+            StartIn.Row(key: key, machine: machine, path: key.host == .mac ? "~/code/shop/web" : key.folder.path(percentEncoded: false),
+                        isOffline: offline)
+        }
+        let folders = [
+            StartIn.Folder(name: "web", rows: [row(web, "This Mac"),
+                                                row(FolderKey(host: build01, folder: URL(filePath: "/srv/shop/web")), "build-01")]),
+            StartIn.Folder(name: "api", rows: [row(FolderKey(host: build01, folder: URL(filePath: "/srv/shop/api")), "build-01")]),
+            StartIn.Folder(name: "docs", rows: [row(FolderKey(host: build02, folder: URL(filePath: "/srv/shop/docs")), "build-02",
+                                                    offline: true)]),
+        ]
+        func pill(_ title: String, hasMenu: Bool) -> some View {
+            StartInPillLabel(title: title, hasMenu: hasMenu).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        return [
+            GalleryEntry(name, "one place", width: 200, height: 40) { pill("web · This Mac", hasMenu: false) },
+            GalleryEntry(name, "pill", width: 200, height: 40) { pill("web · This Mac", hasMenu: true) },
+            GalleryEntry(name, "narrow", width: 200, height: 40) { pill("web", hasMenu: true) },
+            GalleryEntry(name, "open", width: StartInList.width + 20, height: 330) {
+                StartInList(folders: folders, current: web, project: "shop", choose: { _ in }, addFolder: nothing)
+                    .background(Paper.raised)
+            },
+        ]
+    }
+
+    @MainActor private static var chatLines: [GalleryEntry] {
+        func call(_ title: String, _ kind: String, _ status: String = "completed", output: JSONValue? = nil) -> ToolCall {
+            ToolCall(toolCallID: title, title: title, kind: kind, status: status, rawOutput: output)
+        }
+        let running: TranscriptItem = .toolRun(id: GalleryPictures.id(4), calls: [
+            call("Read Package.swift", "read"), call("Read Sources/Retry.swift", "read"),
+            call("Search for backoff", "search"), call("Run swift test", "execute", "in_progress"),
+        ])
+        let failed: TranscriptItem = .toolRun(id: GalleryPictures.id(5), calls: [
+            call("Read Sources/Retry.swift", "read"),
+            call("Run swift test", "execute", "failed", output: .object(["exit_code": .int(1)])),
+        ])
+        let output = (1...22).map { "Test Case 'RetryTests.test\($0)' passed (0.00\($0) seconds)." }.joined(separator: "\n")
+        let diff = ToolCallContent.Diff(path: "Sources/Webhooks/Retry.swift",
+                                        oldText: "let attempts = 3\nlet delay = 1.0\nfunc send() {}\n",
+                                        newText: "let attempts = 5\nlet delay = 1.0\nlet factor = 2.0\nfunc send() {}\n")
+        let plan = Plan(entries: [
+            PlanEntry(content: "Read the webhook code", status: .completed),
+            PlanEntry(content: "Add the backoff", status: .completed),
+            PlanEntry(content: "Run the tests", status: .inProgress),
+            PlanEntry(content: "Write the release note"),
+        ])
+        return [
+            GalleryEntry("Chat line", "tool run", width: 480, height: 40) {
+                TranscriptRow(item: running)
+            },
+            GalleryEntry("Chat line", "failed call", width: 480, height: 90) {
+                TranscriptRow(item: failed)
+            },
+            GalleryEntry("Chat line", "result well", width: 480, height: 320) {
+                ResultWell(label: ChatLines.outputLabel(exitCode: 0), text: output)
+            },
+            GalleryEntry("Chat line", "diff", width: 480, height: 170) {
+                ChatDiff(diff: diff)
+            },
+            GalleryEntry("Chat line", "plan", width: 480, height: 140) {
+                VStack(alignment: .leading, spacing: 6) {
+                    RecordLine(head: "Plan", detail: ChatLines.planDone(plan))
+                    PlanSteps(plan: plan)
+                }
+            },
+        ].map { entry in
+            var sharpened = entry
+            sharpened.view = AnyView(entry.view.environment(\.chatSharpened, true))
+            return sharpened
+        }
     }
 }
 

@@ -33,6 +33,9 @@ struct AllowanceAccountAction: Identifiable {
 struct ChatActions {
     var open: @MainActor (ToolCallLocation) -> Void = { _ in }
     var terminalOutput: @MainActor (String) -> String = { _ in "" }
+    /// The inspector's Terminal pane, for a result well's Open in Terminal (#8743). Nil where
+    /// there is none: a session's own window, the Remote.
+    var openTerminal: (@MainActor () -> Void)? = nil
     var unqueue: @MainActor (QueuedPrompt, UUID) async -> Void = { _, _ in }
     /// New words for the person's queued prompt, in its place (#1552). When it was sent
     /// first, the app puts the words in the prompt bar and says so.
@@ -102,6 +105,10 @@ struct ChatActions {
     /// Prompts sent here and not yet in the transcript (#4814), by the agent's id: drawn
     /// as the person's bubble at once, until the host's own entry lands.
     var sending: @MainActor (UUID) -> [AgentsModel.SendingPrompt] = { _ in [] }
+    /// A prompt that was not sent (#8742): Try Again sends its words again; Edit takes it out
+    /// of the chat and puts its words in the prompt bar. By the agent's id.
+    var retrySending: @MainActor (AgentsModel.SendingPrompt, UUID) async -> Void = { _, _ in }
+    var editSending: @MainActor (AgentsModel.SendingPrompt, UUID) -> Void = { _, _ in }
     /// A host's name, for the line under a kept prompt.
     var hostName: @MainActor (MachineRef) -> String = { $0.rawValue }
     /// A file shown with `show_file`, opened again from its card in the chat (#836): the

@@ -177,7 +177,7 @@ func (d *Daemon) usePasskey(agent wire.UUID, args map[string]json.RawMessage) (s
 	if len(kept) > 0 {
 		d.secretRead(agent, name, wire.SecretOperationUseFill, site)
 		return fmt.Sprintf("This session's tabs have a software passkey for %s now: %s, with %s, put back. "+
-			"Use the site's passkey sign-in; the passkey says yes at once.", site, name, plural(len(kept), "passkey", "passkeys")), false
+			"Use the site's passkey sign-in; the passkey says yes at once.", site, name, passkeyCount(len(kept))), false
 	}
 	return fmt.Sprintf("This session's tabs have a software passkey for %s now, with no passkey on it yet. "+
 		"Add one on the site (Add a passkey, Set up a passkey): it is saved as %s, and the site's passkey sign-in works after that.", site, name), false
@@ -334,4 +334,11 @@ func (d *Daemon) putPasskey(owner wire.UUID, t *browser.Tabs, p *sessionPasskey,
 	if err := t.Passkey(tab, kept, d.passkeySaver(owner, p)); err != nil {
 		log.Printf("browser: couldn't give a tab its session's passkey: %v", err)
 	}
+}
+
+func passkeyCount(n int) string {
+	if n == 1 {
+		return "1 passkey"
+	}
+	return fmt.Sprintf("%d passkeys", n)
 }

@@ -141,7 +141,7 @@ struct BringingBackRow: View {
                 }
                 Spacer(minLength: 4)
                 if bringBack.state.problem != nil, bringBack.request != nil {
-                    Button("Retry") { Task { await model.retryBringBack(bringBack) } }
+                    Button("Try Again") { Task { await model.retryBringBack(bringBack) } }
                         .buttonStyle(.paper)
                         .appText(.fine)
                 }

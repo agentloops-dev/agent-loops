@@ -28,6 +28,11 @@ type Daemon struct {
 	// reads (#7079).
 	docsFileSearched func(path string)
 
+	// folderToldProject is the project each folder/changed last named, by the folder's URL
+	// (tellFolderChanged, #8956): a folder that moves to another project is told to every
+	// connection once, so the windows of the project it left hear it.
+	folderToldProject sync.Map
+
 	// assessMu guards the files of the assessments (assessmentFiles).
 	assessMu sync.Mutex
 
@@ -477,13 +482,64 @@ func (d *Daemon) clientsToTell() []*Client {
 
 // Broadcast sends a notification to every client.
 func Broadcast[P any](d *Daemon, n wire.Notification[P], params P) {
+	broadcastTo(d, d.clientsToTell(), n, params)
+}
+
+// BroadcastIn sends a project-scoped notification (#8956, the spike's group 5): only to
+// the clients that watch the project (presence/report.projects) and to those that name no
+// projects (an old client), which get everything, as before. A project of "" (a folder in
+// no project, a record already gone) goes to every client.
+func BroadcastIn[P any](d *Daemon, project string, n wire.Notification[P], params P) {
+	broadcastTo(d, d.clientsWatching(project), n, params)
+}
+
+// clientsWatching is clientsToTell less the clients whose presence/report names projects
+// and not this one.
+func (d *Daemon) clientsWatching(project string) []*Client {
+	cs := d.clientsToTell()
+	if project == "" {
+		return cs
+	}
+	watches := d.watchersOf(project)
+	out := cs[:0]
+	for _, c := range cs {
+		if watches(c.ID) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// watchersOf says, for a client, whether it watches the project: it names it, or names
+// no projects. It reads the presences once, so a caller asks it for each client.
+func (d *Daemon) watchersOf(project string) func(client int64) bool {
+	if project == "" {
+		return func(int64) bool { return true }
+	}
+	d.attentionMu.Lock()
+	var others map[int64]bool // the clients that name projects, and not this one
+	for c, p := range d.presences {
+		if p.projects != nil && !p.projects[project] {
+			if others == nil {
+				others = map[int64]bool{}
+			}
+			others[c] = true
+		}
+	}
+	d.attentionMu.Unlock()
+	return func(c int64) bool { return !others[c] }
+}
+
+func broadcastTo[P any](d *Daemon, cs []*Client, n wire.Notification[P], params P) {
+	if len(cs) == 0 {
+		return
+	}
 	p, err := json.Marshal(params)
 	if err != nil {
 		log.Printf("encode %s: %v", n.Name, err)
 		return
 	}
 	b, _ := json.Marshal(message{JSONRPC: "2.0", Method: n.Name, Params: p})
-	cs := d.clientsToTell()
 	// Those on a control-plane uplink: one frame per uplink, naming who hears it (#167).
 	routed := map[*controllink.Uplink][]fanned{}
 	for _, c := range cs {

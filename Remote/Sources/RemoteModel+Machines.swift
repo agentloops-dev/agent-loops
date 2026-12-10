@@ -28,7 +28,8 @@ extension RemoteModel {
 
     /// Whether the machine answers calls now, as its row last said.
     func machineOffline(_ host: MachineRef) -> Bool {
-        machineRow(host).map { !$0.answers } ?? false
+        guard let row = machineRow(host) else { return host == .mac && isStale }
+        return !machineRowsLive || !row.answers || (host == .mac && isStale)
     }
 
     func receivedDisk(_ state: DiskState?, from host: MachineRef) {
@@ -424,6 +425,7 @@ extension RemoteModel {
                     note("hosts: the control plane's watch closed")
                     if self?.controlPlane === control {
                         self?.controlPlane = nil
+                        self?.machineRowsLive = false
                         self?.people.went()
                         self?.signIn.went()
                         self?.lock.went()
@@ -454,6 +456,7 @@ extension RemoteModel {
         hostWatch?.cancel()
         hostWatch = nil
         controlPlane = nil
+        machineRowsLive = false
         people.went()
         signIn.went()
         lock.went()
@@ -469,7 +472,8 @@ extension RemoteModel {
     /// one asked earlier; `hostNotes` keeps this note's state when it is.
     func heardHostChange(_ params: JSONValue?) {
         guard let note = HostChange.read(params) else { return }
-        hostNotes.heard(host: note.host, state: note.state)
+        // An older note than the row's (#9035) changes nothing.
+        guard hostNotes.heard(note) else { return }
         guard note.state != "removed", let index = controlHosts.firstIndex(where: { $0.id == note.host }) else { return }
         controlHosts[index] = HostChange.apply(note, to: controlHosts[index])
     }
@@ -483,6 +487,7 @@ extension RemoteModel {
         let listed = hostNotes.merge(listed: fetched, current: controlHosts, asked: asked)
         controlHosts = listed
         controlHome = status.homeHost
+        machineRowsLive = true
         controlStatus = status
         let onHomeMac = ControlPlaneReach.onHomeMac(status, hosts: listed)
         // store-bounds: not a store: one fixed key, a switch
@@ -496,6 +501,8 @@ extension RemoteModel {
             let other = otherHosts[host.id] ?? DaemonClient(link: LockedLink(link.link(for: host.id), host: host.id) { await lock.channelSigner() },
                                                          machine: host.id)
             otherHosts[host.id] = other
+            // The shown project's ID on its project-scoped calls too (#8961).
+            await other.setProject(sentProject, projectOf: projectOfCall)
             if await other.isConnected { continue }
             reachableHosts.remove(host.id)
             guard (try? await other.connect(startIfNeeded: false, timeout: .seconds(5))) != nil else { continue }

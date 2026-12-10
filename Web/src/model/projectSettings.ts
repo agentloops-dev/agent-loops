@@ -64,8 +64,6 @@ export const helperDefaults = { notArchived: 5, agentsMayArchive: true, archiveW
 /** DiskThresholds' defaults: each line a percent of the disk, so one setting fits a laptop and a server. */
 export const diskDefaults = { lowPercent: 10, criticalPercent: 1, lowChoices: [5, 10, 20, 30, 50], criticalChoices: [1, 2, 5, 10] } as const;
 
-export const sessionLimitNote = "The total counts sessions until they are archived. At the limit, agents and automation cannot start a session. You can still start one.";
-
 export function sessionLimit(summary: FolderSummary): number | undefined {
   if (summary.projectLimits) return summary.projectLimits.total;
   if (summary.effectiveHelperTotal !== undefined) return summary.effectiveHelperTotal;

@@ -121,6 +121,12 @@ final class PeopleState {
         capped.removeAll { $0.user == reached.user }
     }
 
+    /// Undo after Dismiss (#8951): the notice back, while it is still true.
+    func restoreCap(_ reached: DaemonAPI.CapReached) {
+        capped = CapNotices.adding(reached, to: capped)
+        keepCapsTrue()
+    }
+
     /// The link requests this person decides, and for an admin who to send them on to.
     private func loadLinks(_ control: DaemonClient) async {
         // A control plane before links does not know the method: no cards.

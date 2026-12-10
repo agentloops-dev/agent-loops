@@ -115,7 +115,7 @@ struct RuntimeInstallRow: View {
             HStack {
                 pageButton
                 if status.runtime.install != nil {
-                    Button("Retry") { install() }
+                    Button("Try Again") { install() }
                         .help("Try installing \(status.runtime.name) again")
                 }
             }

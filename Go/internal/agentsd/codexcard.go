@@ -175,7 +175,7 @@ func (d *Daemon) raiseSignInCard(agent wire.UUID, runtimeID string) {
 		d.record(agent, wire.TranscriptEntryKind{ElicitationAsked: &wire.TranscriptEntryKindElicitationAsked{Value: req}})
 		opened := d.keepFormRequest(r)
 		d.requestOpened(opened)
-		Broadcast(d, wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: agent, RequestID: req.ID, Request: &req})
+		BroadcastIn(d, d.projectOfAgent(agent), wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: agent, RequestID: req.ID, Request: &req})
 		d.raiseAgentEvent("agent.asked_form", agent, "is asking for "+runtimeByID(runtimeID).Name+" to be signed in on this server.", nil)
 	})
 }

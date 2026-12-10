@@ -368,7 +368,7 @@ func (d *Daemon) sessionSecretList() wire.SessionSecrets {
 
 // Only the person's own clients reach these (Role.Allows): an agent's connection has none.
 func (d *Daemon) registerSessionSecrets() {
-	On(d, wire.CallSecretsSessionList, func(_ context.Context, _ *Client, _ wire.Empty) (wire.SessionSecrets, error) {
+	On(d, wire.CallSecretsSessionList, func(_ context.Context, _ *Client, _ wire.ProjectScope) (wire.SessionSecrets, error) {
 		return d.sessionSecretList(), nil
 	})
 	On(d, wire.CallSecretsSessionSet, func(_ context.Context, _ *Client, in wire.SessionSecretSetRequest) (wire.SessionSecrets, error) {

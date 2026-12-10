@@ -63,13 +63,13 @@ struct MachineScriptWordsTests {
     @Test func aMakeAsksForANewOrChangedScriptOnly() {
         let new = DaemonAPI.SetupScript(name: "root", present: true, text: "apt-get install -y gh\n", hash: "bb", size: 22, changed: true)
         #expect(new.needsApprovalForMade)
-        #expect(MachineScriptWords.reviewTitle([new]) == "Approve root.sh?")
+        #expect(MachineScriptWords.reviewTitle([new]) == "Approve root.sh")
         #expect(MachineScriptWords.reviewLine(new, sender: "studio").contains("new · runs as root on each new machine"))
         var changed = new
         changed.approvedText = "apt-get install -y jq\n"
-        #expect(MachineScriptWords.reviewTitle([changed]) == "root.sh changed since you approved it")
+        #expect(MachineScriptWords.reviewTitle([changed]) == "Approve the changed root.sh")
         #expect(MachineScriptWords.reviewLine(changed, sender: "studio").contains("+1 −1"))
-        #expect(MachineScriptWords.reviewTitle([changed, script]) == "Approve your scripts?")
+        #expect(MachineScriptWords.reviewTitle([changed, script]) == "Approve your scripts")
         var same = changed
         same.changed = false
         same.approvals = [approval("m:h-2")]

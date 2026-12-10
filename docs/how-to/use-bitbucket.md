@@ -244,8 +244,7 @@ the members of the workspace instead.
 - **Lineage links Bitbucket's issues and pull requests (#3879).** A session's `#12` label in
   a folder on bitbucket.org works on issue 12, and its `P#12` label on pull request 12:
   Bitbucket numbers them apart. A pull request's events link it to the sessions on its
-  branch and to the issues its description closes, and a failed Pipelines run builds it. A
-  page's Lineage tab, and an issue's Lineage line, show them.
+  branch and to the issues its description closes, and a failed Pipelines run builds it.
 - **Lineage asks Bitbucket** with the Bitbucket connection, about the repositories of the
   folders on it: an issue's and a pull request's title and state (a declined pull request is
   closed), a version tag's pull requests (from `(pull request #12)` at the end of a merge or

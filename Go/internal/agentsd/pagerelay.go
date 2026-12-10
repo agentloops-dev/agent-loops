@@ -98,6 +98,10 @@ func (d *Daemon) carryPage(ctx context.Context, page *websocket.Conn, private []
 	d.goJob("page down", func() {
 		defer func() { done <- struct{}{} }()
 		carryPageDown(ctx, up, local, &proved, toPage)
+		// The control plane's side ended after it sent its last line. Drain what
+		// is queued to the page so a reply is not lost when the socket closes
+		// (#9065): spend() sends the reply and then closes the connection.
+		out.Drain()
 	})
 	select {
 	case <-done:
@@ -165,16 +169,19 @@ func carryPageDown(ctx context.Context, up *controllink.Lines, local *pageChanne
 // stays full for sockQueueWait, or a write to it takes longer than pageWriteTimeout, and
 // it is let go. It connects again and catches up.
 type pageOut struct {
-	page *websocket.Conn
-	out  chan string
-	done chan struct{}
-	once sync.Once
+	page  *websocket.Conn
+	out   chan string
+	done  chan struct{} // stop: no more writes
+	drain chan struct{} // drain queued lines, then exit
+	idle  chan struct{} // writeAll exited
+	once  sync.Once
+	onceD sync.Once
 }
 
 const pageWriteTimeout = 30 * time.Second
 
 func newPageOut(ctx context.Context, page *websocket.Conn) *pageOut {
-	o := &pageOut{page: page, out: make(chan string, sockQueue), done: make(chan struct{})}
+	o := &pageOut{page: page, out: make(chan string, sockQueue), done: make(chan struct{}), drain: make(chan struct{}), idle: make(chan struct{})}
 	safe.Go("page write", func() { o.writeAll(ctx) })
 	return o
 }
@@ -184,12 +191,16 @@ func (o *pageOut) Write(line string) error {
 	select {
 	case <-o.done:
 		return errSocketGone
+	case <-o.drain:
+		return errSocketGone
 	default:
 	}
 	select {
 	case o.out <- line:
 		return nil
 	case <-o.done:
+		return errSocketGone
+	case <-o.drain:
 		return errSocketGone
 	default:
 	}
@@ -201,6 +212,8 @@ func (o *pageOut) Write(line string) error {
 		return nil
 	case <-o.done:
 		return errSocketGone
+	case <-o.drain:
+		return errSocketGone
 	case <-wait.C:
 		log.Printf("page: a page read none of the last %d lines in %s; let go", sockQueue, sockQueueWait)
 		o.Close()
@@ -210,29 +223,64 @@ func (o *pageOut) Write(line string) error {
 
 // writeAll writes what is queued, a line at a time, until the page goes.
 func (o *pageOut) writeAll(ctx context.Context) {
+	defer close(o.idle)
 	for {
+		// Prefer a queued line, so a drain writes everything that was queued.
+		select {
+		case line := <-o.out:
+			if !o.writeOne(ctx, line) {
+				return
+			}
+			continue
+		default:
+		}
 		select {
 		case <-o.done:
 			return
 		case <-ctx.Done():
-			o.Close()
+			_ = o.page.CloseNow()
 			return
 		case line := <-o.out:
-			wctx, cancel := context.WithTimeout(ctx, pageWriteTimeout)
-			err := o.page.Write(wctx, websocket.MessageText, []byte(line))
-			cancel()
-			if err != nil {
-				if wctx.Err() == context.DeadlineExceeded {
-					log.Printf("page: a page took over %s to take a write; let go", pageWriteTimeout)
-				}
-				o.Close()
+			if !o.writeOne(ctx, line) {
 				return
+			}
+		case <-o.drain:
+			for {
+				select {
+				case line := <-o.out:
+					if !o.writeOne(ctx, line) {
+						return
+					}
+				default:
+					return
+				}
 			}
 		}
 	}
 }
 
-// Close lets the page go: its socket is closed, so its reader ends too.
+func (o *pageOut) writeOne(ctx context.Context, line string) bool {
+	wctx, cancel := context.WithTimeout(ctx, pageWriteTimeout)
+	err := o.page.Write(wctx, websocket.MessageText, []byte(line))
+	cancel()
+	if err == nil {
+		return true
+	}
+	if wctx.Err() == context.DeadlineExceeded {
+		log.Printf("page: a page took over %s to take a write; let go", pageWriteTimeout)
+	}
+	_ = o.page.CloseNow()
+	return false
+}
+
+// Drain writes every line queued before it was called, then stops. It is safe
+// when the writer has already stopped: the write's own timeout bounds it.
+func (o *pageOut) Drain() {
+	o.onceD.Do(func() { close(o.drain) })
+	<-o.idle
+}
+
+// Close lets the page go now: queued lines may be dropped.
 func (o *pageOut) Close() {
 	o.once.Do(func() {
 		close(o.done)

@@ -504,6 +504,166 @@ func TestRetrySelectedSetupStep(t *testing.T) {
 	}
 }
 
+// #9083: a retry of sign-in asked while the installer waits for the person is still queued when
+// that wait fails, and the host runs it at a new attempt. A failure of the attempt that the
+// retry started ends it.
+func TestRetryOfSignInWhileItWaitsRunsAfterTheWaitFails(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	id := wire.MachineSetupStepIDSignIn
+	st := newStoredSetup(now)
+	runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+	say := func(state wire.MachineSetupState, attempt int64) {
+		t.Helper()
+		_, _, err := st.report(wire.MachineSetupReport{Step: id, State: state, Attempt: &attempt}, now)
+		must(t, err)
+	}
+	say(wire.MachineSetupStateRunning, 1)
+	say(wire.MachineSetupStateNeedsYou, 1)
+	if !st.retry(id) || deref(st.retryNext()) != id {
+		t.Fatalf("the retry was not queued: %+v", st.step(id))
+	}
+
+	say(wire.MachineSetupStateFailed, 1) // the person did not come in 24 h
+	if step := st.step(id); step.State != wire.MachineSetupStateFailed || !step.Retry || deref(st.retryNext()) != id {
+		t.Fatalf("the failed wait dropped the retry: %+v", step)
+	}
+
+	say(wire.MachineSetupStateRunning, 2) // the host takes the queued retry
+	say(wire.MachineSetupStateFailed, 2)
+	if step := st.step(id); step.State != wire.MachineSetupStateFailed || step.Retry || step.RetryKept || st.retryNext() != nil {
+		t.Fatalf("the retry's own failure did not end it: %+v", step)
+	}
+}
+
+// #9077: a retried step resumes from the host's backoff without another Retry request.
+func TestRetriedSetupStepEndsAfterBackoff(t *testing.T) {
+	t.Parallel()
+	for _, end := range []wire.MachineSetupState{wire.MachineSetupStateDone, wire.MachineSetupStateFailed} {
+		t.Run(string(end), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			st := newStoredSetup(now)
+			id := wire.MachineSetupStepIDRuntimes
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			report := func(state wire.MachineSetupState, attempt int64, due *wire.Date) {
+				t.Helper()
+				_, _, err := st.report(wire.MachineSetupReport{
+					Step: id, State: state, Attempt: &attempt, NextAttemptAt: due,
+				}, now)
+				must(t, err)
+			}
+			report(wire.MachineSetupStateRunning, 1, nil)
+			report(wire.MachineSetupStateFailed, 1, nil)
+			if !st.retry() || deref(st.retryNext()) != id {
+				t.Fatal("Try Again did not queue runtimes")
+			}
+			report(wire.MachineSetupStateRunning, 2, nil)
+			due := wire.DateOf(now.Add(time.Minute))
+			report(wire.MachineSetupStateWaiting, 2, &due)
+			report(wire.MachineSetupStateFailed, 1, nil)
+			if step := st.step(id); step.State != wire.MachineSetupStateWaiting || step.NextAttemptAt == nil || deref(st.retryNext()) == id {
+				t.Fatalf("expected runtimes to wait for its retry time: %+v", step)
+			}
+
+			now = due.Time()
+			if end == wire.MachineSetupStateDone {
+				report(wire.MachineSetupStateRunning, 2, nil)
+				if step := st.step(id); step.State != wire.MachineSetupStateRunning || step.NextAttemptAt != nil {
+					t.Errorf("runtimes did not resume after backoff: %+v", step)
+				}
+			}
+			report(end, 2, nil)
+			if step := st.step(id); step.State != end || step.Attempt != 2 || step.Retry || step.NextAttemptAt != nil {
+				t.Fatalf("runtimes did not end as %s: %+v", end, step)
+			}
+		})
+	}
+}
+
+// #9006: a retry of the sign-in step while the installer waits for the person keeps the step
+// as it is, so the clients go on showing the sign-in cards, and the wait's next words are taken.
+// A host whose installer stopped takes the queued retry and runs the step with a new attempt.
+func TestRetryOfSignInWhileItWaitsKeepsTheCards(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	id := wire.MachineSetupStepIDSignIn
+	for _, state := range []wire.MachineSetupState{wire.MachineSetupStateRunning, wire.MachineSetupStateNeedsYou} {
+		t.Run(string(state), func(t *testing.T) {
+			t.Parallel()
+			st := newStoredSetup(now)
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			say := func(state wire.MachineSetupState, detail string, attempt int64) error {
+				_, _, err := st.report(wire.MachineSetupReport{Step: id, State: state, Detail: &detail, Attempt: &attempt}, now)
+				return err
+			}
+			must(t, say(wire.MachineSetupStateRunning, "Looking for keys in Secrets: Claude", 1))
+			must(t, say(state, "Waiting for you: Claude", 1))
+
+			if !st.retry(id) || deref(st.retryNext()) != id {
+				t.Fatalf("the retry was not queued: %+v", st.step(id))
+			}
+			rows := st.wire(now, nil).Steps
+			row := rows[slices.IndexFunc(rows, func(r wire.MachineSetupStep) bool { return r.ID == id })]
+			if row.State != state || deref(row.Detail) != "Waiting for you: Claude" || deref(row.RetryQueued) {
+				t.Fatalf("the retry changed what the clients show: %+v", row)
+			}
+
+			// The wait goes on in the installer, at its own attempt.
+			must(t, say(wire.MachineSetupStateNeedsYou, "Waiting for you: Claude, Codex", 1))
+			if step := st.step(id); step.State != wire.MachineSetupStateNeedsYou || step.Detail != "Waiting for you: Claude, Codex" {
+				t.Fatalf("the wait's report was refused: %+v", step)
+			}
+
+			// An installer that stopped: the host runs the step again, as RetryStep does.
+			must(t, say(wire.MachineSetupStateRunning, "Trying again", 2))
+			must(t, say(wire.MachineSetupStateDone, "Claude signed in", 2))
+			if step := st.step(id); step.State != wire.MachineSetupStateDone || step.Retry || deref(st.retryNext()) == id {
+				t.Fatalf("the retry did not end: %+v", step)
+			}
+		})
+	}
+}
+
+func TestEarlierRetryKeepsSignInCardsAndRunsInOrder(t *testing.T) {
+	t.Parallel()
+	for _, earlier := range []wire.MachineSetupStepID{wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects} {
+		t.Run(string(earlier), func(t *testing.T) {
+			t.Parallel()
+			now := time.Now()
+			st := newStoredSetup(now)
+			id := wire.MachineSetupStepIDSignIn
+			runSteps(t, st, now, setupSteps[:slices.Index(setupSteps, id)]...)
+			say := func(step wire.MachineSetupStepID, state wire.MachineSetupState, detail string, attempt int64) {
+				t.Helper()
+				_, _, err := st.report(wire.MachineSetupReport{Step: step, State: state, Detail: &detail, Attempt: &attempt}, now)
+				must(t, err)
+			}
+			say(id, wire.MachineSetupStateRunning, "Looking for keys in Secrets: Claude", 1)
+			say(id, wire.MachineSetupStateNeedsYou, "Waiting for you: Claude", 1)
+			if !st.retry(earlier) || deref(st.retryNext()) != earlier {
+				t.Fatalf("expected %s to run first, got %v", earlier, st.retryNext())
+			}
+			say(id, wire.MachineSetupStateDone, "Old sign-in ended", 1)
+			for _, row := range st.wire(now, nil).Steps {
+				if row.ID == id && (row.State != wire.MachineSetupStateNeedsYou || deref(row.Detail) != "Waiting for you: Claude") {
+					t.Fatalf("sign-in cards disappeared during the earlier retry: %+v", row)
+				}
+			}
+			say(earlier, wire.MachineSetupStateRunning, "Trying again", 2)
+			say(earlier, wire.MachineSetupStateDone, "Finished", 2)
+			if deref(st.retryNext()) != id {
+				t.Fatalf("expected sign-in after %s, got %v", earlier, st.retryNext())
+			}
+			say(id, wire.MachineSetupStateRunning, "Looking for keys in Secrets: Codex", 2)
+			say(id, wire.MachineSetupStateNeedsYou, "Waiting for you: Codex", 2)
+			if step := st.step(id); step.Attempt != 2 || step.State != wire.MachineSetupStateNeedsYou || step.Detail != "Waiting for you: Codex" {
+				t.Fatalf("the new sign-in did not ask: %+v", step)
+			}
+		})
+	}
+}
+
 func TestRetrySetupRequestKeepsOfflineWork(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -597,5 +757,155 @@ func TestAPartialRuntimesStepWarnsAndASelectedRetryClearsIt(t *testing.T) {
 	}
 	if st.step(wire.MachineSetupStepIDRuntimes).Warning {
 		t.Fatal("a retry that installed every runtime kept the warning")
+	}
+}
+
+// #9034 (tla/MachineStartup.tla, MachineStartupStuck.cfg): a running step that says nothing for
+// stuckPatience while its machine is online is stuck, since its last report. Both of the model's
+// counterexamples end stuck: an installer that hangs (MachineStartupBugSilent) and a restart that
+// does not resume (MachineStartupBugSilentRestart). It is not an end: a progress line or a late
+// report moves the step on, and a stopped machine is not stuck (machine.stopped says it).
+func TestASilentStepIsStuckUntilItSaysSomething(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	st := newStoredSetup(t0)
+	runSteps(t, st, t0, setupSteps[:4]...)
+	id := wire.MachineSetupStepIDRuntimes
+	must2 := func(r wire.MachineSetupReport, at time.Time) {
+		t.Helper()
+		if _, _, err := st.report(r, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must2(rep(id, wire.MachineSetupStateRunning), t0)
+	up := t0.Add(-time.Hour)
+	stuck := func(at time.Time, known, online bool, up time.Time) *time.Time {
+		t.Helper()
+		out := st.wire(at, nil)
+		st.markStuck(out, at, known, online, up)
+		row := out.Steps[st.index(id)]
+		since := st.step(id).stuckSince(at, known, online, up)
+		if (row.StuckSince == nil) != (since == nil) || since != nil && row.StuckSince.Time() != *since {
+			t.Fatalf("the wire says %v, the step %v", row.StuckSince, since)
+		}
+		return since
+	}
+
+	// The installer hangs.
+	if since := stuck(t0.Add(29*time.Minute), true, true, up); since != nil {
+		t.Fatalf("stuck before its patience: %v", since)
+	}
+	if since := stuck(t0.Add(31*time.Minute), true, true, up); since == nil || !since.Equal(t0) {
+		t.Fatalf("a silent step is not stuck since its last report: %v", since)
+	}
+	// Another replica that does not hold the host counts from the last report alone.
+	if since := stuck(t0.Add(31*time.Minute), false, false, time.Time{}); since == nil {
+		t.Fatal("a replica with no state for the host does not see the silence")
+	}
+	// A stopped machine is not stuck.
+	if since := stuck(t0.Add(2*time.Hour), true, false, t0.Add(time.Minute)); since != nil {
+		t.Fatalf("a stopped machine is stuck: %v", since)
+	}
+	// A restart that does not resume: stuck a patience after the machine came back.
+	back := t0.Add(40 * time.Minute)
+	if since := stuck(back.Add(29*time.Minute), true, true, back); since != nil {
+		t.Fatalf("stuck before a patience after the restart: %v", since)
+	}
+	if since := stuck(back.Add(31*time.Minute), true, true, back); since == nil || !since.Equal(t0) {
+		t.Fatalf("a restart that does not resume is not stuck: %v", since)
+	}
+	if st.stuckStep(back.Add(31*time.Minute), true, true, back) != st.step(id) {
+		t.Fatal("Try Again finds no stuck step")
+	}
+
+	// A progress line is word from the host: the silence starts again from it.
+	line := "Installing Claude"
+	heard := t0.Add(80 * time.Minute)
+	must2(wire.MachineSetupReport{Step: id, State: wire.MachineSetupStateRunning, Detail: &line}, heard)
+	if since := stuck(heard.Add(10*time.Minute), true, true, up); since != nil {
+		t.Fatalf("still stuck after a progress line: %v", since)
+	}
+	if since := stuck(heard.Add(31*time.Minute), true, true, up); since == nil || !since.Equal(heard) {
+		t.Fatalf("a new silence is not stuck since the progress line: %v", since)
+	}
+	// A late report moves the set-up on: done, not failed.
+	must2(rep(id, wire.MachineSetupStateDone), heard.Add(40*time.Minute))
+	if since := stuck(heard.Add(2*time.Hour), true, true, up); since != nil || st.failed() {
+		t.Fatalf("a step done after it was stuck: %v, failed %v", since, st.failed())
+	}
+
+	// Create, join and sign-in have their own waits: never stuck.
+	for _, other := range []wire.MachineSetupStepID{wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin, wire.MachineSetupStepIDSignIn} {
+		step := storedSetupStep{ID: other, State: wire.MachineSetupStateRunning, Started: &t0}
+		if since := step.stuckSince(t0.Add(time.Hour), true, true, up); since != nil {
+			t.Fatalf("%s is stuck: %v", other, since)
+		}
+	}
+}
+
+// #9034: machines/list says a stuck step and since when, and Try Again with no step runs the
+// stuck step again, as it runs a failed one.
+func TestTryAgainRunsAStuckStep(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	machine := p.host("MACHINE-1")
+	_, window := p.client("Window")
+	ctx := t.Context()
+	host := machine.member.Host
+	id := wire.MachineSetupStepIDRuntimes
+	for _, earlier := range setupSteps[:slices.Index(setupSteps, id)] {
+		must(t, p.s.setupStep(ctx, host, rep(earlier, wire.MachineSetupStateDone)))
+	}
+	must(t, p.s.setupStep(ctx, host, rep(id, wire.MachineSetupStateRunning)))
+	readStep := func() wire.MachineSetupStep {
+		t.Helper()
+		var rows []wire.ControlMachine
+		must(t, json.Unmarshal(call(t, window, "", "machines/list", wire.Empty{}), &rows))
+		for _, row := range rows {
+			if string(row.ID) == host && row.Setup != nil {
+				for _, step := range row.Setup.Steps {
+					if step.ID == id {
+						return step
+					}
+				}
+			}
+		}
+		t.Fatal("machine list has no runtimes step")
+		return wire.MachineSetupStep{}
+	}
+	if step := readStep(); step.StuckSince != nil {
+		t.Fatalf("a step that just began is stuck: %+v", step)
+	}
+	// Nothing has failed or is stuck yet: Try Again is refused.
+	if err := p.s.retrySetup(ctx, host); err == nil {
+		t.Fatal("Try Again ran with no failed or stuck step")
+	}
+
+	// An hour of silence while the machine has been online.
+	hourAgo := time.Now().Add(-time.Hour)
+	_, err := p.s.changeMachineSetup(ctx, host, false, func(st *storedSetup) error {
+		step := st.step(id)
+		step.Started, step.Heard = &hourAgo, &hourAgo
+		return nil
+	})
+	must(t, err)
+	p.s.router.mu.Lock()
+	state := p.s.router.states[host]
+	state.Since = hourAgo
+	p.s.router.states[host] = state
+	p.s.router.mu.Unlock()
+	if step := readStep(); step.StuckSince == nil || step.State != wire.MachineSetupStateRunning ||
+		step.StuckSince.Time().Unix() != hourAgo.Unix() {
+		t.Fatalf("machine list does not say the step is stuck since its last report: %+v", step)
+	}
+
+	call(t, window, "", wire.CallMachinesRetrySetup.Name, wire.MachineSetupRetryRequest{Host: new(wire.MachineRef(host))})
+	if step := readStep(); step.State != wire.MachineSetupStateWaiting || step.StuckSince != nil || !deref(step.RetryQueued) {
+		t.Fatalf("Try Again did not queue the stuck step: %+v", step)
+	}
+	work, err := p.s.setupWork(ctx, host)
+	must(t, err)
+	if deref(work.Retry) != id {
+		t.Fatalf("the host is not given the stuck step to run again: %+v", work)
 	}
 }

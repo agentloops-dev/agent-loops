@@ -236,7 +236,7 @@ recover. The daemon keeps this state across restarts.
 ### Machine lifecycle
 
 These say what happened to one of your machines at a machine provider (#8710): made, ready,
-failed in its set-up, started, stopped, deleted, or asking to join. Any agent on any of your
+failed or stuck in its set-up, started, stopped, deleted, or asking to join. Any agent on any of your
 machines can wait for them, and a workflow can trigger on them. Each one has a `machine`
 filter: `where: {"machine": "machine-3"}`. `machine.created`, `machine.started`,
 `machine.stopped` and `machine.deleted` also have a `by` filter (#8712): `by: provider`
@@ -255,9 +255,10 @@ when it does not come back, it asks for help.
 | `machine.created` | machine, by | machine, id, provider, size, addresses, by, agent, change | A provider made a machine: `make_machine`, a pool, the window or the web page. `id` is the provider's id for it. `size` is the size the make asked for, when its options name one (only from `make_machine`). `addresses` are its public addresses, comma-separated, when the provider has them. A make that failed is no machine and raises nothing. |
 | `machine.ready` | machine | machine, host, seconds, change | The machine's set-up is done: every step ended and it joined. `seconds` is the time from the start of the set-up to ready. |
 | `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
+| `machine.stuck` | machine | machine, host, step, since, started_at, change | A running set-up step said nothing for 30 minutes while its machine was online (#9034): its installer may hang, or it did not go on after a restart. `since` is the time of the step's last report. It is not an end: a later report moves the set-up on (then `machine.ready` or `machine.setup_failed`), and **Try Again** or `retry_machine_setup` runs the step again. A new silence after a report is a new event. Create, join and sign-in are never stuck: they have their own waits. |
 | `machine.started` | machine, by | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
 | `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
-| `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, or it went from its provider's list (a pool, the window, the provider's console). Deleting the row of a make that failed raises nothing. |
+| `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, the provider reported it terminated, or it went from its provider's list (a pool, the window, the provider's console). This is the last event for that machine. Deleting the row of a make that failed raises nothing. |
 | `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
 
 - **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that
@@ -277,8 +278,10 @@ when it does not come back, it asks for help.
      (`machines/forAgent`; the control plane keeps what each provider says a new machine could be for 5 minutes, so the watcher does not ask a slow provider every time)
      and compares them with its last look. It raises what changed: a new or a gone machine,
      a state that went from stopped to running or back, a set-up step that failed, a set-up
-     that got to ready. Its first look, and the first look after it takes the lease over,
-     raises nothing: what happened before is missed. A control plane without
+     that got to ready. A new holder reads the prior machine rows and power keys from the
+     lease note. If a machine left its provider's list during handover, the new holder raises
+     its deletion (#9088). A note from an older watcher or a note too small for the rows
+     carries only power keys. A control plane without
      `events.leases/1` has no watcher, so only the caller's events come.
   3. **The machine that asks to join** raises `machine.join_requested` itself, once per
      request. It is in no lock yet, so the other machines get its envelope only.

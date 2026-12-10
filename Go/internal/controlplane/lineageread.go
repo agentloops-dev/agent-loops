@@ -60,7 +60,7 @@ func (m *Methods) lineageReadMethod(ctx context.Context, method string, params j
 		if err := lineage.CheckNode(request.Node); err != nil {
 			return nil, fail(invalidParams, "A lineage node: %v.", err)
 		}
-		g, err := m.s.scopeLineageGraph(ctx, request.Scope, user)
+		g, err := m.s.scopeLineageGraph(ctx, request.Scope, user, request.Project)
 		if err != nil {
 			return nil, err
 		}
@@ -86,29 +86,39 @@ func (m *Methods) lineageReadMethod(ctx context.Context, method string, params j
 			return nil, fail(invalidParams, "A lineage node: %v.", err)
 		}
 	}
-	g, err := m.s.scopeLineageGraph(ctx, request.Scope, user)
+	g, err := m.s.scopeLineageGraph(ctx, request.Scope, user, request.Project)
 	if err != nil {
 		return nil, err
 	}
 	return sessionsOn(g, request.Nodes), nil
 }
 
-// scopeLineageGraph is the merged copy of the machines whose people the scope takes.
-func (s *Service) scopeLineageGraph(ctx context.Context, scope *wire.ReportScope, user string) (*mergedLineage, error) {
+// scopeLineageGraph is the merged copy of the machines whose people the scope takes: of
+// those with a folder in project only, when the call names one (#8959).
+func (s *Service) scopeLineageGraph(ctx context.Context, scope *wire.ReportScope, user string, project *string) (*mergedLineage, error) {
 	_, keep, err := s.reportScope(ctx, scope, user, s.isAdmin(user))
 	if err != nil {
 		return nil, err
 	}
-	return s.keptLineageGraph(ctx, keep)
+	in, err := s.projectHosts(project)
+	if err != nil {
+		return nil, err
+	}
+	return s.keptLineageGraphIn(ctx, keep, in)
 }
 
 // keptLineageGraph is the merged copy of the machines whose people keep says.
 func (s *Service) keptLineageGraph(ctx context.Context, keep func(person string) bool) (*mergedLineage, error) {
+	return s.keptLineageGraphIn(ctx, keep, nil)
+}
+
+// keptLineageGraphIn is keptLineageGraph of the machines in only, or of all when in is nil.
+func (s *Service) keptLineageGraphIn(ctx context.Context, keep func(person string) bool, in map[string]bool) (*mergedLineage, error) {
 	keys, err := s.cfg.Store.List(ctx, lineageGraphPrefix)
 	if err != nil {
 		return nil, fail(storeUnavailable, "Lineage could not be read: %v", err)
 	}
-	read, hosts := s.keptLineageKeys(keys, keep)
+	read, hosts := s.keptLineageKeys(keys, keep, in)
 	objects, err := s.storeReads.read(ctx, s.cfg.Store, lineageGraphPrefix, keys, read)
 	if err != nil {
 		return nil, fail(storeUnavailable, "Lineage could not be read: %v", err)
@@ -156,7 +166,7 @@ func sameLineageHost(a, b string) bool {
 
 // keptLineageKeys is the objects among keys of the machines whose people keep says, and the
 // machine of each.
-func (s *Service) keptLineageKeys(keys []store.Key, keep func(person string) bool) ([]store.Key, []string) {
+func (s *Service) keptLineageKeys(keys []store.Key, keep func(person string) bool, in map[string]bool) ([]store.Key, []string) {
 	known := map[string]string{}
 	for _, h := range s.records.Hosts() {
 		known[strings.ToLower(h.ID)] = h.ID
@@ -174,7 +184,7 @@ func (s *Service) keptLineageKeys(keys []store.Key, keep func(person string) boo
 			id = known[host]
 			person = s.ownerOf(id)
 		}
-		if keep(person) {
+		if keep(person) && (in == nil || in[id]) {
 			read = append(read, k)
 			hosts = append(hosts, id)
 		}

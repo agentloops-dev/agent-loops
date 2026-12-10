@@ -103,7 +103,7 @@ func movingPairWith(t *testing.T, hold chan struct{}, lose bool) (here, there *D
 func TestMoveSessionTakesAHelperThereWithItsWork(t *testing.T) {
 	t.Parallel()
 
-	here, there, c, steps := movingPair(t)
+	here, there, _, steps := movingPair(t)
 	src := repo(t)
 	sendGit(t, src, nil, "checkout", "-q", "-b", "fix-login")
 	must(t, os.WriteFile(filepath.Join(src, "login.go"), []byte("package login\n"), 0o644)) //nolint:gosec // G306: the mode this file always had; only its error is new
@@ -121,31 +121,10 @@ func TestMoveSessionTakesAHelperThereWithItsWork(t *testing.T) {
 	here.record(helper.ID, wire.TranscriptEntryKind{UserMessage: &wire.TranscriptEntryKindUserMessage{Value: "Fix the login page"}})
 	m := appClient(t, here, lead.ID)
 	m.post("initialize", map[string]any{}, 1)
-	inTurn(here, lead.ID)
 	folder := filepath.Join(canonical(t.TempDir()), "app")
 	args := map[string]any{"machine": "pc", "folder": folder, "session": string(helper.ID)}
 
-	answered := make(chan string, 1)
-	go func() { text, _ := m.tool(2, "move_session", args); answered <- text }()
-	var pending []wire.ElicitationRequest
-	waitFor(t, "the card", func() bool {
-		select {
-		case text := <-answered:
-			t.Fatal(text)
-		default:
-		}
-		mustUnmarshal(t, c.call(t, 1, "elicitations/pending", nil), &pending)
-		return len(pending) == 1
-	})
-	if f := pending[0].Mode.Form.Value; *f.Properties[0].Title != "Move the session “Fix login” to pc, with fix-login and its uncommitted changes, into "+
-		folder+" there? It goes on there with this conversation." {
-		t.Fatal(*f.Properties[0].Title)
-	}
-	if got := strings.Join(steps(), ","); got != "state" {
-		t.Fatalf("before the yes: %s", got)
-	}
-	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept", "content": map[string]any{"go": "yes"}})
-	if text := <-answered; !strings.HasPrefix(text, "Moved “Fix login” to pc, in "+folder+", with fix-login and its uncommitted changes (id "+string(helper.ID)+"). It waits there") {
+	if text, isErr := m.tool(2, "move_session", args); isErr || !strings.HasPrefix(text, "Moved “Fix login” to pc, in "+folder+", with fix-login and its uncommitted changes (id "+string(helper.ID)+"). It waits there") {
 		t.Fatal(text)
 	}
 	if got := strings.Join(steps(), ","); got != "state,state,upload,upload,receive,upload,moveIn" {
@@ -196,7 +175,7 @@ func TestMoveSessionTakesAHelperThereWithItsWork(t *testing.T) {
 func TestMoveSessionMovesItselfWhenTheTurnEnds(t *testing.T) {
 	t.Parallel()
 
-	here, there, c, steps := movingPair(t)
+	here, there, _, steps := movingPair(t)
 	src := repo(t)
 	sendGit(t, src, nil, "checkout", "-q", "-b", "big-build")
 	me := seeded(t, here, src, func(a *wire.Agent) {
@@ -208,23 +187,7 @@ func TestMoveSessionMovesItselfWhenTheTurnEnds(t *testing.T) {
 	m := appClient(t, here, me.ID)
 	m.post("initialize", map[string]any{}, 1)
 	inTurn(here, me.ID)
-	answered := make(chan string, 1)
-	go func() {
-		text, _ := m.tool(2, "move_session", map[string]any{"machine": "pc", "folder": folder})
-		answered <- text
-	}()
-	var pending []wire.ElicitationRequest
-	waitFor(t, "the card", func() bool {
-		select {
-		case text := <-answered:
-			t.Fatal(text)
-		default:
-		}
-		mustUnmarshal(t, c.call(t, 1, "elicitations/pending", nil), &pending)
-		return len(pending) == 1
-	})
-	c.call(t, 2, "elicitations/answer", map[string]any{"requestID": pending[0].ID, "action": "accept", "content": map[string]any{"go": "yes"}})
-	if text := <-answered; !strings.HasPrefix(text, "You move to pc when this turn ends") {
+	if text, isErr := m.tool(2, "move_session", map[string]any{"machine": "pc", "folder": folder}); isErr || !strings.HasPrefix(text, "You move to pc when this turn ends") {
 		t.Fatal(text)
 	}
 	if got := strings.Join(steps(), ","); got != "state" {
@@ -261,8 +224,7 @@ func TestMoveSessionMovesItselfWhenTheTurnEnds(t *testing.T) {
 	}
 }
 
-// Move to Machine… (#3790): the person moves a session with agents/moveToMachine, with no
-// card, and an archived one is refused before anything is asked.
+// Move to Machine… (#3790): the person moves a session with agents/moveToMachine, and an archived session is refused.
 // nextMove is the next move/changed c hears, or nil after wait.
 func nextMove(c *conn, wait time.Duration) *wire.MoveNotification {
 	deadline := time.After(wait)
@@ -377,6 +339,28 @@ func TestPersonMovesASessionToAMachine(t *testing.T) {
 	}
 	if len(steps()) != before {
 		t.Fatal(steps())
+	}
+	checkSessionCheckoutRegistration(t, there, folder)
+}
+
+func checkSessionCheckoutRegistration(t *testing.T, d *Daemon, folder string) {
+	t.Helper()
+	if len(d.Store.Folders()) != 0 || len(d.folders(true)) != 0 || len(d.folderPaths()) != 0 {
+		t.Fatal("the session checkout appeared in the folder list")
+	}
+	if _, ok := d.summaryFor(folder); ok {
+		t.Fatal("the session checkout has a folder summary")
+	}
+	if len(d.joined().Folders) != 0 || projectOfFolder(folder) != "" {
+		t.Fatal("the session checkout joined a project")
+	}
+
+	// An explicit add still registers the checkout and gives it a project.
+	added, err := d.addFolder(store.FolderURL(folder))
+	must(t, err)
+	if len(d.Store.Folders()) != 1 || len(d.folders(true)) != 1 ||
+		len(d.folderPaths()) != 1 || len(d.joined().Folders) != 1 || projectOfFolder(folder) == "" {
+		t.Fatalf("the explicit add did not register the checkout: %+v", added)
 	}
 }
 

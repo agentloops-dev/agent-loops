@@ -166,7 +166,7 @@ struct ConnectJiraSheet: View {
                 .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction).fixedSize()
         case (.signIn, .failed):
             cancelButton
-            Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
+            Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
         case (.token, .asking), (.token, .failed):
             cancelButton
             Button(Words.tokenButton) { Task { await connectWithToken() } }

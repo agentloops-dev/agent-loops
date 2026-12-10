@@ -74,6 +74,6 @@ func (s *Service) updateMachineGroupEnvironment(ctx context.Context, group strin
 			s.log("could not update the environment on " + machine.ID + ": " + err.Error())
 		}
 		s.router.Tell(machine.ID, wire.NotifyMachineEnvironment.Name, wire.MachineHelloAnswer{Environment: &environment})
-		s.router.BroadcastHost(machine.ID, "control/hostChanged", s.router.Described(machine.ID))
+		s.router.HostChanged(machine.ID, nil)
 	}
 }

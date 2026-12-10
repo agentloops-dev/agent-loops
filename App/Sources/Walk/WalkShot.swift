@@ -12,9 +12,11 @@ import WebKit
 /// SwiftUI draws most of a page as plain layers with no view, which `cacheDisplay` leaves
 /// out. What a layer render cannot draw is drawn again over it: glass and a scroll view's
 /// edge show their content through portals, a selected sidebar row is a material, and the
-/// terminal draws only when asked. A web view draws in its own process, so its picture is
-/// asked for before the shot (`snapshotWebViews`) and drawn in place (#3854). The spike
-/// behind this is in the PR for #1172.
+/// terminal draws only when asked. Glass that the render leaves clear, and a search field
+/// it draws white, are filled with the colour the screen's material has (#8939). A web view
+/// draws in its own process, so its picture is asked for before the shot
+/// (`snapshotWebViews`) and drawn in place (#3854). The spike behind this is in the PR for
+/// #1172.
 @MainActor
 enum WalkShot {
     /// A drawn window, made into a PNG off the main thread: the encoding was a fifth of a
@@ -35,32 +37,29 @@ enum WalkShot {
         // a picture of its own: a pane SwiftUI keeps by its opacity was most of a shot's
         // time (#1078). Hidden while the shot is drawn, as are shadows when not wanted, and
         // the sidebar's faint tint (5%), drawn the same way over all of the sidebar.
-        var shadowed: [(CALayer, Float)] = []
-        var clear: [CALayer] = []
-        func visit(_ layer: CALayer) {
-            if layer.opacity < 0.1, !layer.isHidden { clear.append(layer); return }
-            if !shadows, layer.shadowOpacity > 0 { shadowed.append((layer, layer.shadowOpacity)) }
-            layer.sublayers?.forEach(visit)
+        let roots = ([window] + over).compactMap { $0.contentView?.superview ?? $0.contentView }
+        // Sampled before layers are changed. `cacheDisplay` follows the window's appearance.
+        // A layer render of the same glass does not (#8939).
+        let fills = plainFills(under: roots)
+        for each in roots { redraw(each, scale: scale) }
+        let muted = MutedLayers(roots, shadows: shadows, fills: fills)
+        defer { muted.restore() }
+        let appearance = window.effectiveAppearance
+        let placements: [(NSView, CGRect)] = ([window] + over).enumerated().compactMap { index, layer in
+            guard let view = layer.contentView?.superview ?? layer.contentView else { return nil }
+            // Where it sits on the window, in points from the window's bottom left.
+            let origin = index == 0 ? CGPoint.zero
+                : CGPoint(x: layer.frame.minX - window.frame.minX, y: layer.frame.minY - window.frame.minY)
+            return (view, CGRect(origin: origin, size: layer.frame.size))
         }
-        for each in [window] + over { (each.contentView?.superview ?? each.contentView)?.layer.map(visit) }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shadowed.forEach { $0.0.shadowOpacity = 0 }
-        clear.forEach { $0.isHidden = true }
-        defer {
-            shadowed.forEach { $0.0.shadowOpacity = $0.1 }
-            clear.forEach { $0.isHidden = false }
-            CATransaction.commit()
-        }
-        for each in [window] + over { (each.contentView?.superview ?? each.contentView).map { redraw($0, scale: scale) } }
         return picture(size: window.frame.size, scale: scale) {
-            for (index, layer) in ([window] + over).enumerated() {
-                guard let view = layer.contentView?.superview ?? layer.contentView else { continue }
-                // Where it sits on the window, in points from the window's bottom left.
-                let origin = index == 0 ? .zero
-                    : CGPoint(x: layer.frame.minX - window.frame.minX, y: layer.frame.minY - window.frame.minY)
-                let place = CGRect(origin: origin, size: layer.frame.size)
-                render(view, in: place)
+            appearance.performAsCurrentDrawingAppearance {
+                for (view, place) in placements {
+                    render(view, in: place)
+                    // After the render: a fill drawn under the glass is wiped when the glass
+                    // composites, and a clear pixel is white in a viewer.
+                    paintUnder(fills, on: view, place: place)
+                }
             }
         }
     }
@@ -238,8 +237,18 @@ enum WalkShot {
     static func picture(ofView name: String, in window: NSWindow) -> Drawn? {
         prepare(window)
         guard let view = pick(name, in: window) else { return nil }
+        let fills = plainFills(under: [view])
         redraw(view)
-        return picture(size: view.bounds.size, scale: window.backingScaleFactor) { render(view, in: CGRect(origin: .zero, size: view.bounds.size)) }
+        let muted = MutedLayers([view], shadows: true, fills: fills)
+        defer { muted.restore() }
+        let appearance = window.effectiveAppearance
+        return picture(size: view.bounds.size, scale: window.backingScaleFactor) {
+            appearance.performAsCurrentDrawingAppearance {
+                let place = CGRect(origin: .zero, size: view.bounds.size)
+                render(view, in: place)
+                paintUnder(fills, on: view, place: place)
+            }
+        }
     }
 
     /// What a window that is not on screen leaves for later, made now: a locked or covered
@@ -270,6 +279,173 @@ enum WalkShot {
         draw()
         NSGraphicsContext.restoreGraphicsState()
         return Drawn(canvas: canvas)
+    }
+
+    /// One material and the colour the screen gives it. Opaque, so a clear pixel does not
+    /// stay clear: a viewer draws that as white.
+    private struct PlainFill {
+        let view: NSView
+        let color: NSColor
+    }
+
+    /// The glass and the sidebar search field, in the colour `cacheDisplay` gives them.
+    /// That colour follows the view's appearance. A layer render does not: its stand-in for
+    /// the window server's backdrop is white in a dark window, or it draws nothing (#8939).
+    private static func plainFills(under roots: [NSView]) -> [PlainFill] {
+        var fills: [PlainFill] = []
+        for root in roots {
+            for view in [root] + root.subviews(of: NSView.self) where wantsPlainFill(view) && isShown(view) {
+                guard let color = plainFill(of: view) else { continue }
+                fills.append(PlainFill(view: view, color: color))
+            }
+        }
+        return fills
+    }
+
+    /// Drawn behind the layer render, in the same canvas. `destinationOver` leaves text and
+    /// rows, and fills only what the glass left clear. A fill painted first is wiped: the
+    /// glass composites its own clear picture over it. Smaller fills go first, so the search
+    /// field keeps its colour when the sidebar is painted behind the rest.
+    private static func paintUnder(_ fills: [PlainFill], on root: NSView, place: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext, !fills.isEmpty else { return }
+        let ordered = fills.sorted {
+            $0.view.bounds.width * $0.view.bounds.height < $1.view.bounds.width * $1.view.bounds.height
+        }
+        context.saveGState()
+        context.setBlendMode(.destinationOver)
+        for fill in ordered where fill.view === root || fill.view.isDescendant(of: root) {
+            let local = fill.view.convert(fill.view.bounds, to: root)
+            let y = root.isFlipped ? root.bounds.height - local.maxY : local.minY
+            let rect = CGRect(x: place.minX + local.minX, y: place.minY + y, width: local.width, height: local.height)
+            guard rect.width >= 1, rect.height >= 1 else { continue }
+            context.saveGState()
+            context.clip(to: rect)
+            context.setFillColor(fill.color.cgColor)
+            context.fill(rect)
+            context.restoreGState()
+        }
+        context.restoreGState()
+    }
+
+    /// What the shot hides, put back when the picture returns. Faint layers and unwanted
+    /// shadows, as before, and the search field's glass: that glass is an SDF layer with no
+    /// contents, and off screen it draws white. Its label is a sibling, so hiding the glass
+    /// leaves the words (#8939).
+    @MainActor
+    private final class MutedLayers {
+        private var shadowed: [(CALayer, Float)] = []
+        private var clear: [CALayer] = []
+        private var whitened: [(CALayer, CGColor)] = []
+
+        init(_ roots: [NSView], shadows: Bool, fills: [PlainFill]) {
+            let filled = Set(fills.map { ObjectIdentifier($0.view) })
+            func visit(_ layer: CALayer, inFill: Bool, inSearch: Bool) {
+                let delegate = layer.delegate as? NSView
+                let name = delegate?.className ?? ""
+                let starts = delegate.map { filled.contains(ObjectIdentifier($0)) } ?? false
+                let fill = inFill || starts
+                let search = inSearch || (starts && name.contains("SearchField"))
+                let kind = layer.className
+                let standIn = ["SDF", "Backdrop", "Portal", "Chameleon", "Glass"].contains { kind.contains($0) }
+                if fill, standIn || search, let background = layer.backgroundColor, WalkShot.isNearlyWhite(background) {
+                    whitened.append((layer, background))
+                }
+                if search, layer.contents == nil, kind.contains("SDF"),
+                   layer.bounds.height < 80, layer.bounds.width > 100, !layer.isHidden {
+                    clear.append(layer)
+                }
+                if layer.opacity < 0.1, !layer.isHidden { clear.append(layer); return }
+                if !shadows, layer.shadowOpacity > 0 { shadowed.append((layer, layer.shadowOpacity)) }
+                layer.sublayers?.forEach { visit($0, inFill: fill, inSearch: search) }
+            }
+            for each in roots { each.layer.map { visit($0, inFill: false, inSearch: false) } }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shadowed.forEach { $0.0.shadowOpacity = 0 }
+            clear.forEach { $0.isHidden = true }
+            whitened.forEach { $0.0.backgroundColor = nil }
+        }
+
+        func restore() {
+            shadowed.forEach { $0.0.shadowOpacity = $0.1 }
+            clear.forEach { $0.isHidden = false }
+            whitened.forEach { $0.0.backgroundColor = $0.1 }
+            CATransaction.commit()
+        }
+    }
+
+    /// A large glass (the sidebar) and the search field. A small glass is a toolbar
+    /// button: its own layers already draw, and a flat fill would cover the symbol.
+    private static func wantsPlainFill(_ view: NSView) -> Bool {
+        let name = view.className
+        if name.contains("AppKitSearchField") || name == "NSSearchField" { return true }
+        guard let glass = NSClassFromString("NSGlassEffectView"), view.isKind(of: glass) else { return false }
+        return view.bounds.width >= 100 && view.bounds.height >= 100
+    }
+
+    /// `cacheDisplay` of the material, with the rows hidden so a row is not the sample.
+    /// The effect overlay stays. A white or black sample is the stand-in, not the fill, so
+    /// a dark window uses its own background instead.
+    private static func plainFill(of view: NSView) -> NSColor? {
+        let dark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let color: NSColor?
+        if let sampled = sampleFill(of: view), usableFill(sampled) {
+            color = sampled
+        } else if dark {
+            var resolved: NSColor?
+            view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                resolved = NSColor.windowBackgroundColor.usingColorSpace(.sRGB)
+            }
+            color = resolved
+        } else {
+            color = nil
+        }
+        // Opaque. A translucent fill would leave the PNG clear, which a viewer draws white.
+        guard let color, let rgb = color.usingColorSpace(.sRGB) else { return nil }
+        return rgb.withAlphaComponent(1)
+    }
+
+    private static func sampleFill(of view: NSView) -> NSColor? {
+        let bounds = view.bounds
+        guard bounds.width >= 1, bounds.height >= 1,
+              let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        let content = view.subviews.filter { !$0.className.contains("NSCoreHostingView") }
+        let was = content.map(\.isHidden)
+        content.forEach { $0.isHidden = true }
+        defer { for (child, hidden) in zip(content, was) { child.isHidden = hidden } }
+        let saved = NSGraphicsContext.current
+        NSGraphicsContext.current = nil
+        defer { NSGraphicsContext.current = saved }
+        view.cacheDisplay(in: bounds, to: rep)
+        return rep.colorAt(x: min(8, rep.pixelsWide - 1), y: rep.pixelsHigh / 2)
+    }
+
+    /// A grey with some body: the material. White is the stand-in. Black is a layer whose
+    /// contents are on the GPU. A tint (an icon) is not a fill.
+    private static func usableFill(_ color: NSColor) -> Bool {
+        guard let rgb = color.usingColorSpace(.sRGB), rgb.alphaComponent > 0.2 else { return false }
+        if isNearlyWhite(rgb) || isNearlyBlack(rgb) { return false }
+        let spread = max(rgb.redComponent, rgb.greenComponent, rgb.blueComponent)
+            - min(rgb.redComponent, rgb.greenComponent, rgb.blueComponent)
+        return spread < 0.08
+    }
+
+    private static func isNearlyWhite(_ color: NSColor) -> Bool {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return false }
+        return rgb.alphaComponent > 0.45 && rgb.redComponent > 0.9 && rgb.greenComponent > 0.9 && rgb.blueComponent > 0.9
+    }
+
+    private static func isNearlyBlack(_ color: NSColor) -> Bool {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return false }
+        return rgb.redComponent < 0.04 && rgb.greenComponent < 0.04 && rgb.blueComponent < 0.04
+    }
+
+    private static func isNearlyWhite(_ color: CGColor) -> Bool {
+        guard color.alpha > 0.45, let components = color.components, !components.isEmpty else { return false }
+        let red = components[0]
+        let green = components.count >= 3 ? components[1] : red
+        let blue = components.count >= 3 ? components[2] : red
+        return red > 0.9 && green > 0.9 && blue > 0.9
     }
 
     /// Glass, a material, a scroll edge: drawn on screen from what is behind the window, and

@@ -44,6 +44,10 @@
     "AttentionNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "needID": {
           "$ref": "core.schema.json#/definitions/NeedID"
         },
@@ -945,6 +949,10 @@
       "type": "object",
       "description": "Lists or changes the folder's GitHub Codespaces (#1591).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -1123,6 +1131,10 @@
     "ConnectorSetupRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -1139,6 +1151,10 @@
       "type": "object",
       "description": "Skip a slot, or set it up again. Kept in the folder's .agents/folder.json.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -1483,6 +1499,10 @@
       "type": "object",
       "description": "messages/conversations (#4343): the conversations of every folder's messaging connectors on this machine, or of one folder's. limit is 1 to 100, 20 when not said; cursor is the last page's. unread: only the conversations with unread messages.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         },
@@ -1523,6 +1543,10 @@
       "type": "object",
       "description": "messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or of every folder's when folder is absent.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "type": "string"
         }
@@ -1614,6 +1638,10 @@
       "type": "object",
       "description": "messages/read (#4343): a conversation from messages/conversations, by its server, folder and id. cursor is the last page's; thread: only that thread's messages; limit is 1 to 100, 20 when not said.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "server": {
           "type": "string"
         },
@@ -1669,6 +1697,10 @@
       "type": "object",
       "description": "messages/reply (#4345): the person's own reply, from the Messages page, to a conversation from messages/conversations, by its server, folder and id; thread: the thread to answer in (absent: the conversation itself). The connector's reply tool sends it, as the connector's replyAs says.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "server": {
           "type": "string"
         },

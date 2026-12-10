@@ -1,6 +1,6 @@
 // Part of the Work (#5384): hostRows.
 import { batch, computed } from "@preact/signals";
-import type { Agent, ControlMachine, MachineWorkspace, ElicitationRequest, PermissionRequest, KeptRequest, Request as PersonRequest } from "../../protocol/generated";
+import type { Agent, ControlMachine, MachineWorkspace, MachineSetup, ElicitationRequest, PermissionRequest, KeptRequest, Request as PersonRequest } from "../../protocol/generated";
 import { CallFailed } from "../../wire/link";
 import { knowVersions } from "../errors";
 import { folderKey } from "../groups";
@@ -57,13 +57,14 @@ export const hostRowsMethods = {
     return said;
   },
   /** One host's row, or its state and workspace, as said now, in place of what was listed. */
-  takeHostRow(this: Work, change: { id: string; state: string; workspace?: MachineWorkspace | undefined }): void {
+  takeHostRow(this: Work, change: { id: string; state: string; workspace?: MachineWorkspace | undefined; setup?: MachineSetup | undefined }): void {
     const hosts = this.hosts.value;
     const at = hosts.findIndex((h) => h.id === change.id);
     if (at < 0) return;
     const row: ControlMachine = { ...hosts[at]!, state: change.state };
     if (change.workspace) row.workspace = change.workspace;
     else delete row.workspace;
+    if (change.setup) row.setup = change.setup;
     this.takeHosts(hosts.map((h, i) => (i === at ? row : h)));
   },
   /** Whether a host answers: online, or held back for a reason the page says. */

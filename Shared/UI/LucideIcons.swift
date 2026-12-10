@@ -120,6 +120,7 @@ enum LucideIcons {
         "lucide.circle-arrow-right",
         "lucide.square-arrow-right",
         "lucide.arrow-up-to-line",
+        "lucide.list-end",
         "lucide.corner-down-right",
         "lucide.arrow-up-down",
         "lucide.maximize-2",
@@ -328,6 +329,7 @@ enum LucideIcons {
         "arrow.right.circle": "lucide.circle-arrow-right", // Go on, in a circle
         "arrow.right.square": "lucide.square-arrow-right", // Move to
         "arrow.up.to.line": "lucide.arrow-up-to-line", // To the top
+        "text.append": "lucide.list-end", // Queue: goes when the turn ends
         "arrow.turn.down.right": "lucide.corner-down-right", // Reply, a thread
         "arrow.up.and.down": "lucide.arrow-up-down", // Sort
         "arrow.up.left.and.arrow.down.right": "lucide.maximize-2", // Expand

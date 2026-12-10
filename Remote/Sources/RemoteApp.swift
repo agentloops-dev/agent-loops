@@ -256,6 +256,8 @@ struct RemoteView: View {
             .id(model.sidebarItem)
         }
         .navigationSplitViewStyle(.balanced)
+        // One project at a time (#8961): its ID on each call once the folders say which.
+        .task(id: model.shownProject?.stored) { await model.projectChanged() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
         // A label's chip, in a card or the chat, filters the sidebar by it (#3898). The

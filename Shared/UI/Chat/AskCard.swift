@@ -36,7 +36,6 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
-    private var sharpened = PaperSharpened()
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -53,14 +52,14 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     }
 
     var body: some View {
-        if sharpened.isOn {
+        if PaperSharpened.isOn {
             sharp
         } else {
             today
         }
     }
 
-    /// Today's look, while `paper-sharpened` is off and on the Remote.
+    /// Today's look, on the Remote until the port epic of #8718.
     private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
@@ -452,7 +451,6 @@ struct AskDecline: View {
     let title: String
     let action: () -> Void
     /// The sharpened look (#8720) underlines the words on hover: accent words, no edge.
-    private var sharpened = PaperSharpened()
     @State private var hovering = false
     @Environment(\.paperInteraction) private var interaction
 
@@ -463,7 +461,7 @@ struct AskDecline: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).underline(sharpened.isOn && (hovering || interaction == .hover))
+            Text(title).underline(PaperSharpened.isOn && (hovering || interaction == .hover))
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
@@ -471,17 +469,51 @@ struct AskDecline: View {
     }
 }
 
-/// The one label over every Ask, in the yellow of needs you (#5016).
+/// The one label over every Ask, in the yellow of needs you (#5016). The sharpened chat
+/// (#8744, #8581) says "Waiting for you" in the `label` step, in sentence case.
 struct WaitingForYouLabel: View {
     static let words = "Needs you"
+    /// Over the chat's Asks on the approved design (#8581, "What changes from today" 3).
+    static let chatWords = "Waiting for you"
+
+    @Environment(\.chatSharpened) private var sharpened
 
     var body: some View {
-        Text(Self.words.uppercased())
-            .appText(.fine).fontWeight(.semibold)
-            .kerning(0.6)
-            .tinted(.attention)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityLabel(Self.words)
+        if sharpened {
+            Text(Self.chatWords)
+                .appText(.label)
+                .tinted(.attention)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(Self.words.uppercased())
+                .appText(.fine).fontWeight(.semibold)
+                .kerning(0.6)
+                .tinted(.attention)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(Self.words)
+        }
+    }
+}
+
+extension View {
+    /// ⌘↩ on an Ask's primary in the sharpened chat (#8744, #8581): never on a card that
+    /// approves another device or person (join, sign-in, lock, channel link), which do not
+    /// use it. Off the sharpened chat, nothing.
+    func askPrimaryKey() -> some View {
+        modifier(AskPrimaryKey())
+    }
+}
+
+private struct AskPrimaryKey: ViewModifier {
+    @Environment(\.chatSharpened) private var sharpened
+
+    func body(content: Content) -> some View {
+        if sharpened {
+            content.keyboardShortcut(.return, modifiers: .command)
+        } else {
+            content
+        }
     }
 }

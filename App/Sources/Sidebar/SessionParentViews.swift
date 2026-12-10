@@ -62,10 +62,11 @@ private struct SessionParentDrag: ViewModifier {
                 model.beginParentDrag(agent)
                 return NSItemProvider(object: agent.id.uuidString as NSString)
             } preview: {
-                // Drawn as the drag starts, before `parentDrag` is set: counted here.
-                ParentDragGhost(title: SessionParents.title(agent),
-                                carried: model.parentIndex(on: agent.host).descendants(of: agent.id)
-                                    .count { $0.state != .archived })
+                // Drawn as the drag starts, before `parentDrag` is set: counted in the ghost's
+                // own body, so the row's body reads no other session (#8946).
+                ParentDragGhost(title: SessionParents.title(agent)) { [model, id = agent.id, host = agent.host] in
+                    model.parentIndex(on: host).descendants(of: id).count { $0.state != .archived }
+                }
             }
             .onDrop(of: [sessionRowType], delegate: LeadDrop(model: model, lead: agent, tree: tree, folds: folds,
                                                              isTargeted: $isTargeted))
@@ -197,9 +198,11 @@ private struct TopDrop: DropDelegate {
 /// The dragged row under the pointer: its title, and "+2" for the sessions that go with it.
 private struct ParentDragGhost: View {
     let title: String
-    let carried: Int
+    /// The live sessions it takes with it: counted only when the ghost is drawn.
+    let counted: () -> Int
 
     var body: some View {
+        let carried = counted()
         HStack(spacing: 6) {
             Text(title).lineLimit(1)
             if carried > 0 {

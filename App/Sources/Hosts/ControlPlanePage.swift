@@ -184,17 +184,18 @@ struct ControlPlaneRow: View {
 
     var body: some View {
         let look = model.controlPlaneLook(host)
-        let line = ControlPlaneMachine.level(look)
+        let reached = model.controlPlaneReached
         let rows = model.controlPlaneHosts ?? []
         let row = rows.first { $0.id == host }
         let none = model.controlCapacity.noReadingWords
+        let line = ControlPlaneMachine.statusLine(look, reached: reached, noReading: none.line)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             MachineIconView(symbol: MachineIcon.symbol(isThisMac: false, row: nil),
-                            icon: look == nil ? .stopped : MachineIcon.of(.online, diskLow: false, capacity: look?.level))
+                            icon: ControlPlaneMachine.icon(look, reached: reached))
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ControlPlaneMachine.title(row, among: rows)).foregroundStyle(.primary).lineLimit(1)
-                Text(look == nil ? none.line : line)
+                Text(line)
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -203,7 +204,7 @@ struct ControlPlaneRow: View {
         }
         .help(look.map { ControlPlaneMachine.sentence($0, on: ControlPlaneMachine.label(row, among: rows)) } ?? none.detail)
         .accessibilityElement(children: .contain)
-        .accessibilityValue(look == nil ? none.line : line)
+        .accessibilityValue(line)
         .contextMenu {
             Button("Open", action: open)
         }

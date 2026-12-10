@@ -180,13 +180,14 @@ func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) 
 		return "", err
 	}
 	var row struct {
-		State string `json:"state"`
+		State       string `json:"state"`
+		PowerChange int64  `json:"powerChange"`
 	}
 	if json.Unmarshal(out, &row) == nil && row.State == "online" {
 		return host + " is running already.", nil
 	}
 	d.earnNow(firstCloudHost)
-	d.raiseMachineByAgent(agent, machineStarted, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" started the machine "+machine+".",
+	d.raisePowerByAgent(agent, machineStarted, machine, row.PowerChange, d.agentWho(agent)+" started the machine "+machine+".",
 		map[string]string{"host": host})
 	return "Starting " + host + ". It is up when it connects: wait for the server.online event " +
 		"(with wait_for_event) before you start anything there.", nil
@@ -203,17 +204,22 @@ func (d *Daemon) stopMachine(agent wire.UUID, args map[string]json.RawMessage) (
 	if json.Unmarshal(args["confirm_running"], &confirm) == nil && confirm {
 		params["confirmRunning"] = true
 	}
-	if _, err := d.askWorkspaces(agent, hostsStop, params); err != nil {
+	out, err := d.askWorkspaces(agent, hostsStop, params)
+	if err != nil {
 		return "", err
 	}
-	d.raiseMachineByAgent(agent, machineStopped, machine, machineWindowKey(nowFunc()), d.agentWho(agent)+" stopped the machine "+machine+".",
+	var row struct {
+		PowerChange int64 `json:"powerChange"`
+	}
+	_ = json.Unmarshal(out, &row)
+	d.raisePowerByAgent(agent, machineStopped, machine, row.PowerChange, d.agentWho(agent)+" stopped the machine "+machine+".",
 		map[string]string{"host": host})
 	return "Stopping " + host + ".", nil
 }
 
-// retryMachineSetup is retry_machine_setup (#8711): the machine's failed set-up step, or the
-// step named, runs again, as Try Again does in the window. The step's next end raises
-// machine.ready or machine.setup_failed.
+// retryMachineSetup is retry_machine_setup (#8711): the machine's failed or stuck set-up step
+// (#9034), or the step named, runs again, as Try Again does in the window. The step's next end
+// raises machine.ready or machine.setup_failed, and a new silence machine.stuck.
 func (d *Daemon) retryMachineSetup(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
 	host, machine, err := d.machineHost(agent, args, "tried again")
 	if err != nil {
@@ -232,11 +238,11 @@ func (d *Daemon) retryMachineSetup(agent wire.UUID, args map[string]json.RawMess
 		}
 		return "", err
 	}
-	what := "its failed set-up step"
+	what := "its failed or stuck set-up step"
 	if step != "" {
 		what = "its set-up step " + step
 	}
-	return "Trying " + what + " again on " + machine + ". Wait for machine.ready or machine.setup_failed, " +
+	return "Trying " + what + " again on " + machine + ". Wait for machine.ready, machine.setup_failed or machine.stuck, " +
 		"with where {\"machine\": \"" + machine + "\"}, before you do anything more with it.", nil
 }
 
@@ -754,7 +760,7 @@ func workspacesNoteAt(listed wire.AgentMachines, now time.Time) string {
 	}
 	// Every machine of the person's, for start_session's machine (#2887).
 	if len(listed.Hosts) > 0 {
-		lines = append(lines, "The person's machines, where start_session with machine starts a session, in this project's folder there or in folder, once the person says yes:")
+		lines = append(lines, "The person's machines, where start_session with machine starts a session, in this project's folder there or in folder:")
 		for _, h := range listed.Hosts {
 			lines = append(lines, "  - "+h.Name+": "+h.State+" ("+hostCapacityNote(h, now)+")")
 		}

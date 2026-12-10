@@ -445,11 +445,13 @@ extension RemoteModel {
     /// before the agents have arrived — a cold launch — is kept and honoured once they
     /// have.
     func open(_ agentID: UUID) {
-        guard work.agent(agentID) != nil else {
+        guard let agent = work.agent(agentID) else {
             pendingOpen = agentID
             return
         }
         pendingOpen = nil
+        // A session of another project: the Remote shows that project (#8961).
+        if let project = agent.project, !project.isEmpty { pickProject(.project(project)) }
         // A banner is about the agent, not whatever page was open over the folder. The
         // chat is the detail's own page (#226), not a push over the folder's, so there
         // is no push for a collapsing split view to drop.

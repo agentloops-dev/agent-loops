@@ -156,7 +156,9 @@ public enum ProjectWindowRestore {
         var hosts = hosts
         switch key {
         case .project(let id):
-            if let projects, !projects.contains(id) { return .removed }
+            // Gone only when this Mac's folders are here too: `projects/list` can answer
+            // before `folders/list`, and the project's folders may be in that list (#8887).
+            if macFoldersLoaded, let projects, !projects.contains(id) { return .removed }
         case .folder(let folder):
             // A folder in no project, on this Mac: gone once this Mac's list leaves it out.
             if folder.host == .mac, macFoldersLoaded { return .removed }

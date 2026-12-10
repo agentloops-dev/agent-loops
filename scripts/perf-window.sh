@@ -3,7 +3,7 @@
 # and to the first list, and chat opens, read from the window's own `perf` log lines
 # (App/Sources/Perf.swift). Exits 1 if a median is over its budget.
 #
-#   scripts/perf-window.sh SLUG [FOLDER_A FOLDER_B CHAT_1 CHAT_2 [CHAT…]]
+#   scripts/perf-window.sh SLUG [PROJECT CHAT [PROJECT CHAT…]]
 #
 # SLUG is a root started by the run-app skill's launch.sh (/tmp/run-SLUG), its window
 # already paired once. The window is quit by its pid and opened again behind whatever is
@@ -11,13 +11,13 @@
 # the window's walk socket (walk.py, #1172), in its own process, so a locked screen does not
 # stop them (#5427): the AX server shows only the menu bar then. The walk socket is in a
 # Debug build only; with CONFIG=Live only the cold start is timed.
-# FOLDER_* are text in the two folders' rows, unfolded first (e.g. "/tmp/run-SLUG/work").
-# CHAT_* are sessions' titles, opened in turn three times; give sessions in both folders, so
-# some opens change the folder too. A folder is picked only by opening one of its sessions
-# since the sidebar's folder rows became headings, so that is timed as a chat open: the
-# "folder switch" figure, 150 ms in 073 for drawing a project's list, was retired (#5427).
+# PROJECT is the project name in Open Project, and CHAT is a session title in its sidebar.
+# Open the project windows first, then select the sessions in order three times.
 set -euo pipefail
-SLUG=${1:?usage: perf-window.sh SLUG [FOLDER_A FOLDER_B CHAT_1 CHAT_2 [CHAT…]]}
+usage='usage: perf-window.sh SLUG [PROJECT CHAT [PROJECT CHAT…]]'
+SLUG=${1:?$usage}
+shift
+if (( $# % 2 )); then echo "$usage" >&2; exit 2; fi
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # CONFIG=Live times ship-app's optimised build (#220), launched with launch.sh --config Live.
 APP="$REPO/build/DD/Build/Products/${CONFIG:-Debug}/Dragon Rider.app"
@@ -77,21 +77,59 @@ for _ in $(seq 1 "$RUNS"); do
 done
 pid=$(pid_of)
 
-chats=""; why="no sidebar row reached by the walk socket"
-if [ $# -ge 5 ] && ! walk ping >/dev/null 2>&1; then
-  why="the window's walk socket did not answer (a Debug build with --walk has it)"
-elif [ $# -ge 5 ]; then
-  sleep 2
+open_project() {
+  local project=$1 window=$2
+  walk tree 0 --window "$window" >/dev/null 2>&1 && return
+  walk menu File "Open Project…" &&
+    walk wait "$project, project," 15 --window "Open Project" &&
+    walk press "$project, project," --window "Open Project"
+}
+
+chats=""; why=""
+if [ "$#" -gt 0 ] && ! walk ping >/dev/null 2>&1; then
+  why="the walk socket did not answer for the requested projects (requires Debug with --walk)"
+elif [ "$#" -gt 0 ]; then
   walk press "=Not now" >/dev/null 2>&1 || true
-  walk unfold "$2" >/dev/null 2>&1 || true
-  walk unfold "$3" >/dev/null 2>&1 || true
-  sleep 1
+  projects=(); sessions=()
+  while [ "$#" -gt 0 ]; do
+    project=$1; chat=$2
+    shift 2
+    # AppCheckout prefixes the title in this build. Use the separator to avoid
+    # matching the worktree name.
+    window=" · $project"
+    if ! detail=$(open_project "$project" "$window" 2>&1); then
+      why="could not open project '$project' for session '$chat' (${detail##*$'\n'})"
+      echo "chat open: $why"
+    elif ! detail=$(walk wait "=$chat" 15 --window "$window" 2>&1); then
+      why="could not find session '$chat' in project '$project' ($detail)"
+      echo "chat open: $why"
+    else
+      projects+=("$project")
+      sessions+=("$chat")
+    fi
+  done
+  start=$(date '+%Y-%m-%d %H:%M:%S')
+  attempted=""
   for _ in $(seq 1 3); do
-    for chat in "${@:4}"; do
-      walk select "=$chat" >/dev/null 2>&1 || true; sleep 2.5
+    for ((i=0; i<${#sessions[@]}; i++)); do
+      project=${projects[i]}; chat=${sessions[i]}
+      window=" · $project"
+      # Each project keeps its selection. Show the draft before each sample so
+      # selecting the same session again opens its transcript.
+      if ! detail=$(walk press "New session |" --window "$window" 2>&1); then
+        why="could not clear the selection in project '$project' before opening '$chat' ($detail)"
+        echo "chat open: $why"
+      elif detail=$(walk select "=$chat" --window "$window" 2>&1); then
+        attempted="'$chat' in project '$project'"
+        sleep 2.5
+      else
+        why="could not select session '$chat' in project '$project' ($detail)"
+        echo "chat open: $why"
+      fi
     done
   done
-  chats=$(perf_lines "$pid" --last 2m | awk '/chat-open [0-9]/ {print $3}')
+  chats=$(perf_lines "$pid" --start "$start" | awk '/chat-open [0-9]/ {print $3}')
+  if [ -z "$why" ] && [ -n "$attempted" ]; then why="no timing after selecting $attempted"; fi
 fi
 
 over=0
@@ -104,5 +142,5 @@ row "cold start: first frame" "${windows[*]}" $B_WINDOW
 row "cold start: first list" "${lists[*]}" $B_LIST
 # A row the walk did not reach is said, not left out (#4784).
 if [ -n "$chats" ]; then row "chat open" "$chats" $B_CHAT
-elif [ $# -ge 5 ]; then echo "SKIP chat open: not measured ($why)"; fi
+elif [ -n "$why" ]; then echo "SKIP chat open: not measured ($why)"; fi
 exit $over

@@ -6,8 +6,8 @@ import Testing
 /// when absent, and mirrored into each client's defaults.
 struct FeatureFlagTests {
     @Test func aFlagIsOnOnlyWhenThePersonTurnedItOn() {
-        let flag = FeatureFlag.dashboard
-        #expect(flag.key == "flag:dashboard")
+        let flag = FeatureFlag.sessionSummary
+        #expect(flag.key == "flag:session-summary")
         #expect(!FeatureFlags.key("chat.branch").contains("."), "@AppStorage hears no key with a dot")
         #expect(!flag.isOn(in: [:]))
         #expect(flag.isOn(in: [flag.key: .bool(true)]))
@@ -20,7 +20,7 @@ struct FeatureFlagTests {
         #expect(FeatureFlags.isOn("chat.branch", default: true, in: [:]))
         #expect(FeatureFlags.change("chat.branch", on: false, default: true) == ["flag:chat:branch": .bool(false)])
         #expect(FeatureFlags.change("chat.branch", on: true, default: true) == ["flag:chat:branch": .null])
-        #expect(FeatureFlags.change("dashboard", on: true) == ["flag:dashboard": .bool(true)])
+        #expect(FeatureFlags.change("session-summary", on: true) == ["flag:session-summary": .bool(true)])
     }
 
     @Test func everyFlagIsMirroredAsABool() {
@@ -35,7 +35,7 @@ struct FeatureFlagTests {
     @Test func theMirrorReadsAFlagIntoTheDefaults() {
         let defaults = MemoryDefaults()
         let mirror = DisplayPreferenceMirror(defaults: defaults, send: { $0 }, failed: { _ in })
-        let flag = FeatureFlag.dashboard
+        let flag = FeatureFlag.sessionSummary
         mirror.hostSaid([flag.key: .bool(true)])
         #expect(flag.isOn(in: defaults))
         mirror.hostSaid([:])
@@ -53,7 +53,7 @@ struct FeatureFlagTests {
             mirror.hostSaid(preferences)
             NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
         }
-        let hidden: [FeatureFlag] = [.dashboard, .sessionSummary]
+        let hidden: [FeatureFlag] = [.meetingMode, .sessionSummary]
         said([:])
         #expect(hidden.allSatisfy { !states.isOn($0) })
         said([FeatureFlag.sessionSummary.key: .bool(true)])

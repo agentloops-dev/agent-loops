@@ -114,17 +114,15 @@ struct SendSetupSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        PaperSheet(title: "Send setup.sh to \(machine)?") {
+        PaperSheet(title: "Send setup.sh to \(machine)", note: .failure(ifAny: problem), busy: working) {
             LabeledContent("From", value: sender)
             ScriptDiffView(script: script)
             Text("It runs on \(machine) now, as your user, and is approved for \(machine) only. Scripts are not secret: do not put a token in one.")
                 .appText(.fine).foregroundStyle(.secondary)
-            if let problem {
-                Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))
-            }
         } actions: {
             Button("Cancel", role: .cancel, action: done).keyboardShortcut(.cancelAction).buttonStyle(.paper)
-            Button("Approve and Send") {
+                .disabled(working)
+            Button(problem == nil ? "Approve and Send" : "Try Again") {
                 working = true
                 Task {
                     problem = await model.sendSetup(host, script: script)
@@ -133,8 +131,8 @@ struct SendSetupSheet: View {
                 }
             }
             .keyboardShortcut(.defaultAction)
-            .disabled(working)
             .buttonStyle(.paperProminent)
+            .paperBusy(working, verb: "Sending…")
         }
         .frame(width: Paper.SheetWidth.regular)
     }

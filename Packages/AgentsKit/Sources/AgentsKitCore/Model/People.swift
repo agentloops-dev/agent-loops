@@ -502,7 +502,7 @@ public enum PeopleWords {
     }
 
     public static func removeTitle(_ person: DaemonAPI.PersonRow) -> String {
-        "Remove \(person.name)?"
+        "Remove \(person.name)"
     }
 
     /// What goes with them: their clients are forgotten, their started machines are deleted

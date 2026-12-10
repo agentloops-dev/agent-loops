@@ -24,11 +24,14 @@ struct YourConnectionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Connectors").appText(.title).fontWeight(.semibold)
-                Text("Your connections, and the connectors in your own ~/.agents/mcp.json. They reach every folder.")
-                    .appText(.supporting).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            // With the `settings-sharpened` flag on, the pane head names the page (#8752).
+            if !model.flags.isOn(.settingsSharpened) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Connectors").appText(.title).fontWeight(.semibold)
+                    Text("Your connections, and the connectors in your own ~/.agents/mcp.json. They reach every folder.")
+                        .appText(.supporting).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             HStack {
                 heading("Connections")

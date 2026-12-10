@@ -616,7 +616,7 @@ func (m *Methods) unpushedOn(h records.MachineRecord, from Caller) wire.StartedM
 		preview.Unknown = optional(h.Name + " is not online, so it could not be asked.")
 		return preview
 	}
-	answer := m.router.DeliverKept(wire.CallWorktreesAll.Name, wire.Empty{}, from.Client, from.Kind, h.ID, previewPatience)
+	answer := m.router.DeliverKept(wire.CallWorktreesAll.Name, wire.ProjectScope{}, from.Client, from.Kind, h.ID, previewPatience)
 	var folders []wire.FolderWorktrees
 	if answer == nil || len(answer.Error) > 0 || json.Unmarshal(answer.Result, &folders) != nil {
 		preview.Unknown = optional(h.Name + " did not say what work on it is not pushed.")

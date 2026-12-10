@@ -54,13 +54,28 @@ are what the command printed.
    The **Terminal** pane opens on **Shell 1**, in the agent's folder or worktree. The app
    types the command there and presses Return. Nothing runs until you press **Run**.
 2. Read what the command prints.
-3. If it did not work, click or tap **Tell the Agent**.
+3. To tell the agent the result, click or tap **Tell the Agent**.
 
-   The app sends the agent a prompt from you, with the command and the last 40 lines it
-   printed, and asks it to find the cause and fix it.
+   The app sends the agent a prompt from you, with the command, the last 40 lines it
+   printed and its exit status (#9029):
 
-**Tell the Agent** shows after every Run, not only after an error, because the shell does
-not tell the app if a command failed. You decide.
+   - Exit status 0: the prompt says that the command worked.
+   - Another exit status: the prompt says that the command did not work, gives the
+     status, and asks the agent to find the cause and fix it.
+   - No exit status yet: the prompt says that the shell has not reported one. This
+     occurs while the command still runs, and in a shell that the app does not know.
+
+To get the exit status, **Run** adds `; printf '\033]1533;%s\007' "$?"` to the last line of
+the command (`"$status"` in fish, csh and tcsh). You see it after the command in the
+shell. The app does not add it:
+
+- to a command with a heredoc;
+- to a last line with a comment, or that ends in `&`, `|`, `;`, `\`, `(` or `{`;
+- in a shell other than sh, bash, zsh, dash, ksh, mksh, yash, fish, csh or tcsh.
+
+An older host does not say which shell it started, so the app does not add it.
+
+**Tell the Agent** shows after every Run, not only after an error. You decide.
 
 On iPhone and iPad, **Run** opens the conversation's **Terminal**, where the Mac can give
 one. A session in a window of its own on the Mac has no **Terminal** pane, so it has no

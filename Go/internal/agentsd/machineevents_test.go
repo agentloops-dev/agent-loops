@@ -49,7 +49,7 @@ func TestLifecycleChangesMadeStartedStoppedDeleted(t *testing.T) {
 		"p/5": {id: "5", name: "box-5", provider: "DO", state: "running", addresses: []string{"203.0.113.5"}},
 		"p/6": {id: "6", name: "worse", provider: "DO", state: "failed"},
 	}
-	got := lifecycleChanges(was, seen, at)
+	got := lifecycleChanges(was, seen, map[string]int64{}, at)
 	sameLifecycle(t, got,
 		"machine.stopped box-1 "+window,
 		"machine.started box-2 "+window,
@@ -59,8 +59,104 @@ func TestLifecycleChangesMadeStartedStoppedDeleted(t *testing.T) {
 		t.Fatalf("created details %v", got[2].details)
 	}
 	// The same list again is no change.
-	if again := lifecycleChanges(seen, seen, at); len(again) != 0 {
+	if again := lifecycleChanges(seen, seen, map[string]int64{}, at); len(again) != 0 {
 		t.Fatalf("no change gave %q", lifecycleNames(again))
+	}
+}
+
+// A provider state of terminated is deleted, with the machine's id, and nothing follows
+// it (#9033). The caller's deleted and the watcher's deleted are the same id.
+func TestTerminatedRaisesDeletedAndNothingAfter(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)
+	window := "2026-12-06T10:05:00Z"
+	machine := func(state string) map[string]machineSeen {
+		return map[string]machineSeen{
+			"p/1": {id: "1", name: "box-1", provider: "DO", state: state, host: "box-1"},
+		}
+	}
+	withSetup := machine("terminated")
+	row := withSetup["p/1"]
+	row.setup = &wire.MachineSetup{StartedAt: wire.DateOf(at), Steps: []wire.MachineSetupStep{
+		{ID: wire.MachineSetupStepIDInstall, State: wire.MachineSetupStateFailed, Error: new("gone")},
+	}}
+	withSetup["p/1"] = row
+
+	keys := map[string]int64{}
+	// running, then terminated: deleted, not stopped, and not the set-up that failed with it.
+	got := lifecycleChanges(machine("running"), withSetup, keys, at)
+	sameLifecycle(t, got, "machine.deleted box-1 1")
+	if got[0].details["by"] != "provider" || got[0].details["id"] != "1" || got[0].details["host"] != "box-1" {
+		t.Fatalf("deleted details %v", got[0].details)
+	}
+	// Still terminated: the same deleted, so the log keeps one.
+	sameLifecycle(t, lifecycleChanges(machine("terminated"), machine("Terminated"), keys, at), "machine.deleted box-1 1")
+	// A later state raises nothing. deleted is the last event.
+	if later := lifecycleChanges(machine("terminated"), machine("stopped"), keys, at); len(later) != 0 {
+		t.Fatalf("stopped after terminated gave %q", lifecycleNames(later))
+	}
+	if later := lifecycleChanges(machine("terminated"), machine("running"), keys, at); len(later) != 0 {
+		t.Fatalf("started after terminated gave %q", lifecycleNames(later))
+	}
+	// It leaves the list: deleted again, the same id.
+	sameLifecycle(t, lifecycleChanges(machine("terminated"), map[string]machineSeen{}, keys, at), "machine.deleted box-1 1")
+	// Stopped, then terminated, is deleted. A real stop is still a stop.
+	sameLifecycle(t, lifecycleChanges(machine("stopped"), machine("terminated"), keys, at), "machine.deleted box-1 1")
+	sameLifecycle(t, lifecycleChanges(map[string]machineSeen{}, machine("terminated"), keys, at), "machine.deleted box-1 1")
+	sameLifecycle(t, lifecycleChanges(machine("running"), machine("stopped"), keys, at), "machine.stopped box-1 "+window)
+
+	// A power change while it is terminated is not a stop, and one after that is not raised.
+	powered := machine("terminated")
+	row = powered["p/1"]
+	row.power = []wire.MachinePowerChange{{Key: 4, Type: "stopped"}, {Key: 5, Type: "started"}}
+	powered["p/1"] = row
+	keys = map[string]int64{"p/1": 3}
+	sameLifecycle(t, lifecycleChanges(machine("running"), powered, keys, at), "machine.deleted box-1 1")
+	if keys["p/1"] != 5 {
+		t.Fatalf("power key %d, want 5", keys["p/1"])
+	}
+	again := machine("running")
+	row = again["p/1"]
+	row.power = []wire.MachinePowerChange{{Key: 4, Type: "stopped"}, {Key: 5, Type: "started"}, {Key: 6, Type: "stopped"}}
+	again["p/1"] = row
+	if later := lifecycleChanges(powered, again, keys, at); len(later) != 0 {
+		t.Fatalf("a change after terminated gave %q", lifecycleNames(later))
+	}
+	if keys["p/1"] != 6 {
+		t.Fatalf("power key %d, want 6", keys["p/1"])
+	}
+}
+
+// The caller raises deleted, then the watcher sees terminated: one deleted, and no stopped.
+func TestWatcherSeesTerminatedAfterTheCallerDeleted(t *testing.T) {
+	t.Parallel()
+	d, err := New(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Shutdown)
+	at := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)
+	d.raiseMachineByAgent("", machineDeleted, "box-1", "1", "An agent deleted box-1.", map[string]string{"id": "1"})
+	was := map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1"}}
+	seen := map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "terminated", host: "box-1"}}
+	for _, c := range lifecycleChanges(was, seen, map[string]int64{}, at) {
+		d.raiseMachineChange(c)
+	}
+	if n := len(d.eventsNamed(machineStopped)); n != 0 {
+		t.Fatalf("stopped events: %d", n)
+	}
+	events := d.eventsNamed(machineDeleted)
+	if len(events) != 1 || events[0].ID == nil || *events[0].ID != machineEventID(machineDeleted, "box-1", "1") {
+		t.Fatalf("deleted %+v", events)
+	}
+	for _, c := range lifecycleChanges(seen, map[string]machineSeen{}, map[string]int64{}, at) {
+		d.raiseMachineChange(c)
+	}
+	if n := len(d.eventsNamed(machineDeleted)); n != 1 {
+		t.Fatalf("deleted events after it left the list: %d", n)
+	}
+	if n := len(d.eventsNamed(machineStopped)); n != 0 {
+		t.Fatalf("stopped events after it left the list: %d", n)
 	}
 }
 
@@ -86,29 +182,31 @@ func TestLifecycleChangesSetUp(t *testing.T) {
 		return map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", setup: s}}
 	}
 
-	got := lifecycleChanges(look(running), look(failed), at)
+	got := lifecycleChanges(look(running), look(failed), map[string]int64{}, at)
 	sameLifecycle(t, got, "machine.setup_failed box-1 install/2026-12-06T10:01:00Z")
 	if got[0].details["error"] != "curl: (6) Could not resolve host" || got[0].details["step"] != "install" {
 		t.Fatalf("failed details %v", got[0].details)
 	}
 	// Still failed at the next look: nothing new.
-	if again := lifecycleChanges(look(failed), look(failed), at); len(again) != 0 {
+	if again := lifecycleChanges(look(failed), look(failed), map[string]int64{}, at); len(again) != 0 {
 		t.Fatalf("a failure seen again gave %q", lifecycleNames(again))
 	}
 	// Tried again and done.
-	got = lifecycleChanges(look(failed), look(ready), at)
+	got = lifecycleChanges(look(failed), look(ready), map[string]int64{}, at)
 	sameLifecycle(t, got, "machine.ready box-1 2026-12-06T10:00:00Z")
 	if got[0].details["seconds"] != "240" {
 		t.Fatalf("ready details %v", got[0].details)
 	}
 	// A machine made between two looks that failed at once has both.
-	got = lifecycleChanges(map[string]machineSeen{}, look(failed), at)
+	got = lifecycleChanges(map[string]machineSeen{}, look(failed), map[string]int64{}, at)
 	sameLifecycle(t, got, "machine.created box-1 1", "machine.setup_failed box-1 install/2026-12-06T10:01:00Z")
 }
 
 func TestMachinePower(t *testing.T) {
 	t.Parallel()
-	for state, want := range map[string]int{"running": 1, "Starting": 1, "stopped": -1, "stopping": -1, "failed": 0, "": 0} {
+	for state, want := range map[string]int{
+		"running": 1, "Starting": 1, "stopped": -1, "stopping": -1, "failed": 0, "": 0, "terminated": 0, "Terminated": 0,
+	} {
 		if got := machinePower(state); got != want {
 			t.Errorf("machinePower(%q) = %d, want %d", state, got, want)
 		}
@@ -146,12 +244,18 @@ func TestLifecycleEventIDIsTheSameFromCallerAndWatcher(t *testing.T) {
 		t.Fatalf("created events after the watcher: %d", n)
 	}
 
-	// A stop the caller raised, then the watcher saw in another window: still one here.
-	d.raiseMachineByAgent("", machineStopped, "Box-7", "2026-12-06T10:00:00Z", "stopped", nil)
-	d.raiseMachineChange(lifecycleChange{name: machineStopped, machine: "box-7", change: "2026-12-06T10:05:00Z",
+	// A stop the caller raised with its call's power change, then the watcher saw it in
+	// another window: one here, keyed by the change (#9032).
+	d.raisePowerByAgent("", machineStopped, "Box-7", 3, "stopped", nil)
+	d.raiseMachineChange(lifecycleChange{name: machineStopped, machine: "box-7", change: machinePowerKey(3),
 		details: map[string]string{"by": "provider"}})
 	if n := len(d.eventsNamed(machineStopped)); n != 1 {
 		t.Fatalf("stopped events: %d", n)
+	}
+	// A call that made no change (it joined a stop under way) raises nothing.
+	d.raisePowerByAgent("", machineStopped, "Box-7", 0, "stopped", nil)
+	if n := len(d.eventsNamed(machineStopped)); n != 1 {
+		t.Fatalf("stopped events after a joined stop: %d", n)
 	}
 }
 
@@ -231,4 +335,197 @@ func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
 	if len(wf.Triggers) != 1 || !strings.Contains(string(triggers), `"machine.stopped"`) || !strings.Contains(string(triggers), `"provider"`) {
 		t.Fatalf("triggers %s", triggers)
 	}
+}
+
+// #9032 (tla/MachinePower.tla, MachinePowerFixed): the watcher raises one event for each of
+// the control plane's power changes, keyed by the change, so a start or a stop gives exactly
+// one machine.started or machine.stopped, also across a move of the lease.
+func TestPowerChangesGiveOneEventEachAcrossLooksAndHolders(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)
+	look := func(state string, power ...wire.MachinePowerChange) map[string]machineSeen {
+		if power == nil {
+			power = []wire.MachinePowerChange{}
+		}
+		return map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: state, power: power}}
+	}
+	started := func(k int64) wire.MachinePowerChange {
+		return wire.MachinePowerChange{Key: k, Type: "started"}
+	}
+	stopped := func(k int64) wire.MachinePowerChange {
+		return wire.MachinePowerChange{Key: k, Type: "stopped"}
+	}
+
+	// The first look with nothing kept starts from now.
+	keys := map[string]int64{}
+	sameLifecycle(t, lifecycleChanges(nil, look("running", started(1)), keys, at))
+	// Two looks that both say running, with a stop and a start between them (BugBetweenLooks):
+	// both are raised.
+	was := look("running", started(1))
+	now := look("running", started(1), stopped(2), started(3))
+	sameLifecycle(t, lifecycleChanges(was, now, keys, at),
+		"machine.stopped box-1 power-2", "machine.started box-1 power-3")
+	// A stop the caller raised, a person's start, a person's stop in the same 10 minutes
+	// (BugLately): each is its own change and its own event.
+	was, now = now, look("stopped", started(1), stopped(2), started(3), stopped(4), started(5), stopped(6))
+	sameLifecycle(t, lifecycleChanges(was, now, keys, at),
+		"machine.stopped box-1 power-4", "machine.started box-1 power-5", "machine.stopped box-1 power-6")
+	// A start that ends "failed" (BugFailedStart) is a start.
+	was, now = now, look("failed", started(1), stopped(2), started(3), stopped(4), started(5), stopped(6), started(7))
+	sameLifecycle(t, lifecycleChanges(was, now, keys, at), "machine.started box-1 power-7")
+	// The same look again is no change.
+	sameLifecycle(t, lifecycleChanges(now, now, keys, at))
+
+	// The lease moves (BugHandover): the holder kept its keys with it; a person stops the
+	// machine; the new holder's first look raises that stop, and not the ones before.
+	var watcher machineWatch
+	watcher.restore((&machineWatch{last: was, keys: keys}).keep())
+	next := watcher.keys
+	if next["p/1"] != 7 {
+		t.Fatalf("restored power keys: %v", next)
+	}
+	now = look("stopped", started(1), stopped(2), started(3), stopped(4), started(5), stopped(6), started(7), stopped(8))
+	sameLifecycle(t, lifecycleChanges(watcher.last, now, next, at), "machine.stopped box-1 power-8")
+
+	// A new machine raises its changes since it was made.
+	fresh := map[string]machineSeen{"p/1": now["p/1"], "p/2": {id: "2", name: "box-2", provider: "DO", state: "stopped",
+		power: []wire.MachinePowerChange{stopped(9)}}}
+	sameLifecycle(t, lifecycleChanges(now, fresh, next, at), "machine.created box-2 2", "machine.stopped box-2 power-9")
+	// A machine being deleted raises deleted, not the stops and starts while it terminates (#9033).
+	going := map[string]machineSeen{"p/1": now["p/1"], "p/2": {id: "2", name: "box-2", provider: "DO", state: "terminated",
+		power: []wire.MachinePowerChange{stopped(9), started(10), stopped(11)}}}
+	sameLifecycle(t, lifecycleChanges(fresh, going, next, at), "machine.deleted box-2 2")
+	// A machine no longer listed goes from the keys.
+	if lifecycleChanges(going, look("stopped", stopped(8)), next, at); len(next) != 1 {
+		t.Fatalf("keys %v", next)
+	}
+}
+
+func TestMachineDisappearsDuringWatcherHandover(t *testing.T) {
+	first, _ := start(t, t.TempDir())
+	second, _ := start(t, t.TempDir())
+
+	var holder *Daemon
+	var kept string
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+		ID: "p", Name: "Provider",
+		Workspaces: []wire.AgentMachinesMachine{
+			{ID: "1", Name: "box-1", State: "running", Power: []wire.MachinePowerChange{{Key: 2, Type: "started"}}},
+			{ID: "2", Name: "box-2", State: "failed"},
+		},
+	}}}
+	for _, d := range []*Daemon{first, second} {
+		d.SetControlCapabilities(func() []string { return []string{wire.CapEventsLeases1} })
+		d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+			switch method {
+			case wire.CallBusLease.Name:
+				p := params.(wire.BusLease)
+				if len(p.Release) != 0 && holder == d {
+					holder = nil
+				}
+				if len(p.Polls) == 0 {
+					return json.Marshal(wire.BusLeased{})
+				}
+				if holder == nil {
+					holder = d
+				}
+				if note, ok := p.Keep[machineLeasePoll]; ok && holder == d {
+					kept = note
+				}
+				return json.Marshal(wire.BusLeased{Leases: []wire.BusProducerLease{{
+					Poll: machineLeasePoll, Mine: holder == d, Kept: &kept,
+				}}})
+			case "machine/machines":
+				return json.Marshal(listed)
+			default:
+				return json.RawMessage(`{}`), nil
+			}
+		})
+	}
+	ctx := context.Background()
+	var a, b machineWatch
+	first.lookAtMachines(ctx, &a)
+	first.letGoMachineLease(&a)
+	listed.Providers[0].Workspaces = nil
+	second.lookAtMachines(ctx, &b)
+	second.lookAtMachines(ctx, &b)
+
+	events := second.eventsNamed(machineDeleted)
+	want := machineEventID(machineDeleted, "box-1", "1")
+	if len(events) != 1 || deref(events[0].ID) != want {
+		t.Fatalf("deletion events = %+v, want one with ID %s", events, want)
+	}
+}
+
+func TestMachineWatcherRestoresLegacyPowerKeys(t *testing.T) {
+	var w machineWatch
+	w.restore(`{"p/1":2}`)
+	if w.last != nil || w.keys["p/1"] != 2 {
+		t.Fatalf("legacy note restored as rows %v and keys %v", w.last, w.keys)
+	}
+}
+
+// The caller's event and the watcher's for one stop are one event on this machine: the caller
+// raises the key its call made, and the watcher the same key (BugTwice).
+func TestAStopByAnAgentAndTheWatchersLookGiveOneEvent(t *testing.T) {
+	t.Parallel()
+	d, err := New(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Shutdown)
+	d.raisePowerByAgent("", machineStopped, "box-1", 2, "An agent stopped box-1.", nil)
+	keys := map[string]int64{"p/1": 1}
+	was := map[string]machineSeen{"p/1": {id: "1", name: "box-1", state: "running",
+		power: []wire.MachinePowerChange{{Key: 1, Type: "started"}}}}
+	seen := map[string]machineSeen{"p/1": {id: "1", name: "box-1", state: "stopped",
+		power: []wire.MachinePowerChange{{Key: 1, Type: "started"}, {Key: 2, Type: "stopped"}}}}
+	for _, c := range lifecycleChanges(was, seen, keys, time.Now().Add(10*time.Minute)) {
+		d.raiseMachineChange(c)
+	}
+	if got := d.eventsNamed(machineStopped); len(got) != 1 || got[0].Details["by"] != "agent" {
+		t.Fatalf("stopped events %+v", got)
+	}
+}
+
+// #9034: a step that says nothing for its patience raises machine.stuck once for each silence.
+// It is not an end: a later report moves the set-up on to ready, and a new silence is raised again.
+func TestLifecycleChangesStuck(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	date := func(d time.Duration) *wire.Date { v := wire.DateOf(start.Add(d)); return &v }
+	step := func(stuck *wire.Date) *wire.MachineSetup {
+		return &wire.MachineSetup{StartedAt: wire.DateOf(start), Steps: []wire.MachineSetupStep{
+			{ID: wire.MachineSetupStepIDCreate, State: wire.MachineSetupStateDone},
+			{ID: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateRunning, StartedAt: date(time.Minute), StuckSince: stuck},
+		}}
+	}
+	ready := &wire.MachineSetup{StartedAt: wire.DateOf(start), ReadyAt: date(time.Hour), Steps: []wire.MachineSetupStep{
+		{ID: wire.MachineSetupStepIDCreate, State: wire.MachineSetupStateDone},
+		{ID: wire.MachineSetupStepIDRuntimes, State: wire.MachineSetupStateDone, StartedAt: date(time.Minute)},
+	}}
+	at := start.Add(time.Hour)
+	look := func(s *wire.MachineSetup) map[string]machineSeen {
+		return map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1", setup: s}}
+	}
+
+	got := lifecycleChanges(look(step(nil)), look(step(date(2*time.Minute))), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:02:00Z")
+	if d := got[0].details; d["step"] != "runtimes" || d["since"] != "2026-12-06T10:02:00Z" || d["host"] != "box-1" {
+		t.Fatalf("stuck details %v", d)
+	}
+	// Still stuck at the next look: nothing new.
+	if again := lifecycleChanges(look(step(date(2*time.Minute))), look(step(date(2*time.Minute))), map[string]int64{}, at); len(again) != 0 {
+		t.Fatalf("a stuck step seen again gave %q", lifecycleNames(again))
+	}
+	// A watcher that took the lease over sees it for the first time: the same key, so one event.
+	got = lifecycleChanges(map[string]machineSeen{"p/1": {id: "1", name: "box-1", provider: "DO", state: "running", host: "box-1"}},
+		look(step(date(2*time.Minute))), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:02:00Z")
+	// The host said something, then went quiet again: a new silence, a new event.
+	got = lifecycleChanges(look(step(date(2*time.Minute))), look(step(date(40*time.Minute))), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.stuck box-1 runtimes/2026-12-06T10:40:00Z")
+	// A late report ends it well: ready, after stuck.
+	got = lifecycleChanges(look(step(date(2*time.Minute))), look(ready), map[string]int64{}, at)
+	sameLifecycle(t, got, "machine.ready box-1 2026-12-06T10:00:00Z")
 }

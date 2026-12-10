@@ -59,13 +59,12 @@ func TestAWaitOnANewSentryIssue(t *testing.T) {
 	}))
 	defer sentry.Close()
 
-	d, _ := start(t, t.TempDir())
+	home := t.TempDir()
+	d, _ := startSetUp(t, context.Background(), t.TempDir(), Setup{PersonalHome: home})
 	defer d.Shutdown()
 	a := seeded(t, d, t.TempDir(), nil)
 	m := appClient(t, d, a.ID)
 	m.post("initialize", map[string]any{}, 1)
-	home := t.TempDir()
-	d.PersonalHome = home
 	must(t, os.MkdirAll(filepath.Join(home, ".agents"), 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
 	b, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"sentry-events": map[string]any{
 		"command": os.Args[0], "args": []string{"-test.run=^TestSentryEventsHelper$"},

@@ -12,31 +12,15 @@ struct HoursWindowControls: View {
     var body: some View {
         let window = current.window
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Picker("From", selection: Binding(get: { window?.from }, set: { write(current.starting(at: $0)) })) {
-                    Text("All day").tag(Int?.none)
-                    ForEach(WorkflowHours.halfHours, id: \.self) { m in
-                        Text(WorkflowHours.clockText(m)).tag(Int?.some(m))
-                    }
+            // From and to stack when the row has no room for them side by side, and the
+            // time zone has a line of its own and truncates, so no picker sets the sheet's
+            // least width (#8920).
+            Group {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { times(window) }
+                    VStack(alignment: .leading, spacing: 6) { times(window) }
                 }
-                .fixedSize()
-                if let window {
-                    Picker("to", selection: Binding(get: { window.to }, set: { write(current.ending(at: $0)) })) {
-                        ForEach(WorkflowHours.halfHours.filter { $0 != window.from }, id: \.self) { m in
-                            Text(WorkflowHours.clockText(m)).tag(m)
-                        }
-                    }
-                    .fixedSize()
-                }
-                Picker("Time zone", selection: Binding(get: { current.timeZone }, set: { write(current.inZone($0)) })) {
-                    Text("Your time zone").tag(String?.none)
-                    Divider()
-                    ForEach(WorkflowHours.zones(with: current.timeZone), id: \.self) { zone in
-                        Text(zone).tag(String?.some(zone))
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
+                zone
             }
             .pickerStyle(.menu)
             // One labelled switch per day (#8695), in rows that wrap with the width.
@@ -51,5 +35,37 @@ struct HoursWindowControls: View {
                 }
             }
         }
+    }
+
+    /// From, and To when the hours are a window.
+    @ViewBuilder private func times(_ window: (from: Int, to: Int)?) -> some View {
+        Picker("From", selection: Binding(get: { window?.from }, set: { write(current.starting(at: $0)) })) {
+            Text("All day").tag(Int?.none)
+            ForEach(WorkflowHours.halfHours, id: \.self) { m in
+                Text(WorkflowHours.clockText(m)).tag(Int?.some(m))
+            }
+        }
+        .fixedSize()
+        if let window {
+            Picker("to", selection: Binding(get: { window.to }, set: { write(current.ending(at: $0)) })) {
+                ForEach(WorkflowHours.halfHours.filter { $0 != window.from }, id: \.self) { m in
+                    Text(WorkflowHours.clockText(m)).tag(m)
+                }
+            }
+            .fixedSize()
+        }
+    }
+
+    /// The time zone: the person's own, or one named. Without `.fixedSize()` it truncates
+    /// to the room it has.
+    private var zone: some View {
+        Picker("Time zone", selection: Binding(get: { current.timeZone }, set: { write(current.inZone($0)) })) {
+            Text("Your time zone").tag(String?.none)
+            Divider()
+            ForEach(WorkflowHours.zones(with: current.timeZone), id: \.self) { zone in
+                Text(zone).tag(String?.some(zone))
+            }
+        }
+        .labelsHidden()
     }
 }

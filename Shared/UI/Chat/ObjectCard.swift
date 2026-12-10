@@ -24,6 +24,13 @@ struct ObjectCard<Preview: View, Notes: View>: View {
     /// The widest a card with no live preview is drawn, and the tallest its preview.
     static var width: CGFloat { 360 }
     static var previewHeight: CGFloat { 150 }
+    /// On the approved design (#8743, #8582): at most 480 wide, a preview of 44 in the row.
+    static func width(sharpened: Bool) -> CGFloat { sharpened ? 480 : width }
+    static var thumbnailSize: CGFloat { 44 }
+
+    @Environment(\.chatSharpened) private var sharpened
+    /// The approved look: a live preview (an app view) keeps its frame above the row.
+    private var thumbnails: Bool { sharpened && tapAnywhere }
 
     init(icon: String, title: String, detail: String, open: (@MainActor () -> Void)? = nil, openHelp: String? = nil,
          more: [StripButton] = [], tapAnywhere: Bool = true,
@@ -41,7 +48,7 @@ struct ObjectCard<Preview: View, Notes: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if Preview.self != EmptyView.self {
+            if Preview.self != EmptyView.self, !thumbnails {
                 Group {
                     // A click on the preview opens too, unless the preview is live and takes its own.
                     if let open, tapAnywhere {
@@ -59,7 +66,7 @@ struct ObjectCard<Preview: View, Notes: View>: View {
                 row
                 notes
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Paper.Space.m)
             .padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,17 +87,45 @@ struct ObjectCard<Preview: View, Notes: View>: View {
     /// so each keeps its own click (a menu inside a button's label does not, on the Mac).
     private var words: some View {
         HStack(spacing: 10) {
-            Image(icon: icon)
-                .foregroundStyle(Paper.secondary)
-                .frame(width: 18)
-                .accessibilityHidden(true)
+            if thumbnails {
+                thumbnail
+            } else {
+                Image(icon: icon)
+                    .foregroundStyle(Paper.secondary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).appText(.reading).fontWeight(.semibold).lineLimit(1)
+                Text(title)
+                    .appText(thumbnails ? .supporting : .reading)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    // A long name is cut in the middle: `report-…-final.md` (#8582).
+                    .truncationMode(thumbnails ? .middle : .tail)
                 Text(detail).appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
+    }
+
+    /// The preview of 44 in a `well`, `radius.control` (#8582): the picture drawn small, or the
+    /// kind's icon of 20.
+    private var thumbnail: some View {
+        let shape = RoundedRectangle(cornerRadius: Paper.Radius.control)
+        return ZStack {
+            if Preview.self != EmptyView.self {
+                preview
+            } else {
+                Image(icon: icon)
+                    .glyph(size: 20)
+                    .foregroundStyle(Paper.secondary)
+            }
+        }
+        .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
+        .clipShape(shape)
+        .paperWell(in: shape)
+        .accessibilityHidden(true)
     }
 
     private var row: some View {

@@ -74,7 +74,7 @@ func (d *Daemon) readyThere(me *wire.Agent, machine, folder string) ([]string, e
 func (d *Daemon) sendThere(me *wire.Agent, machine, folder string, b sendingBranch) error {
 	_, err := d.packThere(me, machine,
 		wire.SendPackRequest{Folder: store.PathURL(b.path), Branches: []string{b.branch}, LeavingOut: b.heads, IncludeChanges: true},
-		wire.ReceiveRequest{Folder: folder, Checkout: b.branch, Origin: b.origin}, nil)
+		wire.ReceiveRequest{Folder: folder, Checkout: b.branch, Origin: b.origin, SessionOnly: new(true)}, nil)
 	return err
 }
 

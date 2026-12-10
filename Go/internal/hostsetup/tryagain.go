@@ -47,6 +47,9 @@ func RetryStep(ctx context.Context, o Options, d Deps, root string, step wire.Ma
 	}
 	rep.say(running)
 	if err := retryStep(ctx, o, d, rep, previous, step); err != nil {
+		if errors.Is(err, errSignInYielded) {
+			return nil
+		}
 		// Root and sign-in can already have reported a more specific failure.
 		if state, readErr := readSetupState(root); readErr == nil && state.Steps[step].State != wire.MachineSetupStateFailed {
 			rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())

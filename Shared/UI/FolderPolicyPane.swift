@@ -10,7 +10,8 @@ import SwiftUI
 /// `Web/src/views/settings/AgentsPolicy.tsx`.
 ///
 /// One view for the Mac's Project Settings ▸ Policy and the Remote's Project Settings page.
-struct FolderPolicyPane: View {
+/// `capacity` is drawn under the rows of Work at once: the Mac's Session capacity (#8907).
+struct FolderPolicyPane<Capacity: View>: View {
     @Environment(\.dismiss) private var dismiss
     let summary: DaemonAPI.FolderSummary
     /// The folder's machine, or nil while it can't be reached.
@@ -19,6 +20,17 @@ struct FolderPolicyPane: View {
     let revision: Int
     /// The folder's machine is offline: the rows are drawn, not changed.
     let offline: Bool
+    /// The project's Session capacity (#8907), drawn as a section after Work at once.
+    let capacity: Capacity
+
+    init(summary: DaemonAPI.FolderSummary, host: DaemonClient?, revision: Int, offline: Bool,
+         @ViewBuilder capacity: () -> Capacity) {
+        self.summary = summary
+        self.host = host
+        self.revision = revision
+        self.offline = offline
+        self.capacity = capacity()
+    }
 
     /// The rules for an agent in this folder, every layer resolved, with the cap above it.
     @State private var effective: DaemonAPI.EffectivePolicy?
@@ -93,6 +105,14 @@ struct FolderPolicyPane: View {
                         }
                     }
                     .paperListRow()
+                    if section == .workAtOnce, !(capacity is EmptyView) {
+                        Section {
+                            capacity
+                        } header: {
+                            Text(ProjectCapacityWords.title)
+                        }
+                        .paperListRow()
+                    }
                 }
             } else if problem == nil {
                 Text("Loading…").appText(.supporting).foregroundStyle(.secondary).paperListRow()
@@ -140,5 +160,11 @@ struct FolderPolicyPane: View {
             problem = PeopleWords.refusal(error)
         }
         await load()
+    }
+}
+
+extension FolderPolicyPane where Capacity == EmptyView {
+    init(summary: DaemonAPI.FolderSummary, host: DaemonClient?, revision: Int, offline: Bool) {
+        self.init(summary: summary, host: host, revision: revision, offline: offline) { EmptyView() }
     }
 }

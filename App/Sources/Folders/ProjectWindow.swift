@@ -2,8 +2,12 @@ import AgentsKitCore
 import AppKit
 import SwiftUI
 
-/// The scene of a project's main window (#8729, epic #8728): one per project, behind the
-/// `project-windows` flag.
+extension EnvironmentValues {
+    /// How often a window's session rows take their sessions' changes (#8946). None: live.
+    @Entry var sessionPace: SessionPace? = nil
+}
+
+/// The scene of a project's main window (#8729, epic #8728): one per project.
 enum ProjectWindowScene {
     /// The scene id (`AgentsApp`). Renaming it renames the saved windows.
     static let id = "project"
@@ -30,11 +34,21 @@ struct ProjectWindow: View {
     /// Its title, folders and last rows, kept with the window (#8730): what it shows while
     /// every machine of the project is offline, and what the toast names when it is gone.
     @SceneStorage("projectWindow.snapshot") private var storedSnapshot = ""
+    /// The rail's section on show (#8564), kept with the window (#8557).
+    @SceneStorage("projectWindow.section") private var storedSection = ""
+    /// How often its rows take their sessions' changes (#8946): live while it is in front,
+    /// at most once every 3 s behind, so 12 busy windows do not each draw every line.
+    @State private var pace: SessionPace?
 
     /// The project's folders, the one on this Mac first, in the sidebar's order: its own
-    /// observed group, so a change in another project does not draw this window again (#8883).
+    /// observed group, so a change in another project does not draw this window again (#8883),
+    /// and only its shape, so a line or a start in this project does not either (#9062): each
+    /// changes its folders' summaries, and the whole window and its list were drawn again.
+    /// Behind, taken at most once every 3 s (#8946).
     private var group: SidebarProjects.Group? {
-        key.flatMap { model.projectGroup($0) }
+        guard let key else { return nil }
+        if let pace, !pace.isLive { return pace.value(key) { [model] in model.projectShape(key) } }
+        return model.projectShape(key)
     }
 
     var body: some View {
@@ -52,6 +66,7 @@ struct ProjectWindow: View {
             if state == .open, let window, let group {
                 FolderWindowColumns(window: window, summary: group.main, others: group.others, chat: chat)
                     .environment(\.windowTitleIsFixed, true)
+                    .environment(\.sessionPace, pace)
             } else if state == .offline, let snapshot {
                 ProjectWindowOffline(snapshot: snapshot)
             } else if state == .loading || state == .removed || state == .open {
@@ -63,7 +78,8 @@ struct ProjectWindow: View {
         }
         .paperGround()
         // Its content cannot make it taller than the screen (#5739).
-        .windowFloor(width: 640, height: 420)
+        // With the rail, high enough for its eight items (#8909).
+        .windowFloor(width: 640, height: model.flags.isOn(.sectionRail) ? SectionRailView.leastWindowHeight : 420)
         .navigationTitle(AppCheckout.windowTitle(group.map(title) ?? snapshot?.title))
         .navigationSubtitle(group == nil && snapshot == nil ? "" : subtitle)
         .focusedSceneValue(\.folderWindow, window)
@@ -84,10 +100,16 @@ struct ProjectWindow: View {
             .task(id: TaskKey(project: key, main: group?.main.key)) {
                 guard let key, let main = group?.main.key, window?.project != key else { return }
                 if let window { model.closeFolderWindowState(window) }
+                // The "project-window-open" signpost (#8960): from its state until its folders
+                // are drawn, with the control plane's `projects/list` reads so far (#8886).
+                let interval = Perf.begin("project-window-open")
                 let opened = model.openProjectWindowState(key, main: main)
                 // Restored at start-up: at the section and page it was left at (#8730).
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
+                opened.section = SectionRail.section(stored: storedSection)
                 window = opened
+                Perf.endWhenDrawn(interval, "\(key.stored) projects/list reads \(model.projectNames.reads)"
+                                    + " watching \(model.watchedProjects?.count ?? 0)")
                 model.keepWindowOpeners(openWindow)
                 // File ▸ Open Recent and Open Project's Recent (#8732).
                 if let group { model.recentProjects.note(key, name: title(group)) }
@@ -96,6 +118,7 @@ struct ProjectWindow: View {
             // Where a machine's or an account's notification opens (#8735): the window last
             // opened or brought to the front.
             .onAppear {
+                if pace == nil { pace = SessionPace(work: model.work, isLive: appearsActive) }
                 if let key { model.lastProjectWindow = key }
                 // Restored with no main window, it is what connects (#8733).
                 model.keepConnected()
@@ -105,6 +128,7 @@ struct ProjectWindow: View {
                 if let key, let name { model.recentProjects.rename(key, to: name) }
             }
             .onChange(of: appearsActive) {
+                pace?.isLive = appearsActive
                 if appearsActive, let key { model.lastProjectWindow = key }
             }
             // A budget's Ask for More, when its notification opened this window (#8735).
@@ -123,6 +147,9 @@ struct ProjectWindow: View {
             .onChange(of: window?.pick) { _, pick in
                 if let kept = ProjectWindowPick.stored(pick) { storedPick = kept }
                 keepSnapshot()
+            }
+            .onChange(of: window?.section) { _, section in
+                if let section { storedSection = section.rawValue }
             }
             // Kept while its folders are here: when they change, and when it opens.
             .onChange(of: shape, initial: true) { keepSnapshot() }

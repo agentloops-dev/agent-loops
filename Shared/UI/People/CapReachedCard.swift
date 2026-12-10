@@ -9,6 +9,11 @@ struct CapReachedCard: View {
     /// The control plane, or nil while it cannot be reached.
     let control: DaemonClient?
     let people: PeopleState
+    /// Dismiss, when the client offers Undo after it (#8951); else the notice just goes.
+    var dismiss: (() -> Void)?
+    /// ⌘↩ on the picked card (#8951): Set Cap…, as a click would. `pressHandled` clears it.
+    var pressed = false
+    var pressHandled: () -> Void = {}
 
     @State private var isChanging = false
 
@@ -22,13 +27,18 @@ struct CapReachedCard: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } decline: {
-            AskDecline(AskDecline.dismiss) { people.dismissCap(reached) }
+            AskDecline(AskDecline.dismiss) { if let dismiss { dismiss() } else { people.dismissCap(reached) } }
         } buttons: {
             Button(BotWords.setCap) { isChanging = true }
                 .buttonStyle(.paperProminent)
                 .disabled(bot == nil || control == nil)
         }
         .accessibilityLabel(BotWords.capReachedTitle(reached))
+        .onChange(of: pressed, initial: true) { _, pressed in
+            guard pressed else { return }
+            pressHandled()
+            if bot != nil, control != nil { isChanging = true }
+        }
         .sheet(isPresented: $isChanging) {
             if let bot {
                 // A change is told as control/peopleChanged, which takes the card away.

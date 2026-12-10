@@ -22,6 +22,8 @@ struct ChatView: View {
     /// folder's does (#1089).
     @Environment(\.windowHasInspector) private var hasInspector
     @Environment(WindowRequests.self) private var requests
+    /// The folder whose own window (a project's) this is (#1089); nil elsewhere.
+    @Environment(\.windowFolder) private var windowFolder
     /// Find in Chat is up over the chat (#1532).
     @State private var finding = false
     /// The Prompts list is up over the chat (#1658).
@@ -44,10 +46,17 @@ struct ChatView: View {
                         .string(chat ? DisplayPreference.sessionSummaryModeChat : "summary")])
                 })
     }
+    /// The chat on the approved design (#8742, epic #8741): `chat-sharpened`.
+    @AppStorage(FeatureFlag.chatSharpened.key, store: WindowDefaults.store) private var sharpenedOn = false
     /// Meeting mode (#7585): a meeting's session opens on its transcript.
     @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
 
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
+
+    /// Find in Chat (#1532) is in the main window's chat and, on the approved design, in a
+    /// project's window (#8747); not in a session's own window, which shares the main
+    /// window's requests.
+    private var findsHere: Bool { popped == nil || (sharpenedOn && windowFolder != nil) }
 
     var body: some View {
         Group {
@@ -70,18 +79,30 @@ struct ChatView: View {
                             frame.pane = .artifacts
                             if !frame.isOpen, SidebarFrame.fits(inWindowOf: frame.windowWidth) { frame.open() }
                         }, hide: { frame.isOpen = false })
+                        // On the approved design a Strip lies over the transcript and never
+                        // pushes it (#8743, #8582, #5189): not in the inset, whose height the
+                        // transcript reads.
+                        .overlay(alignment: .top) {
+                            if sharpenedOn {
+                                strips(for: agent)
+                                    .accessibilityElement(children: .contain)
+                                    .accessibilityLabel("Session status")
+                            }
+                        }
                         // Over the chat rather than in the toolbar, whose trailing end
                         // is above the sidebar whenever the sidebar is open. The
                         // transcript scrolls on under it, as it does under the prompt.
                         .safeAreaInset(edge: .top, spacing: 0) {
                             VStack(spacing: 0) {
                                 // What is wrong with the session's place, one strip at a time (#5034).
-                                strips(for: agent)
+                                if !sharpenedOn { strips(for: agent) }
                                 actions(for: agent)
-                                if finding, popped == nil {
+                                if finding, findsHere {
                                     ChatFindBar(agentID: agent.id,
                                                 search: { [model] text in await model.find(text, in: agent.id) },
-                                                go: { [model] match in await model.reveal(match) },
+                                                go: { [model, popped] match in
+                                                    if let popped { await model.reveal(match, in: popped) } else { await model.reveal(match) }
+                                                },
                                                 close: { finding = false })
                                 }
                                 // What it works towards: the goal (#2742) and the plan
@@ -123,6 +144,7 @@ struct ChatView: View {
         }
         // Title stays on ContentView's detail: one owner for the window title.
         .environment(\.chatActions, chatActions)
+        .environment(\.chatSharpened, sharpenedOn)
         .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         .environment(\.appViewStore, views)
         .environment(\.appViewActions, agent.map(appViewActions))
@@ -138,7 +160,7 @@ struct ChatView: View {
             jumpedToChat = false
         }
         .onChange(of: requests.wantsChatFind) {
-            guard requests.wantsChatFind, popped == nil else { return }
+            guard requests.wantsChatFind, findsHere else { return }
             requests.wantsChatFind = false
             finding = true
             // A match is a place in the chat.
@@ -231,11 +253,23 @@ struct ChatView: View {
     }
 
     /// What the shared chat rows mean on a Mac (033).
+    /// The inspector's Terminal pane, for a result well (#8743); nil in a window with none.
+    private var openTerminal: (@MainActor () -> Void)? {
+        guard hasInspector else { return nil }
+        let frame = frame
+        return {
+            frame.pane = .terminal
+            if !frame.isOpen { frame.open() }
+        }
+    }
+
     private var chatActions: ChatActions {
         ChatActions(
             // The editor the Mac opens that file with, which is the one the user chose.
             open: { [model, agent] location in model.open(URL(filePath: location.path), on: agent?.host ?? .mac) },
             terminalOutput: { [model, popped] id in (popped?.work.terminalOutput ?? model.terminalOutput)[id] ?? "" },
+            // A result well's Open in Terminal (#8743): the inspector's Terminal pane.
+            openTerminal: openTerminal,
             unqueue: { [model] prompt, agentID in await model.unqueue(prompt, from: agentID) },
             editQueued: { [model] prompt, text, agentID in await model.editQueued(prompt, text: text, of: agentID) },
             canEditQueued: { [model] agentID in model.agent(agentID, has: Capability.agentsEditQueued1) },
@@ -295,6 +329,14 @@ struct ChatView: View {
             dropKept: { [model] in await model.dropKept($0) },
             retryKept: { [model] in await model.retryKept($0) },
             sending: { [model] agentID in model.work.sending(to: agentID) },
+            retrySending: { [model] prompt, agentID in
+                model.work.dropSending(prompt.id, from: agentID)
+                await model.send(prompt.text, to: agentID)
+            },
+            editSending: { [model] prompt, agentID in
+                model.work.dropSending(prompt.id, from: agentID)
+                model.offeredPrompt = PromptOffer(agentID: agentID, words: prompt.text)
+            },
             hostName: { [model] in model.hosts.label($0) },
             // A card in the chat opens its file in Files, as the agent's call did (#836).
             showFile: { [model, frame, states, agent, hasInspector] file in

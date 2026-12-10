@@ -390,6 +390,10 @@
     "AgentConfigEditorRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -410,6 +414,10 @@
     "AgentConfigEditorSaveRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         },
@@ -466,6 +474,10 @@
     "AgentRemovedNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         }
@@ -478,6 +490,10 @@
     "AgentRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         }
@@ -505,6 +521,10 @@
       "type": "object",
       "description": "agents/stop (#2435): the agent, and whether an admin stopped it from the Console, so its owner reads who stopped it. Only a label on the owner's own transcript: whoever sends it could already stop the agent.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -705,6 +725,10 @@
     "ChargeSessionRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": { "$ref": "core.schema.json#/definitions/UUID" },
         "target": { "$ref": "lineage.schema.json#/definitions/LineageNode" }
       },
@@ -837,6 +861,10 @@
       "type": "object",
       "description": "agents/continueInNew (#999): a new session in the same folder that reads this one and carries on, on another account of its runtime.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -861,6 +889,10 @@
       "type": "object",
       "description": "agents/continueInNewSession (#5919): a chat whose allowance ran out continues in a new session on Auto, in the same worktree or the same folder.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -878,6 +910,10 @@
       "type": "object",
       "description": "agents/continueOnAccount (#7459): a chat whose allowance ran out continues on another account of the same runtime, which the person chose.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -918,6 +954,10 @@
     "DeleteSessionRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -984,6 +1024,10 @@
       "type": "object",
       "description": "agents/editQueued (#1552): a queued prompt's new words, in its place in the queue.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1041,6 +1085,10 @@
     "EntryNotification": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the record is in (#8952): a host with project.scope/1 sends this notification only to the connections that watch the project (presence/report's projects), and to every connection that names no projects."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1063,6 +1111,10 @@
     "LabelVocabularyRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "folder": {
           "$ref": "core.schema.json#/definitions/URLString"
         }
@@ -1075,6 +1127,10 @@
     "OptionsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -1257,6 +1313,10 @@
     "PromptRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1358,6 +1418,10 @@
     "RememberedOptionsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -1397,6 +1461,10 @@
     "RenameRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1481,6 +1549,10 @@
       "type": "object",
       "description": "machines/sessionEnded through machine/machines, then agents/endedElsewhere (#2927): a session started from another machine has ended, so its starter's wait on agent.ended can wake. The host sends machine as the starter's machine; the control plane sends it on as the ended session's.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "predecessorID": { "$ref": "core.schema.json#/definitions/UUID" },
         "successorID": { "$ref": "core.schema.json#/definitions/UUID" },
         "runtimeID": { "type": "string" },
@@ -1730,6 +1802,10 @@
     "SessionsListRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -1746,6 +1822,10 @@
     "SetLabelsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1772,6 +1852,10 @@
     "SetMutedRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1788,6 +1872,10 @@
     "SetOptionRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1809,6 +1897,10 @@
       "type": "object",
       "description": "agents/setParent (#7538).",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1833,6 +1925,10 @@
       "type": "object",
       "description": "agents/setPriority (#5847): the priority set on a session; with no priority (absent or null), the setting is cleared and the session follows its issue again (\"From issue\").",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1848,6 +1944,10 @@
     "SetRefsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1881,6 +1981,10 @@
     "SetUnreadRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -1937,6 +2041,10 @@
     "StartRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "runtimeID": {
           "type": "string"
         },
@@ -2090,6 +2198,10 @@
     "StopBackgroundRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -2938,6 +3050,10 @@
     "TranscriptRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -3059,6 +3175,10 @@
     "TurnsRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -3079,6 +3199,10 @@
       "type": "object",
       "description": "changes/undoTurn (#3437): put the files turn `turn` (its prompt's entry) changed back as they were before it. Without confirmed, a file that changed again after the turn puts nothing back, and the result names it.",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },
@@ -3121,6 +3245,10 @@
     "UnqueueRequest": {
       "type": "object",
       "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the session's folder is in it. Optional for now; a server without it ignores the field."
+        },
         "agentID": {
           "$ref": "core.schema.json#/definitions/UUID"
         },

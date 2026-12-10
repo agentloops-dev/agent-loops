@@ -236,8 +236,8 @@ service), **Open on Azure DevOps**, and:
 - **On an Azure DevOps Server (#4107),** lineage reads a pull request's address by the
   connected Server's root (the connection's, else `AZURE_DEVOPS_URL`), so a path such as
   `/tfs/` is left out before the collection, and a repository named as its project
-  (`collection/_git/name`) is linked. The addresses a Lineage section gives keep that path. A
-  Server that is not connected has its collection read two parts before `_git`.
+  (`collection/_git/name`) is linked.
+  For a server with no connection, Lineage reads the collection two parts before `_git`.
 
 ## See also
 

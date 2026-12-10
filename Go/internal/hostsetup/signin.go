@@ -4,15 +4,59 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 var errPersonWait = errors.New("sign-in wait ended")
+var errSignInYielded = errors.New("sign-in yielded to an earlier set-up retry")
+
+func signInYieldFile(root string) string {
+	return filepath.Join(root, "setup-sign-in-yield")
+}
+
+// RequestSignInYield lets the sign-in wait release the installer lock for an earlier
+// retry. The installer can run in a different process. The marker names the old
+// attempt so the next sign-in attempt can wait as usual.
+func RequestSignInYield(root string, retry wire.MachineSetupStepID) error {
+	switch retry {
+	case wire.MachineSetupStepIDCreate, wire.MachineSetupStepIDJoin,
+		wire.MachineSetupStepIDInstall, wire.MachineSetupStepIDCompare,
+		wire.MachineSetupStepIDRoot, wire.MachineSetupStepIDRuntimes, wire.MachineSetupStepIDProjects:
+	default:
+		return nil
+	}
+	state, err := readSetupState(root)
+	if err != nil {
+		return err
+	}
+	step := state.Steps[wire.MachineSetupStepIDSignIn]
+	if step.Attempt == nil || step.State == wire.MachineSetupStateDone || step.State == wire.MachineSetupStateFailed {
+		return nil
+	}
+	// store-bounds: not a store: one fixed-size signal to the installer, overwritten in place.
+	return store.WriteAtomically(signInYieldFile(root), strconv.AppendInt(nil, *step.Attempt, 10), 0o600)
+}
+
+func (r *Reporter) signInShouldYield() bool {
+	data, err := os.ReadFile(signInYieldFile(r.root))
+	if err != nil {
+		return false
+	}
+	attempt, err := strconv.ParseInt(string(data), 10, 64)
+	if err != nil {
+		return false
+	}
+	state, err := readSetupState(r.root)
+	return err == nil && attempt == setupAttempt(state.Steps[wire.MachineSetupStepIDSignIn].Attempt)
+}
 
 // SignIn is step 7 (#5361, epic #5353): each runtime is signed in, and the step says which
 // are not. The installer does not sign anything in itself: it holds no key. The person's own
@@ -36,13 +80,10 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	last := ""
 	var asked bool
 	var instructions string
-	retry := setupRetry{wake: rep.retryWake(step)}
-	fail := func(err error) error {
-		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
-		return fmt.Errorf("%s: %w", step, err)
-	}
+	wake := rep.retryWake(step)
+	retry := setupRetry{wake: func(at time.Time) bool { return rep.signInShouldYield() || wake(at) }}
 	for {
-		all, err := signInRuntimes(ctx, d, &retry, func(next time.Time, detail string) {
+		all, err := signInRuntimes(ctx, d, &retry, rep.signInShouldYield, func(next time.Time, detail string) {
 			if last == "" {
 				rep.Say(step, wire.MachineSetupStateRunning, "Checking runtime sign-in", "")
 			}
@@ -51,10 +92,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			last = detail
 		})
 		if err != nil {
-			if context.Cause(ctx) == errPersonWait {
-				return fail(errors.New(instructions))
-			}
-			return fail(err)
+			return signInFailure(ctx, rep, err, instructions)
 		}
 		mine := installedOf(all, ids)
 		waiting, ready := splitSignedIn(all, mine)
@@ -87,7 +125,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		select {
 		case <-ctx.Done():
 			if context.Cause(ctx) == errPersonWait {
-				return fail(errors.New(instructions))
+				return signInFailure(ctx, rep, ctx.Err(), instructions)
 			}
 			problem := fmt.Sprintf("The installer stopped before %s signed in. Run it again to finish the set-up.", strings.Join(waiting, ", "))
 			rep.Say(step, wire.MachineSetupStateFailed, "", problem)
@@ -98,14 +136,32 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	}
 }
 
+func signInFailure(ctx context.Context, rep *Reporter, err error, instructions string) error {
+	if errors.Is(err, errSignInYielded) {
+		return err
+	}
+	if context.Cause(ctx) == errPersonWait {
+		err = errors.New(instructions)
+	}
+	step := wire.MachineSetupStepIDSignIn
+	rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+	return fmt.Errorf("%s: %w", step, err)
+}
+
 // OpenCodeDataHome is the XDG_DATA_HOME used by Dragon Rider's OpenCode processes.
 func OpenCodeDataHome(root string) string {
 	return filepath.Join(root, "runtimes", "opencode", "data")
 }
 
-func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
+func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, shouldYield func() bool, report func(time.Time, string)) ([]wire.RuntimeStatus, error) {
 	for {
+		if shouldYield() {
+			return nil, errSignInYielded
+		}
 		all, err := call[[]wire.RuntimeStatus](d, wire.CallRuntimesList.Name, wire.Empty{})
+		if shouldYield() {
+			return nil, errSignInYielded
+		}
 		if err == nil {
 			return all, nil
 		}

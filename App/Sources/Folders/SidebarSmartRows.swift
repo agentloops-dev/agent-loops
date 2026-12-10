@@ -20,71 +20,127 @@ struct SmartFold: View {
     /// by the next group they fit.
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     private var on: Set<SidebarSmartRow> { SidebarSmartRow.on(off: smartOff) }
+    /// Needs you at the top of a project window's Sessions (#8566): its cards above its rows,
+    /// and the group drawn with nothing in it, so the list does not move.
+    var cards: NeedsYouCardsView?
+    @Environment(\.paperSessionList) private var paperList
+    @Environment(\.paperNewSession) private var newSession
+    /// A session dragged over Pinned (#8738).
+    @State private var pinTargeted = false
+    /// How often this window takes its sessions' changes (#8946).
+    @Environment(\.sessionPace) private var pace
 
     var body: some View {
         // Unread with nothing unread is still drawn while it keeps the open session.
-        if row.isShown(in: model.work, folders: folders, query: query, on: on) || keptUnread != nil {
+        if (paced?.isShown ?? (rowsWait || keptUnread != nil)) || cards != nil {
             fold
         }
     }
 
+    /// What it lists in a window that is not in front (#8991): taken at most once every 3 s,
+    /// so a session that starts and moves through its states and groups is one update of
+    /// this list, not one for each change. Nil in the window in front, which reads the model.
+    private var paced: SidebarSmartList? {
+        guard let pace, !pace.isLive else { return nil }
+        let isOpen = folds.isOpen(row)
+        let key = PacedSmartList(row: row, folders: folders, query: query, on: on, isOpen: isOpen)
+        return pace.value(key) { [model, row, folders, query, on] in
+            let keeper = SidebarSmartRow.keeper(fileToSee: model.keptHadFile, on: on)
+            let kept = row == keeper
+                ? SidebarSmartRow.keptInUnread(model.keptInUnread, in: model.work, query: query, on: on, keptBy: row) : nil
+            return SidebarSmartList(row, in: model.work, folders: folders, query: query, on: on, isOpen: isOpen, kept: kept)
+        }
+    }
+
+    private var rowsWait: Bool { row.isShown(in: model.work, folders: folders, query: query, on: on) }
+
+    @ViewBuilder
     private var fold: some View {
         let isOpen = folds.isOpen(row)
         let open = Binding(get: { isOpen }, set: { folds.set(row, open: $0) })
-        let agents = isOpen ? shown : []
-        return Section(isExpanded: open) {
-            if row == .pinned {
-                if isOpen { pinnedRows }
-            } else {
-                if isOpen {
-                    ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
-                        RequestListRow(request: item.request, place: place(of: item.folder))
-                    }
-                }
-                // Each under the session that started it when this group lists that too (#835).
-                ForEach(FoldedRow.rows(SidebarTree.rows(agents, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
-                    SessionSidebarRow(agent: item.item.agent, place: place(of: item.item.agent),
-                                      tree: item.item, folds: folds)
-                }
-                if isOpen {
-                    ForEach(row.approvals(in: model.work, folders: folders, query: query), id: \.approval.id) { item in
-                        if item.approval.opensItsSubject {
-                            FailedWorkflowRow(approval: item.approval, folder: item.folder,
-                                              place: place(of: item.folder))
-                        } else {
-                            ApprovalListRow(approval: item.approval, folder: item.folder,
-                                            place: place(of: item.folder))
-                        }
-                    }
-                    ForEach(row.pulls(in: model.work, folders: folders, query: query), id: \.pull.id) { item in
-                        ReviewPullListRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
-                    }
-                    LaterRows(requests: row.laterRequests(in: model.work, folders: folders, query: query)) {
-                        place(of: $0)
-                    }
+        if paperList {
+            // The header is a row and its rows follow it, with no section (#8738): the list
+            // put no rows back into a section folded by our header, and a section's own fold
+            // would draw a second chevron.
+            paperHeading(open).paperGroupRow()
+            rows(isOpen: isOpen)
+        } else {
+            Section(isExpanded: open) {
+                rows(isOpen: isOpen)
+            } header: {
+                heading(open)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rows(isOpen: Bool) -> some View {
+        let members = paced?.members ?? (isOpen ? shown : []).map(SidebarTree.Member.init)
+        if row == .pinned {
+            if isOpen { pinnedRows }
+        } else {
+            if isOpen, let cards {
+                cards.waiting(paced?.waits ?? rowsWait)
+            }
+            if isOpen {
+                ForEach(row.requests(in: model.work, folders: folders, query: query), id: \.request.id) { item in
+                    RequestListRow(request: item.request, place: place(of: item.folder))
                 }
             }
-        } header: {
-            heading(open)
+            // Each under the session that started it when this group lists that too (#835).
+            ForEach(FoldedRow.rows(SidebarTree.rows(members, in: model.work, folds: folds, followsParent: true), in: .smart(row))) { item in
+                TreeSessionRow(tree: item.item, folds: folds, places: places)
+            }
+            if isOpen {
+                ForEach(row.approvals(in: model.work, folders: folders, query: query), id: \.approval.id) { item in
+                    if item.approval.opensItsSubject {
+                        FailedWorkflowRow(approval: item.approval, folder: item.folder,
+                                          place: place(of: item.folder))
+                    } else {
+                        ApprovalListRow(approval: item.approval, folder: item.folder,
+                                        place: place(of: item.folder))
+                    }
+                }
+                ForEach(row.pulls(in: model.work, folders: folders, query: query), id: \.pull.id) { item in
+                    ReviewPullListRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
+                }
+                LaterRows(requests: row.laterRequests(in: model.work, folders: folders, query: query)) {
+                    place(of: $0)
+                }
+            }
         }
     }
 
     /// The group's heading. No Approve All (#704): each is approved from its own row.
     private func heading(_ open: Binding<Bool>) -> some View {
-        SmartRowLabel(row: row, count: row.count(in: model.work, folders: folders, on: on)) {
+        // An Ask card counts in the heading; a Notice does not (#8581).
+        SmartRowLabel(row: row, count: headingCount) {
             open.wrappedValue.toggle()
         }
+    }
+
+    private var headingCount: Int {
+        (paced?.count ?? row.count(in: model.work, folders: folders, on: on)) + (cards?.asks(in: model) ?? 0)
+    }
+
+    /// The rail's heading (#8738): a `PaperGroupHeader` with New Session and its menu on hover.
+    /// A session dropped on Pinned is pinned.
+    private func paperHeading(_ open: Binding<Bool>) -> some View {
+        let count = headingCount
+        let start: (() -> Void)? = newSession.map { newSession in { newSession.start(nil) } }
+        return PaperGroupHeader(row.title, kind: row == .needsYou ? .needsYou : .smart, isExpanded: open,
+                                count: count > 0 ? count : nil, onNewSession: start) {
+            SmartGroupMenu(row: row, folders: folders, folds: folds)
+        }
+        .contextMenu { SmartGroupMenu(row: row, folders: folders, folds: folds) }
+        .paperRowDropTarget(row == .pinned && pinTargeted)
+        .modifier(PinDrop(isOn: row == .pinned, isTargeted: $pinTargeted))
     }
 
     /// What the row lists. Unread keeps the session opened from it (`keptInUnread`) in
     /// its place, read now, until another is opened: its count has already dropped.
     private var shown: [Agent] {
-        var agents = row.agents(in: model.work, folders: folders, query: query, on: on)
-        if let kept = keptUnread, !agents.contains(where: { $0.id == kept.id }) {
-            let at = agents.firstIndex { $0.createdAt < kept.createdAt } ?? agents.endIndex
-            agents.insert(kept, at: at)
-        }
-        return agents
+        SidebarSmartList.shown(row.agents(in: model.work, folders: folders, query: query, on: on), keeping: keptUnread)
     }
 
     /// The session Unread keeps, read, while it is the one open, or For Review when it had a
@@ -529,4 +585,13 @@ extension View {
     func activityIcon(_ systemImage: String, warns: Bool = false, tint: StateTint = .failure) -> some View {
         modifier(ActivityIcon(systemImage: systemImage, warns: warns, tint: tint))
     }
+}
+
+/// A smart group's list as a window that is not in front holds it (#8991).
+private struct PacedSmartList: Hashable {
+    let row: SidebarSmartRow
+    let folders: [FolderKey]
+    let query: String
+    let on: Set<SidebarSmartRow>
+    let isOpen: Bool
 }

@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -91,6 +93,11 @@ func sendBulk(conn Uplink, line string) bool {
 // waits while it is held.
 type Router struct {
 	mu sync.Mutex
+	// seq counts the control/hostChanged notes this copy sent, for every host (#9035), and
+	// seqFrom names this run of the copy: a client keeps a host's newest row by it, so an
+	// older note or list answer never replaces a newer one. One count, so nothing grows.
+	seq     int64
+	seqFrom string
 	// The hosts' read loops (#7631): what ends a local host's uplink writes to the store
 	// (its lease's release, when its version was last seen), so the Service waits for them
 	// before it is stopped. Added under mu, and only until waited is set.
@@ -242,7 +249,15 @@ func NewRouter(h Handler, log func(string)) *Router {
 		known: map[string]bool{}, states: map[string]hostState{},
 		toldLinks: map[string]bool{}, asks: map[string]*hostAsk{}, keptWaits: map[string]chan *message{}, presence: map[string]notedPresence{}, log: log,
 		peers: map[string]func(string){}, peerLinks: map[string]map[string]bool{},
-		workspaces: map[string]*providers.MachineWorkspace{}, rates: newClientRates(), refusals: newRefusalLog(log)}
+		workspaces: map[string]*providers.MachineWorkspace{}, rates: newClientRates(), refusals: newRefusalLog(log),
+		seqFrom: newSeqFrom()}
+}
+
+// newSeqFrom names one run of a copy (#9035): a client compares seq only from the same run.
+func newSeqFrom() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 // MARK: What it knows
@@ -325,7 +340,27 @@ func (r *Router) describedLocked(host string) map[string]any {
 	if !ok {
 		s = hostState{State: "offline", Since: time.Now()}
 	}
-	return providers.Overlay(describe(host, s), s.online(), r.workspaces[host])
+	out := providers.Overlay(describe(host, s), s.online(), r.workspaces[host])
+	out["seq"], out["seqFrom"] = r.seq, r.seqFrom
+	return out
+}
+
+// HostChanged tells every client that may reach host its row as it stands now, with
+// extra laid over it (#9035): one lock, so the note's seq and its state go together.
+func (r *Router) HostChanged(host string, extra map[string]any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hostChangedLocked(host, extra)
+}
+
+// hostChangedLocked counts a change of host and says it as control/hostChanged.
+func (r *Router) hostChangedLocked(host string, extra map[string]any) {
+	r.seq++
+	params := r.describedLocked(host)
+	for k, v := range extra {
+		params[k] = v
+	}
+	r.broadcastHostLocked(host, "control/hostChanged", params)
 }
 
 // keeper is KeptHandling: what keeps a request for a stopped host, and is told when a
@@ -374,7 +409,7 @@ func (r *Router) SetWorkspace(host string, ws *providers.MachineWorkspace) {
 		r.workspaces[host] = ws
 	}
 	if r.known[host] {
-		r.broadcastHostLocked(host, "control/hostChanged", r.describedLocked(host))
+		r.hostChangedLocked(host, nil)
 	}
 }
 
@@ -404,7 +439,7 @@ func (r *Router) setStateLocked(host string, s hostState) {
 		return
 	}
 	r.states[host] = s
-	r.broadcastHostLocked(host, "control/hostChanged", r.describedLocked(host))
+	r.hostChangedLocked(host, nil)
 }
 
 // Holds says this copy has the host's real uplink.
@@ -812,7 +847,8 @@ func (r *Router) ForgetHost(host string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.dropHostLocked(host, 0, nil)
-	r.broadcastHostLocked(host, "control/hostChanged", map[string]any{"host": host, "state": "removed"})
+	r.seq++
+	r.broadcastHostLocked(host, "control/hostChanged", map[string]any{"host": host, "state": "removed", "seq": r.seq, "seqFrom": r.seqFrom})
 	delete(r.known, host)
 	delete(r.states, host)
 }

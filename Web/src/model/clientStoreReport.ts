@@ -49,6 +49,7 @@ export const keyValueStores: readonly KeyValueStore[] = [
   key("client.web-new-session-projects", "agents.newSession.projectFolders", "items"),
   key("client.web-open-sessions", "agents.sidebar.openSessions", "items"),
   key("client.web-page-zoom", "pageTextZoom"),
+  key("client.web-picked-project", "agents.pickedProject"),
   key("client.web-pinned-machines", pinnedKey, "items"),
   key("client.web-recent-machines", recentKey, "items"),
   key("client.web-start-form", "agents.startForm"),

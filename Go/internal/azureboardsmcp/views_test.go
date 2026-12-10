@@ -8,10 +8,9 @@ import (
 
 // The Azure Boards page (#3826) through the front, over the fake Azure DevOps.
 
-// The bridge, the Lineage section and the styles are the github server's, word for word: one
-// host draws both (#2941).
+// The bridge and styles match the GitHub server's copies.
 func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
-	for _, name := range []string{"bridge.js", "lineage.js", "common.css"} {
+	for _, name := range []string{"bridge.js", "common.css"} {
 		ours, err := pageFiles.ReadFile("pages/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -23,10 +22,6 @@ func TestThePageSharesTheGitHubServersBridge(t *testing.T) {
 		if string(ours) != string(theirs) {
 			t.Errorf("pages/%s is not the github server's: copy it again", name)
 		}
-	}
-	html := page("issues.html")
-	if strings.Contains(html, "/*lineage.js*/") || !strings.Contains(html, "lineageSection(ui, issue.url)") {
-		t.Error("the Issues page has no Lineage section")
 	}
 	raw, _ := pageFiles.ReadFile("pages/issues.html")
 	for _, word := range []string{"Jira", "atlassian", "found.projects", `"indeterminate"`} {

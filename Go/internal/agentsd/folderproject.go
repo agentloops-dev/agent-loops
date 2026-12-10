@@ -3,11 +3,14 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitremote"
@@ -44,11 +47,122 @@ func projectIn(m map[string]any, readErr error) (id, problem string) {
 }
 
 // projectOfFolder is the project id the folder's .agents/folder.json names now, or "" for
-// a folder in no project.
+// a folder in no project. It reads the folder → project index (#8955), which reads the
+// file again only when it changed.
 func projectOfFolder(folder string) string {
+	return folderProjects.of(folder)
+}
+
+// folderProjects is this process's folder → project index (#8955): the project lists
+// (agents/list, client/catchUp, folders/list…) ask it for each folder on each call, so it
+// keeps the id each folder.json named, with what the file looked like then. A lookup costs
+// two stats, not a read and a parse. A file clock can be coarse (a few ms on Linux), so a
+// second write in one tick keeps the stamp: as git's "racily clean" rule, an entry whose
+// file changed less than racyFolderConfig before it was read is not trusted, and a write
+// through setFolderConfig and a change the folder watch sees forget the folder.
+var folderProjects = &folderProjectIndex{m: map[string]folderProjectEntry{}}
+
+type folderProjectIndex struct {
+	mu sync.Mutex
+	// m has one entry per folder looked up: the folders and agent folders this host
+	// knows, so it is as large as those.
+	m map[string]folderProjectEntry
+}
+
+type folderProjectEntry struct {
+	id    string
+	stamp folderConfigStamp
+	// racy says the file changed so near the read that another write may keep its stamp.
+	racy bool
+}
+
+const racyFolderConfig = 2 * time.Second
+
+// folderConfigStamp is what .agents and .agents/folder.json look like on disk: a change to
+// either (a new file, a write, .agents made a link) gives another stamp.
+type folderConfigStamp struct {
+	agentsMode fs.FileMode
+	agentsOK   bool
+	fileOK     bool
+	size       int64
+	mod        time.Time
+}
+
+func stampFolderConfig(folder string) folderConfigStamp {
+	var s folderConfigStamp
+	if fi, err := os.Lstat(filepath.Join(folder, ".agents")); err == nil { //nolint:gosec // G703: a folder this host lists; only asks what .agents is
+		s.agentsOK, s.agentsMode = true, fi.Mode()
+	}
+	if fi, err := os.Stat(folderConfigPath(folder)); err == nil {
+		s.fileOK, s.size, s.mod = true, fi.Size(), fi.ModTime()
+	}
+	return s
+}
+
+// of is projectOfFolder through the index.
+func (x *folderProjectIndex) of(folder string) string {
+	stamp := stampFolderConfig(folder)
+	x.mu.Lock()
+	e, ok := x.m[folder]
+	x.mu.Unlock()
+	if ok && !e.racy && e.stamp == stamp {
+		return e.id
+	}
+	readAt := time.Now()
 	m, err := readFolderConfig(folder)
 	id, _ := projectIn(m, err)
+	x.mu.Lock()
+	x.m[folder] = folderProjectEntry{id: id, stamp: stamp, racy: stamp.mod.After(readAt.Add(-racyFolderConfig))}
+	x.mu.Unlock()
 	return id
+}
+
+// forget drops the folder's entry, so the next lookup reads folder.json again.
+func (x *folderProjectIndex) forget(folder string) {
+	x.mu.Lock()
+	delete(x.m, folder)
+	x.mu.Unlock()
+}
+
+// projectAsked is the project a request names (#8955), or "" when it names none: an old
+// client sends none, and gets every project's records, as before.
+func projectAsked(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(*p)
+}
+
+// projectFolders is the folders on this host whose folder.json names project: the added
+// folders and those some session is in.
+func (d *Daemon) projectFolders(project string) map[string]bool {
+	out := map[string]bool{}
+	seen := map[string]bool{}
+	check := func(f string) {
+		if seen[f] {
+			return
+		}
+		seen[f] = true
+		if projectOfFolder(f) == project {
+			out[f] = true
+		}
+	}
+	for _, p := range d.Store.Folders() {
+		check(store.FolderPath(p.Folder))
+	}
+	for _, f := range d.Store.AgentFolders() {
+		check(f)
+	}
+	return out
+}
+
+// inProject says the session's folder is in project; "" keeps every session.
+func (d *Daemon) inProject(project string, agentID wire.UUID) bool {
+	if project == "" {
+		return true
+	}
+	a := d.Store.Agent(agentID)
+	return a != nil && projectOfFolder(folderPath(a)) == project
 }
 
 // projectsOfFolders is projectOfFolder for many agents, each folder read once (#3276).
@@ -263,4 +377,48 @@ func (d *Daemon) setProject(r wire.SetFolderProjectRequest) (wire.FolderSummary,
 		d.tellChanged(a, &a)
 	}
 	return d.sendFolder(folder)
+}
+
+// pendingPermissionsOf is pendingPermissions of project's sessions; "" is every one.
+func (d *Daemon) pendingPermissionsOf(project string) []wire.PermissionRequest {
+	out := []wire.PermissionRequest{}
+	for _, p := range d.pendingPermissions() {
+		if d.inProject(project, p.AgentID) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// pendingElicitationsOf is pendingElicitations of project's sessions; "" is every one.
+func (d *Daemon) pendingElicitationsOf(project string) []wire.ElicitationRequest {
+	out := []wire.ElicitationRequest{}
+	for _, e := range d.pendingElicitations() {
+		if d.inProject(project, e.AgentID) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// attentionPendingOf is attentionPending of project's folders; "" is every one.
+func (d *Daemon) attentionPendingOf(project string) wire.AttentionPending {
+	all := d.attentionPending()
+	if project == "" {
+		return all
+	}
+	out := wire.AttentionPending{Needs: []wire.Need{}, Deliveries: []wire.AttentionDelivery{}}
+	kept := map[wire.NeedID]bool{}
+	for _, n := range all.Needs {
+		if projectOfFolder(store.FolderPath(n.Folder)) == project {
+			out.Needs = append(out.Needs, n)
+			kept[n.ID] = true
+		}
+	}
+	for _, dv := range all.Deliveries {
+		if kept[dv.NeedID] {
+			out.Deliveries = append(out.Deliveries, dv)
+		}
+	}
+	return out
 }

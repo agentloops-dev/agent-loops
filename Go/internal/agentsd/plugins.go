@@ -200,7 +200,7 @@ func (d *Daemon) approvePlugin(r wire.PluginApproveRequest) (wire.PluginsList, e
 	}
 	log.Printf("plugins: %s in %s approved", filepath.Base(plugin), folder)
 	list := wire.PluginsList{Folder: store.FolderURL(folder), Plugins: d.folderPlugins(folder)}
-	Broadcast(d, wire.NotifyPluginsChanged, list)
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyPluginsChanged, list)
 	return list, nil
 }
 

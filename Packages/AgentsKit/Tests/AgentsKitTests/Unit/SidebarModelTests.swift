@@ -230,6 +230,23 @@ struct SidebarModelTests {
                 + [api, web].map { FolderKey(host: devbox, folder: $0) })
     }
 
+    @Test func foldersAreInAddedOrderWhateverOrderTheyCameIn() {
+        // Each window gave its own array order, so a project's main folder (and its
+        // fallback name) changed between windows (#8890).
+        func added(_ folder: URL, at offset: Double, host: MachineRef = .mac) -> DaemonAPI.FolderSummary {
+            var summary = DaemonAPI.FolderSummary(
+                folder: Folder(folder: folder, addedAt: t0.addingTimeInterval(offset)),
+                name: folder.lastPathComponent, exists: true, lastActivityAt: t0, counts: [:])
+            summary.host = host
+            return summary
+        }
+        let listed = [added(web, at: 20), added(api, at: 10), added(web, at: 5, host: devbox), added(api, at: 1, host: devbox)]
+        let expected = [FolderKey(host: .mac, folder: api), FolderKey(host: .mac, folder: web),
+                        FolderKey(host: devbox, folder: api), FolderKey(host: devbox, folder: web)]
+        #expect(SidebarOrder.folders(listed, servers: [devbox]).map(\.key) == expected)
+        #expect(SidebarOrder.folders(listed.reversed(), servers: [devbox]).map(\.key) == expected)
+    }
+
     @Test func foldsStartAsTheMacsDidAndAreKeptPerScope() throws {
         let defaults = MemoryDefaults()
         let folds = SidebarFolds(defaults: defaults, scope: "")

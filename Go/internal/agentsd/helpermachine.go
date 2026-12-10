@@ -13,11 +13,9 @@ import (
 // start_session on another machine (#2887): the session goes to another of the person's
 // machines, by its name, through the control plane (machines/startSession), which sends
 // that machine's own agents/start. With machine alone, it starts in the project's folder
-// there (#3277). The person says yes first, unless the folder's switch
-// says agents may start them without asking (#2928). The session is not in this folder,
-// but this folder's limits count it, and the tools for an agent's own sessions reach it
-// through the control plane (elsewhere.go, #2927). With send, the branch the agent is on
-// goes to that folder first (sendthere.go, #2929).
+// there (#3277). This folder's limits count the new session, and the starter's tools
+// reach it through the control plane (elsewhere.go, #2927). With send, the branch goes
+// to the destination first (#2929).
 
 // sessionOnMachine is the control plane's method for it, through machine/machines.
 const sessionOnMachine = "machines/startSession"
@@ -32,7 +30,6 @@ func onMachine(args map[string]json.RawMessage) string {
 func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage, r wire.StartRequest) (string, error) {
 	machine := onMachine(args)
 	folder := strings.TrimSpace(argString(args, "folder"))
-	// Checked before the card: the person is never asked about what can't be done (#855).
 	if d.askControl.Load() == nil {
 		return "", &Error{Code: wire.FailureNotSupported, Message: "Nothing was started: this machine isn’t on a control plane, so it has no other machines."}
 	}
@@ -94,27 +91,11 @@ func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage,
 	r.Cwd = store.PathURL(folder)
 	r.StartedFrom = &wire.StartedFrom{Agent: me.ID}
 	title := titleFrom(r.Prompt)
-	if !d.agentsMayStartOnMachines(here) {
-		ask := fmt.Sprintf("Start a session on %s, in %s, to %s?", machine, folder, quotedTitle(&title))
-		if autoWhy != "" {
-			ask += " " + autoWhy
-		}
-		if sending != nil {
-			ask = fmt.Sprintf("Send %s, with its uncommitted changes, to %s on %s, then start a session there to %s?",
-				sending.branch, folder, machine, quotedTitle(&title))
-		}
-		return d.personSaysYes(me.ID, d.agentWho(me.ID)+" wants to start a session on "+machine, ask, "Start it", func(yes bool) (string, error) {
-			if !yes {
-				return "Nothing was started: the person said no, or didn’t answer.", nil
-			}
-			return d.startThere(me, here, machine, folder, title, r, sending, autoWhy)
-		})
-	}
 	return d.startThere(me, here, machine, folder, title, r, sending, autoWhy)
 }
 
 // checkAutoOS refuses start_session's os (#8196) unless it goes with machine auto and is an
-// os Auto knows (darwin, linux or windows; macos is darwin), before anything is asked.
+// os Auto knows (darwin, linux or windows; macos is darwin).
 func checkAutoOS(args map[string]json.RawMessage) error {
 	os := strings.TrimSpace(argString(args, "os"))
 	if os == "" {
@@ -178,7 +159,7 @@ func (d *Daemon) autoMachineIn(project string, agent wire.UUID, runtime, os stri
 	return *pick.MachineName, text, nil
 }
 
-// startThere is start_session on another machine once it may start (#4261: also after a late yes).
+// startThere sends any requested branch, then starts the session.
 func (d *Daemon) startThere(me *wire.Agent, here, machine, folder, title string, r wire.StartRequest, sending *sendingBranch, autoWhy string) (string, error) {
 	sent := ""
 	if autoWhy != "" {
@@ -191,8 +172,8 @@ func (d *Daemon) startThere(me *wire.Agent, here, machine, folder, title string,
 		}
 		sent += fmt.Sprintf("Sent %s, with its uncommitted changes, to %s on %s. ", sending.branch, folder, machine)
 	}
-	// The answer to permission requests goes with the mode (#7064), as the starter answers now:
-	// the person's yes can come late. That machine has no record of the starter, so its Settings
+	// The starter's permission request settings go with the mode (#7064).
+	// The other machine has no record of the starter, so its Settings
 	// would answer: a helper that does not inherit Always Approve says Request cards. That
 	// machine's own policy still applies.
 	d.inheritRequests(&r, d.Store.Agent(me.ID))
@@ -218,13 +199,6 @@ func (d *Daemon) startThere(me *wire.Agent, here, machine, folder, title string,
 	return sent + fmt.Sprintf("Started %s on %s, in %s (id %s). list_sessions, read_session, message_session, wait_for_event on agent.ended, stop_session and archive_session "+
 		"reach it by its id, and it counts in %s's limits until it is archived; the person sees it under %s. %s now has %s.",
 		quotedTitle(&title), machine, folder, id, scopeWords(here), machine, scopeTitle(here), d.helperPlaces(here)), nil
-}
-
-// agentsMayStartOnMachines is HelperLimits.agentsMayStartOnMachines (#2928): off unless the
-// person turned it on in Folder Settings.
-func (d *Daemon) agentsMayStartOnMachines(folder string) bool {
-	s, ok := d.summaryFor(folder)
-	return ok && s.Folder.HelperLimits != nil && s.Folder.HelperLimits.AgentsMayStartOnMachines != nil && *s.Folder.HelperLimits.AgentsMayStartOnMachines
 }
 
 // startedFromNote is what the chat of a session started from another machine says first.

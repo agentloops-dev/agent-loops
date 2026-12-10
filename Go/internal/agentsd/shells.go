@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -21,6 +22,12 @@ type shell struct {
 	agentID wire.UUID
 	number  int64
 	folder  string
+	// project is the folder's project when the shell opened: shell/output goes only to
+	// the connections that watch it (#8956), with no lookup for each chunk.
+	project string
+	// program is the shell's name (zsh, bash, fish), so a client can ask it for a
+	// command's exit status in its own words (#9029).
+	program string
 	mu      sync.Mutex
 	cmd     *exec.Cmd
 	pty     *os.File
@@ -75,7 +82,7 @@ func (d *Daemon) startShell(agentID wire.UUID, number int64, folder string, rows
 	if err != nil {
 		return nil, &Error{Code: wire.FailureShellWillNotStart, Message: "The shell would not start: " + err.Error()}
 	}
-	s := &shell{agentID: agentID, number: number, folder: folder, cmd: cmd, pty: f, started: now(), state: liveState()}
+	s := &shell{agentID: agentID, number: number, folder: folder, project: projectOfFolder(folder), program: filepath.Base(sh), cmd: cmd, pty: f, started: now(), state: liveState()}
 	d.goJob("shell pump", func() { s.pump(d) })
 	return s, nil
 }
@@ -93,7 +100,7 @@ func (s *shell) pump(d *Daemon) {
 				s.buf = append([]byte(nil), s.buf[over:]...)
 				s.dropped += int64(over)
 			}
-			Broadcast(d, wire.NotifyShellOutput, wire.ShellOutputNotification{
+			BroadcastIn(d, s.project, wire.NotifyShellOutput, wire.ShellOutputNotification{
 				AgentID: s.agentID, Shell: s.number, Bytes: wire.Data(b[:n]), Offset: &offset})
 			s.mu.Unlock()
 		}
@@ -112,7 +119,7 @@ func (s *shell) pump(d *Daemon) {
 	}
 	state := s.state
 	s.mu.Unlock()
-	Broadcast(d, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: s.agentID, Shell: s.number, State: state})
+	BroadcastIn(d, s.project, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: s.agentID, Shell: s.number, State: state})
 }
 
 func (s *shell) isLive() bool {
@@ -160,7 +167,8 @@ func (s *shell) replay(since *int64, startedAt *wire.Date) wire.ShellAttachRespo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ordered := true
-	out := wire.ShellAttachResponse{Ordered: &ordered, State: s.state, Dropped: s.dropped, StartedAt: s.started, Folder: fileURL(s.folder, true)}
+	program := s.program
+	out := wire.ShellAttachResponse{Ordered: &ordered, Program: &program, State: s.state, Dropped: s.dropped, StartedAt: s.started, Folder: fileURL(s.folder, true)}
 	end := s.dropped + int64(len(s.buf))
 	if since != nil && startedAt != nil && *startedAt == s.started && *since >= s.dropped && *since <= end {
 		out.Scrollback = append(wire.Data{}, s.buf[*since-s.dropped:]...)
@@ -208,7 +216,7 @@ func (d *Daemon) registerShells() {
 		if err != nil {
 			return wire.ShellAttachResponse{}, err
 		}
-		Broadcast(d, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: r.AgentID, Shell: number(r.Shell), State: liveState()})
+		BroadcastIn(d, s.project, wire.NotifyShellStateChanged, wire.ShellStateNotification{AgentID: r.AgentID, Shell: number(r.Shell), State: liveState()})
 		return s.replay(nil, nil), nil
 	})
 	On(d, wire.CallShellOpen, func(ctx context.Context, c *Client, r wire.ShellAttachRequest) (wire.ShellOpenResponse, error) {

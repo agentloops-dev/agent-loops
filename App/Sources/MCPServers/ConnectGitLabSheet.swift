@@ -153,7 +153,7 @@ struct ConnectGitLabSheet: View {
             Button(ConnectorSetupWords.continueButton(.gitlab)) { Task { await start() } }
                 .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)
         case (.signIn, .failed):
-            Button("Retry") { Task { await start() } }.buttonStyle(.paperProminent)
+            Button("Try Again") { Task { await start() } }.buttonStyle(.paperProminent)
         case (.token, .asking), (.token, .failed):
             Button(ConnectorSetupWords.GitLab.tokenButton) { Task { await connectWithToken() } }
                 .buttonStyle(.paperProminent).keyboardShortcut(.defaultAction)

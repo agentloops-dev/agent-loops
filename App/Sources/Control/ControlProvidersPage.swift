@@ -8,6 +8,9 @@ import SwiftUI
 /// (#3398, #3496).
 struct ControlProvidersPage: View {
     let control: ControlSettingsModel
+    /// Each provider's warm pools under its card. Off with the `settings-sharpened` flag on,
+    /// where Settings ▸ Machines ▸ Warm pools has them (#8752).
+    var showsPools = true
     @State private var adding = false
     @State private var removing: DaemonAPI.ProviderSummary?
     /// New Machine… (US5, L9; was New Machine…).
@@ -35,7 +38,7 @@ struct ControlProvidersPage: View {
                 ForEach(control.providers) { provider in
                     providerCard(provider)
                     // A provider that makes machines can keep some ready (#5366).
-                    if control.poolsHere, provider.capabilities.contains("create") {
+                    if showsPools, control.poolsHere, provider.capabilities.contains("create") {
                         WarmPoolsSection(control: control, provider: provider)
                     }
                 }

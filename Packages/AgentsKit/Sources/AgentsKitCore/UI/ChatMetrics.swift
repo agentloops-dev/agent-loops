@@ -82,6 +82,35 @@ public struct ChatMetrics: Hashable, Sendable {
         return ChatMetrics(measure: min(measureCap, available), padding: padding)
     }
 
+    /// The approved chat column (#8742, behind `chat-sharpened`): at most `reading.width`
+    /// 760, with `space.xl` 20 at each side, falling to the same floor as the padding above
+    /// in a narrow pane, on the same ramp, so the measure still only grows with the pane.
+    public static let sharpenedCap: Double = 760
+    public static let sharpenedPadding: Double = 20
+    static let sharpenedComfortablePane: Double = sharpenedCap + sharpenedPadding * 2
+
+    /// The column for a pane of this width, on the approved design when `sharpened`.
+    public static func forPane(width: Double, sharpened: Bool) -> ChatMetrics {
+        guard sharpened else { return forPane(width: width) }
+        let padding: Double
+        if width <= narrowPane {
+            padding = tightPadding
+        } else if width >= sharpenedComfortablePane {
+            padding = sharpenedPadding
+        } else {
+            let t = (width - narrowPane) / (sharpenedComfortablePane - narrowPane)
+            padding = tightPadding + t * (sharpenedPadding - tightPadding)
+        }
+        let available = max(0, width - padding * 2)
+        return ChatMetrics(measure: min(sharpenedCap, available), padding: padding)
+    }
+
+    /// `surplus(pane:)` for the column `forPane(width:sharpened:)` gives.
+    public static func surplus(pane width: Double, sharpened: Bool) -> Double {
+        let metrics = forPane(width: width, sharpened: sharpened)
+        return max(0, (width - metrics.padding * 2 - metrics.measure) / 2)
+    }
+
     /// How far past the measure a wide block may reach each side, in a pane this wide:
     /// the margin the centred column leaves inside the padding (#3895). Prose stays at
     /// the measure, where a line still reads; a table or a code block has no line to

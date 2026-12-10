@@ -250,7 +250,7 @@ func (d *Daemon) writeFolderPolicy(folder string, helpers *wire.PolicyHelpers, b
 // policy-layers-api.md): clients watching that folder call policy/effective again.
 func tellPolicyEffectiveChanged(d *Daemon, folder string) {
 	f := store.FolderURL(folder)
-	Broadcast(d, wire.NotifyPolicyEffectiveChanged, wire.PolicyEffectiveRequest{Folder: &f})
+	BroadcastIn(d, projectOfFolder(folder), wire.NotifyPolicyEffectiveChanged, wire.PolicyEffectiveRequest{Folder: &f})
 }
 
 func (d *Daemon) registerPolicyFolder() {

@@ -56,9 +56,9 @@ struct ProjectWindowTests {
         let key = FolderKey(folder: api)
         #expect(ProjectWindowTitle.section(of: nil) == .sessions)
         #expect(ProjectWindowTitle.section(of: .session(UUID())) == .sessions)
-        #expect(ProjectWindowTitle.section(of: .archivedWorkflows(key)) == .work)
-        #expect(ProjectWindowTitle.section(of: .projectArtifacts(key)) == .reports)
-        #expect(ProjectWindowTitle.section(of: .folderMCPServers(key)) == .status)
+        #expect(ProjectWindowTitle.section(of: .archivedWorkflows(key)) == .workflows)
+        #expect(ProjectWindowTitle.section(of: .projectArtifacts(key)) == .artifacts)
+        #expect(ProjectWindowTitle.section(of: .folderMCPServers(key)) == .connectors)
         #expect(ProjectWindowTitle.fixedPage(of: .folder(key)) == "New Session")
         #expect(ProjectWindowTitle.fixedPage(of: .session(UUID())) == nil)
         #expect(ProjectWindowTitle.subtitle(section: .sessions, page: "Fix the login bug") == "Sessions · Fix the login bug")
@@ -125,5 +125,15 @@ struct ProjectWindowTests {
         #expect(PromptBarFolder.host(window: nil, selectedHost: devbox) == devbox)
         #expect(PromptBarFolder.caption(summary(web)) { _ in nil } == "web")
         #expect(PromptBarFolder.caption(nil) { _ in "shop" } == nil)
+    }
+
+    // A project window's Project Settings goes by its own folder, not the main window's (#9142).
+
+    @Test func aProjectWindowsProjectSettingsNamesItsOwnProject() {
+        let own = summary(api, host: devbox, project: "p1")
+        let selected = FolderKey(host: .mac, folder: web)
+        #expect(ProjectSettingsFolder.key(window: own.key, selected: selected) == own.key)
+        #expect(ProjectSettingsFolder.key(window: nil, selected: selected) == selected)
+        #expect(ProjectSettingsFolder.key(window: nil, selected: nil) == nil)
     }
 }

@@ -673,7 +673,7 @@ func (d *Daemon) deleteArchivedThen(a *wire.Agent, because string, erase func(*w
 	if d.mayErase(a, nil) {
 		copyOf = "queued"
 	}
-	Broadcast(d, wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
+	BroadcastIn(d, projectOfFolder(folderPath(a)), wire.NotifyAgentRemoved, wire.AgentRemovedNotification{AgentID: a.ID})
 	if a.Purpose == nil {
 		d.recordSessionState(a.ID, wire.LineageSessionStateNameDeleted)
 	}

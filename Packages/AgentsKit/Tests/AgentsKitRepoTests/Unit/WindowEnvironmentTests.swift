@@ -132,7 +132,7 @@ struct WindowEnvironmentTests {
         let app = Self.code(try String(contentsOf: base.appending(path: "AgentsApp.swift"), encoding: .utf8))
         let named = Set(app.matches(of: #/\b([A-Z]\w*)\(/#).map { String($0.output.1) })
         let roots = found.keys.filter { named.contains($0) }
-        #expect(roots.contains("DashboardWindow"), "the scan no longer finds the windows in AgentsApp")
+        #expect(roots.contains("WorkWindow"), "the scan no longer finds the windows in AgentsApp")
         #expect(found.values.contains(where: Self.reads), "the scan no longer finds a view that reads SidebarFrame")
         #expect(Self.unsafePaths(structs: found, roots: roots) == [])
     }

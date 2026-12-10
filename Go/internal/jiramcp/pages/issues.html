@@ -39,7 +39,6 @@ select { font: inherit; }
 </main>
 <script>
 /*bridge.js*/
-/*lineage.js*/
 (() => {
   let project = "", category = "", activeLabels = [];
   const ui = bridge("jira-issues", {
@@ -130,8 +129,7 @@ select { font: inherit; }
       const description = el("div", { className: "issue-body" });
       if (details.description) renderMarkdown(description, details.descriptionHTML || "", issue.url);
       else description.textContent = "No description.";
-      target.replaceChildren(el("span", { className: "muted", textContent: "Description" }), description,
-        lineageSection(ui, issue.url));
+      target.replaceChildren(el("span", { className: "muted", textContent: "Description" }), description);
       target.dataset.loaded = "true";
     } catch (e) {
       target.replaceChildren(el("span", { className: "error", textContent: "Couldn't load issue description: " + e.message }));

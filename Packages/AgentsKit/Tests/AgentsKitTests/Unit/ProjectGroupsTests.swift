@@ -64,6 +64,60 @@ struct ProjectGroupsTests {
         #expect(p1.group?.main.lastActivityAt == Date(timeIntervalSince1970: 10))
     }
 
+    /// A project window frames itself with the shape cell (#9062): a line or a start in its
+    /// project moves its folder's activity, counts and cost, and the window is not told; a
+    /// renamed or added folder is a new shape, and it is.
+    @Test func theShapeCellChangesOnlyWithTheGroupsShape() {
+        let groups = ProjectGroups()
+        let busy = summary(api, project: "p1")
+        groups.update(folders: [busy], servers: [])
+        let shape = groups.shapeCell(ProjectWindowKey.project("p1"))
+        #expect(shape.group?.main.key == FolderKey(folder: api))
+
+        let line = watch { _ = shape.group }
+        var moved = busy
+        moved.lastActivityAt = Date(timeIntervalSince1970: 10)
+        moved.counts = [.running: 1]
+        moved.costToDate = ["USD": 1]
+        moved.unmeasuredAgents = 1
+        groups.update(folders: [moved], servers: [])
+        #expect(!line.told)
+        #expect(groups.cell(ProjectWindowKey.project("p1")).group?.main.counts == [.running: 1])
+
+        let renamed = watch { _ = shape.group }
+        moved.name = "api (renamed)"
+        groups.update(folders: [moved], servers: [])
+        #expect(renamed.told)
+        #expect(shape.group?.main.name == "api (renamed)")
+
+        let added = watch { _ = shape.group }
+        groups.update(folders: [moved, summary(web, project: "p1")], servers: [])
+        #expect(added.told)
+        #expect(shape.group?.others.map(\.key) == [FolderKey(folder: web)])
+    }
+
+    @Test func theListIsEveryGroupInTheSidebarsOrderAndChangesOnlyWithThem() {
+        let groups = ProjectGroups()
+        let here = summary(api, project: "p1")
+        let there = summary(api, host: devbox, project: "p1")
+        let folders = [here, summary(web), there]
+        groups.update(folders: folders, servers: [devbox])
+        #expect(groups.all.groups == SidebarProjects.groups(SidebarOrder.folders(folders, servers: [devbox])))
+        #expect(groups.all.groups.count == 2)
+
+        // The same folders again: Welcome, Open Project and the menus are not told (#8892).
+        let same = watch { _ = groups.all.groups }
+        groups.update(folders: folders, servers: [devbox])
+        #expect(!same.told)
+
+        var archived = summary(web)
+        archived.folder.archivedAt = Date()
+        let changed = watch { _ = groups.all.groups }
+        groups.update(folders: [here, archived, there], servers: [devbox])
+        #expect(changed.told)
+        #expect(groups.all.groups.map(\.main.key) == [FolderKey(folder: api)])
+    }
+
     @Test func anArchivedFolderLeavesItsGroup() {
         let groups = ProjectGroups()
         var archived = summary(docs, project: "p3")

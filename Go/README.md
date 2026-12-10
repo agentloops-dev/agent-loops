@@ -255,7 +255,7 @@ Forgejo it was made on.
   default branch's combined status prove a folder's Tasks, Code review and CI slots, and
   `RepoAt` finds a folder's Forgejo repository from its remotes.
 - **Views** (#3838), the gitlab server's page shapes in Forgejo's words (`pages/`; `bridge.js`,
-  `common.css`, `lineage.js` and `prpage.css` are the github server's, word for word, and a test
+  `common.css` and `prpage.css` are the github server's, word for word, and a test
   keeps them so): Pull requests (`show_pull_requests`), Issues (`show_issues`, with
   `show_issue_details`) and a pull request's page (`show_pull_request`), with
   `show_pull_request_diff` for the app's diff, `failed_log` for a failed run's log and
@@ -301,7 +301,7 @@ host's token check, at a fake. The connection's token goes only to the API it wa
   `show_pull_request_diff` (`PRDiff`, the Work pages' read). Lists in sections for the viewer;
   a thread is a comment on a line and its answers, by `parent`; Show Log and Run Again on a
   failed Pipelines run; no Auto-merge (Bitbucket's API has none). `bridge.js`, `common.css`,
-  `lineage.js` and `prpage.css` are the github server's, word for word; a test keeps them so.
+  and `prpage.css` are the github server's, word for word; a test keeps them so.
 
 The tests run it against a fake Bitbucket over HTTP (`fake_test.go`). Agents Host carries it
 (`scripts/go-github-mcp.sh bitbucket-mcp`) and every Linux host installs
@@ -339,7 +339,7 @@ when empty. A repository is `organization/project/name`.
   `show_pull_request_diff` (`PRDiff`, the Work pages' read). The list is in sections for the
   viewer, Team by the control plane's people's Azure DevOps logins (#3853) as the
   azureboards server has them; Show Log and Retry Failed Jobs on a failed build; Auto-merge is
-  auto-complete. `bridge.js`, `common.css`, `lineage.js` and `prpage.css` are the github
+  auto-complete. `bridge.js`, `common.css` and `prpage.css` are the github
   server's, word for word; a test keeps them so.
 - **No work items:** they are the tracker's (the azureboards server, with its own Issues page).
 

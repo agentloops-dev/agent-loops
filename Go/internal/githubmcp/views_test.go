@@ -353,7 +353,7 @@ func viewToolsMeta(t *testing.T, tools []*mcp.Tool) (visibility map[string][]any
 func checkViewPage(t *testing.T, uri, mime, html string) {
 	t.Helper()
 	if mime != viewMime || !strings.HasPrefix(html, "<!doctype html>") ||
-		strings.Contains(html, "/*common.css*/") || strings.Contains(html, "/*bridge.js*/") || strings.Contains(html, "/*lineage.js*/") || !strings.Contains(html, "const bridge") {
+		strings.Contains(html, "/*common.css*/") || strings.Contains(html, "/*bridge.js*/") || !strings.Contains(html, "const bridge") {
 		t.Errorf("%s is not a whole page", uri)
 	}
 	// One label pill for every page (#2956).

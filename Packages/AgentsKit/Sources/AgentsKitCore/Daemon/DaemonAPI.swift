@@ -2782,9 +2782,12 @@ public enum DaemonAPI {
         /// The host puts `shell/input` in order by `stream` and `seq` (#7147), so typing need
         /// not wait for the last keystroke's answer. An older host leaves it out.
         public var ordered: Bool?
+        /// The shell's name (zsh, bash, fish), so Run can ask it for a command's exit
+        /// status (#9029). An older host leaves it out.
+        public var program: String?
 
         public init(state: ShellState, scrollback: Data, dropped: Int, startedAt: Date, folder: URL,
-                    offset: Int? = nil, ordered: Bool? = nil) {
+                    offset: Int? = nil, ordered: Bool? = nil, program: String? = nil) {
             self.state = state
             self.scrollback = scrollback
             self.dropped = dropped
@@ -2792,6 +2795,7 @@ public enum DaemonAPI {
             self.folder = folder
             self.offset = offset
             self.ordered = ordered
+            self.program = program
         }
     }
 
@@ -3775,14 +3779,19 @@ public enum DaemonAPI {
         /// (#826). Their entries and terminal output go to it as `showing`'s do. Omitted
         /// means none.
         public var alsoShowing: [UUID]?
+        /// The projects (their IDs) this connection's windows show (#8956, #8960): a host with
+        /// `project.scope/1` sends a project's notifications only to the connections that name
+        /// it. Omitted or empty: every project, as before.
+        public var projects: [String]?
 
         public init(watching: UUID?, active: Bool, mayNotify: Bool? = nil, showing: UUID? = nil,
-                    alsoShowing: [UUID]? = nil) {
+                    alsoShowing: [UUID]? = nil, projects: [String]? = nil) {
             self.watching = watching
             self.active = active
             self.mayNotify = mayNotify
             self.showing = showing
             self.alsoShowing = alsoShowing
+            self.projects = projects
         }
 
         /// Every conversation this connection has open: `showing` and `alsoShowing`.
@@ -4111,8 +4120,9 @@ public extension DaemonAPI {
         public var origin: String?
         /// The `folders/receiveSeed` (#7119) a new folder starts from.
         public var seed: UUID?
+        public var sessionOnly: Bool?
         public init(folder: String, bundle: UUID? = nil, patch: UUID? = nil, branches: [SentBranch],
-                    checkout: String, origin: String? = nil, seed: UUID? = nil) {
+                    checkout: String, origin: String? = nil, seed: UUID? = nil, sessionOnly: Bool? = nil) {
             self.folder = folder
             self.bundle = bundle
             self.patch = patch
@@ -4120,6 +4130,7 @@ public extension DaemonAPI {
             self.checkout = checkout
             self.origin = origin
             self.seed = seed
+            self.sessionOnly = sessionOnly
         }
     }
 

@@ -45,39 +45,31 @@ struct GallerySnapshotTests {
 
     /// Every stored picture belongs to an entry: a renamed state leaves no old picture behind.
     @Test func everyStoredPictureHasAnEntry() throws {
-        let today = ComponentGallery.entries.filter { $0.notDrawn == nil }.flatMap { entry in
-            GalleryLook.allCases.map { "\(entry.fileName)--\($0.rawValue).png" }
-        }
-        let sharpened = ComponentGallery.entries.filter { $0.sharpened != nil }.flatMap { entry in
-            GalleryLook.allCases.map { "\(entry.sharpenedFileName)--\($0.rawValue).png" }
-        }
-        let names = Set(today + sharpened)
+        let names = Set(ComponentGallery.entries.filter(\.isDrawn).flatMap { entry in
+            GalleryLook.allCases.map { "\(entry.pictureName)--\($0.rawValue).png" }
+        })
         let stored = try FileManager.default.contentsOfDirectory(atPath: Self.snapshots.path)
             .filter { $0.hasSuffix(".png") }
         let orphans = stored.filter { !names.contains($0) }.sorted()
         #expect(orphans.isEmpty, "stored pictures with no gallery entry: \(orphans)")
+        let older = try FileManager.default.contentsOfDirectory(atPath: Self.olderSnapshots.path)
+            .filter { $0.hasSuffix(".png") }
+        let unexpected = older.filter { !names.contains($0) || !$0.hasSuffix("--dark.png") }.sorted()
+        #expect(unexpected.isEmpty, "older runner pictures with no dark gallery entry: \(unexpected)")
     }
 
     /// Each entry with a picture, in one look. One test for each look, not for each entry:
     /// the entries are the main actor's, and a test's arguments cannot be.
     @Test(arguments: GalleryLook.allCases)
     func entriesMatchTheirPictures(look: GalleryLook) throws {
-        for entry in ComponentGallery.entries where entry.notDrawn == nil {
+        for entry in ComponentGallery.entries where entry.isDrawn {
             try check(entry, look: look)
         }
     }
 
-    /// Each entry's sharpened picture (`paper-sharpened`, #8720), in one look.
-    @Test(arguments: GalleryLook.allCases)
-    func sharpenedEntriesMatchTheirPictures(look: GalleryLook) throws {
-        for entry in ComponentGallery.entries where entry.sharpened != nil {
-            try check(entry, look: look, sharpened: true)
-        }
-    }
-
-    private func check(_ entry: GalleryEntry, look: GalleryLook, sharpened: Bool = false) throws {
-        let name = "\(sharpened ? entry.sharpenedFileName : entry.fileName)--\(look.rawValue).png"
-        let drawn = try GallerySnapshot.draw(entry, look: look, sharpened: sharpened)
+    private func check(_ entry: GalleryEntry, look: GalleryLook) throws {
+        let name = "\(entry.pictureName)--\(look.rawValue).png"
+        let drawn = try GallerySnapshot.draw(entry, look: look)
         let stored = Self.snapshots.appending(path: name)
 
         if ProcessInfo.processInfo.environment["GALLERY_RECORD"] == "1" {
@@ -91,8 +83,16 @@ struct GallerySnapshotTests {
             return
         }
         if let difference = drawn.difference(from: storedPicture) {
+            // The two xcode-27 runner images draw the native dark switch differently (#9081).
+            // Use the same comparison limits for the captured older picture of each affected entry.
+            if look == .dark,
+               let olderData = try? Data(contentsOf: Self.olderSnapshots.appending(path: name)),
+               let olderPicture = GallerySnapshot(png: olderData),
+               drawn.difference(from: olderPicture) == nil {
+                return
+            }
             try keep(drawn: drawn, stored: storedData, name: name)
-            Issue.record("\(entry.id)\(sharpened ? " sharpened" : "") (\(look.rawValue)) differs from \(name): \(difference). If the change is meant, draw it again with scripts/gallery-snapshots.sh record; Alex approves it on the pull request.")
+            Issue.record("\(entry.id) (\(look.rawValue)) differs from \(name): \(difference). If the change is meant, draw it again with scripts/gallery-snapshots.sh record; Alex approves it on the pull request.")
         }
     }
 
@@ -120,6 +120,7 @@ struct GallerySnapshotTests {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }()
     static let snapshots = repository.appending(path: "App/Tests/Gallery/Snapshots")
+    static let olderSnapshots = snapshots.appending(path: "xcode-27-20261123")
 
     /// The clients each parity tier (#2796) draws a component on. A web+link component is drawn
     /// on the web only: the Mac shows a link to it. Keep in step with Web/dev/catalog.ts.
@@ -169,10 +170,10 @@ struct GallerySnapshot {
     /// colour changes far more than this.
     static let pixelTolerance = 0.001
 
-    @MainActor static func draw(_ entry: GalleryEntry, look: GalleryLook, sharpened: Bool = false) throws -> GallerySnapshot {
-        let sharp = sharpened ? entry.sharpened : nil
+    @MainActor static func draw(_ entry: GalleryEntry, look: GalleryLook) throws -> GallerySnapshot {
+        let sharp = entry.macSharpened
         let size = CGSize(width: sharp?.width ?? entry.width, height: sharp?.height ?? entry.height)
-        let host = NSHostingView(rootView: GalleryFrame(entry: entry, look: look, sharpened: sharpened)
+        let host = NSHostingView(rootView: GalleryFrame(entry: entry, look: look)
             .transaction { $0.disablesAnimations = true })
         let appearance = NSAppearance(named: look == .dark ? .darkAqua : .aqua)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],

@@ -2,10 +2,10 @@
   "$comment": "The feature flags in work (#6254, epic-lifecycle stage 6, #6253): one list, so the Mac window, the Remote and the web page read the same names. A flag is kept per person in the host's display settings as flag:<name>, a bool; off when absent. scripts/wire.sh gen writes FeatureFlag.generated.swift and flags.generated.ts from it. Keep the flags in name order; take a flag out when its feature ships.",
   "flags": [
     {
-      "name": "dashboard",
-      "title": "Dashboard",
-      "about": "The Dashboard on the Mac: each work item with its sessions. The window opens to it.",
-      "issue": 6572
+      "name": "chat-sharpened",
+      "title": "Sharpened chat",
+      "about": "On the Mac: the chat on the approved design. A centred 760 pt column; your message, sending, not sent and queued at the right; each turn's head says \"#n · time\" and a quiet foot says how it ended; the Now card is one line that opens.",
+      "issue": 8741
     },
     {
       "name": "lane-leads",
@@ -20,16 +20,10 @@
       "issue": 7327
     },
     {
-      "name": "paper-sharpened",
-      "title": "Paper, sharpened",
-      "about": "On the Mac: the redesign's sharpened Paper look of buttons, rows, cards, banners and settings (epic #8718).",
-      "issue": 8718
-    },
-    {
-      "name": "project-windows",
-      "title": "Project windows",
-      "about": "On the Mac: one main window per project. Its title is the project and its subtitle is \"section · page\". To open a project that has a window brings that window to the front.",
-      "issue": 8729
+      "name": "section-rail",
+      "title": "Section rail",
+      "about": "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time.",
+      "issue": 8559
     },
     {
       "name": "session-refs",
@@ -42,6 +36,12 @@
       "title": "Session summary",
       "about": "On the Mac: a session opens on its summary (what is going on, the goal and plan, the last turn and what waits for you), with the full chat one click away.",
       "issue": 7318
+    },
+    {
+      "name": "settings-sharpened",
+      "title": "Settings, sharpened",
+      "about": "On the Mac: App Settings (⌘,) is one window for every project, with a search field and the rail's groups You, This app, Agents, Machines and Control plane, drawn with the approved rows; Project Settings and Folder Settings are sheets on the approved design.",
+      "issue": 8750
     }
   ]
 }

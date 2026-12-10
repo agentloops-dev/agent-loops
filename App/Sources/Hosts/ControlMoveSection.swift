@@ -178,7 +178,7 @@ struct ControlMoveSheet: View {
     var body: some View {
         let answer = model.controlMove.checks[host]?.answer
         let address = answer?.address
-        PaperSheet(title: ControlMoveWords.question(record.name)) {
+        PaperSheet(title: ControlMoveWords.question(record.name), note: .failure(ifAny: refused), busy: starting) {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(ControlMoveWords.happens(name: record.name, address: address, now: now,
                                                   frozenSeconds: answer?.frozenSeconds), id: \.self) { line in
@@ -186,17 +186,16 @@ struct ControlMoveSheet: View {
                 }
             }
             .foregroundStyle(.secondary)
-            if let refused {
-                Text(refused).foregroundStyle(StateTint.failure.style(or: .secondary))
-            }
         } actions: {
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.paper)
-            Button(ControlMoveWords.confirm) { Task { await start() } }
-                .keyboardShortcut(.defaultAction)
                 .disabled(starting)
+            // Failed: the primary says Try Again (#8755).
+            Button(refused == nil ? ControlMoveWords.confirm : "Try Again") { Task { await start() } }
+                .keyboardShortcut(.defaultAction)
                 .buttonStyle(.paperProminent)
+                .paperBusy(starting, verb: "Starting…")
         }
         .frame(width: Paper.SheetWidth.regular)
     }

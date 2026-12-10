@@ -142,7 +142,7 @@ func (d *Daemon) openPairingRequest(home string, ask wire.RequestSecretUse) (wir
 		return "", err
 	}
 	log.Printf("terminal pairing: %s (%s) asks to pair", ask.Name, ask.Place)
-	Broadcast(d, wire.NotifyRequestsChanged, wire.RequestUpdate{Request: c})
+	tellRequestChanged(d, c)
 	d.raiseRequestEvent("request.opened", c, nil, nil)
 	d.reconsider() // its banner
 	return r.ID, nil

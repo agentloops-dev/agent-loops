@@ -8,6 +8,7 @@
 // but blocks no agent: a session done with a file it showed that nobody has opened, then each folder's
 // open pull requests with a review requested from the person (#3330, #5803).
 import { putEntry } from "./keyValue";
+import type { ControlMachine, FolderSummary } from "../protocol/generated";
 import type { Agent, Approval, LineageNode, LineageSessionIssue, ReviewPull, WorkflowSummary } from "../protocol/generated";
 import { asksToArchive, byArchived, byStart, folderKey, groupOf, showsUnread } from "./groups";
 import { queryMatches, type LabelQuery } from "./labels";
@@ -338,4 +339,30 @@ export function machineState(online: boolean, workspaceState: string | undefined
 /** One folder in the group's Folders list: "Agents — devbox, online". */
 export function folderLine(name: string, machine: string, state: MachineState): string {
   return `${name} — ${machine}, ${state}`;
+}
+
+/**
+ * Oldest added first, then by folder, as the window's and the Remote's (SidebarOrder.byAdded,
+ * #357): a row stays where it is however busy its folder is, and a new folder lands at the end.
+ */
+export function byAdded(a: FolderSummary, b: FolderSummary): number {
+  if (a.folder.addedAt !== b.folder.addedAt) return a.folder.addedAt - b.folder.addedAt;
+  const [x, y] = [folderKey(a.folder.folder), folderKey(b.folder.folder)];
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/**
+ * The pinned first, then the rest; each of the two this Mac's folders, then each server's, each
+ * oldest added first, as the window's and the Remote's (SidebarOrder.folders, #250, #357): no
+ * heading for a host.
+ */
+export function orderedFolders(hosts: ControlMachine[], folders: Record<string, FolderSummary[]>, macID = "mac"):
+  { host: ControlMachine; folder: FolderSummary }[] {
+  const ordered = [...hosts.filter((h) => h.id === macID), ...hosts.filter((h) => h.id !== macID)];
+  const byHost = ordered.flatMap((host) => (folders[host.id] ?? [])
+    .filter((folder) => folder.folder.archivedAt === undefined)
+    .sort(byAdded)
+    .map((folder) => ({ host, folder })));
+  return [...byHost.filter((r) => r.folder.folder.pinned === true),
+          ...byHost.filter((r) => r.folder.folder.pinned !== true)];
 }

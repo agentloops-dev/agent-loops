@@ -8,6 +8,8 @@ import SwiftUI
 /// sent, because the agent asked for something specific and half of it is worse than
 /// none.
 struct ElicitationView: View {
+    /// The chat on the approved design (#8744): Later as a link.
+    @Environment(\.chatSharpened) private var sharpened
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.inTakeOver) private var inTakeOver
@@ -43,11 +45,88 @@ struct ElicitationView: View {
     }
 
     var body: some View {
+        if sharpened, request.handOff == nil, request.secret == nil,
+           case .form(let schema) = request.mode, let single = schema.singleChoice {
+            sharpQuestion(schema, single)
+        } else {
+            card
+        }
+    }
+
+    /// An agent's question on the approved design (#8744, #8581): the ways out are Dismiss and
+    /// Later as links ("No thanks" goes); one or two choices are the foot's buttons in the
+    /// agent's order, the last the primary (Return and ⌘↩); three or more are rows, ⌘1–9.
+    private func sharpQuestion(_ schema: ElicitationSchema, _ single: (property: ElicitationSchema.Property, choices: [ElicitationSchema.Property.Choice])) -> some View {
+        let needRequest = model.work.requests.first { $0.id == request.id && $0.state == .open }
+        let inFoot = single.choices.count <= 2
+        let choose: (ElicitationSchema.Property.Choice) -> Void = { answer(single.property.name, with: .string($0.value)) }
+        return AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID)) {
+            VStack(alignment: .leading, spacing: Paper.Space.m) {
+                if let message = request.message, message != request.title {
+                    MarkdownText(markdown: message).appText(.reading)
+                }
+                if let description = schema.description {
+                    Text(description).appText(.supporting).foregroundStyle(Paper.secondary)
+                }
+                if !inFoot {
+                    oneClick(schema, sharp: true)
+                }
+            }
+        } decline: {
+            AskDecline(AskDecline.dismiss, action: dismiss)
+                .modifier(Held(sending: sending))
+            if !single.property.isRequired {
+                Text("·").foregroundStyle(Paper.secondary)
+                AskDecline("No Answer") { answer(single.property.name, with: .string("")) }
+                    .modifier(Held(sending: sending))
+            }
+            if let needRequest {
+                Text("·").foregroundStyle(Paper.secondary)
+                RequestLaterLink(request: needRequest)
+            }
+        } buttons: {
+            if inFoot {
+                ForEach(Array(single.choices.enumerated()), id: \.element.id) { index, choice in
+                    if index == single.choices.count - 1 {
+                        Button(choice.title) { choose(choice) }
+                            .buttonStyle(.paperProminent)
+                            .modifier(AskOptionKey(index: index, count: single.choices.count))
+                            .help(choice.description ?? "")
+                            .background {
+                                Button("") { choose(choice) }
+                                    .keyboardShortcut(.defaultAction)
+                                    .opacity(0)
+                                    .accessibilityHidden(true)
+                                Button("") { choose(choice) }
+                                    .askPrimaryKey()
+                                    .opacity(0)
+                                    .accessibilityHidden(true)
+                            }
+                    } else {
+                        Button(choice.title) { choose(choice) }
+                            .buttonStyle(.paper)
+                            .modifier(AskOptionKey(index: index, count: single.choices.count))
+                            .help(choice.description ?? "")
+                    }
+                }
+            }
+        }
+        .askAnswer(sending.map { _ in AskCardAnswer.answering(verb: "Sending…") } ?? .loaded)
+        .askVoiceOverActions(
+            [AskCardAction(AskDecline.dismiss, action: dismiss)]
+            + (inFoot ? single.choices.map { choice in AskCardAction(choice.title) { choose(choice) } } : []))
+        .chatColumn()
+    }
+
+    @ViewBuilder private var card: some View {
         // Who is asking, by title and runtime (#121), under the question; Later at the foot (#4234, #5670), on a
         // card that is a request to the person.
         let needRequest = model.work.requests.first { $0.id == request.id }
         AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID),
-                accessory: needRequest.map { AnyView(RequestCardLater(request: $0)) }) {
+                accessory: needRequest.map { sharpened
+                    // The sharpened chat (#8744, #8581): Later is a link, ⌘L.
+                    ? AnyView(RequestLaterLink(request: $0).appText(.fine).frame(maxWidth: .infinity, alignment: .leading))
+                    : AnyView(RequestCardLater(request: $0)) }) {
             VStack(alignment: .leading, spacing: 12) {
                 if let handOff = request.handOff {
                     // A step on the page in the machine's browser (#3529): Open the page
@@ -91,15 +170,15 @@ struct ElicitationView: View {
                                 if let link = URL(string: url) { NSWorkspace.shared.open(link) }
                             }
                             .buttonStyle(.paperProminent)
-                            .cardKey(.defaultAction)
+                            .keyboardShortcut(.defaultAction)
                             .modifier(Held(sending: sending))
                             Button { send("done", .accept) } label: { pending("Done", "done") }
                             .buttonStyle(.paper)
-                            .cardKey(KeyboardShortcut("1"))
+                            .keyboardShortcut(KeyboardShortcut("1"))
                             .modifier(Held(sending: sending, key: "done"))
                             Button { send("gave up", .decline) } label: { pending("Gave up", "gave up") }
                             .buttonStyle(.paper)
-                            .cardKey(KeyboardShortcut("2"))
+                            .keyboardShortcut(KeyboardShortcut("2"))
                             .modifier(Held(sending: sending, key: "gave up"))
                             Button(AskDecline.dismiss, action: dismiss)
                             .buttonStyle(.paper)
@@ -195,7 +274,7 @@ struct ElicitationView: View {
             if page == last {
                 Button { send("submit", .accept, content: values) } label: { pending("Submit", "submit") }
                 .buttonStyle(.paperProminent)
-                .cardKey(.defaultAction)
+                .keyboardShortcut(.defaultAction)
                 .disabled(!schema.problems(with: values).isEmpty)
                 .modifier(Held(sending: sending, key: "submit"))
             }
@@ -266,7 +345,7 @@ struct ElicitationView: View {
                     // nowhere to turn to, so it selects and waits for Submit.
                     option(choice.title, choice.description,
                            chosen: values[property.name]?.stringValue == choice.value,
-                           index: index) {
+                           index: index, count: choices.count) {
                         values[property.name] = .string(choice.value)
                         if page < last { step = page + 1 }
                     }
@@ -280,7 +359,7 @@ struct ElicitationView: View {
                     // it adds or removes, and Next appears once anything is on.
                     option(item.title, item.description,
                            chosen: chosen(property.name).contains(item.value),
-                           index: index) {
+                           index: index, count: items.count) {
                         var picked = chosen(property.name)
                         if let at = picked.firstIndex(of: item.value) {
                             picked.remove(at: at)
@@ -318,16 +397,16 @@ struct ElicitationView: View {
     /// question on the page now, so there is room to read what each one means.
     @ViewBuilder
     private func option(_ title: String, _ description: String?,
-                        chosen: Bool, index: Int = 0, choose: @escaping () -> Void) -> some View {
+                        chosen: Bool, index: Int = 0, count: Int, choose: @escaping () -> Void) -> some View {
         if chosen {
             Button(action: choose) { optionLabel(title, description) }
                 .buttonStyle(.paperProminentCard)
-                .modifier(ElicitationNumberShortcut(index: index))
+                .modifier(AskOptionKey(index: index, count: count))
                 .modifier(Held(sending: sending))
         } else {
             Button(action: choose) { optionLabel(title, description) }
                 .buttonStyle(.paperCard)
-                .modifier(ElicitationNumberShortcut(index: index))
+                .modifier(AskOptionKey(index: index, count: count))
                 .modifier(Held(sending: sending))
         }
     }
@@ -345,6 +424,12 @@ struct ElicitationView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// How many answers a one-choice question numbers for their keys: its choices, No answer
+    /// when it may go unanswered, No thanks and Dismiss.
+    private static func numbered(_ single: (property: ElicitationSchema.Property, choices: [ElicitationSchema.Property.Choice])) -> Int {
+        single.choices.count + (single.property.isRequired ? 0 : 1) + 2
+    }
+
     /// A question whose whole answer is one choice, answered by clicking the choice.
     ///
     /// Drawn the way `PermissionView` draws a permission question, because that is
@@ -358,14 +443,15 @@ struct ElicitationView: View {
     /// column needs no width of its own to pick a layout from — a layout that does
     /// has crashed this app through AppKit before.
     @ViewBuilder
-    private func oneClick(_ schema: ElicitationSchema) -> some View {
+    private func oneClick(_ schema: ElicitationSchema, sharp: Bool = false) -> some View {
         if let single = schema.singleChoice {
             // The choices scroll, as a page's question does, once they are taller than
             // the pane or the cap; the ways of not answering stay below them in view.
             let choices = VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(single.choices.enumerated()), id: \.element.id) { index, choice in
                     answerButton(title: choice.title, description: choice.description,
-                                 key: "choice:\(choice.value)", prominent: true, index: index) {
+                                 key: "choice:\(choice.value)", prominent: true, index: index,
+                                 count: Self.numbered(single)) {
                         answer(single.property.name, with: .string(choice.value))
                     }
                 }
@@ -383,9 +469,9 @@ struct ElicitationView: View {
                 }
                 // Picking nothing is an answer too, where the agent said the
                 // question may go unanswered. Still one click (FR-040).
-                if !single.property.isRequired {
+                if !sharp, !single.property.isRequired {
                     answerButton(title: "No answer", description: nil, key: "choice:", prominent: false,
-                                 index: single.choices.count) {
+                                 index: single.choices.count, count: Self.numbered(single)) {
                         answer(single.property.name, with: .string(""))
                     }
                 }
@@ -393,38 +479,40 @@ struct ElicitationView: View {
             // The Ask's foot (#5031): No thanks and Dismiss, as links on the left. No thanks
             // is an answer (the agent must not); Dismiss closes the card with none, and the
             // person replies in the prompt (#5295).
+            if !sharp {
             Divider().overlay(Paper.rule)
             HStack(spacing: 4) {
                 let first = single.choices.count + (single.property.isRequired ? 0 : 1)
                 AskDecline("No thanks") { send("decline", .decline) }
-                    .modifier(ElicitationNumberShortcut(index: first))
+                    .modifier(AskOptionKey(index: first, count: Self.numbered(single)))
                     .modifier(Held(sending: sending, key: "decline"))
                 if sending == "decline" { Telling(host: model.answerRecipient(request.agentID)) }
                 Text("·").foregroundStyle(.secondary)
                 AskDecline(AskDecline.dismiss, action: dismiss)
-                    .modifier(ElicitationNumberShortcut(index: first + 1))
+                    .modifier(AskOptionKey(index: first + 1, count: Self.numbered(single)))
                     .modifier(Held(sending: sending))
             }
             .appText(.fine)
+            }
         }
     }
 
     /// Prominent for a real answer, plain for the two ways of not giving one — the
     /// same split `PermissionView` makes between an option that allows and one that
-    /// does not. Return takes the first prominent answer; ⌘1…n pick by position.
+    /// does not. Return takes the first prominent answer; `AskOptionKey` picks by position.
     @ViewBuilder
     private func answerButton(title: String, description: String?, key: String,
-                              prominent: Bool, index: Int = 0,
+                              prominent: Bool, index: Int = 0, count: Int,
                               choose: @escaping () -> Void) -> some View {
         if prominent {
             Button(action: choose) { answerLabel(title, description, key: key) }
                 .buttonStyle(.paperProminentCard)
-                .modifier(ElicitationNumberShortcut(index: index))
+                .modifier(AskOptionKey(index: index, count: count))
                 .modifier(Held(sending: sending, key: key))
                 .background {
                     if index == 0 {
                         Button("") { choose() }
-                            .cardKey(.defaultAction)
+                            .keyboardShortcut(.defaultAction)
                             .opacity(0)
                             .accessibilityHidden(true)
                     }
@@ -432,7 +520,7 @@ struct ElicitationView: View {
         } else {
             Button(action: choose) { answerLabel(title, description, key: key) }
                 .buttonStyle(.paperCard)
-                .modifier(ElicitationNumberShortcut(index: index))
+                .modifier(AskOptionKey(index: index, count: count))
                 .modifier(Held(sending: sending, key: key))
         }
     }
@@ -638,20 +726,6 @@ private struct Held: ViewModifier {
 
     func body(content: Content) -> some View {
         content.disabled(sending != nil && sending != key)
-    }
-}
-
-/// ⌘1 through ⌘9 for the first nine answers; later ones are click-only.
-private struct ElicitationNumberShortcut: ViewModifier {
-    let index: Int
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if index < 9 {
-            content.cardKey(KeyboardShortcut(KeyEquivalent(Character("\(index + 1)"))))
-        } else {
-            content
-        }
     }
 }
 

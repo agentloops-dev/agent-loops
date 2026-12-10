@@ -11,6 +11,7 @@ import SwiftUI
 struct MachinesListPage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
+    @Environment(\.openSettings) private var openSettings
 
     @State private var choice = MachineListChoice()
     @State private var rows: [DaemonAPI.ControlMachine] = []
@@ -307,7 +308,15 @@ struct MachinesListPage: View {
             if choice.narrowed {
                 Button("Clear Filters") { choice = choice.cleared }
             }
-            Button(AddMachine.Words.menuItem) { requests.folderSheet = .addMachine }
+            // With the `settings-sharpened` flag on, Add Machine is in Settings ▸ Machines (#8752).
+            Button(AddMachine.Words.menuItem) {
+                if model.flags.isOn(.settingsSharpened) {
+                    model.settingsPaneAsked = .yourMachines
+                    openSettings()
+                } else {
+                    requests.folderSheet = .addMachine
+                }
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
     }

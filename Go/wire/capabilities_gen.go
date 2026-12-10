@@ -226,6 +226,7 @@ const CapPools1 = "pools/1"
 const CapPreferences1 = "preferences/1"
 const CapPresence1 = "presence/1"
 const CapProcesses1 = "processes/1"
+const CapProjectScope1 = "project.scope/1"
 const CapProjectsBoards1 = "projects.boards/1"
 const CapProjectsRepository1 = "projects.repository/1"
 const CapProjectsSessions1 = "projects.sessions/1"
@@ -1343,6 +1344,7 @@ var DeclaredCapabilities = map[string][]string{
 		"machine.accounts/1",
 		"user/3",
 		"user/6",
+		"project.scope/1",
 	},
 	"host": {
 		"host.wire/1",
@@ -1371,5 +1373,6 @@ var DeclaredCapabilities = map[string][]string{
 		"host.user-parts/1",
 		"providers.carry/4",
 		"providers.carry/2",
+		"project.scope/1",
 	},
 }

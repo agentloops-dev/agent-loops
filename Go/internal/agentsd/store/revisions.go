@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -127,6 +128,19 @@ func (s *Store) noteRemoved(id wire.UUID, now time.Time) {
 	}
 	r.removed = r.removed[cut:]
 	s.writeRevisions()
+}
+
+// NoteGone logs the removal of a row that is not a record: a pending start that was
+// cancelled, refused or dropped (#9007). A client that missed its agent/removed is told it
+// in its next catch-up. A record's own removal is Delete's to log.
+func (s *Store) NoteGone(id wire.UUID) {
+	id = wire.UUID(strings.ToUpper(string(id)))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.agents[id] != nil {
+		return
+	}
+	s.noteRemoved(id, time.Now())
 }
 
 // current is the revision every change up to which is visible. With mu held.

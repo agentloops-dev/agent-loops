@@ -31,6 +31,7 @@ struct MCPServersView: View {
     /// Why the last Remove… did not take it out.
     @State private var removeProblem: String?
 
+    private var sharpened: Bool { model.flags.isOn(.settingsSharpened) }
     private var host: MachineRef { folder?.host ?? .mac }
     private var snapshot: DaemonAPI.MCPHealthSnapshot? { model.work.mcpHealthSnapshot(host) }
 
@@ -59,7 +60,7 @@ struct MCPServersView: View {
                     Text(UpdateWords.hostNeedsUpdate).foregroundStyle(.secondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(folder == nil ? "User connectors" : "Project connectors")
+                    Text(folder == nil ? (sharpened ? "Your connectors" : "User connectors") : "Project connectors")
                         .appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
                         .textCase(.uppercase)
                         .accessibilityAddTraits(.isHeader)
@@ -124,6 +125,14 @@ struct MCPServersView: View {
                     .appText(.fine)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                // Settings ▸ You ▸ Connectors with the `settings-sharpened` flag on (#8752): these are
+                // yours, in every project; a project's own stay in its window.
+                if folder == nil, sharpened {
+                    Text(MCPHealthWords.yoursEverywhere)
+                        .appText(.fine)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.horizontal, 32).padding(.vertical, 24)
             .frame(maxWidth: 760, alignment: .leading)
