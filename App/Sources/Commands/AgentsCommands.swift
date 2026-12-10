@@ -262,7 +262,7 @@ struct AgentsCommands: Commands {
                     .disabled(railWindow?.listHasKeyboard != true)
                 Divider()
             }
-            Button(keyFrame.isOpen ? "Hide inspector" : "Show inspector") { toggleInspector() }
+            Button(inspectorWords) { toggleInspector() }
                 .keyboardShortcut(MenuKeys.inspector(rail: rail))
                 .disabled(sessionAgent == nil || popped != nil || (!keyFrame.isOpen && !inspectorFits))
             Divider()
@@ -619,6 +619,14 @@ struct AgentsCommands: Commands {
 
     // MARK: View
 
+    /// "Show Inspector" in title case on the approved design (#8748), as the menu bar's other items.
+    private var inspectorWords: String {
+        if model.flags.isOn(.chatSharpened) {
+            return keyFrame.isOpen ? InspectorWords.hide : InspectorWords.show
+        }
+        return keyFrame.isOpen ? "Hide inspector" : "Show inspector"
+    }
+
     private var inspectorFits: Bool { SidebarFrame.fits(inWindowOf: keyFrame.windowWidth) }
 
     private func toggleInspector() {
@@ -752,7 +760,7 @@ struct AgentsCommands: Commands {
         add("Open file…", MenuKeys.openFile, when: model.selectedAgent != nil) { requests.showsFileSearch = true }
         add("Next session that needs you", MenuKeys.nextNeedingAttention,
             when: foldersInListOrder.contains { model.work.shelf($0.key).toVisit > 0 }) { nextNeedingAttention() }
-        add(keyFrame.isOpen ? "Hide inspector" : "Show inspector", MenuKeys.inspector(rail: rail),
+        add(inspectorWords, MenuKeys.inspector(rail: rail),
             when: agent != nil && popped == nil && (keyFrame.isOpen || inspectorFits)) { toggleInspector() }
         add(keyTerminal.isOpen ? "Hide Folder Terminal" : "Folder Terminal", MenuKeys.terminal,
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }

@@ -27,6 +27,10 @@ import { macHostNoticeDetail, macHostNoticeTitle } from "../model/macHostNotice"
 import { Capability } from "../protocol/capabilities.generated";
 import { parseQuery, queryMatches, type LabelQuery } from "../model/labels";
 import { searchPrompt, sidebarSearch } from "../model/sessionSearch";
+import { orderedFolders } from "../model/sidebar";
+import { inProject, pickChoices, pickProject, projectPickWords, wireProject } from "../model/projectPick";
+import { newSessionProjectID } from "../model/projects";
+export { orderedFolders };
 import { folderLine, groupLabel, keeper, keepsInUnread, machineMark, machineState, newSessionFolder, pinnedSessions, pinnedWorkflows,
   connectorsPlace, folderSessions, projectGroups, rememberedFolder, rememberFolder, sharedProjects, smartAgents, smartApprovals, smartPulls,
   smartRows, smartTitles, withKept, groupsByIssue, issueGroups, type FolderKey, type ProjectGroup, type SmartRow } from "../model/sidebar";
@@ -84,32 +88,6 @@ export const searchPause = 150;
 /** A folder's name in the sidebar: `host:Folder` on a server, the name alone on this Mac (`macID`, #1501). */
 export function folderLabel(host: ControlMachine | undefined, folder: FolderSummary, macID = "mac"): string {
   return !host || host.id === macID ? folder.name : `${host.name}:${folder.name}`;
-}
-
-/**
- * Oldest added first, then by folder, as the window's and the Remote's (SidebarOrder.byAdded,
- * #357): a row stays where it is however busy its folder is, and a new folder lands at the end.
- */
-export function byAdded(a: FolderSummary, b: FolderSummary): number {
-  if (a.folder.addedAt !== b.folder.addedAt) return a.folder.addedAt - b.folder.addedAt;
-  const [x, y] = [folderKey(a.folder.folder), folderKey(b.folder.folder)];
-  return x < y ? -1 : x > y ? 1 : 0;
-}
-
-/**
- * The pinned first, then the rest; each of the two this Mac's folders, then each server's, each
- * oldest added first, as the window's and the Remote's (SidebarOrder.folders, #250, #357): no
- * heading for a host.
- */
-export function orderedFolders(hosts: ControlMachine[], folders: Record<string, FolderSummary[]>, macID = "mac"):
-  { host: ControlMachine; folder: FolderSummary }[] {
-  const ordered = [...hosts.filter((h) => h.id === macID), ...hosts.filter((h) => h.id !== macID)];
-  const byHost = ordered.flatMap((host) => (folders[host.id] ?? [])
-    .filter((folder) => folder.folder.archivedAt === undefined)
-    .sort(byAdded)
-    .map((folder) => ({ host, folder })));
-  return [...byHost.filter((r) => r.folder.folder.pinned === true),
-          ...byHost.filter((r) => r.folder.folder.pinned !== true)];
 }
 
 /** Every host's archived folders, the latest archived first (#2153), as the window's Archived folders (#343). */
@@ -183,6 +161,9 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
     const agent = r.session ? store.agent(r.host, r.session) : undefined;
     if (agent && inOpenSmartRow(store, r.host, agent)) return;
     if (r.workflow && smartGroupsOn.peek().has("pinned") && folds.isSmartOpen("pinned") && store.workflowPinsIn(r.host, r.folder).includes(r.workflow)) return;
+    // A folder of another project (a link, a notice): the page shows that project (#8961).
+    const placed = (store.folders.peek()[r.host] ?? []).find((f) => folderKey(f.folder.folder) === folderKey(r.folder!));
+    if (placed && !alone.peek()) pickProject(newSessionProjectID(r.host, placed));
     // A folder of a project is drawn in its project's group (#3278): that group unfolds.
     const at = placeKey(r.host, r.folder);
     const owner = projectGroups(orderedFolders(store.hosts.peek(), store.folders.peek(), store.macHostID.peek()), store.macHostID.peek())
@@ -199,15 +180,19 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
   // Agents' filters (#2141): one machine's folders, and only the folders with a session in the state asked for.
   const machine = held ? null : machineFilter.value;
   const state = held ? "any" : stateFilter.value;
+  // One project at a time (#8961), as a Mac window: the picker's, else the first.
+  const choices = pickChoices(every);
+  const shown = store.shownProject.value;
   const folders = held ? every.filter(({ host, folder }) => host.id === held.host
     && folderKey(folder.folder.folder) === folderKey(held.folder))
-    : every.filter(({ host, folder }) => (machine === null || host.id === machine)
+    : every.filter(({ host, folder }) => inProject(host.id, folder, shown) && (machine === null || host.id === machine)
       && (state === "any" || liveSessions(store, host.id, folder.folder.folder).length > 0));
   const archived = held ? [] : archivedFolders(store.hosts.value, store.folders.value);
   // One group per project (#3278): a project's folders on every machine together.
   const groups = projectGroups(folders, store.macHostID.value);
   const places = groupLabels(groups, store.macHostID.value);
-  const shared = sharedProjects(groups).join("\n");
+  // The names of the shared projects, and of every project the picker lists.
+  const shared = [...new Set([...sharedProjects(groups), ...choices.flatMap((c) => wireProject(c.id) ?? [])])].sort().join("\n");
   useEffect(() => {
     if (!shared) return;
     void store.link.call("projects/list", {}).then((list) => {
@@ -242,6 +227,7 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         {/* New folder, which the window has in its File menu (#115): the page has no menu bar. */}
         <NewFolderMenu store={store} newSession={newSessionStart(store, folders, linkDown)} />
       </header>
+      {!held && choices.length > 0 && <ProjectPick choices={choices} shown={shown} />}
       {!held && <AgentFilters store={store} />}
       <div class="scroll" onKeyDown={(e) => moveWithKeys(e)}>
         {/* A machine asking to join (#994): at the top, whatever groups are on, and with no folder yet. */}
@@ -323,6 +309,18 @@ export function Sidebar({ session, store, linkDown }: { session: Session; store:
         </div>
       </footer>
     </nav>
+  );
+}
+
+/** The project picker (#8961): the page shows one project at a time, as a Mac window does. */
+function ProjectPick({ choices, shown }: { choices: { id: string; name: string }[]; shown: string | undefined }) {
+  return (
+    <div class="project-pick">
+      <select aria-label={projectPickWords.label} title={projectPickWords.help} value={shown ?? ""}
+        onChange={(e) => pickProject((e.currentTarget as HTMLSelectElement).value)}>
+        {choices.map((c) => <option key={c.id} value={c.id}>{projectNameOf(wireProject(c.id)) ?? c.name}</option>)}
+      </select>
+    </div>
   );
 }
 

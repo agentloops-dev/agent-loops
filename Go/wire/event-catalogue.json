@@ -1443,6 +1443,45 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "machine": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "macOnly": false,
+      "meaning": "A running step of a machine's set-up said nothing for 30 minutes (#9034): its installer may hang, or it did not go on after a restart. It is not an end: a later report moves the set-up on, and Try Again or retry_machine_setup runs the step again. since is the time of its last report.",
+      "name": "machine.stuck",
+      "payloadSchema": {
+        "properties": {
+          "change": {
+            "description": "The key that makes the event's id the same on every machine that raises it.",
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "mac"
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
           "by": {
             "description": "agent (an agent's tool call) or provider (the lifecycle watcher saw it: the window, the web page, a pool or the provider itself).",
             "enum": [

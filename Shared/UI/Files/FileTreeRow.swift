@@ -31,9 +31,43 @@ struct FileTreeRow: View {
     var help: String?
     let action: () -> Void
 
+    /// The inspector on the approved design (#8748): the Mac's `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
+
     static func indent(_ depth: Int) -> CGFloat { CGFloat(depth) * 14 }
 
     var body: some View {
+        if sharpened {
+            paperRow
+        } else {
+            plainRow
+        }
+    }
+
+    /// The approved row (#8583, #8748): a `PaperRow` of 28, indented 16 a level, the chevron
+    /// and the change's square before the name, and the counts as its trailing part. The
+    /// marked row is drawn selected by the pane, with `.paperRowSelected()`.
+    private var paperRow: some View {
+        PaperRow(name, trailingWords: ChangeCounts.words(added: added, removed: removed)) {
+            icon
+        } trailing: {
+            HStack(spacing: Paper.Space.xs) {
+                if inProgress { ProgressView().controlSize(.mini) }
+                ChangeCounts(added: added, removed: removed, quiet: isFolder)
+            }
+        }
+        .paperRowTree(depth: depth, isOpen: isFolder ? isOpen : nil)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .help(help ?? name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(isFolder ? (isOpen ? "Expanded" : "Collapsed") : "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action() }
+    }
+
+    private var plainRow: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 // The same width for a file as a folder's chevron, so names line up.
@@ -124,6 +158,12 @@ struct ChangeCounts: View {
     let added: Int?
     let removed: Int?
     var quiet = false
+
+    /// The counts in words, for VoiceOver: "14 added, 3 removed".
+    static func words(added: Int?, removed: Int?) -> String? {
+        guard let added, let removed else { return nil }
+        return "\(added) added, \(removed) removed"
+    }
 
     var body: some View {
         if let added, let removed {

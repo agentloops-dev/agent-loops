@@ -23,7 +23,7 @@ import (
 //   - the lifecycle watcher, on the one machine of the person's that holds its producer
 //     lease (#4731), compares the machine list each time it looks, and raises what changed
 //     somewhere else (the window, the web page, a pool, the provider) with by = provider,
-//     and every set-up's ready and failed steps.
+//     and every set-up's ready, failed and stuck steps (#9034).
 //
 // Both give the same event id (the machine, the type and a key from the change), so the bus
 // keeps one copy. A start's or a stop's key is the control plane's key of the power change
@@ -35,6 +35,7 @@ const (
 	machineCreated       = "machine.created"
 	machineReady         = "machine.ready"
 	machineSetupFailed   = "machine.setup_failed"
+	machineStuck         = "machine.stuck"
 	machineStarted       = "machine.started"
 	machineStopped       = "machine.stopped"
 	machineDeleted       = "machine.deleted"
@@ -42,8 +43,8 @@ const (
 )
 
 // machineLifecycle is every lifecycle event's name.
-var machineLifecycle = []string{machineCreated, machineReady, machineSetupFailed, machineStarted,
-	machineStopped, machineDeleted, machineJoinRequested}
+var machineLifecycle = []string{machineCreated, machineReady, machineSetupFailed, machineStuck,
+	machineStarted, machineStopped, machineDeleted, machineJoinRequested}
 
 func isMachineLifecycle(name string) bool { return slices.Contains(machineLifecycle, name) }
 
@@ -199,21 +200,31 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 }
 
 // machinePower is whether a provider's state is up (1), down (-1) or neither (0): making,
-// failed, or a word the watcher does not know.
+// failed, terminated (that begins deleted, not a stop: #9033), or a word the watcher does
+// not know.
 func machinePower(state string) int {
 	switch strings.ToLower(strings.TrimSpace(state)) {
 	case "running", "starting", "available", "online", "active", "ready":
 		return 1
-	case "stopped", "stopping", "suspended", "shutdown", "off", "terminated", "hibernated", "deallocated", "shutoff":
+	case "stopped", "stopping", "suspended", "shutdown", "off", "hibernated", "deallocated", "shutoff":
 		return -1
 	}
 	return 0
+}
+
+// machineTerminated is a provider state of terminated: the machine is being deleted.
+// A preset that means "off" by that word maps it to stopped before the list (Compute
+// Engine). A list that still says terminated has deleted the machine (#9033).
+func machineTerminated(state string) bool {
+	return strings.EqualFold(strings.TrimSpace(state), "terminated")
 }
 
 // lifecycleChanges is what changed between two looks, each a provider's change unless the
 // caller raised it already. Nothing was there before the first look (was is nil): it raises
 // only the power changes since the keys kept with the lease. keys is each machine's last
 // power change raised: it is brought up to date, and a machine no longer listed goes.
+// A state of terminated raises deleted, with the machine's id (the same id delete_machine
+// uses), and no later look raises anything else for it: deleted is the last event (#9033).
 func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, at time.Time) []lifecycleChange {
 	var out []lifecycleChange
 	with := func(extra map[string]string) map[string]string {
@@ -223,6 +234,11 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		}
 		return m
 	}
+	deleted := func(m machineSeen) lifecycleChange {
+		return lifecycleChange{name: machineDeleted, machine: m.name, change: m.id,
+			sentence: "The machine " + m.name + " was deleted at " + m.provider + ".",
+			details:  with(map[string]string{"id": m.id, "host": m.host})}
+	}
 	for key := range keys {
 		if _, still := seen[key]; !still {
 			delete(keys, key)
@@ -231,6 +247,13 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 	for _, key := range slices.Sorted(maps.Keys(seen)) {
 		n := seen[key]
 		w, before := was[key]
+		// terminated begins deleted. A later state of the same machine raises nothing.
+		if raise, done := terminatedLook(was, n, w, before, keys, key); done {
+			if raise {
+				out = append(out, deleted(n))
+			}
+			continue
+		}
 		// A make that failed never made a machine: its row is no machine.
 		if was != nil && !before && n.state != "failed" {
 			out = append(out, lifecycleChange{name: machineCreated, machine: n.name, change: n.id,
@@ -251,25 +274,48 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 		if _, still := seen[key]; still || w.state == "failed" {
 			continue
 		}
-		out = append(out, lifecycleChange{name: machineDeleted, machine: w.name, change: w.id,
-			sentence: "The machine " + w.name + " was deleted at " + w.provider + ".",
-			details:  with(map[string]string{"id": w.id, "host": w.host})})
+		out = append(out, deleted(w))
 	}
 	return out
+}
+
+// terminatedLook is a row whose state is terminated, or one that was. It keeps the power
+// keys, so a change during the delete is not raised after, and it raises nothing once
+// deleted has begun. raise is deleted for a terminated row that is not a failed make.
+// done is false for an ordinary look (#9033).
+func terminatedLook(was map[string]machineSeen, n, w machineSeen, before bool, keys map[string]int64, key string) (raise, done bool) {
+	if machineTerminated(n.state) {
+		if n.power != nil {
+			rememberPower(n, keys, key)
+		}
+		return was != nil && w.state != "failed", true
+	}
+	if was != nil && before && machineTerminated(w.state) {
+		if n.power != nil {
+			rememberPower(n, keys, key)
+		}
+		return false, true
+	}
+	return false, false
+}
+
+// rememberPower keeps the newest power key of n, and raises nothing.
+func rememberPower(n machineSeen, keys map[string]int64, key string) {
+	newest := keys[key]
+	for _, c := range n.power {
+		newest = max(newest, c.Key)
+	}
+	keys[key] = newest
 }
 
 // powerChanges is a machine's started and stopped for each power change after keys[key]
 // (#9032). With no key kept, a new machine raises all of them; one seen before (the first
 // look with nothing kept, or a row from an older control plane before) starts from now.
-// A machine being deleted raises none: its deleted covers them.
+// A machine being deleted raises none: its deleted covers them (#9033).
 func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) []lifecycleChange {
 	last, known := keys[key]
-	newest := last
-	for _, c := range n.power {
-		newest = max(newest, c.Key)
-	}
-	keys[key] = newest
-	if !known && !isNew || strings.EqualFold(strings.TrimSpace(n.state), "terminated") {
+	rememberPower(n, keys, key)
+	if !known && !isNew || machineTerminated(n.state) {
 		return nil
 	}
 	var out []lifecycleChange
@@ -301,7 +347,8 @@ func windowChanges(w, n machineSeen, at time.Time, with func(map[string]string) 
 	return nil
 }
 
-// setupChanges is a set-up's newly failed steps, and its ready when it just got there.
+// setupChanges is a set-up's newly failed and newly stuck steps, and its ready when it just got
+// there. A stuck step is raised once for each silence: its key is the step's last report.
 func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 	s := n.setup
 	if s == nil {
@@ -310,6 +357,18 @@ func setupChanges(was *wire.MachineSetup, n machineSeen) []lifecycleChange {
 	var out []lifecycleChange
 	started := s.StartedAt.Time().UTC().Format(time.RFC3339)
 	for _, step := range s.Steps {
+		if step.StuckSince != nil {
+			if prior := setupStep(was, step.ID); prior == nil || !sameDate(prior.StuckSince, step.StuckSince) {
+				since := step.StuckSince.Time().UTC().Format(time.RFC3339)
+				at := started
+				if step.StartedAt != nil {
+					at = step.StartedAt.Time().UTC().Format(time.RFC3339)
+				}
+				out = append(out, lifecycleChange{name: machineStuck, machine: n.name, change: string(step.ID) + "/" + since,
+					sentence: "The set-up of " + n.name + " is stuck at its " + string(step.ID) + " step: it said nothing since " + since + ".",
+					details:  map[string]string{"host": n.host, "step": string(step.ID), "since": since, "started_at": at}})
+			}
+		}
 		if step.State != wire.MachineSetupStateFailed {
 			continue
 		}

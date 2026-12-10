@@ -32,7 +32,7 @@ extension AppModel {
     }
 
     /// The folder `key` as a window with `pace` shows it (#8946): live in front, and behind
-    /// taken at most once a second, since its summary changes with each line a session writes.
+    /// taken at most once every 3 s, since its summary changes with each line a session writes.
     func observedFolder(_ key: FolderKey?, pace: SessionPace?) -> DaemonAPI.FolderSummary? {
         guard let key, let pace, !pace.isLive else { return observedFolder(key) }
         return pace.value(key) { [weak self] in self?.observedFolder(key) }

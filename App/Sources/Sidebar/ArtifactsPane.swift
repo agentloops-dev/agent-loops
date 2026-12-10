@@ -15,6 +15,8 @@ struct ArtifactsPane: View {
     @Environment(\.openWindow) private var openWindow
     let agent: Agent
     let state: AgentPaneState
+    /// The inspector on the approved design (#8748): `chat-sharpened`.
+    @Environment(\.chatSharpened) private var sharpened
 
     /// Derived from the transcript and never stored anywhere else. That is what makes
     /// artifacts last exactly as long as the transcript does, across restarts and for
@@ -43,7 +45,9 @@ struct ArtifactsPane: View {
 
     var body: some View {
         Group {
-            if artifacts.isEmpty {
+            if sharpened {
+                sharpenedList
+            } else if artifacts.isEmpty {
                 Nothing()
             } else {
                 List(artifacts) { artifact in
@@ -57,6 +61,50 @@ struct ArtifactsPane: View {
         // pass over the chat and a look at the disk for nobody (#213).
         .task(id: frame.pane == .artifacts ? model.entries.count : -1) {
             if frame.pane == .artifacts { await fold() }
+        }
+    }
+
+    /// The approved pane (#8748): the title row with how many, a 46 pt `PaperRow` for each, gone
+    /// ones with `file-x` and "gone", and one empty state.
+    private var sharpenedList: some View {
+        VStack(spacing: 0) {
+            InspectorTitleRow(SidebarPane.artifacts.title, count: artifacts.isEmpty ? nil : "\(artifacts.count)")
+            if artifacts.isEmpty {
+                ContentUnavailableView(InspectorWords.nothingExchanged, icon: SidebarPane.artifacts.symbol,
+                                       description: Text("A file you attach or the agent hands back appears here."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(artifacts) { artifact in
+                    paperRow(artifact)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Paper.Space.s, bottom: 0, trailing: Paper.Space.s))
+                        .listRowSeparator(.hidden)
+                }
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+            }
+        }
+    }
+
+    private func paperRow(_ artifact: Artifact) -> some View {
+        let gone = missing.contains(artifact.id)
+        let detail = [artifact.mimeType, artifact.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }]
+            .compactMap { $0 }.joined(separator: " · ")
+        let time = ActivityWords.short(since: artifact.arrivedAt)
+        return PaperRow(artifact.name, detail: detail.isEmpty ? nil : detail, state: gone ? "gone" : nil,
+                        trailingWords: gone ? "gone" : time) {
+            PaperRowIcon(icon: gone ? "doc.questionmark" : symbol(for: artifact))
+        } trailing: {
+            PaperRowTime(text: gone ? "gone" : time)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { open(artifact) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(artifact) }
+        .contextMenu {
+            Button("Show the message it came from") { showMessage(artifact) }
+            if let key = ArtifactWindowKey(agentID: agent.id, artifact: artifact) {
+                Button("Open in New Window") { openWindow(id: ArtifactWindowScene.id, value: key) }
+            }
         }
     }
 

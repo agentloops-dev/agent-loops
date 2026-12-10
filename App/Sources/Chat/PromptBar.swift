@@ -20,7 +20,7 @@ struct PromptBar: View {
     @Environment(\.startIn) private var startIn
     /// New Session in Background's window on the approved design (#8757): its foot's Start sends.
     @Environment(\.backgroundStartFoot) private var backgroundStartFoot
-    /// Behind, its folder's summary at most once a second (#8946).
+    /// Behind, its folder's summary at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
     @Environment(\.openSettings) private var openSettings

@@ -649,9 +649,24 @@ struct FolderFold: View {
     @Environment(\.paperNewSession) private var newSession
     /// Archive Folder…, asked from the rail's folder menu (#8738).
     @State private var archiving = false
+    /// How often this window takes its sessions' changes (#8946).
+    @Environment(\.sessionPace) private var pace
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
+
+    /// Its sessions' places, and what else it holds. In a window that is not in front taken at
+    /// most once every 3 s (#8991): a session that starts there, and moves under another, is
+    /// one update of the list in each window at the back, not one for each change.
+    private func fold(on: Set<SidebarSmartRow>) -> SidebarFolderFold {
+        let isOpen = folds.isOpen(key)
+        let make: @MainActor () -> SidebarFolderFold = { [model, key, label, query, alsoIn = group.otherKeys] in
+            SidebarFolderFold(key, label: label, in: model.work, query: query, isOpen: isOpen, on: on,
+                              alsoIn: alsoIn, readsAgents: false)
+        }
+        guard let pace, !pace.isLive else { return make() }
+        return pace.value(PacedFold(key: key, others: group.otherKeys, query: query, isOpen: isOpen, on: on), read: make)
+    }
 
     var body: some View {
         // Folded, nothing under the row is drawn, so nothing is filed for it: the row
@@ -660,9 +675,7 @@ struct FolderFold: View {
         let on = smartGroups ?? SidebarSmartRow.on(off: smartOff)
         // Members, not sessions (#8922): a session that writes a line draws its own row, not
         // this whole fold in every window that shows it.
-        let fold = SidebarFolderFold(key, label: label, in: model.work, query: query,
-                                      isOpen: folds.isOpen(key), on: on, alsoIn: group.otherKeys,
-                                      readsAgents: false)
+        let fold = fold(on: on)
         let isOpen = fold.isUnfolded
         if fold.isShown {
             if paperList {
@@ -919,7 +932,7 @@ private struct ConnectorsRead: Equatable {
 /// session draws this row and no other, and the list above it is not drawn again.
 struct TreeSessionRow: View {
     @Environment(AppModel.self) private var model
-    /// In a window that is not in front, its session's changes at most once a second (#8946).
+    /// In a window that is not in front, its session's changes at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     let tree: SidebarTree.Row
     /// The project's folders are on more than one machine: the row says which its session
@@ -1653,4 +1666,13 @@ extension View {
     func sidebarInk(_ item: SidebarItem) -> some View {
         modifier(SidebarInk(item: item))
     }
+}
+
+/// A folder's fold as a window that is not in front holds it (#8991).
+private struct PacedFold: Hashable {
+    let key: FolderKey
+    let others: [FolderKey]
+    let query: String
+    let isOpen: Bool
+    let on: Set<SidebarSmartRow>
 }
