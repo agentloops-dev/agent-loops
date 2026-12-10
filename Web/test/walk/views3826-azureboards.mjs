@@ -1,6 +1,6 @@
 // The #3826 walk: the azureboards server's Azure Boards page on the web page. Pairs, opens the
 // folder's pinned Azure Boards work items, sees them in their sections, narrows them to a state
-// category, expands a work item for its description and its Lineage section, and presses Start
+// category, expands a work item for its description, and presses Start
 // Agent, which opens the new-agent form filled in. Starts no agent. Expects the folder's
 // .agents/mcp.json to have the azureboards server (hosted, approved) pointed at the fixture Azure
 // DevOps (.agents/skills/run-app/scripts/fake-azure-devops.py, AZURE_BOARDS_PROJECT=acme/Web Shop), and
@@ -105,8 +105,8 @@ try {
 
   await inView(view, `document.querySelector("#issues li.issue-row").click()`);
   await waitInView(view, `document.querySelector(".issue-details:not([hidden]) .issue-body h3")`);
-  const lineage = await inView(view, `document.querySelector(".issue-details:not([hidden])").textContent`);
-  check(/Steps/.test(lineage) && /Lineage/.test(lineage), `a row expands to its description and its Lineage section: ${js(lineage.slice(0, 160))}`);
+  const description = await inView(view, `document.querySelector(".issue-details:not([hidden])").textContent`);
+  check(/Steps/.test(description), `a row expands to its description: ${js(description.slice(0, 160))}`);
   await waitInView(view, `!/Loading/.test(document.querySelector(".issue-details:not([hidden])").textContent)`).catch(() => {});
   await sleep(500);
   await page.shot(`${out}/web-issue-expanded.png`);

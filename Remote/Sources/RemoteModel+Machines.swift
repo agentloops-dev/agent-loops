@@ -28,7 +28,8 @@ extension RemoteModel {
 
     /// Whether the machine answers calls now, as its row last said.
     func machineOffline(_ host: MachineRef) -> Bool {
-        machineRow(host).map { !$0.answers } ?? false
+        guard let row = machineRow(host) else { return host == .mac && isStale }
+        return !machineRowsLive || !row.answers || (host == .mac && isStale)
     }
 
     func receivedDisk(_ state: DiskState?, from host: MachineRef) {
@@ -424,6 +425,7 @@ extension RemoteModel {
                     note("hosts: the control plane's watch closed")
                     if self?.controlPlane === control {
                         self?.controlPlane = nil
+                        self?.machineRowsLive = false
                         self?.people.went()
                         self?.signIn.went()
                         self?.lock.went()
@@ -454,6 +456,7 @@ extension RemoteModel {
         hostWatch?.cancel()
         hostWatch = nil
         controlPlane = nil
+        machineRowsLive = false
         people.went()
         signIn.went()
         lock.went()
@@ -484,6 +487,7 @@ extension RemoteModel {
         let listed = hostNotes.merge(listed: fetched, current: controlHosts, asked: asked)
         controlHosts = listed
         controlHome = status.homeHost
+        machineRowsLive = true
         controlStatus = status
         let onHomeMac = ControlPlaneReach.onHomeMac(status, hosts: listed)
         // store-bounds: not a store: one fixed key, a switch

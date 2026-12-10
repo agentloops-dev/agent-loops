@@ -20,6 +20,13 @@ extension AppModel {
         projectGroups.cell(key).group
     }
 
+    /// `key`'s project's group as a window frames itself with it (#9062): set again only when
+    /// its folders, names or machines change, not for each line or start of a session, which
+    /// changes its folders' summaries. The views that draw those values read them themselves.
+    func projectShape(_ key: ProjectWindowKey) -> SidebarProjects.Group? {
+        projectGroups.shapeCell(key).group
+    }
+
     /// Every live project's group, in the sidebar's order, grouped once for each change of the
     /// folders (#8892). Welcome, Open Project, Open Recent and the Dock menu read it.
     var allProjectGroups: [SidebarProjects.Group] { projectGroups.all.groups }

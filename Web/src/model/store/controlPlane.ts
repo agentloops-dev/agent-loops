@@ -112,6 +112,7 @@ export const controlPlaneMethods = {
    */
   load(this: Store): Promise<void> {
     return this.once("*", async () => {
+      const connection = this.link.state;
       const asked = this.hostNoteGeneration;
       const [hosts] = await Promise.all([this.link.call("machines/list", {}),
         // The capacity after the status, which says whether the person is an admin.
@@ -119,8 +120,11 @@ export const controlPlaneMethods = {
         this.loadPeople().then(() => Promise.all([this.loadLinkRequests(), this.loadGovernanceRequests(), this.loadBudgetRequests(),
           this.loadRemoveRequests(), this.loadControlMoves()])),
         this.loadSignInRequests()]);
+      // The list can finish before the other reads. A reconnect still needs its own list.
+      if (connection !== this.link.state) return;
       const rows = mergeHostRows(machineRows(hosts), this.hosts.peek(), this.hostNotes, asked);
       this.takeHosts(rows);
+      this.acceptMachineStatusRows();
       this.hostsListed = true;
       pruneSidebarPins((id) => rows.some((h) => h.id === id));
       // A machine this device's copy drew that the control plane no longer lists goes (#4790).

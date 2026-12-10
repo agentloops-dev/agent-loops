@@ -322,6 +322,12 @@ extension AppModel {
         focusEntry(match.entryID, at: match.index)
     }
 
+    /// The same in a chat with a page of its own: a project's window (#8747).
+    func reveal(_ match: DaemonAPI.FindMatch, in chat: PoppedChat) async {
+        await chat.work.reveal(index: match.index) { _ in await self.loadEarlier(of: chat) }
+        chat.focusEntry(match.entryID, at: match.index)
+    }
+
     /// What this agent last asked the user to look at, taken rather than read: a file
     /// that has been put in front of somebody is not still waiting to be.
     func takeFileToShow(for agentID: UUID) -> ShownFile? {

@@ -133,9 +133,18 @@ public struct ProjectWorktrees: Hashable, Sendable {
     }
 
     /// What Clean Up… offers: worktrees the app made that are there, that no session uses and
-    /// that have no uncommitted changes.
+    /// that have no uncommitted changes. A worktree with no status (the host checks at most
+    /// 12 in a folder) is not known to be clean, so it is not offered (#9141).
     public static func cleanUpCandidates(_ worktrees: [DaemonAPI.WorktreeSummary]) -> [DaemonAPI.WorktreeSummary] {
-        worktrees.filter { $0.madeByApp && $0.exists && $0.isIdle && ($0.status?.uncommitted ?? 0) == 0 }
+        worktrees.filter { $0.madeByApp && $0.exists && $0.isIdle && $0.status?.uncommitted == 0 }
+    }
+
+    /// Whether Clean Up… confirms a removal (#9141). It confirms only the loss the person saw
+    /// in the sheet: commits that are not merged, when the host's check just now found no
+    /// uncommitted changes and no agent. Anything else goes unconfirmed, so the host refuses a
+    /// removal that would lose work.
+    public static func cleanUpConfirms(_ worktree: DaemonAPI.WorktreeSummary, check: DaemonAPI.RemovalCheck) -> Bool {
+        (worktree.status?.unmerged ?? 0) > 0 && check.uncommitted == 0 && check.blockedBy.isEmpty
     }
 
     /// Whether Clean Up… ticks it at first: only when nothing is lost, so not when its branch
@@ -159,7 +168,7 @@ public struct ProjectWorktrees: Hashable, Sendable {
     public static func cleanUpTitle(_ folder: String) -> String { "Clean up worktrees in \(folder)" }
     public static let cleanUpListTitle = "What goes"
     public static let cleanUpNote = "These worktrees are idle and have no uncommitted changes. Each goes with its branch."
-    public static let cleanUpNone = "Nothing to clean up: each worktree here is in use or has uncommitted changes."
+    public static let cleanUpNone = "Nothing to clean up: each worktree here is in use, has uncommitted changes or is not checked yet."
 
     /// The sheet's primary: "Remove 3 Worktrees".
     public static func cleanUpButton(_ count: Int) -> String {

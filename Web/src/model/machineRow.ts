@@ -6,6 +6,7 @@ import { addMachineWords } from "./addMachine";
 import { makers } from "./machineFromRepository";
 import { unpushedWords } from "./people";
 import { isPoolMachine } from "./warmPools";
+import type { MachineShownStatus } from "./machineSetup";
 
 /** The dot's colour: green online, amber and turning while it changes, grey and hollow stopped, red offline or failed. */
 export type MachineDot = "online" | "busy" | "stopped" | "offline" | "attention";
@@ -16,6 +17,16 @@ export function machineDot(host: ControlMachine, online: boolean, starting: bool
   if (online) return "online";
   if (host.state === "stopped") return "stopped";
   return "offline";
+}
+
+/** The sidebar icon follows the status when the host is offline or in set-up. */
+export function shownStatusDot(status: MachineShownStatus, online: MachineDot): MachineDot {
+  switch (status.kind) {
+    case "offline": case "failed": return "offline";
+    case "stuck": return "attention";
+    case "settingUp": return "busy";
+    case "online": return online;
+  }
 }
 
 /** A row's icon (#4113), as the window's MachineIcon: its shape says the kind, its colour the state, so the row has no dot. */

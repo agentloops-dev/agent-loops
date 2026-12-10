@@ -13,6 +13,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/providers"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/machinestate"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -100,6 +101,7 @@ func knownStep(id wire.MachineSetupStepID) bool { return slices.Contains(setupOr
 type storedSetupStep struct {
 	RetryNow      bool                    `json:"retryNow,omitempty"`
 	Retry         bool                    `json:"retry,omitempty"`
+	RetryKept     bool                    `json:"retryKept,omitempty"` // asked while this attempt ran (#9027): its failure keeps Retry (#9083)
 	Attempt       int64                   `json:"attempt,omitempty"`
 	ID            wire.MachineSetupStepID `json:"id"`
 	State         wire.MachineSetupState  `json:"state"`
@@ -389,7 +391,14 @@ func (st *storedSetup) canStart(id wire.MachineSetupStepID) bool {
 
 // allDone says that every step is done.
 func (st *storedSetup) allDone() bool {
-	return !slices.ContainsFunc(st.Steps, func(s storedSetupStep) bool { return s.State != wire.MachineSetupStateDone })
+	done := true
+	for _, step := range st.Steps {
+		done = machinestate.ReadyAfterStep(done, string(step.State))
+		if !done {
+			break
+		}
+	}
+	return done
 }
 
 // failedStep is the first step that failed, or nil.
@@ -477,9 +486,11 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 		}
 	}
 	step.mark(r)
-	took, finished := step.transition(r.State, detail, problem, now)
-	if r.State == wire.MachineSetupStateDone || r.State == wire.MachineSetupStateFailed {
-		step.Retry = false
+	took, finished, ended := step.transition(r.State, detail, problem, now)
+	if ended {
+		// A retry asked while this attempt ran is still to run when the attempt fails (#9083).
+		step.Retry = step.Retry && r.State == wire.MachineSetupStateFailed && step.RetryKept
+		step.RetryKept = false
 	}
 	if r.State == wire.MachineSetupStateDone {
 		st.endWarned(now)
@@ -494,48 +505,44 @@ func (st *storedSetup) report(r wire.MachineSetupReport, now time.Time) (time.Du
 	return took, finished, nil
 }
 
-func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, problem string, now time.Time) (time.Duration, bool) {
+func (step *storedSetupStep) transition(state wire.MachineSetupState, detail, problem string, now time.Time) (time.Duration, bool, bool) {
+	next, ended, done := machinestate.Transition(string(state))
 	if step.Started == nil {
 		t := now
 		step.Started = &t
 	}
-	step.State, step.Detail, step.Error = state, detail, problem
+	step.State, step.Detail, step.Error = wire.MachineSetupState(next), detail, problem
 	var took time.Duration
 	finished := false
-	if state == wire.MachineSetupStateDone || state == wire.MachineSetupStateFailed {
+	if ended {
 		t := now
 		step.Ended = &t
-		if state == wire.MachineSetupStateDone {
+		if done {
 			took, finished = now.Sub(*step.Started), true
 		}
 	} else {
 		step.Ended = nil
 	}
-	return took, finished
+	return took, finished, ended
 }
 
 // acceptAttempt keeps a replay from moving a finished step backwards.
 func (st *storedSetup) acceptAttempt(step *storedSetupStep, r wire.MachineSetupReport) bool {
-	attempt := max(1, deref(r.Attempt))
-	if r.Attempt != nil && attempt < max(1, step.Attempt) {
+	// A retry time comes from the host during an active attempt. Let numbered
+	// reports resume that attempt, and still reject reports from older attempts.
+	queuedRetry := step.Retry && (step.NextAttemptAt == nil || r.Attempt == nil)
+	accept, reset, attempt := machinestate.AcceptAttempt(step.Attempt, deref(r.Attempt), r.Attempt != nil,
+		string(step.State), queuedRetry, step.RetryNow)
+	if !accept {
 		return false
 	}
-	if step.Retry && step.State == wire.MachineSetupStateWaiting && step.Attempt != 0 &&
-		attempt <= step.Attempt && !step.RetryNow {
-		return false
-	}
-	if attempt > max(1, step.Attempt) {
+	if reset {
 		*step = storedSetupStep{ID: step.ID, Retry: step.Retry, FromPool: step.FromPool, Attempt: attempt, State: wire.MachineSetupStateWaiting}
 		if r.Step != wire.MachineSetupStepIDUser {
 			st.Ready = nil
 		}
-	} else if r.Attempt != nil && (step.State == wire.MachineSetupStateDone ||
-		step.State == wire.MachineSetupStateFailed && step.Attempt != 0) {
-		return false
 	}
-	if r.Attempt != nil {
-		step.Attempt = attempt
-	}
+	step.Attempt = attempt
 	return true
 }
 
@@ -743,27 +750,25 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 	chosenIndex := st.index(id)
 	for i := range st.Steps {
 		step := &st.Steps[i]
-		if step.ID != id {
-			if len(selected) == 0 {
-				if i < chosenIndex || step.Warning && step.State == wire.MachineSetupStateDone {
-					continue
-				}
-			} else if !st.waitsOn(step.ID, id) {
-				continue
-			}
-		}
-		retry := step.ID != wire.MachineSetupStepIDUser || step.Hash != ""
-		if step.ID == id && step.NextAttemptAt != nil {
-			// The host is already waiting to run this step. Let its current attempt resume.
-			step.Retry, step.RetryNow = true, true
+		chosen := step.ID == id
+		targeted := st.TargetedRetry
+		waitsOnChosen := !chosen && targeted && st.waitsOn(step.ID, id)
+		if !machinestate.RetryTouches(chosen, targeted, waitsOnChosen, i >= chosenIndex,
+			step.Warning && step.State == wire.MachineSetupStateDone) {
 			continue
 		}
-		if step.ID == id && signInWaits(*step) {
-			// The installer can still be in the sign-in wait (#9006). That wait reports at its
-			// own attempt, which a step put back to waiting refuses, so the clients would lose
-			// the sign-in cards. Keep what it says. A host whose installer stopped takes the
-			// queued retry and runs the step again with a new attempt.
-			step.Retry = true
+		if waitsOnChosen && signInWaits(*step) {
+			// Keep the cards until the host runs sign-in again after the earlier retry.
+			step.Retry, step.RetryKept = true, true
+			continue
+		}
+		reset, retry, wake := machinestate.RetryStep(chosen, step.NextAttemptAt != nil, signInWaits(*step),
+			step.ID != wire.MachineSetupStepIDUser || step.Hash != "")
+		if !reset {
+			// Wake an attempt that is waiting to run. Keep a sign-in wait's reports and cards
+			// until the installer leaves the wait (#9006).
+			step.Retry, step.RetryKept = retry, signInWaits(*step)
+			step.RetryNow = step.RetryNow || wake
 			continue
 		}
 		*step = storedSetupStep{ID: step.ID, State: wire.MachineSetupStateWaiting,
@@ -782,11 +787,11 @@ func signInWaits(step storedSetupStep) bool {
 // retryNext returns the next step the host must run. Leave the request in the store until
 // the host reports how it ended, so it can pick it up after a disconnect or restart.
 func (st *storedSetup) retryNext() *wire.MachineSetupStepID {
-	if st == nil || !st.TargetedRetry && st.failed() {
+	if st == nil || !machinestate.RetryAllowed(st.TargetedRetry, st.failed()) {
 		return nil
 	}
 	for _, step := range st.Steps {
-		if !step.Retry || step.State == wire.MachineSetupStateDone || step.NextAttemptAt != nil && !step.RetryNow {
+		if !machinestate.RetryCandidate(step.Retry, string(step.State), step.NextAttemptAt != nil, step.RetryNow) {
 			continue
 		}
 		if st.canStart(step.ID) {
@@ -1122,7 +1127,7 @@ func (s *Service) madeCompare(ctx context.Context, host string) (made bool, stat
 // made (#5359). A signer adds it to the lock with no person to compare digits again.
 func (s *Service) madeAndCompared(ctx context.Context, host string) bool {
 	made, state := s.madeCompare(ctx, host)
-	return made && state == wire.MachineSetupStateDone
+	return machinestate.MadeAndCompared(made, string(state))
 }
 
 // approvedWithoutPerson is the one rule that says a machine joins the lock with no Approve
@@ -1130,10 +1135,11 @@ func (s *Service) madeAndCompared(ctx context.Context, host string) bool {
 // lock join request is not shown to the person's clients while that step runs, so no client
 // shows an "Approve the new machine" card for it. Once the step is done, the request is
 // shown marked compared and a signer approves it by itself (#5776); when the step failed, the
-// machine is not the one that was made and the person's card shows.
+// machine is not the one that was made and the person's card shows. Model: tla/MachineLock.tla,
+// config MachineLockFixed.
 func (s *Service) approvedWithoutPerson(ctx context.Context, host string) bool {
 	made, state := s.madeCompare(ctx, host)
-	return made && state != wire.MachineSetupStateFailed
+	return machinestate.ApprovedWithoutPerson(made, string(state))
 }
 
 // retryChoice is the step that Try Again runs and the selection it passes to retry: the step

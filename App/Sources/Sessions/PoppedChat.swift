@@ -21,6 +21,11 @@ final class PoppedChat {
     var looked = false
     /// How many windows show it. One, unless SwiftUI restores a second.
     @ObservationIgnored fileprivate var windows = 0
+    /// The entry this window's chat is asked to go to: a find match in a project's window
+    /// (#8747), as the main window's `AppModel.focusedEntry`.
+    private(set) var focusedEntry: UUID?
+    /// Where that entry is in the whole conversation, when it may not be in the page yet.
+    private(set) var focusedIndex: Int?
 
     init(id: UUID) {
         self.id = id
@@ -28,6 +33,16 @@ final class PoppedChat {
     }
 
     func scrollToEnd() { scrollToEndToken += 1 }
+
+    func focusEntry(_ id: UUID, at index: Int? = nil) {
+        focusedIndex = index
+        focusedEntry = id
+    }
+
+    func clearFocus() {
+        focusedEntry = nil
+        focusedIndex = nil
+    }
 }
 
 extension AppModel {
@@ -42,7 +57,8 @@ extension AppModel {
         }
         popouts[id] = chat
         popoutsChanged()
-        Task { await loadTranscript(of: chat) }
+        let timing = Perf.begin("chat-open")
+        Task { await loadTranscript(of: chat, timing: timing) }
         return chat
     }
 

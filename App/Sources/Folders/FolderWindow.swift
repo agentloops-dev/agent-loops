@@ -347,6 +347,7 @@ struct FolderWindowColumns: View {
     @State private var inspectorOver = false
     /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
     @State private var startInNarrow = false
+    private var chatAgent: Agent? { chat.flatMap { model.work.agent($0.id) } }
 
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { window.project != nil && model.flags.isOn(.sectionRail) }
@@ -377,7 +378,7 @@ struct FolderWindowColumns: View {
             return .handled
         })
         // The project's settings or the folder's, over this window (066, #3280).
-        .settingsSheets(window.requests)
+        .settingsSheets(window.requests, folder: window.key)
         // New Meeting (#7585, #8759), behind meeting-mode: over the project's window, in its project.
         .sheet(isPresented: Bindable(window.requests).newMeeting) {
             NewMeetingSheet(folder: model.newSessionFolder(in: window))
@@ -389,6 +390,7 @@ struct FolderWindowColumns: View {
         #endif
         // The folder last used, for New Session (#8736).
         .onChange(of: window.pick, initial: true) { _, pick in
+            window.requests.showsFileSearch = false
             switch pick {
             case .session(let id): if let agent = model.work.agent(id) {
                 window.lastFolder = FolderKey(host: agent.host, folder: agent.folderPath)
@@ -408,8 +410,16 @@ struct FolderWindowColumns: View {
         if hasRail {
             HStack(spacing: 0) {
                 SectionRailView(window: window, folders: [summary] + others, press: press)
-                content
-                    .overlay(alignment: .leading) { listOverPage }
+                // The list and the page start under the title bar, with a rule (#9005): the
+                // list's glass ran up under the title bar from the rail's edge and hid the zoom
+                // button, as the three buttons are wider than the rail.
+                VStack(spacing: 0) {
+                    // The title bar is one band in the rail's colour, the buttons on it.
+                    Rectangle().fill(Paper.rule).frame(height: 1)
+                        .background(Paper.rail.ignoresSafeArea(edges: .top))
+                    content
+                        .overlay(alignment: .leading) { listOverPage }
+                }
             }
             .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
             // A pick from outside the list (a notification, a menu, a link) shows its section;
@@ -512,10 +522,50 @@ struct FolderWindowColumns: View {
                 }
             }
             .onGeometryChange(for: Double.self) { $0.size.width } action: { window.frame.windowWidth = $0 }
+            .overlay { fileSearch }
+            .overlay { commandMenu }
             .toolbar {
                 FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
-                                     agent: chat.flatMap { model.work.agent($0.id) })
+                                     agent: chatAgent)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var fileSearch: some View {
+        if window.requests.showsFileSearch, let agent = chatAgent {
+            FileSearch(place: agent.cwd.lastPathComponent,
+                       search: { await model.findFiles($0, for: agent.id) },
+                       choose: { file in
+                           window.requests.showsFileSearch = false
+                           let state = window.states.state(for: agent.id)
+                           state.folder = file.url.deletingLastPathComponent()
+                           state.openFile = file.url
+                           state.openLine = nil
+                           window.frame.pane = .files
+                           if !window.frame.isOpen { window.frame.open() }
+                       },
+                       dismiss: { window.requests.showsFileSearch = false })
+            .id(agent.id)
+        }
+    }
+
+    @ViewBuilder
+    private var commandMenu: some View {
+        if let actions = window.requests.commandMenu {
+            CommandMenuView(items: CommandMenuItems.items(model, actions: actions,
+                                                          here: model.newSessionFolder(in: window)),
+                            repos: CommandMenuItems.repos(model),
+                            choose: { item in
+                                window.requests.commandMenu = nil
+                                if let action = actions.first(where: { $0.item.id == item.id }) {
+                                    action.perform()
+                                } else {
+                                    CommandMenuItems.open(item, model)
+                                }
+                            },
+                            dismiss: { window.requests.commandMenu = nil })
+                .task { await model.userScope.readMenuFiles(model) }
         }
     }
 
@@ -533,7 +583,8 @@ struct FolderWindowColumns: View {
     /// not every live folder, so another project's change does not draw it again (#8883).
     private var startIn: StartInPlace? {
         guard window.project != nil else { return nil }
-        return StartInPlace(window: window, folders: ([summary] + others).map(\.key), isNarrow: startInNarrow)
+        return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
+                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
     }
 
     @ViewBuilder
@@ -882,6 +933,7 @@ private struct FolderNewSessionButton: View {
 private struct FolderWindowToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(FeatureFlag.meetingMode.key, store: WindowDefaults.store) private var meetingModeOn = false
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
@@ -890,6 +942,20 @@ private struct FolderWindowToolbar: ToolbarContent {
     let agent: Agent?
 
     var body: some ToolbarContent {
+        if meetingModeOn, let agent, model.meetings.meeting(for: agent.id) != nil {
+            ToolbarItem {
+                Picker(MeetingSwitchWords.help, selection: Binding(
+                    get: { model.meetings.showsChat.contains(agent.id) },
+                    set: { model.meetings.setShowsChat($0, for: agent.id) })) {
+                    Text(MeetingSwitchWords.transcript).tag(false)
+                    Text(MeetingSwitchWords.chat).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(MeetingSwitchWords.help)
+            }
+        }
         // Words, not an icon: it keeps the system's look when the icon buttons are sharpened.
         ToolbarItemGroup {
             // A project's window counts only its project (#8731): no other project's sessions.
@@ -921,12 +987,24 @@ private struct FolderWindowToolbar: ToolbarContent {
             .disabled(!summary.exists)
             .help("The folder's own shell (⌃`)")
             .paperToolbarButton(isOn: window.terminal.isOpen)
-            if showsChat {
+            if showsChat, !sharpened {
                 SidebarToggle()
             }
         }
+        // On the approved design (#8747), in a narrow window these go to » first.
+        .visibilityPriority(sharpened ? .low : .automatic)
         .paperToolbarBackground()
+        // The inspector toggle last and kept in the bar, with the title, however narrow the
+        // window (#8586): a group of its own, never sent to ».
+        if showsChat, sharpened {
+            ToolbarItem { SidebarToggle() }
+                .visibilityPriority(.high)
+                .paperToolbarBackground()
+        }
     }
+
+    /// The chat on the approved design (#8741), as `ChatView` reads it.
+    private var sharpened: Bool { model.flags.isOn(.chatSharpened) }
 }
 
 extension EnvironmentValues {

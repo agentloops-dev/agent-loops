@@ -351,7 +351,7 @@ requirement or design behind a change. In `Go/internal/agentsd/lineagedocs.go`.
 - **A doc is a leaf of a walk.** Many sessions read the same doc; a walk reaches it but does
   not go through it to those sessions' work, so an issue's section never names the work of
   another issue whose session read the same spec.
-- **The section** (`agents_lineage`) has `docs`: each doc read or linked to by the sessions
+- **The former section** (`agents_lineage`, removed in #9096) has `docs`: each doc read or linked to by the sessions
   it names (the sessions on it, on its pull requests, and their helpers), with its name (its
   path, or the page's host and path), its address (the file on GitHub or GitLab at `HEAD`,
   or the page), and "read by 2 sessions" or "linked by 1 session". The summary counts them.
@@ -447,7 +447,7 @@ draws it yet; the control plane's copy and the Mac and web reads come in later c
 mac: Reports ▸ Value (#2351), its release rows and the Lineage pane's release node
 (#3023); Folder Settings ▸ Cost on pull requests (#2352).
 remote: tier mac+web for all three.
-All three: the docs in the Lineage section (#3308), drawn by the servers' own `ui://` pages.
+The forge pages previously showed the linked docs on all three clients (#3308). #9096 removed those sections.
 web: Reports ▸ Value (#2351), its release rows and the Lineage pane's release node
 (#3023); Cost on Pull Requests… in the folder's menu (#2352).
 

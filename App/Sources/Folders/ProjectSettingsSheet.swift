@@ -97,6 +97,8 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
 /// the folder, which is not on this Mac.
 struct ProjectSettingsSheet: View {
     @Environment(AppModel.self) private var model
+    /// The project window's own folder (#9142); nil over the main window.
+    @Environment(\.windowFolder) private var windowFolder
     @Binding var pane: ProjectSettingsPane?
 
     /// The smallest it can be dragged to (#439). Wide enough for the rail, Agent
@@ -116,9 +118,12 @@ struct ProjectSettingsSheet: View {
     @AppStorage("folderSettingsWidth", store: WindowDefaults.store) private var width = Double(Self.openWidth)
     @AppStorage("folderSettingsHeight", store: WindowDefaults.store) private var height = Double(Self.size.height)
 
-    private var summary: DaemonAPI.FolderSummary? { model.selectedFolderSummary }
-    private var folder: URL? { model.selectedFolder }
-    private var isOnMac: Bool { model.selectedFolderKey?.host == .mac }
+    /// The folder the settings are kept in: the window's own, else the main window's selected
+    /// one (#9142), so a project's window never shows or changes another project's settings.
+    private var key: FolderKey? { ProjectSettingsFolder.key(window: windowFolder, selected: model.selectedFolderKey) }
+    private var summary: DaemonAPI.FolderSummary? { model.work.folder(key) }
+    private var folder: URL? { key?.folder }
+    private var isOnMac: Bool { key?.host == .mac }
 
     /// What the folder's `.agents` holds, for the Agent Configuration lines' counts and
     /// pages (#754). Read when the sheet opens, when a page is chosen, and when the app
@@ -171,7 +176,8 @@ struct ProjectSettingsSheet: View {
             guard let folder else { return }
             await model.refreshPlugins(in: folder)
             await refreshSnapshot()
-            if isOnMac, model.draftCwd != folder {
+            // Only over the main window: its prompt is the one that reads the draft.
+            if windowFolder == nil, isOnMac, model.draftCwd != folder {
                 model.draftCwd = folder
                 await model.loadDraftOptions()
             }
@@ -811,15 +817,6 @@ private struct ProjectWorkAtOncePane: View {
                                           isOn: { $0.continueWhenBack == true },
                                           set: { $0.continueWhenBack = $1 ? true : nil }, save: save)
                         settingsNote(HelperLimitWords.allowanceNote)
-                    }
-                }
-                settingsRow(HelperLimitWords.otherMachines) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        // Only the person sets it, here (#2928).
-                        HelperLimitSwitch(limits: limits, title: HelperLimitWords.otherMachinesSwitch, disabled: offline,
-                                          isOn: { $0.agentsMayStartOnMachines == true },
-                                          set: { $0.agentsMayStartOnMachines = $1 ? true : nil }, save: save)
-                        settingsNote(HelperLimitWords.otherMachinesNote)
                     }
                 }
             }

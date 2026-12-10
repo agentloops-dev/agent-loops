@@ -162,18 +162,23 @@ private struct NowWell: ViewModifier {
 /// strips of the same shape.
 struct NowTopCard: View {
     let agent: Agent
+    @Environment(\.chatSharpened) private var sharpened
+
+    /// The plan in force, which the Mac's Tasks pane shows instead on the approved design
+    /// (#9094): the card keeps only the goal there. The Remote keeps it here.
+    private var plan: Plan? { sharpened ? nil : agent.planInForce }
 
     var body: some View {
-        if agent.goal != nil || agent.planInForce != nil {
+        if agent.goal != nil || plan != nil {
             VStack(alignment: .leading, spacing: 0) {
                 if let goal = agent.goal {
                     GoalRow(goal: goal)
                 }
-                if agent.goal != nil, agent.planInForce != nil {
+                if agent.goal != nil, plan != nil {
                     Paper.rule.frame(height: 1)
                         .padding(.vertical, 8)
                 }
-                if let plan = agent.planInForce {
+                if let plan {
                     PlanRow(plan: plan)
                 }
             }
@@ -215,9 +220,7 @@ struct NowCard: View {
 
     private var running: [BackgroundItem] { agent.background.filter(\.isRunning) }
     private var isWorking: Bool { agent.state == .running || agent.state == .starting }
-    /// The plan's step, in the open card on the approved design (#8742).
-    private var planStep: Plan? { sharpened ? agent.planInForce : nil }
-    private var hasDetail: Bool { leases != nil || !running.isEmpty || planStep != nil }
+    private var hasDetail: Bool { leases != nil || !running.isEmpty }
     /// Waiting for you, said by the card only when no Ask says it already (#8742).
     private var waitsForYou: Bool { sharpened && agent.state == .waitingOnUser && !hasAsks }
     private var isQueued: Bool { sharpened && agent.state == .queued }
@@ -236,17 +239,9 @@ struct NowCard: View {
                 } else {
                     ForEach(parts) { $0.view }
                 }
+                // The plan's step is not here on the approved design: the Mac's Tasks pane
+                // shows the plan (#9094).
                 if isOpen, hasDetail {
-                    if let plan = planStep {
-                        Label {
-                            Text(plan.stripStep).foregroundStyle(Paper.secondary)
-                        } icon: {
-                            Image(icon: "checkmark.square").foregroundStyle(Paper.tertiary)
-                        }
-                        .appText(.supporting)
-                        .lineLimit(1)
-                        .accessibilityLabel(plan.stripSummary)
-                    }
                     if let leases {
                         LeaseLine(status: leases, open: openLease)
                     }
@@ -465,7 +460,8 @@ private struct PlanRow: View {
 }
 
 /// The plan as the agent sent it, in the transcript (#5033): one line, "Plan · 5 steps",
-/// that opens to the steps as they were then. The plan as it is now is in the top card.
+/// that opens to the steps as they were then. The plan as it is now is in the top card, or
+/// on the Mac's approved design in the inspector's Tasks pane (#9094).
 struct PlanLine: View {
     let plan: Plan
     @Environment(\.chatSharpened) private var sharpened
