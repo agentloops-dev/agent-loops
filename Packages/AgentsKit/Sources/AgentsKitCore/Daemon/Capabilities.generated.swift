@@ -32,6 +32,7 @@ public enum Capability {
     public static let autoContinuation1 = "auto.continuation/1"
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
+    public static let autopilotLeadPlacement1 = "autopilot.lead-placement/1"
     public static let autopilot1 = "autopilot/1"
     public static let backupsStore1 = "backups.store/1"
     public static let backups1 = "backups/1"
@@ -365,6 +366,7 @@ public enum Capability {
         "agents/setSandbox": "agents/1",
         "agents/setUnread": "agents/1",
         "agents/start": "agents/1",
+        "agents/startAutopilotLead": "autopilot.lead-placement/1",
         "agents/startNow": "agents.start-now/1",
         "agents/stop": "agents/1",
         "agents/stopBackground": "agents/1",
@@ -1014,6 +1016,7 @@ public enum Capability {
         "machines/setupDeliver": "machines.setup-deliver/1",
         "machines/sshHosts": "machines/1",
         "machines/start": "machines/1",
+        "machines/startAutopilotLead": "autopilot.lead-placement/1",
         "machines/startEnroll": "machines/1",
         "machines/startSession": "sessions.on-machine/1",
         "machines/stop": "machines/1",

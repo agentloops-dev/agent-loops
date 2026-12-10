@@ -133,14 +133,9 @@ func (d *Daemon) autoMachineIn(project string, agent wire.UUID, runtime, os stri
 	if os != "" {
 		request.Os = &os
 	}
-	out, err := d.askWorkspaces(agent, previewStartMethod, request)
+	pick, err := d.previewAutoMachine(agent, request)
 	if err != nil {
-		_, msg := errMessage(err)
-		return "", "", Invalid("Nothing was started: Auto could not pick a machine (%s).", strings.TrimSuffix(msg, "."))
-	}
-	var pick wire.AutoMachinePick
-	if json.Unmarshal(out, &pick) != nil {
-		return "", "", &Error{Code: wire.FailureNotSupported, Message: "Nothing was started: the control plane's answer could not be read."}
+		return "", "", err
 	}
 	text := ""
 	if pick.Text != nil {
@@ -157,6 +152,20 @@ func (d *Daemon) autoMachineIn(project string, agent wire.UUID, runtime, os stri
 		return "", "", &Error{Code: wire.FailureNotSupported, Message: "Nothing was started: this control plane cannot pick a machine by OS yet. Name a machine from list_machines, or leave os out."}
 	}
 	return *pick.MachineName, text, nil
+}
+
+// previewAutoMachine uses the same control-plane picker for interactive starts and Autopilot.
+func (d *Daemon) previewAutoMachine(agent wire.UUID, r wire.AutoMachineRequest) (wire.AutoMachinePick, error) {
+	out, err := d.askWorkspaces(agent, previewStartMethod, r)
+	if err != nil {
+		_, msg := errMessage(err)
+		return wire.AutoMachinePick{}, Invalid("Nothing was started: Auto could not pick a machine (%s).", strings.TrimSuffix(msg, "."))
+	}
+	var pick wire.AutoMachinePick
+	if json.Unmarshal(out, &pick) != nil {
+		return wire.AutoMachinePick{}, &Error{Code: wire.FailureNotSupported, Message: "Nothing was started: the control plane's answer could not be read."}
+	}
+	return pick, nil
 }
 
 // startThere sends any requested branch, then starts the session.

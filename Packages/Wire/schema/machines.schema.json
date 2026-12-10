@@ -411,6 +411,11 @@
         "os": {
           "type": "string",
           "description": "Optional (#8196): only machines with this operating system, darwin, linux or windows (macos and macOS are darwin). Absent: any machine, as before. A machine whose os is not known never matches."
+        },
+        "excludeMachines": {
+          "type": "array",
+          "description": "Machine IDs already tried for this start.",
+          "items": { "$ref": "#/definitions/MachineRef" }
         }
       },
       "required": [
@@ -2254,6 +2259,17 @@
         "arm64",
         "amd64"
       ]
+    },
+    "MachineAutopilotLeadStart": {
+      "type": "object",
+      "description": "Start an Autopilot lead in a folder of the project on the destination machine.",
+      "properties": {
+        "host": { "type": "string" },
+        "project": { "type": "string" },
+        "start": { "$ref": "sessions.schema.json#/definitions/StartRequest" }
+      },
+      "required": ["host", "project", "start"],
+      "additionalProperties": false
     },
     "MachineClient": {
       "type": "object",
