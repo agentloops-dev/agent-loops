@@ -52,6 +52,10 @@ struct GallerySnapshotTests {
             .filter { $0.hasSuffix(".png") }
         let orphans = stored.filter { !names.contains($0) }.sorted()
         #expect(orphans.isEmpty, "stored pictures with no gallery entry: \(orphans)")
+        let older = try FileManager.default.contentsOfDirectory(atPath: Self.olderSnapshots.path)
+            .filter { $0.hasSuffix(".png") }
+        let unexpected = older.filter { !names.contains($0) || !$0.hasSuffix("--dark.png") }.sorted()
+        #expect(unexpected.isEmpty, "older runner pictures with no dark gallery entry: \(unexpected)")
     }
 
     /// Each entry with a picture, in one look. One test for each look, not for each entry:
@@ -79,6 +83,14 @@ struct GallerySnapshotTests {
             return
         }
         if let difference = drawn.difference(from: storedPicture) {
+            // The two xcode-27 runner images draw the native dark switch differently (#9081).
+            // Use the same comparison limits for the captured older picture of each affected entry.
+            if look == .dark,
+               let olderData = try? Data(contentsOf: Self.olderSnapshots.appending(path: name)),
+               let olderPicture = GallerySnapshot(png: olderData),
+               drawn.difference(from: olderPicture) == nil {
+                return
+            }
             try keep(drawn: drawn, stored: storedData, name: name)
             Issue.record("\(entry.id) (\(look.rawValue)) differs from \(name): \(difference). If the change is meant, draw it again with scripts/gallery-snapshots.sh record; Alex approves it on the pull request.")
         }
@@ -108,6 +120,7 @@ struct GallerySnapshotTests {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }()
     static let snapshots = repository.appending(path: "App/Tests/Gallery/Snapshots")
+    static let olderSnapshots = snapshots.appending(path: "xcode-27-20261123")
 
     /// The clients each parity tier (#2796) draws a component on. A web+link component is drawn
     /// on the web only: the Mac shows a link to it. Keep in step with Web/dev/catalog.ts.
