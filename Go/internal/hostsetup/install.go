@@ -178,6 +178,9 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		}
 		err = runAfterInstall(ctx, o, d, l, rep, winningJoinDigits(l.Root, digits), done, false)
 	}
+	if errors.Is(err, errSignInYielded) {
+		err = nil // The host takes the queued retry once the lock is free.
+	}
 	if ctx.Err() == nil {
 		saved.Finished = l.joined() || !waitingForJoinRefresh(l.Root)
 		return errors.Join(err, keepInstaller(l.Root, saved))
@@ -300,7 +303,7 @@ const noRuntimesStep = "None: sessions do not run in this machine's environment"
 // Continue runs the set-up from step from (root, projects, sign-in or smoke) to the end, inside the
 // host: on a machine that a person claimed from a warm pool (#6896), or after Try Again on a
 // failed Root set-up (#7159). root is the host's root.
-func Continue(ctx context.Context, o Options, d Deps, root string, from wire.MachineSetupStepID) error {
+func Continue(ctx context.Context, o Options, d Deps, root string, from wire.MachineSetupStepID) (err error) {
 	lock, err := lockInstaller(root)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return nil
@@ -309,6 +312,11 @@ func Continue(ctx context.Context, o Options, d Deps, root string, from wire.Mac
 		return err
 	}
 	defer lock.Close()
+	defer func() {
+		if errors.Is(err, errSignInYielded) {
+			err = nil
+		}
+	}()
 	d.defaults()
 	if state, err := readSetupState(root); err == nil && state.Installer != nil && state.Installer.NoRuntimes {
 		o.NoRuntimes = true

@@ -758,11 +758,9 @@ func (st *storedSetup) retry(selected ...wire.MachineSetupStepID) bool {
 			step.Retry, step.RetryNow = true, true
 			continue
 		}
-		if step.ID == id && signInWaits(*step) {
-			// The installer can still be in the sign-in wait (#9006). That wait reports at its
-			// own attempt, which a step put back to waiting refuses, so the clients would lose
-			// the sign-in cards. Keep what it says. A host whose installer stopped takes the
-			// queued retry and runs the step again with a new attempt.
+		if (st.TargetedRetry || step.ID == id) && signInWaits(*step) {
+			// Keep the cards during the handoff. The host runs sign-in with a new
+			// attempt after the earlier steps finish, or takes a direct sign-in retry.
 			step.Retry = true
 			continue
 		}
