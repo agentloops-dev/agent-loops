@@ -133,8 +133,8 @@ mac_state | sed 's/^/before: /' >"$OUT/mac-state.txt"
 
 over=0
 "$REPO/scripts/perf-budgets.py" "$ROOT" --markdown >"$OUT/host.md" 2>&1 || over=1
-"$REPO/scripts/perf-window.sh" "$SLUG" "$ROOT/work" "$ROOT/big" \
-  "Seeded live agent 20" "Seeded live agent in big" "Long transcript 100k" >"$OUT/mac.txt" 2>&1 || over=1
+"$REPO/scripts/perf-window.sh" "$SLUG" \
+  work "Seeded live agent 20" big "Seeded live agent in big" work "Long transcript 100k" >"$OUT/mac.txt" 2>&1 || over=1
 HOSTAPP="$REPO/build/DD/Build/Products/Debug/Dragon Rider.app"
 CODE=$("$HOSTAPP/Contents/Helpers/agents-control" code --client --browser --home "$ROOT/control" 2>/dev/null | tail -1)
 SESSION=$(grep -l '"Seeded live agent 20"' "$ROOT"/agents/*/agent.json | head -1 | xargs dirname | xargs basename)
