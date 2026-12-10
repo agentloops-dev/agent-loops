@@ -669,10 +669,6 @@ private struct FolderWindowSidebar: View {
     /// The section rail (#8564): a project's window, with `section-rail` on.
     private var hasRail: Bool { isProject && model.flags.isOn(.sectionRail) }
 
-    /// Needs you leads Sessions with the cards in it (#8566): with the rail, unless Settings ▸
-    /// Sidebar turned the group off, when the cards keep their own group as before.
-    private var needsYouOnTop: Bool { hasRail && smartGroups.contains(.needsYou) }
-
     var body: some View {
         Group {
             if hasRail {
@@ -738,28 +734,24 @@ private struct FolderWindowSidebar: View {
         return NeedsYouCard.all(in: model, showsOffer: showsOffer).first { $0.id == id }
     }
 
-    /// Its sessions: the cards, the smart groups and the project's folders.
+    /// Its sessions. With the rail (#9131): the Needs you cards (at most 3) and what else waits
+    /// that is not a session, then one flat list, pinned first, then newest. Without: the
+    /// cards, the smart groups and the project's folders.
     private var sessions: some View {
         List(selection: $picked) {
-            if needsYouOnTop {
-                // Needs you at the top of Sessions (#8566): the cards, then the rows that wait, then Later.
-                SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
-                          cards: NeedsYouCardsView(window: window, showsOffer: showsOffer))
-            } else if isProject {
-                // The machine and account cards, the same in every window (#8731).
-                AccountCards(showsOffer: showsOffer, inProjectWindow: true)
-            }
-            ForEach(SidebarSmartRow.allCases.filter { smartGroups.contains($0) && !(needsYouOnTop && $0 == .needsYou) },
-                    id: \.self) { row in
-                SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
-            }
             if hasRail {
-                // A group for each folder, its header naming its machine (#8738).
-                ForEach(folders, id: \.key) { folder in
-                    FolderFold(summary: folder, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
-                               draft: draft?.key == folder.key ? draft : nil, pagesInRail: true)
-                }
+                // Needs you at the top of Sessions (#8566), with no header (#9131).
+                SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
+                          cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
+                RailSessionRows(folders: folders, query: searched, draft: draft)
             } else {
+                if isProject {
+                    // The machine and account cards, the same in every window (#8731).
+                    AccountCards(showsOffer: showsOffer, inProjectWindow: true)
+                }
+                ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
+                    SmartFold(row: row, folders: folders.map(\.key), folds: folds, query: searched)
+                }
                 // A project's folders are one group, as the main window's sidebar has them (#3278).
                 FolderFold(summary: summary, folds: folds, query: searched, smartGroups: smartGroups, inWindow: true,
                            others: others, draft: draft)
@@ -789,13 +781,9 @@ private struct FolderWindowSidebar: View {
         .onDeleteCommand {
             if hasRail, let card = pickedCard { model.dismissPicked(card, in: window) }
         }
-        // The rail's rows and headers are `PaperRow` and `PaperGroupHeader` (#8738), which draw
-        // their own selection; the note at the foot says what a drag's drop does.
+        // The rail's rows are `PaperRow`s (#8738), which draw their own selection; the note at
+        // the foot says what a drag's drop does.
         .environment(\.paperSessionList, hasRail)
-        .environment(\.paperNewSession, hasRail ? PaperNewSession { [window, model] folder in
-            window.pick = .folder(folder ?? model.newSessionFolder(in: window))
-            window.requests.focusPrompt()
-        } : nil)
         .background { if hasRail { SidebarHighlightOff() } }
         .overlay(alignment: .bottom) { if hasRail { ParentDropTipView() } }
         .listStyle(.sidebar)

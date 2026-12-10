@@ -221,9 +221,11 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 - **The list:** a top line with the section's name, New Session (+) and the menu (…), the
   search field, the rows, and a foot line ("shop · 2 folders · 40 sessions").
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
-    needs you now" when empty, not yellow), the smart groups (Pinned, For review, Working,
-    Unread), then the folders. A folder header names its machine ("web · This Mac"). A folder
-    has its sessions and Archived Sessions; no Workflows, Artifacts or Connectors rows.
+    needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
+    pinned sessions in their own order, then every other session by last activity, newest
+    first. No smart groups, no folder groups, no page rows. When the project has more than
+    one folder, a row's second line starts with its folder ("api · …"). A row that waits on
+    you says so on its second line.
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - **Workflows:** each folder's workflows (by the folder's name when the project has
@@ -447,13 +449,13 @@ it; a text match gets a second line; counts say "2 of 15"; archived matches fold
 end; "More matches on …"; no match is `ContentUnavailableView` and names an offline machine
 that was not searched.
 
-**Drag and drop:** reorder pins; a drop on Pinned pins; files go to the drop box; a folder
+**Drag and drop:** reorder pins; a drop on the "Drop here to pin" line at the list's top pins; files go to the drop box; a folder
 from Finder is added to the project. The dragged row lifts (level 1); a 2 pt insertion
 line and a note line say what the drop does.
 
 **Menus:** groups in the order open · state · how it shows · organise · archive · files.
-Mark as Unread for every session. "Export Sessions…", "Import Sessions…", "Archive
-Folder…". A smart group header has a menu (Fold All Groups, Hide, Sidebar Settings…).
+Mark as Unread for every session. A folder's "Export Sessions…", "Import Sessions…" and
+"Archive Folder" are in its Folder Settings (#9131).
 
 ### Cards (Approved, #8581)
 

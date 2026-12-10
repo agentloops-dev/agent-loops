@@ -236,6 +236,16 @@ private struct FolderGeneralSharpenedPane: View {
                         .buttonStyle(.paper)
                         .disabled(offline)
                 }
+                // Its sessions as a .tar.gz, and an export brought back (#1001); off while one
+                // is on its way (#2437). Here since the rail's list has no folder menu (#9131).
+                PaperSettingsRow(FolderSettingsWords.sessionsRow, help: FolderSettingsWords.sessionsHelp) {
+                    HStack(spacing: Paper.Space.s) {
+                        Button(FolderSettingsWords.exportSessions) { Task { await model.exportFolder(summary) } }
+                        Button(FolderSettingsWords.importSessions) { Task { await model.importAgents(into: summary) } }
+                    }
+                    .buttonStyle(.paper)
+                    .disabled(offline || model.exportImport != nil)
+                }
             }
         }
         .appText(.supporting)

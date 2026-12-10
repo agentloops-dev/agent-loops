@@ -17,6 +17,11 @@ public enum FolderSettingsWords {
     public static let archiveSection = "Archive"
     public static let archiveRow = "Put this folder away"
     public static let archiveHelp = "Its sessions are kept; unarchive it from Archived in the sidebar."
+    /// Export and Import, in Folder Settings since the rail's list has no folder groups (#9131).
+    public static let sessionsRow = "Sessions"
+    public static let sessionsHelp = "Export this folder's sessions as a file, or bring an export back here."
+    public static let exportSessions = "Export Sessions…"
+    public static let importSessions = "Import Sessions…"
 
     /// The Place row's help line: "On build-01 · Online".
     public static func placeHelp(machine: String, offline: Bool) -> String {

@@ -157,25 +157,4 @@ struct SectionRailTests {
         #expect(archived.map(\.folder) == [api])
         #expect(archived.map(\.count) == [1])
     }
-
-    // MARK: Sessions (#8738)
-
-    @Test func aFolderHeaderNamesItsMachine() {
-        #expect(SessionsSectionList.folderTitle(folder: "web", machine: "This Mac") == "web · This Mac")
-    }
-
-    @Test func aFoldedGroupSaysWhatItHoldsOnOneLine() {
-        #expect(SessionsSectionList.foldedLine(working: 1, unread: 1) == "1 working · 1 unread")
-        #expect(SessionsSectionList.foldedLine(working: 2, unread: 0) == "2 working")
-        #expect(SessionsSectionList.foldedLine(working: 0, unread: 3) == "3 unread")
-        #expect(SessionsSectionList.foldedLine(working: 0, unread: 0) == nil)
-    }
-
-    @Test func hideTurnsASmartGroupOffAndLeavesTheAlwaysOnOnes() {
-        #expect(SessionsSectionList.hiding(.pinned, off: "") == "pinned")
-        #expect(SessionsSectionList.hiding(.pinned, off: "working,unread") == "pinned,working,unread")
-        #expect(SessionsSectionList.hiding(.working, off: "working") == "working")
-        #expect(SessionsSectionList.hiding(.needsYou, off: "unread") == "unread")
-        #expect(SessionsSectionList.hiding(.forReview, off: "") == "")
-    }
 }

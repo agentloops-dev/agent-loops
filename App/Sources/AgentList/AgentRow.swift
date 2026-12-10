@@ -480,7 +480,9 @@ struct AgentRow: View {
     /// changes height. The second line is what the row waits on, a move, an action on its way, a
     /// search match, or else what the agent said ("–" when it said nothing).
     private var paperRow: some View {
-        PaperRow(agent.title ?? "Untitled", place: place, detail: paperLine.text, marks: paperMarks,
+        // Its folder leads the second line (#9131): the rail gives a place only when the project
+        // has more than one folder.
+        PaperRow(agent.title ?? "Untitled", detail: paperLine.led(by: place).text, marks: paperMarks,
                  isUnread: agent.drawsUnread, level: tree?.indent ?? 0, availability: paperAvailability,
                  state: paperState, startsWithState: needsYouLine != nil) {
             paperLead
