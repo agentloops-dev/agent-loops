@@ -126,4 +126,14 @@ struct ProjectWindowTests {
         #expect(PromptBarFolder.caption(summary(web)) { _ in nil } == "web")
         #expect(PromptBarFolder.caption(nil) { _ in "shop" } == nil)
     }
+
+    // A project window's Project Settings goes by its own folder, not the main window's (#9142).
+
+    @Test func aProjectWindowsProjectSettingsNamesItsOwnProject() {
+        let own = summary(api, host: devbox, project: "p1")
+        let selected = FolderKey(host: .mac, folder: web)
+        #expect(ProjectSettingsFolder.key(window: own.key, selected: selected) == own.key)
+        #expect(ProjectSettingsFolder.key(window: nil, selected: selected) == selected)
+        #expect(ProjectSettingsFolder.key(window: nil, selected: nil) == nil)
+    }
 }

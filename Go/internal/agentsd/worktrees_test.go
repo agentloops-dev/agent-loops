@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -308,5 +309,52 @@ func TestANewWorktreesBaseIsNeverEmpty(t *testing.T) {
 	}
 	if got := worktreeBase(filepath.Join(dir, "gone"), head); got != nil {
 		t.Fatalf("git failed: %q", *got)
+	}
+}
+
+// A folder with more dirty worktrees than the list gives a status to (#9141): some come
+// back with no status, and a removal that is not confirmed is refused for each of them, so
+// Clean Up… (which sends confirmed false) cannot lose their changes.
+func TestUnconfirmedRemovalKeepsDirtyWorktreesTheListDidNotCheck(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	dir := repo(t)
+	c.call(t, 1, "folders/add", map[string]any{"folder": store.FolderURL(dir)})
+	const dirty = 14
+	roots := make([]string, dirty)
+	for i := range roots {
+		name := "dirty-" + strconv.Itoa(i)
+		roots[i] = filepath.Join(dir, ".agents", "worktrees", name)
+		if _, err := git(dir, "worktree", "add", "-q", "-b", "agents/"+name, roots[i], "HEAD"); err != nil {
+			t.Fatal(err)
+		}
+		must(t, os.WriteFile(filepath.Join(roots[i], "work.txt"), []byte("x"), 0o600))
+	}
+	var list wire.WorktreesListResponse
+	mustUnmarshal(t, c.call(t, 2, "worktrees/list", map[string]any{"folder": store.FolderURL(dir)}), &list)
+	if len(list.Worktrees) != dirty+1 {
+		t.Fatalf("%d worktrees", len(list.Worktrees))
+	}
+	unchecked := 0
+	for _, wt := range list.Worktrees {
+		if wt.Status == nil {
+			unchecked++
+		} else if !wt.IsFolder && wt.Status.Uncommitted != 1 {
+			t.Fatalf("%s: %+v", wt.Name, wt.Status)
+		}
+	}
+	if unchecked == 0 {
+		t.Fatal("every worktree has a status; the test needs some with none")
+	}
+	for i, root := range roots {
+		req := map[string]any{"folder": store.FolderURL(dir), "root": store.FolderURL(root), "confirmed": false}
+		if e := c.callError(t, 3+i, "worktrees/remove", req); !strings.Contains(e.Message, "would lose 1 uncommitted change") {
+			t.Fatalf("%s: %q", root, e.Message)
+		}
+		if _, err := os.Stat(filepath.Join(root, "work.txt")); err != nil {
+			t.Fatalf("%s lost its change: %v", root, err)
+		}
 	}
 }

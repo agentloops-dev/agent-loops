@@ -174,10 +174,13 @@ struct ChatDiff: View {
 /// the rest after, with "Show all N steps".
 struct PlanSteps: View {
     let plan: Plan
+    /// The Mac's Tasks pane (#9094): every step, flush with the pane's edge, and a done step
+    /// dimmed, so the steps left stand out. The transcript's record folds a long plan.
+    var whole = false
     @State private var showsAll = false
 
     var body: some View {
-        let window = showsAll ? 0..<plan.entries.count : ChatLines.planWindow(plan)
+        let window = showsAll || whole ? 0..<plan.entries.count : ChatLines.planWindow(plan)
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
             ForEach(Array(window), id: \.self) { index in
                 step(plan.entries[index])
@@ -193,7 +196,7 @@ struct PlanSteps: View {
                     .foregroundStyle(Paper.secondary)
             }
         }
-        .padding(.leading, Paper.Space.l)
+        .padding(.leading, whole ? 0 : Paper.Space.l)
         .textSelection(.enabled)
     }
 
@@ -207,7 +210,7 @@ struct PlanSteps: View {
                 .foregroundStyle(Paper.tertiary)
                 .frame(minWidth: 36, alignment: .leading)
             Text(entry.content)
-                .foregroundStyle(entry.status == .pending ? Paper.secondary : Paper.ink)
+                .foregroundStyle(entry.status == .pending || (whole && entry.status == .completed) ? Paper.secondary : Paper.ink)
                 .fontWeight(entry.status == .inProgress && plan.state == .current ? .semibold : nil)
                 .strikethrough(plan.state == .withdrawn)
         }

@@ -252,3 +252,10 @@ public enum PromptBarFolder {
         folder.map { projectName($0.project) ?? $0.name }
     }
 }
+
+/// The folder Project Settings keeps its settings in (#9142): a project window's own folder,
+/// else the main window's selected folder. Its panes, Folder Settings…, Move… and the
+/// catalog's Add go by it, so a project window never changes another project's settings.
+public enum ProjectSettingsFolder {
+    public static func key(window: FolderKey?, selected: FolderKey?) -> FolderKey? { window ?? selected }
+}

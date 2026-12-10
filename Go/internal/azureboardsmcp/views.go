@@ -20,7 +20,7 @@ import (
 // so it can be pinned. It only reads: a work item's state and tags are changed on the Work
 // pages (#3815) or in Azure Boards.
 
-// pages/bridge.js, pages/lineage.js and pages/common.css are the github server's, copied: a page has no
+// pages/bridge.js and pages/common.css are the github server's, copied: a page has no
 // network, so it carries its own.
 //
 //go:embed pages
@@ -39,7 +39,7 @@ func page(name string) string {
 		}
 		return string(b)
 	}
-	return strings.NewReplacer("/*common.css*/", forgepages.Style+read("common.css"), "/*bridge.js*/", read("bridge.js"), "/*lineage.js*/", read("lineage.js")).Replace(read(name))
+	return strings.NewReplacer("/*common.css*/", forgepages.Style+read("common.css"), "/*bridge.js*/", read("bridge.js")).Replace(read(name))
 }
 
 func uiMeta(uri string, visibility ...string) mcp.Meta {

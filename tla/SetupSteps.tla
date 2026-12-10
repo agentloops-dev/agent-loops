@@ -23,6 +23,7 @@ CONSTANTS
     Fixed9006,    \* TRUE: retry keeps a sign-in step that waits (#9027)
     Fixed9077,    \* TRUE: a fix shape for #9077 (not in the code): a step that waits for its own
                   \* scheduled retry takes its attempt's reports
+    Fixed9083,    \* TRUE: a retry kept while its attempt ran stays queued when that attempt fails
     Retries,      \* what a person may ask: "TryAgain" and step names (targeted)
     MaxRetries,   \* how many retries a person asks
     MaxCrashes,   \* how many times the installer is killed
@@ -58,6 +59,7 @@ vars == <<hSt, hAtt, hGot, runner, phase, joined, expired, online, queue, cp, pe
 Report == [step : Steps, st : States, att : 0..MaxAttempt, next : 0..MaxBackoffs,
            inst : SUBSET Runtimes]
 CP == [st : [Steps -> States], att : [Steps -> 0..MaxAttempt], retry : [Steps -> BOOLEAN],
+       kept : [Steps -> BOOLEAN],
        now : [Steps -> BOOLEAN], next : [Steps -> 0..MaxBackoffs], inst : SUBSET Runtimes,
        ready : BOOLEAN, targeted : BOOLEAN]
 
@@ -77,7 +79,8 @@ Init ==
     /\ joined = FALSE /\ expired = FALSE /\ online = FALSE
     /\ queue = <<>>
     /\ cp = [st |-> [s \in Steps |-> "waiting"], att |-> [s \in Steps |-> 0],
-             retry |-> [s \in Steps |-> FALSE], now |-> [s \in Steps |-> FALSE],
+             retry |-> [s \in Steps |-> FALSE], kept |-> [s \in Steps |-> FALSE],
+             now |-> [s \in Steps |-> FALSE],
              next |-> [s \in Steps |-> 0], inst |-> {}, ready |-> FALSE, targeted |-> FALSE]
     /\ pending = [s \in Steps |-> FALSE]
     /\ retries = 0 /\ crashes = 0 /\ lost = 0 /\ backoffs = 0 /\ offline = 0
@@ -107,8 +110,11 @@ Accepted(c, r) ==
     ELSE IF r.st \in {"running", "needsYou", "done"} /\
             ( (r.att = 0 /\ AnyFailed(c) /\ ~(r.st = "done" /\ c.st[s] # "waiting"))
               \/ ~CanStart(c, s) ) THEN Out("refuse", c)                    \* "cannot be ... before"
-    ELSE LET c1 == [Mark(c, r) EXCEPT !.st[s] = r.st,
-                        !.retry[s] = IF r.st \in {"done", "failed"} THEN FALSE ELSE @]
+    ELSE LET ends == r.st \in {"done", "failed"}
+             keep == Fixed9083 /\ r.st = "failed" /\ c.kept[s]  \* #9083
+             c1 == [Mark(c, r) EXCEPT !.st[s] = r.st,
+                        !.retry[s] = IF ends /\ ~keep THEN FALSE ELSE @,
+                        !.kept[s] = IF ends THEN FALSE ELSE @]
          IN Out("apply", [c1 EXCEPT !.ready = IF AllDone(c1) THEN TRUE ELSE @])
 
 Apply(c, r) ==
@@ -124,7 +130,7 @@ Apply(c, r) ==
     ELSE IF a <= cur /\ r.att # 0 /\ (c.st[s] = "done" \/ (c.st[s] = "failed" /\ c.att[s] # 0))
          THEN Out("ignore", c)
     ELSE IF a > cur
-         THEN Accepted([c EXCEPT !.st[s] = "waiting", !.att[s] = a, !.now[s] = FALSE,
+         THEN Accepted([c EXCEPT !.st[s] = "waiting", !.att[s] = a, !.now[s] = FALSE, !.kept[s] = FALSE,
                                  !.next[s] = 0, !.inst = IF s = "runtimes" THEN {} ELSE @,
                                  !.ready = FALSE], r)
     ELSE Accepted(IF r.att # 0 THEN [c EXCEPT !.att[s] = a] ELSE c, r)
@@ -139,6 +145,7 @@ DoRetry(c, sel, keepUpstreamSignIn) ==
     IN [c EXCEPT
           !.st = [t \in Steps |-> IF Touch(t) /\ ~Wake(t) /\ ~Kept(t) THEN "waiting" ELSE c.st[t]],
           !.retry = [t \in Steps |-> IF Touch(t) THEN TRUE ELSE c.retry[t]],
+          !.kept = [t \in Steps |-> IF Kept(t) THEN TRUE ELSE IF Touch(t) THEN FALSE ELSE c.kept[t]],
           !.now = [t \in Steps |-> IF Wake(t) THEN TRUE
                                    ELSE IF Touch(t) /\ ~Kept(t) THEN FALSE ELSE c.now[t]],
           !.next = [t \in Steps |-> IF Touch(t) /\ ~Wake(t) /\ ~Kept(t) THEN 0 ELSE c.next[t]],

@@ -210,7 +210,8 @@ installer holds the lock.
 | `SetupStepsBug9006` | `NeedsYouTold` fails: before #9027, a Retry of sign-in while it waits for the person put it back to waiting, and the wait's reports were then ignored (#9006). |
 | `SetupStepsBug9077` | `DoneDelivered` fails (the code): after Try Again, the new attempt waits once to try a download again, and the control plane ignores its later reports. The host ends the step; the control plane says "Trying again" for ever (#9077). |
 | `SetupStepsBugUpstreamRetry` | `NeedsYouTold` fails with the old rules: a retry of runtimes hides the sign-in cards while the installer holds the lock (#9078). |
-| `SetupStepsBugLostRetry` | `RetryHonoured` fails (the code): a Retry of sign-in while it waits is kept as #9027 meant, but when the wait fails after 24 h the retry is gone (#9083). |
+| `SetupStepsBugLostRetry` | `RetryHonoured` fails before the fix (`Fixed9083 = FALSE`): a Retry of sign-in while it waits is kept as #9027 meant, but when the wait fails after 24 h the retry is gone (#9083). |
+| `SetupStepsFix9083` | passes (the code): the control plane marks a retry kept while its attempt runs (`RetryKept`), and that attempt's failure leaves the retry queued, so the host runs it (#9083). |
 | `SetupStepsFix9077` | passes: #9027 and a fix shape for #9077 (`Fixed9077`: a step that waits for its own scheduled retry takes its attempt's reports), with Try Again and Retry of sign-in. |
 | `SetupStepsTrace`, `SetupStepsTraceControl` | the Go rows match; one row the model cannot give is found. |
 
@@ -353,7 +354,8 @@ whole `check.sh` run takes about 40 s, including the container's start for each 
 | `SetupStepsBug9077` | temporal property violated | violated | | | |
 | `SetupStepsBugUpstreamRetry` | `NeedsYouTold` violated | violated | | | |
 | `SetupStepsBugLostRetry` | temporal property violated | violated | | | |
-| `SetupStepsFix9077` | pass | no error | 189020 | 64669 | |
+| `SetupStepsFix9083` | pass | no error | 137129 | 45946 | |
+| `SetupStepsFix9077` | pass | no error | 207290 | 71095 | |
 | `SetupStepsTrace` | pass | no error | 41 | 41 | 41 |
 | `SetupStepsTraceControl` | `TraceMatches` violated | violated | | | |
 
