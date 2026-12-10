@@ -75,7 +75,8 @@ struct ResultWell: View {
 /// A diff in the chat (#8582): a `raised` box with a `rule`. Its head has the file's icon, the
 /// path in `code`, +N −N with their signs in the vouched and failure tints, and Open in Changes.
 /// Its lines keep their + and − sign column (`CodeRows`); past 40 lines it folds, with "Show N
-/// more lines".
+/// more lines". Open, it stops at 400 lines and says the rest is in Changes (#9164): every
+/// line is a view in one transcript row, and thousands of them froze the window.
 struct ChatDiff: View {
     let diff: ToolCallContent.Diff
     var openInChanges: (@MainActor () -> Void)?
@@ -108,8 +109,8 @@ struct ChatDiff: View {
                     .padding(.vertical, Paper.Space.s)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    CodeRows(rows: showsAll ? rows : Array(rows.prefix(ChatLines.diffLines)), language: language,
-                             oldText: diff.oldText, newText: diff.newText)
+                    CodeRows(rows: Array(rows.prefix(ChatLines.diffShown(rows.count, open: showsAll))),
+                             language: language, oldText: diff.oldText, newText: diff.newText)
                         .padding(.vertical, 6)
                 }
                 .textSelection(.enabled)
@@ -117,6 +118,13 @@ struct ChatDiff: View {
                     Button(more) { showsAll = true }
                         .paperLink()
                         .appText(.fine)
+                        .padding(.horizontal, Paper.Space.m)
+                        .padding(.bottom, Paper.Space.s)
+                } else if showsAll, let rest = ChatLines.diffRest(rows.count, inChanges: openInChanges != nil) {
+                    Text(rest)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                        .monospacedDigit()
                         .padding(.horizontal, Paper.Space.m)
                         .padding(.bottom, Paper.Space.s)
                 }
