@@ -33,6 +33,8 @@ struct FolderSettingsSharpened: View {
 
     @State private var moving = false
     @State private var removing = false
+    /// Why the last write in a pane failed (#9170), shown above the foot.
+    @State private var writes = SettingsWriteNote()
 
     private var chosen: FolderSettingsPane { ask?.pane ?? .general }
 
@@ -60,10 +62,17 @@ struct FolderSettingsSharpened: View {
                     .padding(.bottom, Paper.Space.l)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.settingsWriteNote, writes)
+                if let note = writes.note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .padding(.horizontal, Paper.Space.xl)
+                        .padding(.vertical, Paper.Space.s)
+                }
                 Divider()
                 foot
             }
         }
+        .onChange(of: chosen) { writes.clear() }
         .sheet(isPresented: $moving) {
             if let summary {
                 FolderMoveSheet(summary: summary) { moved in
