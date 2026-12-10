@@ -165,8 +165,15 @@ struct NowTopCard: View {
     @Environment(\.chatSharpened) private var sharpened
 
     /// The plan in force, which the Mac's Tasks pane shows instead on the approved design
-    /// (#9094): the card keeps only the goal there. The Remote keeps it here.
-    private var plan: Plan? { sharpened ? nil : agent.planInForce }
+    /// (#9094): the card keeps only the goal there. The Remote keeps it here, on both looks,
+    /// until its Tasks pane (R3.5 and R3.6 of epic #9231) shows it.
+    private var plan: Plan? {
+        #if os(macOS)
+        sharpened ? nil : agent.planInForce
+        #else
+        agent.planInForce
+        #endif
+    }
 
     var body: some View {
         if agent.goal != nil || plan != nil {

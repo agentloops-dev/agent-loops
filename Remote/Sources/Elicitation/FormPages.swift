@@ -377,9 +377,11 @@ struct AnswerLabel: View {
         VStack(spacing: 2) {
             Text(title)
             if let note, !note.isEmpty {
+                // The button's own ink, a level down: `on-accent` on a prominent button's
+                // `accent` fill (#9232), where `Paper.secondary` was dark on blue.
                 Text(note)
                     .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity)
