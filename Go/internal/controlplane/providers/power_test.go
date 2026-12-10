@@ -153,3 +153,20 @@ func TestPowerChangeOfARefusedStartIsTakenBack(t *testing.T) {
 		t.Fatalf("power changes %q after the refused start", got)
 	}
 }
+
+// #9063: updates run at once, and one that read the record before another wrote can return
+// after it. The copy keeps the newer record, so a start's change does not go missing.
+func TestPowerKeepsTheNewerRecordWhenAnOlderReadReturnsLate(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.add()
+	older := powerRecord{Next: 0, Rev: 1, Machines: map[string]machinePower{"agents-devbox": {Class: -1}}}
+	newer := powerRecord{Next: 1, Rev: 2, Machines: map[string]machinePower{"agents-devbox": {
+		Class: 1, Changes: []wire.MachinePowerChange{{Key: 1, Type: "started"}},
+	}}}
+	h.providers.keepPower(id, newer)
+	h.providers.keepPower(id, older)
+	if got := powerWords(h.providers.powerOf(id, "agents-devbox")); got != "1 started;" {
+		t.Fatalf("power changes after a late older read = %q, want the start", got)
+	}
+}

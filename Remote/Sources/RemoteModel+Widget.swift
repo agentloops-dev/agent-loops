@@ -103,10 +103,13 @@ extension RemoteModel {
             let owner = showing.map(hostOf)
             let watcher = watching.map(hostOf)
             let poppedHosts = popped.sorted { $0.uuidString < $1.uuidString }.map { ($0, hostOf($0)) }
+            // The one project this Remote shows (#8961).
+            let projects = self.sentProject.map { [$0] }
             func report(for host: MachineRef) -> DaemonAPI.PresenceReport {
                 DaemonAPI.PresenceReport(watching: watcher == host ? watching : nil, active: active,
                                          mayNotify: mayNotify, showing: owner == host ? showing : nil,
-                                         alsoShowing: poppedHosts.filter { $0.1 == host }.map(\.0))
+                                         alsoShowing: poppedHosts.filter { $0.1 == host }.map(\.0),
+                                         projects: projects)
             }
             _ = try? await self.client.call(DaemonAPI.Method.presenceReport, report(for: .mac))
             for (id, other) in self.otherHosts where self.reachableHosts.contains(id) {
