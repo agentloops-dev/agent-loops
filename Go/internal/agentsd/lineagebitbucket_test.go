@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/bitbucketmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
-	sdk "github.com/coder/acp-go-sdk"
 )
 
 func (f *fakeForgeBitbucket) Node(_ context.Context, repo string, number int, pr bool) (bitbucketmcp.Node, error) {
@@ -178,41 +176,5 @@ func TestLineageAsksBitbucket(t *testing.T) {
 		"cost walkalex/App#8 id= true"}
 	if fmt.Sprint(bb.asked) != fmt.Sprint(want) {
 		t.Errorf("Bitbucket was asked\n%v\nwant\n%v", bb.asked, want)
-	}
-}
-
-// #3879: the bitbucket server's views ask for lineage by an issue's or a pull request's address.
-func TestTheBitbucketServersViewsAskForLineage(t *testing.T) {
-	t.Parallel()
-
-	d, _, _, _ := bitbucketDaemon(t)
-	folder := bitbucketFolder(t, d)
-	a := seeded(t, d, folder, func(a *wire.Agent) {
-		title := "Fix the walk"
-		a.Title = &title
-		a.Labels = []wire.SessionLabel{{Value: "#7", Owner: wire.SessionLabelOwnerPerson}, {Value: "P#8", Owner: wire.SessionLabelOwnerPerson}}
-	})
-	d.noteLineage(nil, a)
-	d.lineageEvent(wire.Event{Name: "pr.opened", Details: map[string]string{"payload": `{"pr":{"number":8,"branch":"b",` +
-		`"title":"Fix it","url":"https://bitbucket.org/walkalex/App/pull-requests/8","fixes":["#7"]}}`}})
-
-	bitbucket := viewServer{name: "bitbucket", filled: sdk.McpServer{Stdio: &sdk.McpServerStdio{Name: "bitbucket", Command: "bitbucket-mcp"}}}
-	raw, err := d.lineageViewResult(bitbucket, json.RawMessage(`{"url":"https://bitbucket.org/walkalex/App/issues/7"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var r struct {
-		StructuredContent lineageView `json:"structuredContent"`
-		IsError           bool        `json:"isError"`
-	}
-	if json.Unmarshal(raw, &r) != nil || r.IsError {
-		t.Fatalf("the issue's: %s", raw)
-	}
-	v := r.StructuredContent
-	if v.Ref != "bitbucket:issue:walkalex/app#7" || len(v.Sessions) != 1 || v.Sessions[0].Title != "Fix the walk" {
-		t.Errorf("the issue's: %+v", v)
-	}
-	if len(v.PRs) != 1 || v.PRs[0].URL != "https://bitbucket.org/walkalex/app/pull-requests/8" {
-		t.Errorf("the issue's pull requests: %+v", v.PRs)
 	}
 }

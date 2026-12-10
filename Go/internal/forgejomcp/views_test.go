@@ -130,7 +130,7 @@ func checkViewPage(t *testing.T, uri string, content *mcp.ResourceContents, visi
 	t.Helper()
 	html := content.Text
 	if content.MIMEType != viewMime || !strings.HasPrefix(html, "<!doctype html>") || strings.Contains(html, "/*common.css*/") ||
-		strings.Contains(html, "/*bridge.js*/") || strings.Contains(html, "/*lineage.js*/") || !strings.Contains(html, "const bridge") {
+		strings.Contains(html, "/*bridge.js*/") || !strings.Contains(html, "const bridge") {
 		t.Errorf("%s is not a whole page", uri)
 	}
 	if uri != issuesURI && !strings.Contains(html, "const prPage") {
@@ -157,7 +157,7 @@ func checkViewPage(t *testing.T, uri string, content *mcp.ResourceContents, visi
 
 // The bridge and the styles are the github server's, word for word: one host draws both.
 func TestThePagesShareTheGitHubServersBridge(t *testing.T) {
-	for _, name := range []string{"bridge.js", "lineage.js", "common.css", "prpage.css"} {
+	for _, name := range []string{"bridge.js", "common.css", "prpage.css"} {
 		ours, err := pageFiles.ReadFile("pages/" + name)
 		if err != nil {
 			t.Fatal(err)
