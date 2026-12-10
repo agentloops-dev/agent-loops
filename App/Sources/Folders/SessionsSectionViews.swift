@@ -15,7 +15,8 @@ extension EnvironmentValues {
 /// (#9214), newest first; then pinned, each folder's in its pin order, dragged to reorder; then
 /// every other session by creation time, newest first (#9217);
 /// while searching, the archived sessions that match. A row names its folder when the project
-/// has more than one. While a session is dragged, a line at the top pins it on a drop.
+/// has more than one. While a session is dragged, a line at the top pins it on a drop. A session
+/// whose lead is listed is under it, with the lead's fold, and drags onto a lead (#9288).
 struct RailSessionRows: View {
     @Environment(AppModel.self) private var model
     /// In a window that is not in front, the list at most once every 3 s (#8946, #8991).
@@ -27,6 +28,8 @@ struct RailSessionRows: View {
     let searchID: UUID
     /// The folder a new session is drafted in (#8736): its row is at the top until it is sent.
     var draft: DaemonAPI.FolderSummary?
+    /// The window's folds: which leads show the sessions under them.
+    let folds: SidebarFolds
     @State private var pinTargeted = false
     @State private var showsAllMatches = false
 
@@ -38,8 +41,8 @@ struct RailSessionRows: View {
     }
 
     private var list: SessionsRailList {
-        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query] in
-            SessionsRailList(keys, labels: labels, in: model.work, query: query)
+        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query, folds] in
+            SessionsRailList(keys, labels: labels, in: model.work, query: query) { folds.isOpen(session: $0) }
         }
         guard let pace, !pace.isLive else { return make() }
         return pace.value(PacedRailList(folders: keys, query: query), read: make)
@@ -54,25 +57,26 @@ struct RailSessionRows: View {
         if model.parentDrag != nil, !list.isSearching {
             pinLine
         }
-        ForEach(FoldedRow.rows(list.waiting.map(RailRowID.init), in: .sessions)) { row in
-            RailSessionRow(id: row.item.id, places: places)
+        // A child that needs you has a row here too (#9288): another fold, so another row id.
+        ForEach(FoldedRow.rows(list.waitingRows, in: .smart(.needsYou))) { row in
+            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
         }
         ForEach(list.pinned, id: \.folder) { pins in
-            ForEach(FoldedRow.rows(pins.ids.map(RailRowID.init), in: .smart(.pinned))) { row in
-                RailSessionRow(id: row.item.id, place: places[pins.folder])
+            let rows = list.pinnedRows[pins.folder] ?? []
+            ForEach(FoldedRow.rows(rows, in: .smart(.pinned))) { row in
+                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
             }
-            // The whole order, which a search shows only some of.
+            // The whole order, which a search shows only some of. A pin at the top moves.
             .onMove { from, to in
                 guard !list.isSearching else { return }
-                var ids = pins.ids
-                ids.move(fromOffsets: from, toOffset: to)
+                let ids = SessionsRailList.movedPins(pins.ids, rows: rows, from: from, to: to)
                 let shown = Set(ids)
                 let rest = model.pinnedSessions(in: pins.folder.folder).filter { !shown.contains($0) }
                 Task { await model.arrangeSessionPins(ids + rest, in: pins.folder) }
             }
         }
-        ForEach(FoldedRow.rows(list.recent.map(RailRowID.init), in: .sessions)) { row in
-            RailSessionRow(id: row.item.id, places: places)
+        ForEach(FoldedRow.rows(list.recentRows, in: .sessions)) { row in
+            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
         }
         let archived = showsAllMatches ? list.archived[...] : list.archived.prefix(SidebarFolderFold.matchesShown)
         ForEach(FoldedRow.rows(archived.map(RailRowID.init), in: .archivedSessions)) { row in
