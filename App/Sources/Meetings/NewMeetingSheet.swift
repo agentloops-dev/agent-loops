@@ -71,7 +71,7 @@ struct NewMeetingSheet: View {
             field("Folder") {
                 Picker("Folder", selection: $chosenFolder) {
                     ForEach(folders, id: \.key) { summary in
-                        Text(MeetingLines.folderRow(summary.name, machine: model.hosts.label(summary.key.host)))
+                        Text(summary.name)
                             .tag(Optional(summary.key))
                     }
                 }

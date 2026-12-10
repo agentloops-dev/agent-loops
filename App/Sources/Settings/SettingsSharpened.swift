@@ -28,7 +28,6 @@ extension SettingsPane {
     /// (#8752).
     var railTitle: String {
         switch self {
-        case .providers: "Providers"
         case .runtimes: "Runtimes"
         default: title
         }

@@ -40,4 +40,28 @@ struct FolderSettingsWordsTests {
         #expect(!ProjectWords.newProjectTitle.contains("…"))
         #expect(!ProjectWords.renameTitle.contains("…"))
     }
+
+    /// #9177: the missing-folder banner archives the folder, so it says "Archive", as the
+    /// Archive Folder button does; "Remove…" only takes a folder out of a project.
+    @Test func theMissingBannerSaysArchive() {
+        #expect(FolderSettingsWords.archive == "Archive…")
+        #expect(FolderSettingsWords.archiveQuestion("shop-old") == "Archive shop-old?")
+        #expect(FolderSettingsWords.archiveButton == "Archive Folder")
+        #expect(!FolderSettingsWords.archiveMessage.contains("Remove"))
+    }
+
+    /// #9177: a project the control plane does not name says why, not "None".
+    @Test func aProjectWithNoNameSaysWhy() {
+        let value = { (project: String?, name: String?, reachable: Bool, listed: Set<String>?) in
+            FolderSettingsWords.projectValue(project: project, name: name, reachable: reachable, listed: listed)
+        }
+        #expect(value(nil, nil, true, []) == "None")
+        #expect(value("p1", "Shop", true, ["p1"]) == "Shop")
+        #expect(value("p1", nil, true, ["p2"]) == "Not named on the control plane")
+        #expect(value("p1", nil, false, nil) == "Cannot reach the control plane")
+        #expect(value("p1", nil, true, nil) == "Reading…")
+        #expect(FolderSettingsWords.nameNote(named: true, reachable: true) == nil)
+        #expect(FolderSettingsWords.nameNote(named: false, reachable: true) == "Not named on the control plane")
+        #expect(FolderSettingsWords.nameNote(named: false, reachable: false) == "Cannot reach the control plane")
+    }
 }

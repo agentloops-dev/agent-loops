@@ -32,6 +32,28 @@ public enum FolderSettingsWords {
     public static let projectHelp = "Moving it takes it out of this window."
     /// The Project row's value with no project named yet.
     public static let noProject = "None"
+    /// The project's name is not known because the control plane does not list it (#9177).
+    public static let notNamed = "Not named on the control plane"
+    /// The project's name is not known because the control plane did not answer (#9177).
+    public static let cannotReach = "Cannot reach the control plane"
+    /// The Project row's value while the control plane's list is read.
+    public static let reading = "Reading…"
+
+    /// The Project row's value (#9177): the project's name, or why it has none. `listed` is
+    /// every project the control plane listed, nil until a read worked.
+    public static func projectValue(project: String?, name: String?, reachable: Bool,
+                                    listed: Set<String>?) -> String {
+        guard project != nil else { return noProject }
+        if let name { return name }
+        guard reachable else { return cannotReach }
+        return listed == nil ? reading : notNamed
+    }
+
+    /// The note beside Project Settings' Name when it is the folder's own name (#9177): nil
+    /// when the control plane named the project.
+    public static func nameNote(named: Bool, reachable: Bool) -> String? {
+        named ? nil : reachable ? notNamed : cannotReach
+    }
 
     // MARK: Banners
 
@@ -50,15 +72,16 @@ public enum FolderSettingsWords {
         "\(path) is not on \(machine) any more."
     }
 
-    /// The missing banner's action: the folder goes to Archived, as Archive Folder does.
-    public static let remove = "Remove…"
-    public static let removeHelp = "Put this folder away: its sessions are kept in Archived"
+    /// The missing banner's action: the folder goes to Archived, as Archive Folder does. It
+    /// says "Archive", as that button does: "Remove…" takes a folder out of a project (#9177).
+    public static let archive = "Archive…"
+    public static let archiveBannerHelp = "Put this folder away: its sessions are kept in Archived"
 
-    public static func removeQuestion(_ folder: String) -> String { "Remove \(folder) from this window?" }
+    public static func archiveQuestion(_ folder: String) -> String { "Archive \(folder)?" }
 
-    public static let removeMessage =
+    public static let archiveMessage =
         "It goes to Archived in the sidebar with its sessions. Unarchive it there when the folder is back."
-    public static let removeButton = "Remove Folder"
+    public static let archiveButton = "Archive Folder"
 
     // MARK: Move…
 
