@@ -294,5 +294,7 @@ struct FolderMoveSheet: View {
                 .paperBusy(moving, verb: FolderSettingsWords.moving)
         }
         .frame(width: Paper.SheetWidth.narrow)
+        // Esc closes a sheet with its Cancel off too: not while the move runs.
+        .interactiveDismissDisabled(moving)
     }
 }
