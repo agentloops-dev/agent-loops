@@ -96,8 +96,9 @@ struct WelcomeMachinesList: View {
 }
 
 /// Welcome's Status (#9092): the App-wide pages (runtimes and allowances, secrets, accounts,
-/// environment, your connectors), then each project's Autopilot and connector health. A
-/// project's row opens its connectors in its own window.
+/// environment, your connectors), then your own workflows, which are no project's (#9218),
+/// then each project's Autopilot and connector health. A project's row opens its connectors
+/// in its own window.
 struct WelcomeStatusList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -108,6 +109,7 @@ struct WelcomeStatusList: View {
     var body: some View {
         let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
         let groups = model.allProjectGroups
+        let yours = WorkflowsSectionList.user(model.liveFolders.map(\.key)) { model.work.workflows(in: $0.folder) }
         List(selection: $pick) {
             Section {
                 RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
@@ -132,6 +134,14 @@ struct WelcomeStatusList: View {
                 HStack(spacing: Paper.Space.s) {
                     Text(WelcomeRail.appWide).appText(.label).foregroundStyle(Paper.secondary)
                     Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
+                }
+            }
+            if let yours {
+                // A row opens the workflow's page beside the list.
+                Section {
+                    ForEach(yours.rows) { WorkflowListRow(summary: $0, folder: yours.folder) }
+                } header: {
+                    Text(yours.title).appText(.label).foregroundStyle(Paper.secondary)
                 }
             }
             if !groups.isEmpty {

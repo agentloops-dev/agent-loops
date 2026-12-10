@@ -192,6 +192,8 @@ struct MachinePage: View {
         }
         if !offline {
             parts.append(contentsOf: model.runtimes(on: host).filter(\.isInstalled).map(\.runtime.name))
+            // Worktrees is in this group too, so its folded label names it (#9171).
+            return String(localized: "\(parts.formatted()) · Worktrees")
         }
         return parts.formatted()
     }

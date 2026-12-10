@@ -103,6 +103,9 @@ public final class AgentsModel {
     /// prompt whatever is trimmed, as on the web page (#3249, #3948).
     private var leadAsk: TranscriptEntry?
     public var hasMoreTurns: Bool { firstTurn > 0 }
+    /// How many of the person's prompts come before what is in hand: what the chat's "#n"
+    /// counts from (#9202). Nil when there is more before and the host did not say how much.
+    public var promptsBefore: Int? { firstPrompt ?? (hasMoreTurns || hasMoreBefore ? nil : 0) }
     /// The line drawn above the first turn kept, once nothing is before it in hand: the trim
     /// took the chat's start (#7405).
     public var removedStartLine: String? { hasMoreBefore || hasMoreTurns ? nil : startRemoved }
@@ -1406,12 +1409,20 @@ public final class AgentsModel {
     }
 
     /// A host's worktrees as `worktrees/all` answered (#790). The sizes heard since are
-    /// kept apart, and win: `size(of:on:)`.
-    public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac) {
-        worktrees[host] = listed
+    /// kept apart, and win: `size(of:on:)`. A read for one project (#9171) answers only for
+    /// its folders: the folders `kept` says it did not read stay as they were, with their sizes.
+    public func replaceWorktrees(_ listed: [DaemonAPI.FolderWorktrees], from host: MachineRef = .mac,
+                                 keeping kept: (URL) -> Bool = { _ in false }) {
+        let read = Set(listed.map(\.folder.standardizedFileURL))
+        let stays = (worktrees[host] ?? []).filter {
+            let folder = $0.folder.standardizedFileURL
+            return kept(folder) && !read.contains(folder)
+        }
+        worktrees[host] = listed + stays
         worktreesReadAt[host] = Date()
         // What the list now says is as new as anything heard before it.
-        worktreeSizes[host] = nil
+        let staying = Set(stays.flatMap { $0.worktrees.map(\.root) })
+        worktreeSizes[host] = worktreeSizes[host]?.filter { staying.contains($0.key) }
     }
 
     /// A worktree's size, the newest heard: from `worktrees/sized`, else its list's.

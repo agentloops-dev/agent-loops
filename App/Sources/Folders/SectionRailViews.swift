@@ -63,8 +63,8 @@ struct SectionRailView: View {
 extension SectionRailView {
     /// Each item's badge (#8565), from counts the window already reads, for this project only:
     /// Sessions is its Needs you (as the list's group counts it) and the machine and account
-    /// cards that ask, which every window counts; Machines is its machines that need something;
-    /// Status is the runtimes' dot.
+    /// cards that ask, which every window counts; Machines is its machines that need something.
+    /// Status has none: the runtimes are the app's, so their dot is on Welcome's Status (#9218).
     private var badges: [SectionRail.Section: SectionRail.Badge] {
         let projectMachines = model.machineIDs(of: folders)
         let machinesWithFolders = model.machineIDs(of: model.liveFolders)
@@ -77,10 +77,9 @@ extension SectionRailView {
         let all = (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers
         let machines = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host))).project
             .count { model.need(of: $0) != nil }
-        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
         var badges: [SectionRail.Section: SectionRail.Badge] = [:]
         for section in SectionRail.Section.allCases {
-            badges[section] = SectionRail.badge(of: section, sessions: sessions, machines: machines, status: status)
+            badges[section] = SectionRail.badge(of: section, sessions: sessions, machines: machines, status: nil)
         }
         return badges
     }
@@ -327,8 +326,6 @@ struct SectionPagesList: View {
     let folders: [DaemonAPI.FolderSummary]
     /// The search's words once typing pauses (#8739), trimmed; empty with no search.
     var words = ""
-    /// Machines ▸ Other machines, folded until opened (#8558), and kept so.
-    @AppStorage("sectionRail.showsOtherMachines", store: WindowDefaults.store) private var showsOtherMachines = false
     @AppStorage("sectionRail.folded", store: WindowDefaults.store) private var foldedWords = ""
     @FocusState private var listFocused: Bool
 
@@ -367,7 +364,7 @@ struct SectionPagesList: View {
             return WorkSectionList.Group.allCases.flatMap(WorkSectionList.rows)
                 .contains { finds.shows($0, title: SectionSearchFinds.title($0)) }
         case .machines:
-            return finds.allMachines.contains(where: finds.shows) || finds.shows(page: "All Machines")
+            return finds.projectMachines.contains(where: finds.shows)
         case .workflows: return finds.workflowCount > 0 || finds.shows(page: ArchivedPage.Workflows.title)
         case .artifacts: return SectionSearchFinds.artifactPages.contains(where: finds.shows(page:))
         case .connectors: return SectionSearchFinds.connectorPages.contains(where: finds.shows(page:))
@@ -491,8 +488,9 @@ struct SectionPagesList: View {
 
     // MARK: Workflows
 
-    /// The project's live workflows (#8909): each folder's own, then the person's, then a row
-    /// for each folder's archived ones. Each row opens the workflow's page, as in Sessions.
+    /// The project's live workflows (#8909): each folder's own, then a row for each folder's
+    /// archived ones. Each row opens the workflow's page, as in Sessions. The person's own are
+    /// on Welcome's Status (#9218).
     @ViewBuilder
     private var workflows: some View {
         let keys = folders.map(\.key)
@@ -583,42 +581,20 @@ struct SectionPagesList: View {
 
     // MARK: Machines
 
-    /// This project (the machines with its folders), then Other machines, folded with their
-    /// names on one line, then All Machines (#8558).
+    /// This project: the machines with its folders (#8558). Every other machine, and All
+    /// Machines, are on Welcome's Machines (#9218).
     @ViewBuilder
     private var machines: some View {
         let finds = finds
-        let all = finds.allMachines.filter(finds.shows)
-        let split = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host)))
-        if !finds.isSearching || !split.project.isEmpty {
+        let mine = finds.projectMachines.filter(finds.shows)
+        if mine.isEmpty, !finds.isSearching {
+            SectionListEmpty(words: "No machines yet. A machine is here once it holds one of the project’s folders.")
+        }
+        if !mine.isEmpty {
             Section {
-                ForEach(split.project, id: \.self) { machineRow($0) }
+                ForEach(mine, id: \.self) { machineRow($0) }
             } header: {
                 Text("This project").appText(.label).foregroundStyle(Paper.secondary)
-            }
-        }
-        if !split.others.isEmpty {
-            // A search opens Other machines, so a match is never folded away.
-            Section(isExpanded: finds.isSearching ? .constant(true) : $showsOtherMachines) {
-                ForEach(split.others, id: \.self) { machineRow($0) }
-            } header: {
-                HStack(spacing: Paper.Space.s) {
-                    Text("Other machines").appText(.label).foregroundStyle(Paper.secondary)
-                    if !showsOtherMachines, !finds.isSearching {
-                        Text(MachinesSectionList.folded(split.others.map { model.hosts.label($0) }))
-                            .appText(.fine)
-                            .foregroundStyle(Paper.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-        }
-        if finds.shows(page: "All Machines") {
-            Section {
-                Text("All Machines")
-                    .activityIcon("list.bullet.rectangle")
-                    .help("Every machine: search, filter, and start, stop or delete many at once")
-                    .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
             }
         }
     }
@@ -664,39 +640,16 @@ struct SectionPagesList: View {
 
     // MARK: Status
 
-    /// The project's group (Events; its connectors have a section of their own, #8909), then App-wide (Runtimes, Secrets, Accounts,
-    /// Environment), "Same in every window" (#8558).
+    /// The project's group: Events (its connectors have a section of their own, #8909). The
+    /// App-wide pages (Runtimes, Secrets, Accounts, Environment) are on Welcome's Status (#9218).
     @ViewBuilder
     private var status: some View {
-        let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
-        let finds = finds
-        let kinds = [StatusSecretsKind.secrets, .accounts, .environment].filter { finds.shows(page: $0.title) }
         if finds.shows(page: "Events") {
             Section {
                 EventsRow().activityIcon("list.bullet.rectangle")
                     .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
             } header: {
                 Text("This project").appText(.label).foregroundStyle(Paper.secondary)
-            }
-        }
-        if finds.shows(page: "Runtimes") || !kinds.isEmpty {
-            Section {
-                if finds.shows(page: "Runtimes") {
-                    RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
-                                               tint: tally?.isLow == true ? .warning : .failure)
-                        .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
-                }
-                ForEach(kinds, id: \.self) { kind in
-                    let item = kind.sidebarItem
-                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
-                        .activityIcon(kind.systemImage)
-                        .appText(.supporting).sidebarInk(item).tag(item)
-                }
-            } header: {
-                HStack(spacing: Paper.Space.s) {
-                    Text("App-wide").appText(.label).foregroundStyle(Paper.secondary)
-                    Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
-                }
             }
         }
     }
@@ -882,7 +835,11 @@ struct SectionSearchFinds {
 
     func shows(_ host: MachineRef) -> Bool { !isSearching || SectionSearch.matches(texts(of: host), words) }
 
-    var allMachines: [MachineRef] { (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers }
+    /// The machines with the project's folders, in the app's order (#9218): the others are Welcome's.
+    var projectMachines: [MachineRef] {
+        MachinesSectionList.split((model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers,
+                                  projectHosts: Set(folders.map(\.host))).project
+    }
 
     // MARK: Pages
 
@@ -903,9 +860,8 @@ struct SectionSearchFinds {
         let groups = WorkflowsSectionList.groups(folders.map { ($0.key, $0.name) }) { model.work.workflows(in: $0.folder) }
         return groups.reduce(0) { $0 + $1.rows.count(where: shows) }
     }
-    static var statusPages: [String] {
-        ["Events", "Runtimes"] + [StatusSecretsKind.secrets, .accounts, .environment].map(\.title)
-    }
+    /// Status's pages in a project's window: the App-wide ones are on Welcome (#9218).
+    static let statusPages = ["Events"]
 
     // MARK: Every section
 
@@ -924,7 +880,7 @@ struct SectionSearchFinds {
             .init(.workflows, count: workflowCount, noun: .workflow),
             .init(.artifacts, count: Self.artifactPages.count(where: shows(page:)), noun: .page),
             .init(.connectors, count: Self.connectorPages.count(where: shows(page:)), noun: .page),
-            .init(.machines, count: allMachines.count(where: shows), noun: .machine),
+            .init(.machines, count: projectMachines.count(where: shows), noun: .machine),
             .init(.reports, count: Self.reportPages.count(where: shows(page:)), noun: .page),
             .init(.status, count: Self.statusPages.count(where: shows(page:)), noun: .page),
         ]

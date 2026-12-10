@@ -19,6 +19,9 @@ struct ChatTranscript: View {
     var stored: [TurnSummary] = []
     /// Whether there is more of the conversation before the first page in hand.
     let hasMore: Bool
+    /// How many of the person's prompts come before the turns in hand, as the host counts
+    /// them: each turn's "#n" counts on from it (#9202). Nil when not known: no numbers.
+    var promptsBefore: Int? = nil
     /// How many entries are in hand. Growth is what "something new" means.
     let entryCount: Int
     /// Whether the daemon is picking this conversation back up after a restart.
@@ -285,8 +288,8 @@ struct ChatTranscript: View {
         let ids = [Self.head] + turnRows.map(\.id) + [Self.foot]
         let drawn = drawnRows(ids, turns: [Self.head] + turnRows.map(\.turn.id) + [Self.foot])
         let column = paneWidth > 0 ? ChatMetrics.forPane(width: paneWidth, sharpened: sharpened) : nil
-        // Each turn's "#n" (#8742), known only once the start of the conversation is in hand.
-        let numbers = sharpened && !hasMore ? Self.numbers(rows) : [:]
+        // Each turn's "#n" (#8742), counted on from the prompts before the page (#9202).
+        let numbers = sharpened ? promptsBefore.map { SessionPrompts.numbers(of: rows, earlier: $0) } ?? [:] : [:]
         ScrollViewReader { scroller in
             ScrollView {
                 TranscriptStack(ids: ids, geometry: geometry, pass: layoutPass) {
@@ -530,15 +533,6 @@ struct ChatTranscript: View {
         }
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity)
-    }
-
-    /// The turns the person asked, numbered from 1 in the order they were asked (#8742).
-    private static func numbers(_ turns: [ChatTurn]) -> [UUID: Int] {
-        var numbers: [UUID: Int] = [:]
-        for turn in turns where turn.ask != nil {
-            numbers[turn.id] = numbers.count + 1
-        }
-        return numbers
     }
 
     /// The cards that are Asks (#5031); the rest are parts of the Now card (#5033).

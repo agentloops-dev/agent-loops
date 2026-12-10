@@ -447,7 +447,10 @@ func porcelainCount(dir string) int64 {
 	return int64(strings.Count(out, "\n") + 1)
 }
 
-func (d *Daemon) listWorktrees(folder string) wire.WorktreesListResponse {
+// listWorktrees is a folder's worktrees and, with withBranches, the branches a new one can
+// start from. worktrees/all leaves the branches out: it does not send them, and reading
+// them for each folder of a machine made the machine page slow (#9171).
+func (d *Daemon) listWorktrees(folder string, withBranches bool) wire.WorktreesListResponse {
 	empty := wire.WorktreesListResponse{Worktrees: []wire.WorktreeSummary{}, Branches: []wire.BranchSummary{}}
 	repo, ok := repositoryOf(folder)
 	if !ok {
@@ -503,7 +506,9 @@ func (d *Daemon) listWorktrees(folder string) wire.WorktreesListResponse {
 	d.wantSizes(wanted)
 	if hasCommit {
 		resp.CanMakeNew = true
-		resp.Branches = branches(folder, checkedOut)
+		if withBranches {
+			resp.Branches = branches(folder, checkedOut)
+		}
 	} else {
 		why := "There is no commit here yet to base a worktree on."
 		resp.WhyNot = &why
@@ -957,7 +962,7 @@ func (d *Daemon) recreateWorktree(id wire.UUID) (wire.Agent, error) {
 
 func (d *Daemon) registerWorktrees() {
 	On(d, wire.CallWorktreesList, func(ctx context.Context, c *Client, r wire.WorktreesListRequest) (wire.WorktreesListResponse, error) {
-		return d.listWorktrees(store.FolderPath(r.Folder)), nil
+		return d.listWorktrees(store.FolderPath(r.Folder), true), nil
 	})
 	On(d, wire.CallWorktreesAll, func(ctx context.Context, c *Client, r wire.ProjectScope) ([]wire.FolderWorktrees, error) {
 		out := []wire.FolderWorktrees{}
@@ -968,7 +973,7 @@ func (d *Daemon) registerWorktrees() {
 				continue
 			}
 			var wts []wire.WorktreeSummary
-			for _, w := range d.listWorktrees(folder).Worktrees {
+			for _, w := range d.listWorktrees(folder, false).Worktrees {
 				if !w.IsFolder && !seen[string(w.Root)] {
 					seen[string(w.Root)] = true
 					wts = append(wts, w)
