@@ -57,7 +57,8 @@ func joinNote(t *testing.T, s *controllink.Session, request string, ok func(wire
 
 // #3490 (D2): a new client joins the lock by approval on a device that is in it. The six
 // digits come from a commitment, so the control plane passes the nonces on but cannot
-// choose them, and only a signer's addClient approves.
+// choose them, and only a signer's addClient approves. One nonce is answered, and a reveal
+// that is not the committed one never approves (#9010, tla/MachineLock.tla, MachineLockFixed).
 func TestANewClientJoinsTheLockByApproval(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -329,9 +330,10 @@ func TestTheRecoveryKeyAndANewLock(t *testing.T) {
 	signOnto(t, phone, phoneKey, wire.LockBody{Kind: wire.LockEntryKindRoot, Key: machinelock.PublicKey(phoneKey)})
 }
 
-// #5776: a machine the control plane made, whose compare step showed the digits made from its
-// join token (#5359), is told to the signers again as compared, so a signer adds it with no
-// card. Before that step, and for a machine no digits were made for, it is not.
+// #5776, #9010 (tla/MachineLock.tla, MachineLockFixed): a machine the control plane made, whose
+// compare step showed the digits made from its join token (#5359), is told to the signers again
+// as compared, so a signer adds it with no card. Before that step, and for a machine no digits
+// were made for, it is not.
 func TestAMadeMachineWhoseDigitsMatchedIsCompared(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
@@ -397,10 +399,11 @@ func TestAMadeMachineWhoseDigitsMatchedIsCompared(t *testing.T) {
 	}
 }
 
-// #8345: a machine the control plane made is approved without its person, so while its compare
-// step runs its request is shown to no client (no "Approve the new machine" card): the first
-// the signers hear of it is the request marked compared. A made machine that showed other
-// digits is not approved by itself, and its request goes to the person.
+// #8345, #9010 (tla/MachineLock.tla, MachineLockFixed): a machine the control plane made is
+// approved without its person, so while its compare step runs its request is shown to no client
+// (no "Approve the new machine" card): the first the signers hear of it is the request marked
+// compared. A made machine that showed other digits is not approved by itself, and its request
+// goes to the person.
 func TestAMadeMachineAsksNobodyWhileItCompares(t *testing.T) {
 	t.Parallel()
 	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())

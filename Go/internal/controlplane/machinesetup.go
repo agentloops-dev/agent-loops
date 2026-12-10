@@ -1130,7 +1130,8 @@ func (s *Service) madeAndCompared(ctx context.Context, host string) bool {
 // lock join request is not shown to the person's clients while that step runs, so no client
 // shows an "Approve the new machine" card for it. Once the step is done, the request is
 // shown marked compared and a signer approves it by itself (#5776); when the step failed, the
-// machine is not the one that was made and the person's card shows.
+// machine is not the one that was made and the person's card shows. Model: tla/MachineLock.tla,
+// config MachineLockFixed.
 func (s *Service) approvedWithoutPerson(ctx context.Context, host string) bool {
 	made, state := s.madeCompare(ctx, host)
 	return made && state != wire.MachineSetupStateFailed
