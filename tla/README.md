@@ -110,6 +110,7 @@ lease, which compares each machine list with its last look. The bus keeps one co
 | `MachinePowerBugBetweenLooks` | `NoneLost` | A person stops and starts the machine between two looks: the watcher sees `running` twice and raises nothing. |
 | `MachinePowerBugLately` | `NoneLost` | An agent on a stops it, a person starts it, a person stops it again within 10 minutes: a's own earlier `stopped` hides the new one. |
 | `MachinePowerBugHandover` | `NoneLost` | A person stops it, and the lease moves to b before a looks. b's first look only remembers: no `stopped`. |
+| `MachinePowerBugDeletedHandover` | `NoneLost` | With power keys alone, the next holder cannot tell that a machine vanished. The fixed watcher keeps the prior row too (#9088). |
 | `MachinePowerBugFailedStart` | `NoneLost` | A person starts a stopped machine and the start ends `failed`, which is neither up nor down: no `started`. |
 | `MachinePowerBugStopAfterDelete` | `DeletedLast` | Before #9033. An agent deletes it (`deleted` at once); the watcher sees `terminated`, a down state, and raises `stopped` after `deleted`. |
 | `MachinePowerTerminatedDeletes` | pass (`DeletedLast`) | #9033, the code. `terminated` begins `deleted`, and nothing follows it. The same bounds as the bug config. |
