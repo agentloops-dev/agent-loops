@@ -1034,28 +1034,47 @@ jobs:
         run: |
           scripts/pnpm.sh install --frozen-lockfile --prefer-offline
           scripts/ci-pnpm-signatures.sh
-      # Go's own caches, under Nx's, as in `go`.
-      # Its key ends in full (the Go tasks passed) or part (they failed or ran out of time), then
-      # the run (#5704): a part restores by prefix, so a rerun and the next run start warm, and
-      # it never hits the exact key that would stop a full one from being saved.
-      - name: Go build cache key
-        id: go-key
-        if: env.GO != 'skip'
-        run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
+      # The large shared Actions cache can evict this snapshot between Go changes on main
+      # (#9504). Keep a short-lived artifact from a successful run of this job instead.
+      # Go checks each action and test input after restore, including across Go versions.
       - name: Restore Go build cache
         id: go-cache
         if: env.GO != 'skip'
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            ~/Library/Caches/go-build
-            ~/go/pkg/mod
-          key: ${{ steps.go-key.outputs.prefix }}-full
-          restore-keys: |
-            ${{ steps.go-key.outputs.prefix }}-full-
-            ${{ steps.go-key.outputs.prefix }}-
-            go-race-${{ runner.os }}-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-
-            go-race-${{ runner.os }}-
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_ID: ${{ github.repository_id }}
+        run: |
+          name="go-race-macos-$RUNNER_ARCH"
+          # A pull request can publish an artifact with this name. Require a push
+          # to this repository's main branch in this workflow before using it.
+          if ! snapshot=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+            -f name="$name" -F per_page=100 \
+            --jq ".artifacts | map(select(.expired == false and .workflow_run.head_repository_id == $REPO_ID and .workflow_run.head_branch == \"main\")) | max_by(.created_at) | select(. != null) | [.workflow_run.id, .created_at] | @tsv"); then
+            echo "::warning::Could not list Go cache snapshots."
+            exit 0
+          fi
+          if [[ -z "$snapshot" ]]; then
+            echo "No Go build cache snapshot from main."
+            exit 0
+          fi
+          read -r run created <<< "$snapshot"
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
+            --jq '[.event, .path] | join(" ")') != "push .github/workflows/ci.yml" ]]; then
+            echo "::warning::Go cache snapshot run $run is not a push in this workflow."
+            exit 0
+          fi
+          scratch=$(mktemp -d "$RUNNER_TEMP/go-race-cache.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          if gh run download "$run" --name "$name" --dir "$scratch" --repo "$GITHUB_REPOSITORY" \
+            && zstd -dc "$scratch/go-race-cache.tar.zst" | tar -xf - -C "$HOME"; then
+            echo "Restored Go build cache from run $run."
+            if [[ $(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$created" +%s) -gt $(($(date +%s) - 14400)) ]]; then
+              echo "recent=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "::warning::Could not restore the Go build cache from run $run."
+          fi
       - name: Go build cache size
         if: env.GO != 'skip' && env.MAIN_CACHE == 'true'
         run: bash scripts/ci-cache-grew.sh mark go ~/Library/Caches/go-build ~/go/pkg/mod
@@ -1118,30 +1137,28 @@ jobs:
         run: bash scripts/prune-ci-caches.sh "nx-gomac-" "nx-gomac-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
       - name: Did the Go build cache grow
         id: go-grew
-        if: ${{ always() && steps.checkout.outcome == 'success' && !cancelled() && env.GO != 'skip' && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
+        if: steps.go-nx.outcome == 'success' && env.MAIN_CACHE == 'true' && steps.go-cache.outputs.recent != 'true'
         run: bash scripts/ci-cache-grew.sh check go ~/Library/Caches/go-build ~/go/pkg/mod
-      # Only what a run used in the last 6 hours, under a cap, and no module zips (#5837): the
-      # cache grew by every run's dead entries, and the Go caches then pushed the Xcode
-      # DerivedData cache out of the repo's 10 GB. After the grow check, which reads the size
-      # before the trim.
-      - name: Trim the Go caches
-        if: ${{ (always() && !cancelled() && env.GO != 'skip' && steps.go-grew.outputs.save == 'true') && !inputs.sha }}
+      # Keep the existing trim and size cap. Save at most every four hours, after a
+      # successful Go run that added entries. The artifact expires after two days.
+      - name: Pack the Go caches
+        if: steps.go-grew.outputs.save == 'true'
+        shell: bash
         env:
           GO_CACHE_MAX_MB: 6144
-        run: bash scripts/ci-go-cache-trim.sh ~/Library/Caches/go-build ~/go/pkg/mod
+        run: |
+          bash scripts/ci-go-cache-trim.sh ~/Library/Caches/go-build ~/go/pkg/mod
+          tar -cf - -C "$HOME" Library/Caches/go-build go/pkg/mod \
+            | zstd -1 -q -o "$RUNNER_TEMP/go-race-cache.tar.zst"
       - name: Save Go build cache
-        if: ${{ (always() && !cancelled() && env.GO != 'skip' && steps.go-grew.outputs.save == 'true') && !inputs.sha }}
-        uses: actions/cache/save@v5
+        if: steps.go-grew.outputs.save == 'true'
+        uses: actions/upload-artifact@v5
         with:
-          path: |
-            ~/Library/Caches/go-build
-            ~/go/pkg/mod
-          key: ${{ steps.go-key.outputs.prefix }}-${{ steps.go-nx.outcome == 'success' && 'full' || 'part' }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Prune old Go build caches for this ref
-        if: ${{ (always() && !cancelled() && env.GO != 'skip' && steps.go-grew.outputs.save == 'true') && !inputs.sha }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/prune-ci-caches.sh "go-race-${{ runner.os }}-" "${{ steps.go-key.outputs.prefix }}-${{ steps.go-nx.outcome == 'success' && 'full' || 'part' }}-${{ github.run_id }}-${{ github.run_attempt }}" "$GITHUB_REF"
+          name: go-race-macos-${{ runner.arch }}
+          path: ${{ runner.temp }}/go-race-cache.tar.zst
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
       - name: Step times
