@@ -159,18 +159,25 @@ jobs:
 
   # The Linux jobs (#5645), on every change, beside `apps` and `test` (#5677): Nx over the Go
   # module, the web app, the Wire code generation and the design tokens (#5628, epic #5627).
-  # `go-tasks`: go:build, go:vet, go:test (-race), web:build, web:lint (tsc, the lint that keeps
+  # `go-tasks`: go:build, go:vet, web:build, web:lint (tsc, the lint that keeps
   # agent output inert, the licence list, Biome), web:test (which holds the build to its
   # MANIFEST), wire:gen, design:gen and repo-lint:lint (shellcheck, zsh -n, our text checks,
   # jscpd; #5672), each linter failing on a finding. Then the Wire compat check and the
-  # mixed-versions test (#1767). `go-lint`, beside it: go:lint (golangci-lint, govulncheck,
-  # deadcode). The check main requires is `go`, which needs both. Each project's project.json
+  # mixed-versions test (#1767). A second runner handles go:test (-race) when Go is affected.
+  # A wire change can use the whole Nx budget when the race tests and other tasks share a
+  # runner (#9443). `go-lint` runs go:lint (golangci-lint, govulncheck, deadcode) in parallel.
+  # The required `go` check waits for all of them. Each project's project.json
   # names the inputs of its tasks; a lane runs the same with scripts/nx.sh. The Xcode projects
   # (tag xcode) are `apps` and `test`'s. Each step's `if:` reads `changes`'s outputs.
   go-tasks:
     needs: changes
     # `always()` so a failed `changes` still runs this job, with every step.
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' go ')) }}
+    name: ${{ matrix.task == 'race' && 'go-race' || 'go-tasks' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJSON(needs.changes.outputs.go == 'skip' && '["checks"]' || '["checks","race"]') }}
     runs-on: ubuntu-latest
     # The limit of every job (Alex, 2026-11-15, #5673): 20 minutes, and red when it runs out.
     # The "Time left for" steps below read the same number as JOB_MINUTES; change them together.
@@ -185,6 +192,7 @@ jobs:
       NX_LOAD_DOT_ENV_FILES: "false"
       NX_TUI: "false"
       GO: ${{ needs.changes.outputs.go }}
+      NX_CACHE_PREFIX: ${{ matrix.task == 'race' && 'nx-go-race-linux-' || 'nx-linux-' }}
     steps:
       # For the step budgets below (scripts/ci-time-left.sh, #5609).
       - name: Start the clock
@@ -197,8 +205,6 @@ jobs:
         run: |
           echo "NX_CACHE_DIRECTORY=$RUNNER_TEMP/nx/cache" >> "$GITHUB_ENV"
           echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
-          # go:test keeps each shard's log and its summary here (#6008).
-          echo "GO_TEST_LOG_DIR=$RUNNER_TEMP/go-test-logs" >> "$GITHUB_ENV"
       # The pull request's own commit, not its merge with main (#5584). The base for
       # `nx affected` is its merge base with main.
       - uses: actions/checkout@v6
@@ -206,7 +212,7 @@ jobs:
           fetch-depth: 1
           ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
       - name: History
-        run: bash scripts/ci-history.sh --tags
+        run: bash scripts/ci-history.sh ${{ matrix.task == 'checks' && '--tags' || '' }}
       # Each tracked file's time from its content (#5677), so Go's test cache below keeps the
       # pass of a package whose tests read the repo's files: a checkout's own times made about
       # 20 of the module's packages run again on every run.
@@ -214,7 +220,7 @@ jobs:
         run: python3 scripts/ci-mtimes.py
       # The commits this run checks, from the last green run on main (#5587).
       - name: Batch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: matrix.task == 'checks' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-batch.sh
@@ -252,10 +258,10 @@ jobs:
             ${{ steps.go-key.outputs.prefix }}-
             go-race-${{ runner.os }}-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-
             go-race-${{ runner.os }}-
-      # Only a cache that grew in this run is saved (#5740): one that restored nothing and
-      # compiled nothing is empty.
+      # The race job saves the shared Go cache since it compiles the race test binaries.
+      # Only save a cache that grew (#5740).
       - name: Go build cache size
-        if: env.MAIN_CACHE == 'true'
+        if: matrix.task == 'race' && env.MAIN_CACHE == 'true'
         run: bash scripts/ci-cache-grew.sh mark go ~/.cache/go-build ~/Library/Caches/go-build ~/go/pkg/mod
       # A pull request starts from its own newest cache, else main's (it can read main's, not
       # another pull request's).
@@ -263,8 +269,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/nx
-          key: nx-linux-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
-          restore-keys: nx-linux-
+          key: ${{ env.NX_CACHE_PREFIX }}${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
+          restore-keys: ${{ env.NX_CACHE_PREFIX }}
       # The pinned pnpm (package.json's packageManager, its hash checked) and only what the
       # lockfile says, with no install script (rule 1 of #5627).
       # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
@@ -292,15 +298,16 @@ jobs:
       # Each fails on a finding. The binaries are cached. The list is `go-lint`'s too, so either
       # job's save of this key holds every tool the other needs.
       - uses: actions/cache@v5
+        if: matrix.task == 'checks'
         with:
           path: ~/.cache/lint-tools
           key: lint-tools-${{ hashFiles('scripts/lint.sh') }}
       - name: Lint tools
+        if: matrix.task == 'checks'
         run: |
           scripts/lint.sh --tools ~/.cache/lint-tools shellcheck golangci-lint govulncheck deadcode biome jscpd
           echo "$HOME/.cache/lint-tools" >> "$GITHUB_PATH"
-      # The reserve is the steps after it: the mixed-versions test (about a minute), the Wire
-      # compat check and the cache saves. The linters are Nx's lint targets, inside this budget.
+      # Reserve time for the checks after Nx and for cache and artifact uploads.
       - name: Time left for Nx
         id: budget
         env:
@@ -317,14 +324,11 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TASK: ${{ matrix.task }}
           # A lint target says which of its findings are in this change's files.
           LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           git cat-file -e "$LINT_BASE^{commit}" 2>/dev/null || LINT_BASE=
-          # One task at a time: go:test -race beside web:test made both fail under load (#5632),
-          # as they did not when each had a job of its own. go:lint is `go-lint`'s (#8705): with
-          # it here, a change that affects every task (go:test 8.5 minutes, go:lint 3.7) did not
-          # fit in this step's budget. Both runs go to the end, as one run did.
           nx() { # targets, then --exclude's projects
             if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
               scripts/nx.sh affected -t "$1" --exclude="$2" --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
@@ -332,12 +336,18 @@ jobs:
               scripts/nx.sh run-many -t "$1" --exclude="$2" --parallel=1 --output-style=stream
             fi
           }
+          if [[ $TASK == race ]]; then
+            export GO_TEST_LOG_DIR="$RUNNER_TEMP/go-test-logs"
+            nx test '*,!go'
+            exit
+          fi
           failed=0
-          nx gen,build,vet,test 'tag:xcode' || failed=1
+          nx gen,build,vet 'tag:xcode' || failed=1
+          nx test 'tag:xcode,go' || failed=1
           nx lint 'tag:xcode,go' || failed=1
           exit "$failed"
       - name: Upload changed web gallery pictures
-        if: ${{ failure() && hashFiles('Web/node_modules/.cache/gallery-actual/**/*.png') != '' }}
+        if: ${{ failure() && matrix.task == 'checks' && hashFiles('Web/node_modules/.cache/gallery-actual/**/*.png') != '' }}
         uses: actions/upload-artifact@v5
         with:
           name: web-gallery-actual
@@ -347,11 +357,11 @@ jobs:
       # Nx can cut a task's output before its end (#6008): how each go:test shard ended, from
       # outside Nx, and the shard logs as an artifact.
       - name: Go test summary
-        if: ${{ failure() && steps.nx.outcome == 'failure' }}
+        if: ${{ failure() && matrix.task == 'race' && steps.nx.outcome == 'failure' }}
         run: bash scripts/ci-go-test-summary.sh
       # On every run, as in test-go (#7480).
       - name: Upload the Go test logs
-        if: ${{ always() && steps.nx.outcome != 'skipped' }}
+        if: ${{ always() && matrix.task == 'race' && steps.nx.outcome != 'skipped' }}
         uses: actions/upload-artifact@v5
         with:
           name: go-test-logs-linux-${{ github.run_attempt }}
@@ -361,6 +371,7 @@ jobs:
       # wire:gen and design:gen ran before the tasks that read their files, so a change that
       # did not commit what they write would pass the tests: it fails here.
       - name: Generated files are committed
+        if: matrix.task == 'checks'
         run: |
           if ! git diff --exit-code --stat; then
             echo "::error::A generated file is not what its source makes: run scripts/wire.sh gen and scripts/design.sh gen, and commit what they write."
@@ -369,7 +380,7 @@ jobs:
       # What a caller sends changed since the last release tag with the same capability
       # number (#4095): an older server refuses it, and the caller cannot know.
       - name: Wire compat
-        if: ${{ always() && !cancelled() }}
+        if: ${{ always() && !cancelled() && matrix.task == 'checks' }}
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -385,7 +396,7 @@ jobs:
       # History step above fetched (ci-history.sh --tags).
       - name: Time left for the mixed-versions test
         id: skew-budget
-        if: ${{ always() && !cancelled() && env.GO != 'skip' }}
+        if: ${{ always() && !cancelled() && matrix.task == 'checks' && env.GO != 'skip' }}
         env:
           START: ${{ steps.clock.outputs.start }}
           JOB_MINUTES: 20
@@ -393,7 +404,7 @@ jobs:
           MAX: 10
         run: bash scripts/ci-time-left.sh
       - name: Last release against this tree
-        if: ${{ always() && !cancelled() && env.GO != 'skip' }}
+        if: ${{ always() && !cancelled() && matrix.task == 'checks' && env.GO != 'skip' }}
         timeout-minutes: ${{ fromJSON(steps.skew-budget.outputs.minutes) }}
         run: scripts/skew-test.sh
       # A failed task is not cached, so a failed run's cache is still good; a cancelled one may
@@ -403,15 +414,15 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/nx
-          key: nx-linux-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          key: ${{ env.NX_CACHE_PREFIX }}${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
       - name: Prune old Nx caches for this ref
         if: ${{ (always() && !cancelled()) && !inputs.sha }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/prune-ci-caches.sh "nx-linux-" "nx-linux-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
+        run: bash scripts/prune-ci-caches.sh "$NX_CACHE_PREFIX" "$NX_CACHE_PREFIX${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
       - name: Did the Go build cache grow
         id: go-grew
-        if: ${{ always() && !cancelled() && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
+        if: ${{ always() && !cancelled() && matrix.task == 'race' && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
         run: bash scripts/ci-cache-grew.sh check go ~/.cache/go-build ~/Library/Caches/go-build ~/go/pkg/mod
       # Only what a run used in the last 6 hours, under a cap, and no module zips (#5837): the
       # cache grew by every run's dead entries, and the Go caches then pushed the Xcode
@@ -444,6 +455,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           START: ${{ steps.clock.outputs.start }}
           JOB_MINUTES: 20
+          CI_JOB_NAME: ${{ matrix.task == 'race' && 'go-race' || 'go-tasks' }}
           STATUS: ${{ job.status }}
         run: bash scripts/ci-step-times.sh
 
@@ -488,7 +500,7 @@ jobs:
         with:
           go-version-file: Go/go.mod
           cache: false
-      # `go-tasks`'s Go build cache, read only: the linters load the compiled packages.
+      # `go-race`'s Go build cache, read only: the linters load the compiled packages.
       - name: Go build cache key
         id: go-key
         run: bash scripts/ci-go-cache-key.sh go-race "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
@@ -584,8 +596,7 @@ jobs:
           STATUS: ${{ job.status }}
         run: bash scripts/ci-step-times.sh
 
-  # The check main requires (#8705): `go-tasks` and `go-lint` both passed (or `go-lint` had no
-  # Go to lint). As `test` is for its jobs.
+  # The required check (#8705) checks every go-tasks matrix job and go-lint when selected.
   go:
     needs: [changes, go-tasks, go-lint]
     if: ${{ always() && !cancelled() && (!inputs.jobs || contains(format(' {0} ', inputs.jobs), ' go ')) }}
