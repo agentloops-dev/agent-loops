@@ -380,6 +380,10 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   (`ProjectPicker`), **All Projects**, **Project Settings…** and, on iPad only, Open in New
   Window. All Projects opens the view with no project (#9092): Projects, Machines and
   Status. A new pairing shows it before a project is picked.
+  In code (#9241): `projectTitleMenu()` (`R/Tabs/ProjectTitleMenuView.swift`, the rules in
+  `ProjectTitleMenu`) puts the project under the large title (iOS 26's `largeSubtitle` place,
+  as iOS has none above it) and in the title's own menu once the title goes inline.
+  `RemoteNoProjectView` is the view with no project: tabs on iPhone, a sidebar on iPad.
 - **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
   On iPad, that list is the list column. A page pushes with an inline title.
 - **A link to another project's item** is accent text with ↗ and the project's name. A

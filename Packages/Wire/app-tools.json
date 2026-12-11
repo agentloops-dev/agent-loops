@@ -474,7 +474,7 @@
           "type": "string"
         },
         "os": {
-          "description": "Optional, with machine \"auto\" only. The operating system the machine must run: darwin, linux or windows (macos is darwin). Leave it out for any. When no machine with this project runs it, nothing starts and the answer names the ones that do.",
+          "description": "Optional. Require macos (or darwin), linux or windows. Use the issue’s os: label when starting its lane. With no machine, or with machine \"auto\", pick an online machine with this OS, the project folder, the runtime and room. A machine named explicitly must match the OS.",
           "type": "string"
         },
         "permission_mode": {
