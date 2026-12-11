@@ -229,7 +229,7 @@ struct RemoteMachinePage: View {
                         Button("Update") { Task { await model.updateRuntime(status.id, on: host) } }
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.paper)
                 .controlSize(.small)
             }
         }

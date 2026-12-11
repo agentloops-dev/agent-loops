@@ -190,7 +190,7 @@ struct FilesPane: View {
                     .buttonStyle(.paper)
             }
         }
-        .buttonStyle(.borderless)
+        .paperIconButton()
         .padding(.horizontal, Paper.Space.m)
         .padding(.vertical, Paper.Space.s)
     }
@@ -201,15 +201,17 @@ struct FilesPane: View {
     private func pageControls(_ url: URL) -> some View {
         @Bindable var state = state
         if !state.htmlShowsSource {
-            Toggle(isOn: Binding(get: { state.scriptsAllowed.contains(url.path) },
-                                 set: { allowed in
-                                     if allowed { state.scriptsAllowed.insert(url.path) } else { state.scriptsAllowed.remove(url.path) }
-                                 })) {
+            // An icon toggle (#8585): `selection` and an `accent` icon while scripts may run.
+            let allowed = state.scriptsAllowed.contains(url.path)
+            Button {
+                if allowed { state.scriptsAllowed.remove(url.path) } else { state.scriptsAllowed.insert(url.path) }
+            } label: {
                 Label("Allow scripts", icon: "curlybraces")
                     .labelStyle(.iconOnly)
             }
-            .toggleStyle(.button)
-            .accessibilityHint(state.scriptsAllowed.contains(url.path)
+            .paperIconButton(isOn: allowed)
+            .accessibilityAddTraits(allowed ? .isSelected : [])
+            .accessibilityHint(allowed
                                ? "Scripts run on this page, with no network"
                                : "Scripts are off on this page")
         }
@@ -256,7 +258,7 @@ struct FilesPane: View {
                             changed: changeIndex.files[entry.url.path],
                             folderTotals: changeIndex.folders[entry.url.path])
                             // The file last open, so Back shows where it is (#66).
-                            .listRowBackground(Paper.raised.overlay(isMarked ? Paper.accent.opacity(0.15) : .clear))
+                            .listRowBackground(isMarked ? Paper.selection : Paper.raised)
                             .accessibilityAddTraits(isMarked ? .isSelected : [])
                     }
                     if listing.isTruncated {
@@ -313,7 +315,7 @@ struct FilesPane: View {
                                     reads.read(folder, agentID: agent.id, files: model.files) { readUnread() }
                                 }
                                 .appText(.fine)
-                                .buttonStyle(.borderless)
+                                .paperLink()
                             }
                             .padding(.leading, FileTreeRow.indent(depth))
                             .paperListRow()
@@ -349,7 +351,7 @@ struct FilesPane: View {
             }
         }
         // The file last open, so Back shows where it is (#66).
-        .listRowBackground(Paper.raised.overlay(isMarked ? Paper.accent.opacity(0.15) : .clear))
+        .listRowBackground(isMarked ? Paper.selection : Paper.raised)
         .accessibilityAddTraits(isMarked ? .isSelected : [])
     }
 
@@ -449,7 +451,7 @@ struct FilesPane: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
     }
 
     private struct ChangeAsk: Equatable {

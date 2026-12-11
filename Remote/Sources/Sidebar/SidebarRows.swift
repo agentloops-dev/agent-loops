@@ -216,7 +216,7 @@ struct SidebarSessionRow: View {
                     .contentShape(Rectangle())
                 }
                 // Only the count folds; the rest of the row opens the chat.
-                .buttonStyle(.borderless)
+                .rowButtons()
             }
             if let offlineMachine {
                 // In the time's place, as the Mac's `PaperRow` says it.
