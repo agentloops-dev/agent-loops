@@ -74,7 +74,7 @@ export function MachineScriptActions({ store, row, step }: { store: Store; row: 
       <div class="row-actions">
         {canReview && <button type="button" disabled={working} onClick={() => setReview(script)}>Send Set-up…</button>}
         {canRun && <button type="button" disabled={working}
-          onClick={() => void apply(() => store.link.call("setup/run", {}, row.id))}>Run Again</button>}
+          onClick={() => void apply(() => store.link.call("setup/run", {}, row.id))}>Re-run</button>}
         {read && <LastUpdate at={read.at} />}
       </div>
       {problem && !review && <p class="small failure" role="alert">{problem}</p>}

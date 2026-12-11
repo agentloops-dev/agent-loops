@@ -125,7 +125,8 @@ Technical English) and the one word list (#8643).
 
 | Words | When to use them |
 |---|---|
-| Try Again | Run the same action again after a failure. Never "Retry". |
+| Try Again | Run the same action again after a failure, such as a failed read or send. Never "Retry". |
+| Re-run | Run a machine's set-up step again, or its setup.sh (#8552). Not for a failed read: that is *Try Again*. Never "Retry" or "Run Again". |
 | Needs you | A question, approval or other state that needs the person to act. Use *Waiting* for a wait that can end without their action. A row that waits on you starts its VoiceOver label with "Needs you". |
 | Required | A field or answer that must have a value. Not "needed". |
 | Session | The record of work with an agent. Use *agent* for the worker and *transcript* for the messages and tool calls in a session. |
