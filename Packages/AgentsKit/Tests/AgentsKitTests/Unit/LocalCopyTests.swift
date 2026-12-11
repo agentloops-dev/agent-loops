@@ -188,7 +188,7 @@ struct LocalCopyTests {
     }
 
     /// A machine the control plane no longer lists goes, with its sessions' chats; This Mac stays.
-    @Test func aMachineThatIsGoneIsDropped() async throws {
+    @Test func aMachineThatIsGoneIsDropped() async {
         let model = AgentsModel()
         let keeper = LocalCopyKeeper(copy: LocalCopy(folder: folder(), cap: LocalCopy.macCap), work: model)
         defer { Task { await keeper.forget() } }
@@ -204,8 +204,9 @@ struct LocalCopyTests {
         #expect(model.agent(gone.id) == nil)
         #expect(!model.holdsFolders(of: devbox))
         #expect(model.agent(stays.id) != nil)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(Set(await keeper.copy.allMachines().map(\.host)) == [other, .mac])
+        await eventually("The copy keeps only the listed machine and This Mac") {
+            Set(await keeper.copy.allMachines().map(\.host)) == [other, .mac]
+        }
         #expect(await keeper.copy.transcript(of: gone.id) == nil)
         #expect(await keeper.copy.transcript(of: stays.id) != nil)
     }
@@ -243,7 +244,7 @@ struct LocalCopyTests {
     }
 
     /// Folders that land before the sessions do not make the copy's sessions newer.
-    @Test func whatTheCopyDrewIsNotWrittenBack() async throws {
+    @Test func whatTheCopyDrewIsNotWrittenBack() async {
         let model = AgentsModel()
         let keeper = LocalCopyKeeper(copy: LocalCopy(folder: folder(), cap: LocalCopy.macCap), work: model)
         defer { Task { await keeper.forget() } }
@@ -252,7 +253,7 @@ struct LocalCopyTests {
         await keeper.copy.keep(LocalCopy.Machine(host: devbox, folders: [summary()], agents: [agent("one")]), readAt: read)
         await keeper.drawMachines()
         model.replaceFolders([summary()], from: devbox)
-        try await Task.sleep(for: .milliseconds(200))
+        await keeper.waitForPendingWrite(of: devbox)
         #expect(await keeper.copy.machinesRead().first?.at == read)
     }
 
@@ -295,18 +296,18 @@ struct LocalCopyTests {
     }
 
     /// A host's list is written after a pause; what was drawn from the copy is not.
-    /// #9451: a fixed 200 ms sleep, so it fails under load; quarantined in CI.
-    @Test(.flakyUnderLoad) func aHostsListIsWritten() async throws {
+    @Test func aHostsListIsWritten() async {
         let model = AgentsModel()
         let keeper = LocalCopyKeeper(copy: LocalCopy(folder: folder(), cap: LocalCopy.macCap), work: model)
         defer { Task { await keeper.forget() } }
         keeper.writeAfter = .milliseconds(10)
         let live = agent("live")
         model.replaceAgents([live], from: devbox)
-        try await Task.sleep(for: .milliseconds(200))
-        let read = await keeper.copy.allMachines()
-        #expect(read.first?.host == devbox)
-        #expect(read.first?.agents.map(\.id) == [live.id])
+        guard let read = await eventuallySome("The host's list in the local copy", {
+            await keeper.copy.allMachines().first
+        }) else { return }
+        #expect(read.host == devbox)
+        #expect(read.agents.map(\.id) == [live.id])
     }
 
     /// The chat opens on its kept end; the host's page replaces it, with what was heard
@@ -358,9 +359,10 @@ struct LocalCopyTests {
         model.apply(DaemonAPI.Notification.agentEntry, try JSONValue.encoding(DaemonAPI.EntryNotification(
             agentID: session, entry: TranscriptEntry(kind: .agentMessage(messageID: nil, text: "added")))))
         model.watching = UUID()
-        try await Task.sleep(for: .milliseconds(200))
-        let kept = await keeper.copy.transcript(of: session)
-        #expect(kept?.page.entries.compactMap(\.text) == ["e0", "e1", "added"])
+        guard let kept = await eventuallySome("The transcript in the local copy", {
+            await keeper.copy.transcript(of: session)
+        }) else { return }
+        #expect(kept.page.entries.compactMap(\.text) == ["e0", "e1", "added"])
     }
 }
 

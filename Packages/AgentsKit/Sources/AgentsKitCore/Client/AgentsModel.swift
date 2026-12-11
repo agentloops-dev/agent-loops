@@ -2698,6 +2698,16 @@ public final class AgentsModel {
         sessionsByMachine[host] ?? MachineSessionCounts()
     }
 
+    /// The same for one project's folders only (#9461): what a project's window counts. Each of
+    /// `folders` on `host` adds its shelf's counts, so a reader redraws with those folders alone.
+    public func sessionCounts(on host: MachineRef, in folders: [FolderKey]) -> MachineSessionCounts {
+        var counts = MachineSessionCounts()
+        for key in Set(folders) where key.host == host {
+            for (group, count) in shelf(key).counts { counts.add(group, by: count) }
+        }
+        return counts
+    }
+
     /// An agent out of one machine's count and into another's, as it is filed. Nothing is
     /// set when it stays in the same count, so its readers draw only when one moves.
     private func countSession(from was: (host: MachineRef, group: AgentGroup, queued: Bool)?,

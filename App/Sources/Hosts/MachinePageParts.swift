@@ -81,9 +81,16 @@ struct MachineOfflineBanner: View {
 /// CPU, memory, disk and working (#8771), and why the last read failed.
 struct MachineUsageTiles: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.windowFolder) private var windowFolder
     let host: MachineRef
     let reader: MachineUsageRead
     let offline: Bool
+
+    /// The machine's sessions that work and wait: in a project's window, the project's alone (#9461).
+    private var workingCounts: MachineSessionCounts {
+        guard let windowFolder else { return model.work.sessionCounts(on: host) }
+        return model.work.sessionCounts(on: host, in: model.folders(of: model.projectWindowKey(of: windowFolder)))
+    }
 
     var body: some View {
         Section {
@@ -91,7 +98,7 @@ struct MachineUsageTiles: View {
                 StatTile(MachinePageWords.cpuTile(reader.machine))
                 StatTile(MachinePageWords.memoryTile(reader.machine))
                 StatTile(MachinePageWords.diskTile(reader.headline), meter: reader.headline.map(MachinePageWords.diskMeter))
-                StatTile(MachinePageWords.workingTile(model.work.sessionCounts(on: host)))
+                StatTile(MachinePageWords.workingTile(workingCounts))
             }
             if let failure = reader.failure, !offline {
                 let readAt = reader.readAt
