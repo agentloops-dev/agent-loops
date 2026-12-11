@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -77,11 +79,18 @@ func TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts(t *testing.T) {
 		t.Fatalf("a start that joined one said %+v", r)
 	}
 	must(h.providers, "1 started;")
-	// The start's own list, after the provider started it, makes none either.
+	// The start's own list, after the provider started it, makes none either. Wait for the
+	// call to end too (#9316): a poll can list the machine running before the call's
+	// finishPower lands, and while the change is pending every list is ignored, the other
+	// copy's stop and start below as well.
 	deadline := time.Now().Add(5 * time.Second)
-	for state, _ := h.providers.listedStateAt(id, "agents-devbox"); state != "running"; state, _ = h.providers.listedStateAt(id, "agents-devbox") {
+	for {
+		state, _ := h.providers.listedStateAt(id, "agents-devbox")
+		if state == "running" && !powerPending(t, h, id, "agents-devbox") {
+			break
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the start's list says %q", state)
+			t.Fatalf("the start's list says %q, pending %v", state, powerPending(t, h, id, "agents-devbox"))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -130,6 +139,23 @@ func TestPowerChangesAreCountedOnceAcrossCallsCopiesAndRestarts(t *testing.T) {
 	if got := again.powerOf(id, "agents-devbox"); len(got) != powerChangesMost || got[len(got)-1].Key != 28 {
 		t.Fatalf("kept %q", powerWords(got))
 	}
+}
+
+// powerPending is whether the stored record still has a call's change pending for workspace.
+func powerPending(t *testing.T, h *harness, provider, workspace string) bool {
+	t.Helper()
+	object, err := h.store.Get(context.Background(), machinePowerKey(provider))
+	if err != nil {
+		t.Fatalf("read the power record: %v", err)
+	}
+	if object == nil {
+		return false
+	}
+	var r powerRecord
+	if err := json.Unmarshal(object.Data, &r); err != nil {
+		t.Fatalf("read the power record: %v", err)
+	}
+	return r.Machines[workspace].PendingUntil != nil
 }
 
 // A start the provider refused made no change: it is taken back, and the list that says the
