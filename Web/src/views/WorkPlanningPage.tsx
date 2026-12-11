@@ -1,9 +1,10 @@
 import { signal } from "@preact/signals";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { pageFooterState } from "../model/workFooter";
 import { forgeHosts } from "../model/workLists";
 import { choiceFrom, remembered } from "../model/workRemembered";
 import { planningFolder, planningStartPrompt } from "../model/work";
+import { type Route, route } from "../route";
 import { Capability } from "../protocol/capabilities.generated";
 import { offerStart } from "./NewAgent";
 import { workProjects } from "./Work";
@@ -14,6 +15,13 @@ import { type PlanningItem, type ReadHost, usePlanningRows } from "./usePlanning
 
 /** The project choice shared by Goals, Lanes and Timeline. */
 export const planningProject = signal<string>(choiceFrom(remembered("timeline"), "project", ""));
+
+/** The project an address names for this page (#7949): the Mac's lane link opens #/work/lanes/<ref>?project=<id>, so the
+ *  page shows the Mac window's project, not the one last picked here. */
+export function askedProject(r: Route, kind: "goals" | "lanes"): string | undefined {
+  if (r.nav !== "work" || r.section !== kind || !r.query) return undefined;
+  return new URLSearchParams(r.query).get("project") || undefined;
+}
 
 /** What a row's right-click menu needs (#8239): the machine that writes, and a read after a write. */
 export interface PlanningEdit {
@@ -33,6 +41,10 @@ export function WorkPlanningPage<Item extends PlanningItem>({ store, kind, capab
   const [refresh, setRefresh] = useState(0);
   const [problem, setProblem] = useState<string>();
   const projects = workProjects(store);
+  const asked = askedProject(route.value, kind);
+  const askedHere = asked !== undefined && projects.some((item) => item.id === asked);
+  // Once its project is here, the address's choice becomes the page's; the Project menu changes it after.
+  useEffect(() => { if (askedHere) planningProject.value = asked; }, [asked, askedHere]);
   const selected = projects.find((item) => item.id === planningProject.value) ?? projects[0];
   const selectedHosts = new Set([...selected?.folders ?? []].map((folder) => folder.split("|", 1)[0]));
   const hosts = forgeHosts(store).filter((host) => selectedHosts.has(host.id) && store.has(host.id, capability));

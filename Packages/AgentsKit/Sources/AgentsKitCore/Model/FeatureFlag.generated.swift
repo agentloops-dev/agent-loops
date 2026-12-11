@@ -29,7 +29,7 @@ public enum FeatureFlag: String, CaseIterable, Sendable {
     /// What it turns on, in one line.
     public var about: String {
         switch self {
-        case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead."
+        case .laneLeads: "On the web page: start and open a lead for a lane in Work ▸ Lanes, and for an issue on its page, with each member issue's lead. On the Mac, Work links to them."
         case .meetingMode: "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items."
         case .sectionRail: "On the Mac, in a project's window: a rail of eight sections at the left (Sessions, Work, Workflows, Artifacts, Connectors, Machines, Reports and Status), and the sidebar lists one section at a time; in Welcome to Dragon Rider, a rail of three for the whole app (Projects, Machines and Status)."
         case .sessionRefs: "On the Mac: edit the issues and pull requests a session works on, put a session under any live session, and see the project's session limit and capacity waits."

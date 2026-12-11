@@ -62,11 +62,18 @@ struct WorkPlanningSplit: View {
     var refresh: () -> Void = {}
     /// An issue row's right-click menu (#8239): nil where no machine writes to the forge.
     var edit: WorkPlanningEdit?
+    /// The window's project (#9433), which the lane lead link opens on the web page; nil where Work has none.
+    var project: String?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     @State private var selection: String?
     @State private var width: CGFloat = 0
+    /// The web page's lane lead controls (#7949): a Web + Mac link (#4937), so the Remote, which sets
+    /// no `openWebPlace`, has none; behind the person's "Lane and issue leads" flag.
+    @Environment(\.openWebPlace) private var openWebPlace
+    @AppStorage(FeatureFlag.laneLeads.key, store: WindowDefaults.store) private var leadsOn = false
+    @State private var leadProblem: String?
 
     static var listWidth: CGFloat { 280 }
 
@@ -150,6 +157,7 @@ struct WorkPlanningSplit: View {
                     .appText(.title)
                     .accessibilityAddTraits(.isHeader)
                     .textSelection(.enabled)
+                laneLeadLink(record)
                 Group {
                     if let description = record.description {
                         MarkdownText(markdown: description)
@@ -167,6 +175,22 @@ struct WorkPlanningSplit: View {
         }
         .refreshable { refresh() }
         .id(record.id)
+    }
+
+    /// **Manage lane lead in Browser ↗** (#7949): the selected lane on the web page, in this window's project.
+    @ViewBuilder
+    private func laneLeadLink(_ record: WorkPlanningRecord) -> some View {
+        if kind == .lanes, leadsOn, let openWebPlace,
+           let place = LeadControlsLink.place(.lane, ref: record.id, project: project) {
+            Button("\(LeadControlsLink.title(.lane)) ↗") {
+                Task { leadProblem = await openWebPlace.run(place) }
+            }
+            .linkStyle()
+            .appText(.supporting)
+            .help(LeadControlsLink.help(.lane))
+            .fixedSize()
+            .heldProblem(LeadControlsLink.cannotOpen, problem: { leadProblem }, dismiss: { leadProblem = nil })
+        }
     }
 
     /// A link in the document (#8175): a relative one opens the document it names in Docs; one with a scheme is the
