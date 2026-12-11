@@ -196,6 +196,13 @@ public enum ProjectWindowNewSession {
     public static func folder(session: FolderKey?, last: FolderKey?, main: FolderKey, folders: [FolderKey]) -> FolderKey {
         [session, last].compactMap { $0 }.first { folders.contains($0) } ?? main
     }
+
+    /// The "New session" row at the top of the Sessions list (#9331): only once the person has
+    /// typed in the new session's prompt, and gone when the prompt is empty again. Spaces and
+    /// new lines alone are not a prompt.
+    public static func showsDraftRow(prompt: String) -> Bool {
+        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 
 /// What Add Folder… (⇧⌘A) does in a project window (#8736): it has no project picker, the

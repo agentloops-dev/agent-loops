@@ -80,6 +80,17 @@ struct ProjectWindowTests {
         #expect(ProjectWindowNewSession.folder(session: outside, last: outside, main: main, folders: folders) == main)
     }
 
+    @Test func theDraftRowShowsOnlyOnceThePromptHasWords() {
+        // A window opens on New Session with nothing typed: no row (#9331).
+        #expect(!ProjectWindowNewSession.showsDraftRow(prompt: ""))
+        #expect(!ProjectWindowNewSession.showsDraftRow(prompt: " \n\t"))
+        // Typed: the row shows.
+        #expect(ProjectWindowNewSession.showsDraftRow(prompt: "f"))
+        #expect(ProjectWindowNewSession.showsDraftRow(prompt: "  fix the rail "))
+        // Empty again: the row goes.
+        #expect(!ProjectWindowNewSession.showsDraftRow(prompt: ""))
+    }
+
     @Test func aFolderJoinsTheWindowsProjectUnlessItIsInAnother() {
         #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: nil) == .add(project: "p1"))
         #expect(ProjectWindowAddFolder.outcome(window: .project("p1"), folderProject: "") == .add(project: "p1"))
