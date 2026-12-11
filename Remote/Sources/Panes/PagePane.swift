@@ -113,7 +113,7 @@ struct PagePane: View {
                         else { await model.pin(path, in: agent.folderPath) }
                     }
                 }
-                .buttonStyle(.borderless)
+                .paperLink()
                 .disabled(!pinned && model.pins(in: agent.folderPath).count >= PinLimits.perFolder)
             }
             .padding(.horizontal, Paper.Space.m)

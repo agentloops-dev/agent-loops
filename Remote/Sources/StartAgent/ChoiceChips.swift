@@ -42,7 +42,7 @@ struct ChoiceChips: View {
             }
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.plain) // design-token-ignore button-style: Each chip is a pill that StartChip draws (#8582), as the Mac's Queue is.
         // Bypass Permissions: one more tap, as the pill asks (#2892).
         .heldAlert(LevelWords.bypassConfirmTitle, isPresented: $confirmingBypass) {
             Button(LevelWords.bypassConfirmButton, role: .destructive) {

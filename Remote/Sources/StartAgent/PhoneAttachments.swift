@@ -161,7 +161,7 @@ struct AttachmentStrip: View {
                             } label: {
                                 Image(icon: "xmark.circle.fill")
                             }
-                            .buttonStyle(.plain)
+                            .paperIconButton(.inField)
                             .foregroundStyle(Paper.secondary)
                             .accessibilityLabel("Remove \(attachment.displayName)")
                         }

@@ -118,7 +118,7 @@ struct RemoteChangeFileView: View {
             Button(action: back) {
                 Image(icon: "chevron.left")
             }
-            .buttonStyle(.borderless)
+            .paperIconButton()
             .accessibilityLabel("All changed files")
 
             VStack(alignment: .leading, spacing: 1) {
@@ -146,7 +146,7 @@ struct RemoteChangeFileView: View {
                 Button("Open in Files") {
                     paneState.open(file: URL(filePath: path), line: file?.firstLine)
                 }
-                .buttonStyle(.borderless)
+                .paperLink()
                 .appText(.fine)
             }
         }
@@ -186,7 +186,7 @@ struct RemoteChangeFileView: View {
             .accessibilityLabel("Next change")
             .disabled(current == stops.count - 1)
         }
-        .buttonStyle(.borderless)
+        .paperIconButton()
     }
 
     private func go(to row: Int) {
@@ -205,7 +205,7 @@ struct RemoteChangeFileView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if canShowWhole, view != .whole {
                 Button("See the whole file") { chosen = .whole }
-                    .buttonStyle(.borderless)
+                    .paperLink()
                     .appText(.fine)
             }
         }

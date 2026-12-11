@@ -1152,7 +1152,8 @@ func (m *Methods) SetWeb(status *web.Status) {
 
 // hostList is the caller's own machines (#994): another's are in People, by name and
 // state only. With no query it is every one, up to the cap, as an array; with one (#5283) it
-// is a page, filtered and sorted, with the counts for each filter's values.
+// is a page, filtered and sorted, with the counts for each filter's values. With a project
+// (#9461), only the machines that joined a folder of it.
 func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMessage) (any, error) {
 	var query wire.MachineListQuery
 	if len(bytes.TrimSpace(params)) > 0 && string(bytes.TrimSpace(params)) != "null" {
@@ -1172,10 +1173,18 @@ func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMess
 			return nil, fail(storeUnavailable, "The warm pools could not be read: %v", err)
 		}
 	}
+	// A project's window lists only the machines with a folder in it (#9461).
+	var inProject map[string][]string
+	if query.Project != nil {
+		inProject = m.s.projectFolderPaths(*query.Project)
+	}
 	for _, h := range m.records.Machines() {
 		// A machine with only the control role is shown to admins only (#6609).
 		if (h.ControlOnly() && admin) || (!h.ControlOnly() && m.owns(from, h.ID)) {
 			if held.contains(&h) {
+				continue
+			}
+			if _, ok := inProject[h.ID]; query.Project != nil && !ok {
 				continue
 			}
 			groupID := deref(h.Group)

@@ -29,7 +29,7 @@ struct RemoteMachineSessionsSection: View {
                     let more = expanded.contains(group) ? 0 : max(0, agents.count - Self.shown)
                     ForEach(agents.prefix(agents.count - more)) { agent in
                         Button { model.open(agent.id) } label: { line(agent) }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                     }
                     if more > 0 {
                         Button("Show \(more) more") { expanded.insert(group) }
