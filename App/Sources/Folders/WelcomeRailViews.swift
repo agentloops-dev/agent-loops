@@ -8,6 +8,8 @@ final class WelcomeRailState {
     var section: WelcomeRail.Section = WelcomeRail.first
     /// A section's key, for the window to show it.
     var sectionAsked: WelcomeRail.Section?
+    /// The page to show beside the next section's list: a machine card's Show (#9328).
+    var pickAsked: SidebarItem?
 }
 
 extension FocusedValues {
@@ -50,23 +52,52 @@ struct WelcomeRailView: View {
         .accessibilityLabel("Sections")
     }
 
-    /// Each item's badge, across all projects: every folder's Needs you and the machine and
-    /// account cards that ask; every machine that needs something; the Status dot (runtimes,
-    /// allowances and the daily limit, #8774).
+    /// Each item's badge, across all projects: what Welcome's Needs you lists (#9328), and the
+    /// Status dot (runtimes, allowances and the daily limit, #8774).
     private var badges: [WelcomeRail.Section: SectionRail.Badge] {
-        let needsYou = SidebarSmartRow.needsYou.count(in: model.work, folders: model.liveFolders.map(\.key),
-                                                      on: SidebarSmartRow.on(off: smartOff))
-            + model.askingAccountCards { _ in true }
-        let machines = ((model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers)
-            .count { model.need(of: $0) != nil }
+        let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
         // The runtimes and the daily limit for all projects (#8774).
         let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances),
                                            daily: DailyLimitWords(model.costState))
         var badges: [WelcomeRail.Section: SectionRail.Badge] = [:]
         for section in WelcomeRail.Section.allCases {
-            badges[section] = WelcomeRail.badge(of: section, needsYou: needsYou, machines: machines, status: status)
+            badges[section] = WelcomeRail.badge(of: section, needs: needs, status: status)
         }
         return badges
+    }
+}
+
+extension AppModel {
+    /// What Welcome's Needs you lists and its rail's badges count (#9328): each project's
+    /// Needs you, as its window counts it; each machine that needs something; the machine and
+    /// account cards that ask. A terminal's request counts in its folder's project only.
+    func welcomeNeeds(on: Set<SidebarSmartRow>) -> WelcomeRail.Needs {
+        let terminal = work.terminalRequests.map { FolderKey(folder: $0.folder) }
+        let projects = allProjectGroups.map { group in
+            let keys = group.folders.map(\.key)
+            // `count` adds every terminal request to each call: keep only this project's.
+            let count = SidebarSmartRow.needsYou.count(in: work, folders: keys, on: on)
+                - terminal.count + terminal.count { keys.contains($0) }
+            let name = SidebarProjects.label(group, projectName: projectNames.name(of: group.main.project),
+                                             hostLabel: { hosts.label($0) })
+            return WelcomeRail.ProjectNeed(key: ProjectWindowKey(group.main), name: name, count: count)
+        }
+        let machines = ((hasMacHost ? [MachineRef.mac] : []) + hosts.servers).filter { need(of: $0) != nil }
+        return WelcomeRail.Needs(projects: projects, machines: machines,
+                                 askingCards: askingAccountCards { _ in true })
+    }
+
+    /// A project's window at Sessions, whose top is Needs you (#9328): brought forward or opened.
+    @discardableResult
+    func showNeedsYou(inProjectWindow key: ProjectWindowKey) -> Bool {
+        guard let openProjectWindow else { return false }
+        if let window = projectWindows[key] {
+            window.section = .sessions
+        } else {
+            projectWindowSections[key] = .sessions
+        }
+        openProjectWindow(key)
+        return true
     }
 }
 

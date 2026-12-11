@@ -1086,6 +1086,9 @@ final class AppModel {
     /// Work's place a project's window shows when it opens (#8763, #9314): another project's
     /// link clicked while the window was closed, and that project, for Back.
     @ObservationIgnored var projectWindowWork: [ProjectWindowKey: (WorkPlace, ProjectWorkOrigin?)] = [:]
+    /// The section a project's window shows when it opens: Welcome's Needs you link clicked
+    /// while the window was closed (#9328).
+    @ObservationIgnored var projectWindowSections: [ProjectWindowKey: SectionRail.Section] = [:]
     /// The project window last in front (#8735): where a machine's or an account's
     /// notification opens, and what a Dock click with no window opens again (#8733). Kept
     /// for the next start-up.

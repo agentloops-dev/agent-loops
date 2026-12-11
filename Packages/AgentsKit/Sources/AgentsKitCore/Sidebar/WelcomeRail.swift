@@ -40,15 +40,74 @@ public enum WelcomeRail {
 
     /// A section's badge (#8565's rules, across all projects): on Projects, every project's
     /// Needs you and the machine and account cards that ask; on Machines, the machines that
-    /// need something; on Status, the runtimes' dot.
-    public static func badge(of section: Section, needsYou: Int, machines: Int,
+    /// need something; on Status, the runtimes' dot. It counts only what Welcome's Needs you
+    /// lists (#9328).
+    public static func badge(of section: Section, needs: Needs,
                              status: SectionRail.Badge.Dot?) -> SectionRail.Badge? {
         switch section {
-        case .projects: needsYou > 0 ? .count(needsYou) : nil
-        case .machines: machines > 0 ? .count(machines) : nil
+        case .projects: needs.projectsBadge > 0 ? .count(needs.projectsBadge) : nil
+        case .machines: needs.machines.isEmpty ? nil : .count(needs.machines.count)
         case .status: status.map(SectionRail.Badge.dot)
         }
     }
+
+    // MARK: Needs you (#9328)
+
+    /// One project's Needs you, as Welcome lists it: a link that opens its window there.
+    public struct ProjectNeed: Hashable, Sendable {
+        public let key: ProjectWindowKey
+        public let name: String
+        /// What its window's Needs you counts: sessions, requests and approvals.
+        public let count: Int
+
+        public init(key: ProjectWindowKey, name: String, count: Int) {
+            self.key = key
+            self.name = name
+            self.count = count
+        }
+    }
+
+    /// What Welcome's Needs you lists, and so what the rail's badges count: each project
+    /// whose Needs you has something, each machine that needs something (a card), and the
+    /// machine and account cards that ask.
+    public struct Needs: Equatable, Sendable {
+        /// The projects with something in Needs you, most first; a project with none is not here.
+        public let projects: [ProjectNeed]
+        /// The machines that need something, each a card.
+        public let machines: [MachineRef]
+        /// The machine and account cards that ask (a Notice does not count).
+        public let askingCards: Int
+
+        public init(projects: [ProjectNeed], machines: [MachineRef], askingCards: Int) {
+            self.projects = projects.filter { $0.count > 0 }
+                .sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
+            self.machines = machines
+            self.askingCards = askingCards
+        }
+
+        /// Every project's Needs you together.
+        public var sessions: Int { projects.reduce(0) { $0 + $1.count } }
+        /// The Projects badge: the projects' Needs you and the cards that ask.
+        public var projectsBadge: Int { sessions + askingCards }
+    }
+
+    /// The line over the projects' links: "104 sessions need you in 6 projects"; nil with none.
+    public static func needsYouLine(sessions: Int, projects: Int) -> String? {
+        guard sessions > 0 else { return nil }
+        let what = sessions == 1 ? "1 session needs" : "\(sessions) sessions need"
+        return "\(what) you in \(projects) project\(projects == 1 ? "" : "s")"
+    }
+
+    /// A project link's second line: "12 need you".
+    public static func projectNeedDetail(_ count: Int) -> String {
+        "\(count) need\(count == 1 ? "s" : "") you"
+    }
+
+    /// A project link's help tag: where a click goes.
+    public static func projectNeedHelp(_ name: String) -> String { "Open \(name) at Needs you" }
+
+    /// A machine card's button: it shows the machine's page, which has the fix.
+    public static func showMachine(_ name: String) -> String { "Show \(name)" }
 
     /// What VoiceOver says for an item: "Projects, 2 need you", or its name alone.
     public static func label(of section: Section, badge: SectionRail.Badge?) -> String {
