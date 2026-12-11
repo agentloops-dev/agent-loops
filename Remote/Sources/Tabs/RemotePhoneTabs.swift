@@ -254,7 +254,6 @@ private struct RemoteMoreRoot: View {
         }
         .phoneRoot(PhoneTabs.Tab.more.title)
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
-        .shows([.runtimes, .allowances])
     }
 
     /// The sections the Remote has a page for.

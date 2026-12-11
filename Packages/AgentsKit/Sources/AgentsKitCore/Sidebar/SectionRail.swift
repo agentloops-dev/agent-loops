@@ -146,7 +146,9 @@ public enum SectionRail {
     /// orange when an allowance is low or the daily limit is nearly used, as Status ▸ Runtimes and
     /// allowances' row says. Each reason is in the words, the most severe first. Nil when nothing
     /// is wrong, or nothing was read yet: not known is not a warning.
-    public static func statusDot(_ tally: RuntimeTally?, daily: DailyLimitWords? = nil) -> Badge.Dot? {
+    public static func statusDot(_ tally: RuntimeTally?, daily: DailyLimitWords? = nil,
+                                 updateFailed: Bool = false) -> Badge.Dot? {
+        guard !updateFailed else { return nil }
         var failures: [String] = []
         var warnings: [String] = []
         if let tally {

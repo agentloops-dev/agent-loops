@@ -165,6 +165,7 @@ struct SectionRailTests {
     }
 
     @Test func theStatusDotIsRedWhenNoneWorkAndOrangeWhenLow() {
+        #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3), updateFailed: true) == nil)
         #expect(SectionRail.statusDot(nil) == nil)
         #expect(SectionRail.statusDot(RuntimeTally(working: 2, total: 2)) == nil)
         #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3))
