@@ -72,7 +72,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
 	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
 		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
-	if os, _ := laneOS(top.Item); os != "" && d.askControl.Load() != nil {
+	if os, _ := laneOS(top.Item.Labels); os != "" && d.askControl.Load() != nil {
 		// The destination makes the capacity decision for an OS-bound lane.
 		room.capacity = wire.CapacityLevelOk
 	}
@@ -201,7 +201,7 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 		start = detail.Start
 	}
 	r := autopilotLaneRequest(folder, issue, start)
-	os, err := laneOS(issue)
+	os, err := laneOS(issue.Labels)
 	if err != nil {
 		return nil, "", err
 	}
@@ -220,11 +220,11 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 				if err != nil {
 					return nil, "", err
 				}
-				return d.startLaneThere(machine, there, r)
+				return d.startLaneThere(machine, there, &r)
 			}
 		}
 	} else if machine, there, ok := d.autopilotMachineFor(folder, hasLabel(issue, "linux-ok"), r.RuntimeID); ok {
-		id, _, err := d.startLaneThere(machine, there, r)
+		id, _, err := d.startLaneThere(machine, there, &r)
 		if err == nil {
 			return id, machine, nil
 		}
@@ -238,9 +238,9 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 }
 
 // laneOS reads the single required OS from the issue. Conflicting labels stop its start.
-func laneOS(issue wire.ForgeItem) (string, error) {
+func laneOS(labels []wire.ForgeLabel) (string, error) {
 	var os string
-	for _, label := range issue.Labels {
+	for _, label := range labels {
 		value, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(label.Name)), "os:")
 		if !ok {
 			continue
@@ -261,9 +261,10 @@ func (d *Daemon) isLaneMachineHere(machine string) bool {
 	return strings.EqualFold(machine, d.ownName()) || strings.EqualFold(machine, d.serverName())
 }
 
-func (d *Daemon) startLaneThere(machine, folder string, r wire.StartRequest) (*wire.UUID, string, error) {
-	r.Cwd = store.PathURL(folder)
-	out, err := d.askWorkspaces("", sessionOnMachine, wire.MachineSessionStart{Host: machine, Start: r})
+func (d *Daemon) startLaneThere(machine, folder string, r *wire.StartRequest) (*wire.UUID, string, error) {
+	start := *r
+	start.Cwd = store.PathURL(folder)
+	out, err := d.askWorkspaces("", sessionOnMachine, wire.MachineSessionStart{Host: machine, Start: start})
 	if err != nil {
 		return nil, "", err
 	}
