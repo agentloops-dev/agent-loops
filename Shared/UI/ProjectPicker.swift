@@ -11,6 +11,9 @@ struct ProjectPicker: View {
     /// Set while a pick or New Project… runs (#9169), so the sheet that holds the picker can
     /// turn off its Cancel and say what it does.
     var busy: Binding<Bool>?
+    /// The window's cache of the projects (#9179): read through it, not with a
+    /// `projects/list` of the picker's own, when given.
+    var names: ProjectNames?
     /// Puts the folder in the project, through its own machine: nil, or why not.
     let join: (String) async -> String?
 
@@ -64,7 +67,7 @@ struct ProjectPicker: View {
                         .appText(.fine)
                         .tinted(.failure)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(ProjectWords.tryAgain) { Task { await load() } }
+                    Button(ProjectWords.tryAgain) { Task { await load(force: true) } }
                         .appText(.fine)
                         .disabled(isAsking)
                 }
@@ -99,7 +102,7 @@ struct ProjectPicker: View {
             if let notRead {
                 Text(notRead)
                     .tinted(.failure)
-                Button(ProjectWords.tryAgain) { Task { await load() } }
+                Button(ProjectWords.tryAgain) { Task { await load(force: true) } }
                     .disabled(isAsking)
             }
             ForEach(failures, id: \.self) { why in
@@ -158,9 +161,17 @@ struct ProjectPicker: View {
     }
 
     /// The projects, again. A control plane before projects has none; any other failure
-    /// keeps the last list and says why, with Try Again (#2756).
-    private func load() async {
+    /// keeps the last list and says why, with Try Again (#2756). With the window's cache, a
+    /// list newer than `ProjectNames.fresh` answers; `force` (Try Again, a save) reads again.
+    private func load(force: Bool = false) async {
         guard let control else { return }
+        if let names {
+            await names.load(summary.project.map { [$0] } ?? [], from: control, force: force, every: true)
+            projects = names.projects
+            notRead = names.failed ? names.failure.flatMap(ProjectWords.notRead) : nil
+            if names.failed, notRead == nil { projects = [] }
+            return
+        }
         do {
             projects = try await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
                                               returning: DaemonAPI.ProjectList.self).projects
@@ -200,7 +211,7 @@ struct ProjectPicker: View {
         } catch {
             problem = PeopleWords.refusal(error)
         }
-        await load()
+        await load(force: true)
     }
 }
 

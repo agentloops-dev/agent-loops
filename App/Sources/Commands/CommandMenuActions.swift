@@ -117,10 +117,11 @@ enum CommandMenuItems {
         CommandMenuWork.repos(model.workLists)
     }
 
-    /// What choosing an item that is not an action does: open it.
-    static func open(_ item: CommandFinder.Item, _ model: AppModel) {
+    /// What choosing an item that is not an action does: open it. An issue or a pull request
+    /// opens in a project's window's own Work, so Back there comes back (#9314).
+    static func open(_ item: CommandFinder.Item, _ model: AppModel, window: FolderWindowState? = nil) {
         if let place = CommandMenuWork.place(of: item) {
-            model.showWork(place)
+            if let window, window.project != nil { window.showWork(place) } else { model.showWork(place) }
             return
         }
         // A secret, an account or a variable opens on its page, selected (#5261).

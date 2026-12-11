@@ -381,6 +381,7 @@ private struct ApprovalListRow: View {
 private struct ReviewPullListRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.windowOpen) private var windowOpen
     let pull: ReviewPull
     let folder: FolderKey
     let place: String?
@@ -412,7 +413,13 @@ private struct ReviewPullListRow: View {
 
     /// Opens its Work page, else its forge page, and draws it read from then on (#3464).
     private func open() {
-        if let ref = pull.ref { model.showWork(WorkPlace(kind: .pr, ref: ref)) } else { openURL(pull.url) }
+        if let ref = pull.ref {
+            // In a project's window, its own Work, so Back comes back here (#9314).
+            let place = WorkPlace(kind: .pr, ref: ref)
+            if windowOpen?.work(place) != true { model.showWork(place) }
+        } else {
+            openURL(pull.url)
+        }
         Task { await model.openReview(pull, in: folder) }
     }
 }
