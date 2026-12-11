@@ -928,14 +928,14 @@ jobs:
         run: |
           graph=Packages/AgentsKit/.build/out/Intermediates.noindex
           if [[ -d "$graph/AgentsKit.build" ]]; then
-            objects=$(find "$graph/AgentsKit.build" -name '*.o' -newer "$RUNNER_TEMP/agentskit-build-start" | wc -l)
-            echo "AgentsKit objects compiled: $objects"
+            objects=$(find "$graph/AgentsKit.build" -name '*.o' -newercm "$RUNNER_TEMP/agentskit-build-start" | wc -l)
+            echo "AgentsKit object files written: $objects"
           fi
           if [[ "$graph/XCBuildData/build.db" -nt "$RUNNER_TEMP/agentskit-build-start" ]]; then
             echo "save=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Save AgentsKit build cache
-        if: ${{ steps.agentskit-built.outputs.save == 'true' && steps.agentskit-cache.outputs.cache-hit != 'true' && (env.MAIN_CACHE == 'true' || github.event.pull_request.number == 9529) && !inputs.sha }}
+        if: ${{ steps.agentskit-built.outputs.save == 'true' && steps.agentskit-cache.outputs.cache-hit != 'true' && env.MAIN_CACHE == 'true' && !inputs.sha }}
         uses: actions/cache/save@v5
         with:
           path: Packages/AgentsKit/.build
@@ -961,6 +961,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-ci-caches.sh macos-xcode-27-codetext- 'macos-xcode-27-codetext-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.codetext }}' "$GITHUB_REF"
+      # Temporary one-file timing probe for #9503, after the full checks have passed.
+      - name: Measure a one-file AgentsKit change
+        if: ${{ steps.nx.outcome == 'success' && steps.agentskit-cache.outputs.cache-hit == 'true' }}
+        timeout-minutes: 4
+        run: |
+          core=Packages/AgentsKit/Sources/AgentsKitCore/Model/WorkPlan.swift
+          cp -p "$core" "$RUNNER_TEMP/WorkPlan.swift"
+          trap 'cp -p "$RUNNER_TEMP/WorkPlan.swift" "$core"' EXIT
+          touch "$RUNNER_TEMP/agentskit-probe-start"
+          python3 - "$core" <<'PY'
+          import os, runpy, subprocess, sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          data = path.read_bytes()
+          old = b"Blocked outside the plan"
+          new = b"Blocked inside  the plan"
+          assert data.count(old) == 1 and len(old) == len(new)
+          path.write_bytes(data.replace(old, new))
+          sha = subprocess.check_output(["git", "hash-object", str(path)], text=True).strip()
+          t = runpy.run_path("scripts/ci-mtimes.py")["stamp"](sha)
+          os.utime(path, ns=(t, t))
+          PY
+          scripts/build-cache.sh swift test --package-path Packages/AgentsKit --experimental-maximum-parallelization-width 3 --filter ConsoleLinksTests
+          graph=Packages/AgentsKit/.build/out/Intermediates.noindex/AgentsKit.build
+          objects=$(find "$graph" -name '*.o' -newercm "$RUNNER_TEMP/agentskit-probe-start" | wc -l)
+          echo "AgentsKit object files written after one source edit: $objects"
+          find "$graph" -name WorkPlan.o -exec strings {} + | grep -F 'Blocked inside  the plan'
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
       - name: Step times
