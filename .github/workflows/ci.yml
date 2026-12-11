@@ -1067,7 +1067,7 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/go-race-cache.XXXXXX")
           trap 'rm -rf "$scratch"' EXIT
           if gh run download "$run" --name "$name" --dir "$scratch" --repo "$GITHUB_REPOSITORY" \
-            && zstd -dc "$scratch/cache.tar.zst" | tar -xf - -C "$HOME"; then
+            && zstd -dc "$scratch/go-race-cache.tar.zst" | tar -xf - -C "$HOME"; then
             echo "Restored Go build cache from run $run."
             if [[ $(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$created" +%s) -gt $(($(date +%s) - 14400)) ]]; then
               echo "recent=true" >> "$GITHUB_OUTPUT"
