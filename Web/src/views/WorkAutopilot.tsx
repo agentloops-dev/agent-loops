@@ -6,6 +6,7 @@ import { useEffect } from "preact/hooks";
 import type { AutopilotLogEntry } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
+import { watchWorkRefresh } from "../model/workRefresh";
 import { sessionHost } from "../model/lineage";
 import { lastUpdateAge } from "../model/lastUpdate";
 import { forgeHosts } from "../model/workLists";
@@ -82,10 +83,7 @@ export function WorkAutopilot({ store }: { store: Store }) {
   const hostKey = hosts.map((h) => h.id).join(",");
   const projectKey = projects.map((p) => p.id).join(",");
   useEffect(() => { void load(store); }, [asked.value, project.value, hostKey, projectKey]);
-  useEffect(() => {
-    const t = setInterval(() => { asked.value++; }, 60_000);
-    return () => clearInterval(t);
-  }, []);
+  useEffect(() => watchWorkRefresh(store.workChanges, () => { asked.value++; }), [store]);
   const refresh = () => { asked.value++; };
   const log = held.value?.log ?? null;
   const entries = log?.entries ?? [];
