@@ -78,7 +78,7 @@ struct RemoteMachinePage: View {
                 .foregroundStyle(status.isFailure
                                  ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
             if offline {
-                Text("\(name) is offline, so it can’t say how it is doing now.").foregroundStyle(Paper.secondary)
+                Text("\(name) is offline, so it cannot say how it is doing now.").foregroundStyle(Paper.secondary)
             } else if activeSetup == nil && !answersUsage {
                 Text("Update Dragon Rider on \(name) to see its CPU, memory and disks here.").foregroundStyle(Paper.secondary)
             } else if row?.state == "needsUpdate" {
@@ -299,7 +299,7 @@ struct RemoteMachinePage: View {
         } catch let error as JSONRPCError {
             failure = error.message
         } catch {
-            failure = "\(name) can’t be asked now: \(error.localizedDescription)"
+            failure = "\(name) cannot be asked now: \(error.localizedDescription)"
         }
     }
 }

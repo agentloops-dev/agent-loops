@@ -111,7 +111,7 @@ private struct AddFolderForm: View {
                 if let problem {
                     FieldNote(text: problem)
                 } else {
-                    Text("Type a path or tap into a folder. Files are shown but can’t be added.")
+                    Text("Type a path or tap into a folder. Files are shown but cannot be added.")
                 }
             }
             if let listing {

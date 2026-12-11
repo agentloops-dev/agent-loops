@@ -23,7 +23,7 @@ struct AgentBrowserPane: View {
         if let browser = model.machineBrowser(for: agent.id) {
             content(browser)
         } else {
-            ContentUnavailableView("The machine can't be reached", icon: "wifi.slash",
+            ContentUnavailableView("The machine cannot be reached", icon: "wifi.slash",
                                    description: Text("The browser shows here when the machine is back."))
         }
     }
@@ -174,10 +174,10 @@ struct AgentBrowserPane: View {
         case .starting:
             BrowserWaiting(words: browser.state.detail ?? "Starting the browser")
         case .failed:
-            ContentUnavailableView("The browser didn't start", icon: "exclamationmark.triangle",
+            ContentUnavailableView("The browser did not start", icon: "exclamationmark.triangle",
                                    description: Text(browser.state.detail ?? "Try the address again."))
         case .stopped:
-            ContentUnavailableView("The browser isn't running", icon: "cursorarrow.rays",
+            ContentUnavailableView("The browser is not running", icon: "cursorarrow.rays",
                                    description: Text("When an agent opens a page on this machine, you see it here and can use it. To open one yourself, type an address above."))
         }
     }

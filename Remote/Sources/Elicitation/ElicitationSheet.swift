@@ -64,7 +64,7 @@ struct ElicitationSheet: View {
                             elsewhere: handOff.window.map { HandOffCard.inWindow($0, on: model.answerRecipient(request.agentID)) }
                                 ?? (inTakeOver ? nil : "This machine’s Agent Loops is too old to show its browser here. Update it, then open the page."),
                             host: model.answerRecipient(request.agentID), sending: chosen != nil) { done, note in
-                    send(done ? "Done" : "Can't do it", action: .accept, content: ElicitationRequest.handOffAnswer(done: done, note: note))
+                    send(done ? "Done" : "Cannot do it", action: .accept, content: ElicitationRequest.handOffAnswer(done: done, note: note))
                 }
                 .disabled(isStale)
             } else if let secret = request.secret {

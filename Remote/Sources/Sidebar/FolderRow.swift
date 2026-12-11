@@ -124,7 +124,7 @@ struct Waiting: View {
             ContentUnavailableView {
                 Text("No folders yet").appText(.title)
             } description: {
-                Text("Add a folder on your Mac, or clone one from a Git URL.")
+                Text("Add a folder on \(model.macName), or clone one from a Git URL.")
             } actions: {
                 Button("Add Folder…") { adding = .folder(.mac, "This Mac") }
                     .buttonStyle(.paperProminent)

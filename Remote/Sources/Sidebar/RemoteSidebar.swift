@@ -433,6 +433,8 @@ struct RemoteSidebar: View {
 /// (#356).
 struct RemoteSmartFold: View {
     @Environment(RemoteModel.self) private var model
+    /// Compact: the stale banner over the sidebar carries the one "Last update" (#9237).
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let row: SidebarSmartRow
     /// The folders in the sidebar, in its order.
     let folders: [DaemonAPI.FolderSummary]
@@ -496,7 +498,8 @@ struct RemoteSmartFold: View {
             }
         } header: {
             SmartHeading(row: row, count: row.count(in: model.work, folders: keys, on: on),
-                         updatedAt: row == .needsYou ? model.needsYouUpdatedAt : nil)
+                         // One "Last update" on the page (#9237): the stale banner's, when it shows.
+                         updatedAt: row == .needsYou && !(sizeClass == .compact && model.isStale) ? model.needsYouUpdatedAt : nil)
         }
     }
 

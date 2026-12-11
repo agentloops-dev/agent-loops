@@ -233,7 +233,7 @@ struct RemoteMachinePickerList: View {
             total = answer.total
             problem = nil
         } catch {
-            if mine == serial { problem = "The control plane can’t be reached." }
+            if mine == serial { problem = "The control plane cannot be reached." }
         }
         if mine == serial { loaded = true }
     }

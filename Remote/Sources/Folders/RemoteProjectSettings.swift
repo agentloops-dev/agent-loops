@@ -17,7 +17,7 @@ enum RemoteProjectSettingsWords {
     }
     /// What the Mac and the web page keep (#2798): the project's name, owner and folders, its
     /// tools, Agent Configuration, and the folder's disk space.
-    static let elsewhere = "Open Project Settings on your Mac or the web page to change the project's name, "
+    static let elsewhere = "Open Project Settings on the Mac or the web page to change the project's name, "
         + "folders and tools, its Agent Configuration, and the folder's Disk Space."
     static func writtenIn(_ path: String, on machine: String) -> String {
         "Written in \(path) on \(machine). Commit .agents so that the project's other folders get it."

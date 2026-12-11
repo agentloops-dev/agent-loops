@@ -34,7 +34,7 @@ struct AuditPane: View {
         List {
             if let problem {
                 PaneBanner(tone: .failure, problem) {
-                    Button("Retry") {
+                    Button("Try Again") {
                         Task {
                             if readOlderFailed { await loadOlder() } else { await load() }
                         }

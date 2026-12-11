@@ -162,28 +162,28 @@ extension RemoteModel {
     /// One agent's own sandbox choice from the phone (064); nil follows the default.
     func setAgentSandbox(_ agentID: UUID, _ choice: SandboxChoice?) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
             let request = DaemonAPI.SetSandboxRequest(agentID: agentID, choice: choice)
             try await client(for: request).call(DaemonAPI.Method.agentsSetSandbox, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
     /// A running agent's own answer to permission requests; nil follows Settings (#2658).
     func setAgentClientPermission(_ agentID: UUID, _ mode: ClientPermissionMode?) async {
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
             let request = SetClientPermissionRequest(agentID: agentID, mode: mode)
             try await client(for: request).call(DaemonAPI.Method.agentsSetClientPermission, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
@@ -196,14 +196,14 @@ extension RemoteModel {
         default: return
         }
         guard !isStale else {
-            problem = "Your Mac is not answering, so that could not be changed."
+            problem = "\(macNameAtStart) is not answering, so that could not be changed."
             return
         }
         do {
             let request = SetLevelsRequest(agentID: agentID, levels: levels)
             try await client(for: request).call(DaemonAPI.Method.agentsSetLevels, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 
@@ -213,7 +213,7 @@ extension RemoteModel {
             let request = DaemonAPI.AnswerSandboxRequest(agentID: agentID, carryOn: carryOn)
             try await client(for: request).call(DaemonAPI.Method.agentsAnswerSandbox, request)
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That did not reach \(macName)."
         }
     }
 

@@ -93,7 +93,7 @@ extension RemoteModel {
     /// the workspace. Nothing was installed on it.
     func deleteWorkspace(_ provider: ProviderID, workspace: String) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so the machine wasn’t deleted."
+            problem = "The control plane is not answering, so the machine was not deleted."
             return
         }
         do {
@@ -109,7 +109,7 @@ extension RemoteModel {
     /// says who they are, and they are returned for the question; nil once it is stopping or refused.
     func stopHost(_ host: MachineRef, confirmed: Bool = false) async -> [String]? {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so \(machineName(host)) could not be stopped."
+            problem = "The control plane is not answering, so \(machineName(host)) could not be stopped."
             return nil
         }
         do {
@@ -128,7 +128,7 @@ extension RemoteModel {
     /// A person's labels on a machine's page (#5284), which replace the ones it had.
     func setMachineLabels(_ host: MachineRef, _ labels: [String]) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so the labels weren’t saved."
+            problem = "The control plane is not answering, so the labels were not saved."
             return
         }
         let asked = hostNotes.generation
@@ -153,7 +153,7 @@ extension RemoteModel {
     /// the ones after it. The row stays; its next push says how the run goes.
     func retrySetup(_ host: MachineRef) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering."
+            problem = "The control plane is not answering."
             return
         }
         do {
@@ -170,7 +170,7 @@ extension RemoteModel {
 
     func machineCall(_ method: String, _ host: MachineRef) async {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering."
+            problem = "The control plane is not answering."
             return
         }
         do {
@@ -197,7 +197,7 @@ extension RemoteModel {
     /// The New Machine sheet's form (#4634): the provider's schema and the values to start with.
     func newMachineForm(_ provider: ProviderID?) async -> Result<DaemonAPI.ProviderOptions, NewMachineRefusal> {
         guard let control = controlPlane else {
-            return .failure(.init("The control plane isn’t answering, so no machine can be made."))
+            return .failure(.init("The control plane is not answering, so no machine can be made."))
         }
         do {
             return .success(try await control.call(DaemonAPI.Method.providersOptions, DaemonAPI.ProviderRequest(id: provider),
@@ -212,7 +212,7 @@ extension RemoteModel {
     /// choices, with the provider's reason.
     func makeMachine(_ draft: NewMachineDraft) {
         guard let control = controlPlane else {
-            problem = "The control plane isn’t answering, so no machine can be made."
+            problem = "The control plane is not answering, so no machine can be made."
             return
         }
         machinesBeingMade += 1
@@ -245,7 +245,7 @@ extension RemoteModel {
     func joinMachine(_ row: MachineMaking, trust: String? = nil) async {
         guard row.canJoin, machineJoins[row.id]?.isJoining != true, let ssh = row.ssh else { return }
         guard let control = controlPlane else {
-            machineJoins[row.id] = .failed("The control plane isn’t answering.")
+            machineJoins[row.id] = .failed("The control plane is not answering.")
             return
         }
         machineJoins[row.id] = .joining(step: nil)
@@ -492,7 +492,11 @@ extension RemoteModel {
         let onHomeMac = ControlPlaneReach.onHomeMac(status, hosts: listed)
         // store-bounds: not a store: one fixed key, a switch
         WindowDefaults.store.set(onHomeMac, forKey: Self.planeOnMacKey)
-        controlPlaneReach = ControlPlaneReach(onHomeMac: onHomeMac, address: ControlPlaneReach.address(of: RemoteControl.membership?.url))
+        let homeName = listed.first { $0.id == status.homeHost }?.name ?? controlPlaneReach.homeName
+        // store-bounds: not a store: one fixed key, a name
+        WindowDefaults.store.set(homeName, forKey: Self.homeNameKey)
+        controlPlaneReach = ControlPlaneReach(onHomeMac: onHomeMac, address: ControlPlaneReach.address(of: RemoteControl.membership?.url),
+                                              homeName: homeName)
         OlderPeer.controlVersion = status.version
         OlderPeer.know(listed, home: status.homeHost)
         let others = listed.filter { $0.id != status.homeHost && $0.answers }

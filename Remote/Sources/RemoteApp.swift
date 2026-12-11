@@ -421,7 +421,7 @@ struct RemoteView: View {
                                    },
                                    startAgent: { start in
                                        guard let key = model.work.folder(folder)?.key else {
-                                           return "This folder isn’t one the phone knows."
+                                           return "This folder is not one the phone knows."
                                        }
                                        return model.offerStart(start, in: key)
                                    },
