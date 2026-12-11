@@ -103,7 +103,7 @@ Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused
 
 `autopilot/log` is the history (#8185): what each run started, paused, resumed or skipped, newest first.
 A run that started nothing is one line, and only when its reason changed, so a reason that holds
-does not add a line every ten minutes. The daemon keeps the last 200 runs in `autopilot-log.json`.
+does not add a line every ten minutes. The daemon keeps up to 200 runs and 500 entries per folder in `autopilot-log/`.
 Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
 Turning Autopilot off clears the status and leaves the log.
 

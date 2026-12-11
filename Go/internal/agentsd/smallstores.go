@@ -49,6 +49,13 @@ func (d *Daemon) sweepSmallStores(now time.Time) {
 	d.sweepAccountHomes(now)
 	d.sweepViewCatalogs()
 	d.sweepLeadTargets()
+	if d.autopilotLogFile != nil {
+		if n, err := d.autopilotLogFile.sweep(now); err != nil {
+			log.Printf("retention: autopilot activity: %v", err)
+		} else if n > 0 {
+			log.Printf("retention: %d Autopilot activity feeds past their limits", n)
+		}
+	}
 	carryErr := d.carryRemovedConnectors()
 	if carryErr != nil {
 		log.Printf("retention: mcp.removed.json is not swept: its old copies could not be carried over: %v", carryErr)
