@@ -9,6 +9,7 @@ import Foundation
 /// session: a new session is filed against the same agent, and the user sees one agent
 /// throughout.
 public struct Agent: Codable, Hashable, Sendable, Identifiable {
+    /// The stable identifier of this agent record.
     public var id: UUID
     public var allowanceHandoff: AllowanceHandoff?
     public var predecessorID: UUID?
