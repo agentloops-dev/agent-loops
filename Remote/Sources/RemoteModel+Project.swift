@@ -22,6 +22,15 @@ extension RemoteModel {
         return ProjectPick.wireProject(shown).flatMap { projectNames.name(of: $0) } ?? group.main.name
     }
 
+    /// Tab and rail counts use the same records as their lists, with no additional reads.
+    func projectBadges(smartOff: String) -> [SectionRail.Section: SectionRail.Badge] {
+        SectionRail.projectBadges(work: work, folders: shownFolders.map(\.key), machines: machines,
+                                  smartRows: SidebarSmartRow.on(off: smartOff)) { host in
+            let status = MachineSetupWords.status(machineRow(host)?.setup, online: !machineOffline(host))
+            return MachinePageWords.rowNeedsYou(need: need(of: host), status: status.kind)
+        }
+    }
+
     func pickProject(_ key: ProjectWindowKey) {
         guard pickedProject != key else { return }
         pickedProject = key
