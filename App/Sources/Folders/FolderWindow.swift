@@ -463,6 +463,8 @@ struct FolderWindowColumns: View {
         .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
         // Work ▸ Next lays its rows out for it (#8763).
         .environment(\.narrowWindow, startInNarrow)
+        // The pages' tiles and meters follow it too (#8775): 2 across, each name above its meter.
+        .environment(\.windowIsNarrow, startInNarrow)
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's
@@ -813,9 +815,10 @@ private struct FolderWindowSidebar: View {
     }
 
     /// The new session being drafted in a project's window (#8736): a "New session" row at the
-    /// top of the list until it is sent.
+    /// top of the list until it is sent, only once its prompt has words (#9331).
     private var draft: DaemonAPI.FolderSummary? {
-        guard window.project != nil, case .folder(let key)? = window.pick else { return nil }
+        guard window.project != nil, case .folder(let key)? = window.pick,
+              ProjectWindowNewSession.showsDraftRow(prompt: model.draftPromptWords) else { return nil }
         return folders.first { $0.key == key }
     }
 

@@ -41,6 +41,7 @@ func (d *Daemon) localSecretList() (wire.LocalSecrets, error) {
 		if op, ok := d.secretLastOp(name); ok {
 			r.LastOp = &wire.SecretLastOp{What: op.What, At: op.At, Agent: op.Agent}
 		}
+		r.UsedIn = d.secretUsedIn(name)
 		return r
 	}
 	f, err := readSealedSecrets(home)

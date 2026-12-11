@@ -164,7 +164,7 @@ func (d *Daemon) sendPack(r wire.SendPackRequest) (wire.SendPack, error) {
 }
 
 func (d *Daemon) sendRead(r wire.SendReadRequest) (wire.SendRead, error) {
-	return d.readOutgoing(r, sendPartSize, "That file is gone. Send again.")
+	return d.readOutgoing(r, d.readPartSize(), "That file is gone. Send again.")
 }
 
 // readOutgoing reads one part, at most most bytes, of a file in Outgoing (a send's, or an

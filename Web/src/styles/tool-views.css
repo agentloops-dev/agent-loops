@@ -44,9 +44,6 @@ button.plain:hover { opacity: 1; }
   display: flex; flex-direction: column; gap: 10px; font-size: var(--type-supporting); }
 .now-top { padding: 6px 16px; }
 .now-top .now-card { gap: 0; }
-.now-top .plan-row { border-top: 1px solid var(--paper-rule); margin-top: 8px; padding-top: 8px; }
-.now-top .goal-row + .plan-row { margin-top: 8px; }
-.now-top .now-card > .plan-row:first-child { border-top: none; margin-top: 0; padding-top: 0; }
 .now-row, .now-head { display: flex; width: 100%; text-align: left; background: none; border: none; padding: 0;
   color: inherit; font: inherit; }
 button.now-row, button.now-head { cursor: pointer; }
@@ -63,7 +60,6 @@ button.now-row, button.now-head { cursor: pointer; }
 .goal-row.open .now-step, .goal-row.open .now-sub { white-space: normal; }
 .now-bar { display: block; height: 4px; border-radius: var(--radius-track); background: var(--paper-rule); overflow: hidden; }
 .now-bar > span { display: block; height: 100%; border-radius: var(--radius-track); background: var(--accent); transition: width .15s linear; }
-.now-top .plan-block { margin-top: 8px; font-size: var(--type-supporting); }
 .now-part { display: flex; flex-direction: column; gap: 8px; }
 .now-part p { margin: 0; }
 .now-answers { display: flex; justify-content: flex-end; gap: 10px; }

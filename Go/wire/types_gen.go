@@ -9908,6 +9908,9 @@ type LocalSecret struct {
 
 	SetAt Date `json:"setAt"`
 
+	// The projects whose sessions read it on this machine (#9290), the first first: at most 20, by project id: a client names each. Left out when no session in a project read it.
+	UsedIn []string `json:"usedIn,omitzero"`
+
 	LastOp *SecretLastOp `json:"lastOp,omitzero"`
 
 	// Always false: a secret this machine keeps for itself is on this machine only.
@@ -11770,6 +11773,9 @@ type MachineSecretHeld struct {
 
 	// The value's last 4 characters (#4158), from a machine that holds a copy: only for a value of 16 characters or more, and a card's is the last 4 of its number. Left out otherwise. The control plane passes it to the person's own clients and never writes it to its store.
 	Hint *string `json:"hint,omitzero"`
+
+	// The projects whose sessions read it on this machine (#9290), the first first: at most 20, by project id: a client names each. Left out when no session in a project read it.
+	UsedIn []string `json:"usedIn,omitzero"`
 
 	LastOp *SecretLastOp `json:"lastOp,omitzero"`
 }
@@ -20698,6 +20704,9 @@ type UserSecretRow struct {
 
 	// The value's last 4 characters (#4158), from a machine that holds a copy: only for a value of 16 characters or more, and a card's is the last 4 of its number. Left out otherwise. The control plane passes it to the person's own clients and never writes it to its store.
 	Hint *string `json:"hint,omitzero"`
+
+	// The projects whose sessions read it (#9290), from what each of the person's machines sent with held: at most 20, by project id: a client names each. Left out when no session in a project read it.
+	UsedIn []string `json:"usedIn,omitzero"`
 
 	LastOp *SecretLastOp `json:"lastOp,omitzero"`
 

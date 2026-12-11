@@ -9915,6 +9915,11 @@ export type LiveSource =
 export interface LocalSecret {
   name: string;
   setAt: WireDate;
+  /**
+   * The projects whose sessions read it on this machine (#9290), the first first: at most 20, by
+   * project id: a client names each. Left out when no session in a project read it.
+   */
+  usedIn?: string[];
   lastOp?: SecretLastOp;
   /** Always false: a secret this machine keeps for itself is on this machine only. */
   backedUp?: boolean;
@@ -11563,6 +11568,11 @@ export interface MachineSecretHeld {
    * plane passes it to the person's own clients and never writes it to its store.
    */
   hint?: string;
+  /**
+   * The projects whose sessions read it on this machine (#9290), the first first: at most 20, by
+   * project id: a client names each. Left out when no session in a project read it.
+   */
+  usedIn?: string[];
   lastOp?: SecretLastOp;
 }
 
@@ -20260,6 +20270,12 @@ export interface UserSecretRow {
    * plane passes it to the person's own clients and never writes it to its store.
    */
   hint?: string;
+  /**
+   * The projects whose sessions read it (#9290), from what each of the person's machines sent with
+   * held: at most 20, by project id: a client names each. Left out when no session in a project
+   * read it.
+   */
+  usedIn?: string[];
   lastOp?: SecretLastOp;
   /** False when one copy only opens (#4158): machines has one and waiting is empty. */
   backedUp?: boolean;
@@ -23617,7 +23633,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   LiveAgent: { required: ["host", "hostName", "owner", "ownerName", "bot", "agent", "runtime", "state"], optional: ["waitsOnOthers", "workflow", "since", "costToDate", "heardAt"] },
   LiveBoard: { required: ["agents"], optional: [] },
   LiveFrame: { required: ["source", "agentID", "capturedAt"], optional: ["project", "image", "locked", "narration", "title", "width", "height"] },
-  LocalSecret: { required: ["name", "setAt"], optional: ["lastOp", "backedUp", "needsApproval", "description"] },
+  LocalSecret: { required: ["name", "setAt"], optional: ["usedIn", "lastOp", "backedUp", "needsApproval", "description"] },
   LocalSecretRemoveRequest: { required: ["name"], optional: [] },
   LocalSecrets: { required: ["secrets"], optional: ["keyProblem"] },
   Lock: { required: ["person", "entries"], optional: [] },
@@ -23754,7 +23770,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineRelease: { required: ["version"], optional: [] },
   MachineRequest: { required: ["host"], optional: ["purge"] },
   MachineSchedule: { required: [], optional: ["at", "workflow"] },
-  MachineSecretHeld: { required: ["name"], optional: ["version", "hint", "lastOp"] },
+  MachineSecretHeld: { required: ["name"], optional: ["version", "hint", "usedIn", "lastOp"] },
   MachineSecretOpsCall: { required: ["ops"], optional: ["held"] },
   MachineSessionCall: { required: ["host", "call"], optional: [] },
   MachineSessionStart: { required: ["host", "start"], optional: [] },
@@ -24402,7 +24418,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UserSecretAbout: { required: ["name"], optional: ["kind", "description", "needsApproval"] },
   UserSecretNames: { required: ["secrets"], optional: [] },
   UserSecretRequest: { required: ["name"], optional: [] },
-  UserSecretRow: { required: ["name", "updated", "machines"], optional: ["kind", "created", "hint", "lastOp", "backedUp", "leftOn", "version", "waiting", "needsApproval", "description", "savedBy"] },
+  UserSecretRow: { required: ["name", "updated", "machines"], optional: ["kind", "created", "hint", "usedIn", "lastOp", "backedUp", "leftOn", "version", "waiting", "needsApproval", "description", "savedBy"] },
   UserSecretSet: { required: ["name", "version", "values"], optional: ["kind", "needsApproval", "description", "offer"] },
   UserSettings: { required: [], optional: ["mcpServers", "agentConfig", "agentConfigFiles", "runtimes", "costLimits", "notifications", "accounts", "timeZone", "environment", "person", "auto", "retention", "policy", "artifactFeatures", "updated"] },
   UserSettingsChanged: { required: [], optional: ["parts", "agentConfigFiles", "secrets"] },

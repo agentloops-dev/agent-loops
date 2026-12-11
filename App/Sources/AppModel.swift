@@ -3502,24 +3502,10 @@ final class AppModel {
             returning: DaemonAPI.NotCommittedResponse.self)
     }
 
-    /// What Autopilot started, paused, resumed or skipped (#8185), read by its own machine.
-    func autopilotLog(in key: FolderKey) async throws -> DaemonAPI.AutopilotLog {
-        try await client(for: key.host).call(
-            DaemonAPI.Method.autopilotLog, DaemonAPI.AutopilotRequest(folder: key.folder),
-            returning: DaemonAPI.AutopilotLog.self)
-    }
-
     /// What Autopilot did in a folder and why each item waits (#5904, #5898), read by its own machine.
     func autopilotStatus(in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
         try await client(for: key.host).call(
             DaemonAPI.Method.autopilotStatus, DaemonAPI.AutopilotRequest(folder: key.folder),
-            returning: DaemonAPI.AutopilotStatus.self)
-    }
-
-    /// What Autopilot starts in a folder (#5904); the status after the change.
-    func setAutopilot(_ mode: DaemonAPI.AutopilotMode, in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
-        try await client(for: key.host).call(
-            DaemonAPI.Method.autopilotSet, DaemonAPI.AutopilotSetRequest(folder: key.folder, mode: mode),
             returning: DaemonAPI.AutopilotStatus.self)
     }
 
@@ -6134,7 +6120,6 @@ extension AppModel: WorkModel {
         switch place {
         case let .machine(host): machinePage = host
         case let .limits(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .policy)
-        case let .autopilot(key): projectSettingsAsked = ProjectSettingsAsk(folder: key, pane: .autopilot)
         case let .projectWindow(key, place): return showWork(place, inProjectOf: key)
         }
         return true
