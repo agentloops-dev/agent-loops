@@ -817,7 +817,14 @@ final class WorkLists {
     /// The project of the window these lists are drawn in (#8762): each list has only its rows. Nil for the app's
     /// own lists.
     var project: WorkList.Project? {
-        didSet { if project != oldValue { for state in byKind.values { state.project = project } } }
+        didSet {
+            guard project != oldValue else { return }
+            for state in byKind.values { state.project = project }
+            #if os(macOS)
+            // A project window's own Deploys follows its folders (#8766); the app's has no project.
+            if deploys.project != nil { deploys.project = project }
+            #endif
+        }
     }
 
     /// The repos each forge list of the project read (#8762), for its Releases.
@@ -830,12 +837,12 @@ final class WorkLists {
         #endif
     }
 
-    /// A project window's lists (#8762): Issues, Pull requests, Releases and the Timeline (#8764) of their own,
-    /// narrowed to `project`; Deploys stays `shared`'s until its page is the project's own.
+    /// A project window's lists (#8762): Issues, Pull requests, Releases, the Timeline (#8764) and Deploys (#8766)
+    /// of their own, narrowed to `project`.
     init(project: WorkList.Project, sharing shared: WorkLists) {
         timeline = WorkTimelineState(project: project)
         #if os(macOS)
-        deploys = shared.deploys
+        deploys = WorkDeploysState(project: project)
         #endif
         self.project = project
         source = shared.source

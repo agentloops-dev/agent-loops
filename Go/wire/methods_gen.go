@@ -132,6 +132,7 @@ var CallDaemonPolicyState = Method[Empty, PolicyState]{"daemon/policyState"}
 var CallDaemonQuit = Method[QuitRequest, Empty]{"daemon/quit"}
 var CallDaemonStatus = Method[Empty, DaemonStatus]{"daemon/status"}
 var CallDeploysDelivery = Method[DeploysDeliveryRequest, DeploysDelivery]{"deploys/delivery"}
+var CallDeploysRerun = Method[DeployRerunRequest, ForgeDone]{"deploys/rerun"}
 var CallDeploysTargets = Method[DeployTargetsRequest, DeployTargets]{"deploys/targets"}
 var CallDesktopControlResume = Method[AgentRequest, Empty]{"desktopControl/resume"}
 var CallDesktopControlSet = Method[DesktopControlSettings, DesktopControlSettings]{"desktopControl/set"}

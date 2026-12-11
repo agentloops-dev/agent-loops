@@ -193,4 +193,21 @@ struct MessagesListTests {
         #expect(MessagesList.unreadTotal(lists) == 7)
         #expect(MessagesList.unreadTotal([.init(host: Self.mac, name: "This Mac", conversations: [Self.item("email", "t", at: 1)])]) == nil)
     }
+
+    /// #8766: a project window has only its folders' conversations and errors, on its machines.
+    @Test func aProjectWindowHasOnlyItsFoldersConversations() throws {
+        var other = Self.item("slack", "C9", at: 50)
+        other.folder = "/q"
+        let lists: [MessagesList.HostConversations] = [
+            .init(host: Self.mac, name: "This Mac", conversations: [Self.item("slack", "C1", at: 100), other],
+                  errors: [.init(server: "mail", folder: "/q", message: "No token.")]),
+            .init(host: Self.box, name: "Box", conversations: [Self.item("slack", "C2", at: 300)]),
+            .init(host: MachineRef(rawValue: ""), name: "Control plane", problem: "Down."),
+        ]
+        let shop = WorkList.Project(id: "shop", name: "shop", folders: [WorkList.folderKey(host: Self.mac, path: "/p")])
+        let mine = MessagesList.inProject(lists, shop)
+        try #require(mine.map(\.name) == ["This Mac", "Control plane"])
+        #expect(mine[0].conversations.map(\.conversation.id) == ["C1"])
+        #expect(mine[0].errors.isEmpty)
+    }
 }

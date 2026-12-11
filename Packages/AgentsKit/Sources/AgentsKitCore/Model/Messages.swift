@@ -149,11 +149,14 @@ public extension DaemonAPI {
     }
 
     struct MessagesConversationsAllRequest: Codable, Sendable, Hashable {
+        /// The window's project (#8952, #8766): the control plane asks only its machines, and each only its folders.
+        public var project: String?
         public var unread: Bool?
         public var limit: Int?
         public var cursor: String?
 
-        public init(unread: Bool? = nil, limit: Int? = nil, cursor: String? = nil) {
+        public init(project: String? = nil, unread: Bool? = nil, limit: Int? = nil, cursor: String? = nil) {
+            self.project = project
             self.unread = unread
             self.limit = limit
             self.cursor = cursor
@@ -282,9 +285,14 @@ public extension DaemonAPI {
 public extension DaemonAPI {
     /// Mark every conversation of a folder's messaging connectors read, or of every folder's (#5137).
     struct MessagesMarkAllReadRequest: Codable, Sendable, Hashable {
+        /// The window's project (#8952, #8766): only its folders' connectors.
+        public var project: String?
         public var folder: String?
 
-        public init(folder: String? = nil) { self.folder = folder }
+        public init(project: String? = nil, folder: String? = nil) {
+            self.project = project
+            self.folder = folder
+        }
     }
 
     /// A connector that marked its conversations read, and how many messages.
@@ -350,6 +358,20 @@ public enum MessagesList {
 
     /// What a machine that did not answer messages/conversationsAll says (#5571).
     public static let didNotAnswer = "It did not answer."
+
+    /// A project window's conversations (#8766): those of its folders' connectors only, on the machines it has a
+    /// folder on. A line of the control plane's own (no machine) stays.
+    public static func inProject(_ lists: [HostConversations], _ project: WorkList.Project) -> [HostConversations] {
+        let hosts = project.hosts
+        return lists.compactMap { list in
+            guard !list.host.rawValue.isEmpty else { return list }
+            guard hosts.contains(list.host) else { return nil }
+            var mine = list
+            mine.conversations = list.conversations.filter { project.has(folder: $0.folder, on: list.host) }
+            mine.errors = list.errors.filter { project.has(folder: $0.folder, on: list.host) }
+            return mine
+        }
+    }
 
     /// messages/conversationsAll's page (#5571) as one HostConversations for each machine it names, added to `into` (the
     /// pages before), as the web page's `hostConversationsOf`. The page's cursor is the read's, not a machine's, so each

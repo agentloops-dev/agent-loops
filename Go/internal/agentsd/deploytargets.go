@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -12,15 +13,49 @@ import (
 
 // deploys/targets (#5270, Work ▸ Deploys): every target this host keeps deploys of, with its
 // live and next versions as lineage computes them (#5246), so a page can draw each component in
-// each environment. Read from lineage-deploys.json; nothing is stored.
+// each environment. Read from lineage-deploys.json; nothing is stored. With a project (#8766),
+// only the targets of the components of the repos its folders on this host read.
 
 func (d *Daemon) registerDeployTargets() {
-	On(d, wire.CallDeploysTargets, func(_ context.Context, _ *Client, _ wire.DeployTargetsRequest) (wire.DeployTargets, error) {
-		return d.deployTargets(), nil
+	On(d, wire.CallDeploysTargets, func(_ context.Context, _ *Client, r wire.DeployTargetsRequest) (wire.DeployTargets, error) {
+		project := projectAsked(r.Project)
+		if project != "" && !wire.ValidProjectID(project) {
+			return wire.DeployTargets{}, Invalid("deploys/targets: project is a project's id")
+		}
+		return d.deployTargets(project), nil
+	})
+	On(d, wire.CallDeploysRerun, func(ctx context.Context, _ *Client, r wire.DeployRerunRequest) (wire.ForgeDone, error) {
+		return d.deployRerun(ctx, r.Ref)
 	})
 }
 
-func (d *Daemon) deployTargets() wire.DeployTargets {
+// projectRepos is the repos the project's folders on this host read; none for a project with
+// no folder here, or whose folders read no forge.
+func (d *Daemon) projectRepos(project string) map[forgeRepo]bool {
+	out := map[forgeRepo]bool{}
+	for _, f := range d.foldersInProject(project) {
+		if r := d.folderRepo(f); r.path != "" {
+			out[r] = true
+		}
+	}
+	return out
+}
+
+// deployRepo is the repo a kept deploy's ref names: <system>:deploy:<repo>#<id>.
+func deployRepo(ref string) (forgeRepo, bool) {
+	r, err := wire.ParseRef(ref)
+	if err != nil || r.Topic == "" {
+		return forgeRepo{}, false
+	}
+	return forgeRepo{r.Provider, repoPath(r.Topic)}, true
+}
+
+func (d *Daemon) deployTargets(project string) wire.DeployTargets {
+	var repos map[forgeRepo]bool
+	if project != "" {
+		// Read before the deploys' lock: a folder's repo may ask git.
+		repos = d.projectRepos(project)
+	}
 	d.deployBookMu.Lock()
 	defer d.deployBookMu.Unlock()
 	f := d.deploysFileLocked()
@@ -33,6 +68,11 @@ func (d *Daemon) deployTargets() wire.DeployTargets {
 	out := wire.DeployTargets{Targets: []wire.DeployTargetNow{}, At: wire.DateOf(nowFunc())}
 	for _, env := range slices.Sorted(maps.Keys(envs)) {
 		for _, refs := range targetDeploysLocked(f, env) {
+			if repos != nil {
+				if r, ok := deployRepo(refs[0]); !ok || !repos[r] {
+					continue
+				}
+			}
 			out.Targets = append(out.Targets, targetNowLocked(f, env, refs))
 		}
 	}
@@ -80,6 +120,11 @@ func targetNowLocked(f *deploysFile, env string, refs []string) wire.DeployTarge
 		on.Share = new(l.share)
 		now.Live = append(now.Live, on)
 	}
+	if failed := failedOfTargetLocked(f, refs, live); failed != "" {
+		on := deployOnTargetLocked(f, failed, f.Deploys[failed])
+		on.Deploy.Ref = new(failed)
+		now.Failed = &on
+	}
 	for _, k := range nextLocked(f, env) {
 		o := f.Deploys[k]
 		if targetLabels(o.Deploy) == targetLabels(f.Deploys[refs[0]].Deploy) {
@@ -103,4 +148,55 @@ func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.Dep
 		}
 	}
 	return on
+}
+
+// failedOfTargetLocked is the ref of the target's newest deploy (refs are newest first) when it
+// failed and began after the newest live one began (#8766), else "": a failure that a later
+// deploy put right is history, not news.
+func failedOfTargetLocked(f *deploysFile, refs []string, live []liveVersion) string {
+	if len(refs) == 0 || f.Deploys[refs[0]].Deploy.State != wire.DeployStateFailed {
+		return ""
+	}
+	newest := f.Deploys[refs[0]]
+	for _, l := range live {
+		if !deployStart(newest).After(deployStart(l.rec)) {
+			return ""
+		}
+	}
+	return refs[0]
+}
+
+// deployRerun is deploys/rerun (#8766, Try Again): the failed jobs of the Actions run that made
+// the deploy, run again. Only GitHub's deploys name a run that can be run again.
+func (d *Daemon) deployRerun(ctx context.Context, ref string) (wire.ForgeDone, error) {
+	const method = "deploys/rerun"
+	d.deployBookMu.Lock()
+	rec, ok := d.deploysFileLocked().Deploys[ref]
+	d.deployBookMu.Unlock()
+	if !ok {
+		return wire.ForgeDone{}, Invalid("%s: no deploy %s on this machine", method, ref)
+	}
+	repo, _ := deployRepo(ref)
+	url := deref(rec.Deploy.URL)
+	m := actionsRun.FindStringSubmatch(url)
+	if repo.forge != "github" || m == nil {
+		return wire.ForgeDone{}, Invalid("%s: this deploy's job cannot be run again from here; open it on %s", method, rec.Deploy.System)
+	}
+	run, err := strconv.Atoi(m[1])
+	if err != nil {
+		return wire.ForgeDone{}, Invalid("%s: %s names no run", method, url)
+	}
+	gh, err := d.forgeGitHub()
+	if err != nil {
+		return wire.ForgeDone{}, err
+	}
+	out, err := gh.RerunFailed(ctx, repo.path, run)
+	if err != nil {
+		return wire.ForgeDone{}, err
+	}
+	done, _ := out["url"].(string)
+	if done == "" {
+		done = url
+	}
+	return wire.ForgeDone{URL: optional(done), Reran: new(int64(1))}, nil
 }

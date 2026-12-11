@@ -596,6 +596,9 @@ final class AppModel {
     let workLists = WorkLists()
     /// Each project window's own Work lists (#8762), by its project: made on first show, kept while the app runs.
     @ObservationIgnored var projectWorkLists: [String: WorkLists] = [:]
+    /// A project window's Docs and Messages (#8766), by project, as `projectWorkLists`.
+    @ObservationIgnored var projectDocsLists: [String: DocsListState] = [:]
+    @ObservationIgnored var projectMessagesLists: [String: MessagesListState] = [:]
 
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace) {

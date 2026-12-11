@@ -554,6 +554,19 @@
       ],
       "description": "How a deploy that did not succeed ended, as deploy.failed says it."
     },
+    "DeployRerunRequest": {
+      "type": "object",
+      "description": "deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its system can (GitHub Actions: the run's failed jobs).",
+      "properties": {
+        "ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
     "DeployState": {
       "type": "string",
       "enum": [
@@ -615,6 +628,10 @@
           "items": {
             "$ref": "#/definitions/DeployOnTarget"
           }
+        },
+        "failed": {
+          "$ref": "#/definitions/DeployOnTarget",
+          "description": "The target's newest deploy when it failed and began after the newest live one began (#8766): the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy is newer than what is live."
         }
       },
       "required": [
@@ -646,8 +663,13 @@
     },
     "DeployTargetsRequest": {
       "type": "object",
-      "description": "deploys/targets (#5270): no parameters.",
-      "properties": {},
+      "description": "deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with none, every target, as before.",
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        }
+      },
       "additionalProperties": false
     },
     "DeployVersion": {

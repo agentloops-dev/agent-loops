@@ -58,4 +58,22 @@ extension AppModel {
         projectWorkLists[project.id] = lists
         return lists
     }
+
+    /// A project window's Docs (#8766): its folders' docs only, kept while the app runs, as its Work lists.
+    func docsList(for window: FolderWindowState) -> DocsListState {
+        let project = workProject(of: window)
+        if let list = projectDocsLists[project.id] { return list }
+        let list = DocsListState(project: project, app: docsList)
+        projectDocsLists[project.id] = list
+        return list
+    }
+
+    /// A project window's Messages (#8766): its folders' messaging connectors only.
+    func messagesList(for window: FolderWindowState) -> MessagesListState {
+        let project = workProject(of: window)
+        if let list = projectMessagesLists[project.id] { return list }
+        let list = MessagesListState(project: project)
+        projectMessagesLists[project.id] = list
+        return list
+    }
 }
