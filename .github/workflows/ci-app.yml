@@ -136,6 +136,18 @@ jobs:
             macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-
             macos-xcode-27-dd-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-
             macos-xcode-27-dd-${{ steps.toolchain.outputs.fingerprint }}-
+      - name: Fetch the measured build graph from the first attempt
+        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt != '1'
+        uses: actions/download-artifact@v5
+        with:
+          name: xcode-graph-${{ inputs.project }}
+          path: ${{ runner.temp }}
+      - name: Restore the measured build graph
+        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt != '1'
+        run: |
+          rm -rf build/DerivedData
+          tar -xf "$RUNNER_TEMP/xcode-graph.tar"
+          echo "NX_SKIP_NX_CACHE=true" >> "$GITHUB_ENV"
       # A mark of when the restore ended: a file in DerivedData newer than it was built in this
       # run (the cache's tar keeps the restored files' times). "Did a scheme build here" reads it.
       - name: Mark the restored Xcode build cache
@@ -265,23 +277,17 @@ jobs:
             fi
           }
           clean_retry "$RESTORED" build/DerivedData -- nx_apps
-      # Temporary measurement for #9502. Remove after collecting the PR runner logs.
-      - name: Measure unchanged and one-file incremental builds
-        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502'
-        timeout-minutes: 8
-        shell: bash
-        run: |
-          echo "::group::Unchanged $PROJECT"
-          /usr/bin/time -p scripts/nx.sh run "$PROJECT:build" --skip-nx-cache --output-style=stream
-          echo "::endgroup::"
-          if [[ "$PROJECT" == mac ]]; then
-            swift_file=App/Sources/Docs/DocWindow.swift
-            trap 'git restore -- "$swift_file"' EXIT
-            printf '\n// CI cache experiment (#9502).\n' >> "$swift_file"
-            echo "::group::One changed Mac Swift file"
-            /usr/bin/time -p scripts/nx.sh run mac:build --skip-nx-cache --output-style=stream
-            echo "::endgroup::"
-          fi
+      # Temporary cross-run proof for #9502. Leave the shared caches alone.
+      - name: Archive the measured Xcode build graph
+        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt == '1'
+        run: tar --format pax --exclude build/DerivedData/Logs -cf "$RUNNER_TEMP/xcode-graph.tar" build/DerivedData
+      - name: Save the measured Xcode graph for the warm attempt
+        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt == '1'
+        uses: actions/upload-artifact@v5
+        with:
+          name: xcode-graph-${{ inputs.project }}
+          path: ${{ runner.temp }}/xcode-graph.tar
+          retention-days: 1
       # A gallery picture that differs (#8629): the new one beside the stored one, to look at or
       # to commit after Alex approves. gallery-snapshots-first-run/ has the pictures of the run
       # before a retry from clean, and gallery-snapshots/ those of the retry (#8871).
