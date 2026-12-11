@@ -2683,6 +2683,14 @@
         "setAt": {
           "$ref": "core.schema.json#/definitions/WireDate"
         },
+        "usedIn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "The projects whose sessions read it on this machine (#9290), the first first: at most 20, by project id: a client names each. Left out when no session in a project read it."
+        },
         "lastOp": {
           "$ref": "#/definitions/SecretLastOp"
         },
@@ -3501,6 +3509,14 @@
         "hint": {
           "type": "string",
           "description": "The value's last 4 characters (#4158), from a machine that holds a copy: only for a value of 16 characters or more, and a card's is the last 4 of its number. Left out otherwise. The control plane passes it to the person's own clients and never writes it to its store."
+        },
+        "usedIn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "The projects whose sessions read it on this machine (#9290), the first first: at most 20, by project id: a client names each. Left out when no session in a project read it."
         },
         "lastOp": {
           "$ref": "#/definitions/SecretLastOp"
@@ -8232,6 +8248,14 @@
         "hint": {
           "type": "string",
           "description": "The value's last 4 characters (#4158), from a machine that holds a copy: only for a value of 16 characters or more, and a card's is the last 4 of its number. Left out otherwise. The control plane passes it to the person's own clients and never writes it to its store."
+        },
+        "usedIn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "description": "The projects whose sessions read it (#9290), from what each of the person's machines sent with held: at most 20, by project id: a client names each. Left out when no session in a project read it."
         },
         "lastOp": {
           "$ref": "#/definitions/SecretLastOp"

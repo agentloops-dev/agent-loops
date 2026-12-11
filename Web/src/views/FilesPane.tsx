@@ -1,6 +1,7 @@
-// The files pane (071 US4; frame B): a fourth column from 1440, over the chat below that. Four
+// The files pane (071 US4; frame B): a fourth column from 1440, over the chat below that. Its
 // tabs: Files (the session's folder, browsed, a file opened), Changes (what the agent changed),
-// Page (a live page the agent shows), Exchanged (what the conversation handed over, #258) and Simulator.
+// Page (a live page the agent shows), Exchanged (what the conversation handed over, #258),
+// Simulator, and Tasks (the agent's plan as it is now, #9095), last as on the Mac.
 // The agent browser is not a tab here: Open on its live tile takes it over in a tab of its own (#4141).
 import { signal, useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
@@ -21,10 +22,12 @@ import { SimulatorPane } from "./SimulatorPane";
 import { Capability } from "../protocol/capabilities.generated";
 import { hostNeedsUpdate } from "../model/capabilities";
 import { Icon } from "./Icon";
+import { TasksPane } from "./TasksPane";
+import { tasksBadge } from "../model/currentPlan";
 
 const tabs: { tab: Tab; label: string }[] = [
   { tab: "files", label: "Files" }, { tab: "changes", label: "Changes" }, { tab: "page", label: "Page" },
-  { tab: "exchanged", label: "Exchanged" }, { tab: "simulator", label: "Simulator" },
+  { tab: "exchanged", label: "Exchanged" }, { tab: "simulator", label: "Simulator" }, { tab: "tasks", label: "Tasks" },
 ];
 
 /** Below 760 the page is the phone's one column at a time, and Files lists one folder at a time, as the Remote does. */
@@ -140,10 +143,15 @@ export function FilesPane({ store, host, session }: { store: Store; host: string
     <aside class="files" aria-label="Files">
       <header class="column-head">
         <span class="tabs" role="tablist">
-          {tabs.map(({ tab, label }) => (
-            <button key={tab} role="tab" class={`tab${pane.tab === tab ? " chosen" : ""}`} aria-selected={pane.tab === tab}
-              onClick={() => setPane(session, { tab })}>{label}</button>
-          ))}
+          {tabs.map(({ tab, label }) => {
+            // A changed plan out of sight badges its tab (#9094); nothing opens on its own.
+            const badge = tab === "tasks" && pane.tab !== "tasks" && agent ? tasksBadge(agent, pane.seenPlan) : null;
+            return (
+              <button key={tab} role="tab" class={`tab${pane.tab === tab ? " chosen" : ""}`} aria-selected={pane.tab === tab}
+                aria-description={badge ? "changed" : undefined}
+                onClick={() => setPane(session, { tab })}>{label}{badge && <span class="tab-badge" aria-hidden="true">{badge}</span>}</button>
+            );
+          })}
         </span>
         {agent && pin && <PinButton store={store} host={host} agent={agent} file={pin} />}
         <button class="icon" aria-label="Close Files" onClick={() => replace({ ...route.value, files: false })}>✕</button>
@@ -159,6 +167,7 @@ export function FilesPane({ store, host, session }: { store: Store; host: string
                 : { tab: "files", file: linked, fileLine: undefined, last: linked }) }} />
           : <p class="hint">A Markdown file the agent shows reads here.</p>)}
         {pane.tab === "exchanged" && <Exchanged store={store} host={host} session={session} />}
+        {pane.tab === "tasks" && <TasksPane key={session} store={store} host={host} session={session} />}
         {pane.tab === "simulator" && (store.has(host, Capability.simulators1)
           ? <SimulatorPane store={store} host={host} />
           : <p class="hint">{hostNeedsUpdate}</p>)}

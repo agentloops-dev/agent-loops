@@ -154,3 +154,17 @@ dialog.image-viewer .image-viewer-frame:hover .image-viewer-arrow, dialog.image-
   resize: vertical;
 }
 
+/* The Tasks tab (#9095, the window's TasksPane #9094): "2 of 5 done" in the title row, each
+   step's word in a column beside its mark, a done step dimmed, and a badge on the tab when the
+   plan changed out of sight. */
+.tab-badge {
+  display: inline-block; min-width: 14px; margin-left: var(--space-xs); padding: 0 var(--space-xs);
+  border-radius: var(--radius-pill); background: var(--accent); color: var(--paper-on-accent);
+  font-size: var(--type-fine); line-height: 14px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.tasks-pane { display: flex; flex-direction: column; min-height: 100%; }
+.tasks-pane .crumbs .count { opacity: 1; color: var(--paper-secondary); font-size: var(--type-fine); flex: none; }
+.tasks-pane .plan-block.whole { font-size: var(--type-supporting); }
+.plan-block.whole .plan { gap: var(--space-xs); }
+.plan-block.whole .step-word { display: inline-block; min-width: 36px; color: var(--paper-tertiary); margin-right: var(--space-s); }
+.tasks-empty { flex: 1; display: flex; flex-direction: column; text-align: center; }

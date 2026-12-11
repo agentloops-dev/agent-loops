@@ -723,6 +723,13 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
 - **Allowance meter:** it fills with what is used, and the words say what is left. `accent`,
   `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words.
 - **Connector row:** a health icon, the name and its kind, the health line, one action.
+  On the Mac (#9290): `MCPHealthRow` (`Shared/UI`) with `MCPHealthMark` on the project's
+  Connectors and Your connectors. The icon is green when it works, orange when it does not
+  answer or is signed out, yellow (`attention`) when it needs a secret, a turning ring while
+  it is checked, and a dashed circle when it is not started. The one action is Try Again,
+  Set Secret…, Sign In… or Open (approval); the levels are the help tag.
+- **Secret row:** the name, its description or where it is, and which projects used it
+  ("Used by shop and ops", "Not used by a session", #9290), from the sessions that read it.
 - **Need card:** the Ask card on top of the machine page, one fix, and the working, failed
   and settled states. On the Mac (#8771): `MachineNeedCard` (AgentsKitCore) says the fix of
   each need; a project window's machine page has the card, the tiles CPU, Memory, Disk (with
