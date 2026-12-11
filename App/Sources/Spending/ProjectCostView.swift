@@ -299,6 +299,7 @@ struct ProjectCostView: View {
                         // whole line, and the figures are hidden from it.
                         GridRow {
                             Text(share.name).lineLimit(1).foregroundStyle(Paper.ink)
+                                .accessibilityElement(children: .ignore)
                                 .accessibilityLabel(share.accessibilityLabel(in: cost.currency))
                             Text(share.partWords)
                                 .monospacedDigit().foregroundStyle(Paper.secondary)
