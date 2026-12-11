@@ -195,12 +195,17 @@ extension SectionRail.Section {
     }
 }
 
-/// The list's top line (#8564): the section's name and +. In Machines, + opens
-/// Settings ▸ Machines; in every other section it is New Session.
+/// The list's top line (#8564): the section's name and +, which adds that section's own thing
+/// (#9329): New session in Sessions, New Workflow… in Workflows (Project Settings ▸ Workflows,
+/// where a file is added), Add Connector… in Connectors (the catalogue, over the project's
+/// connectors page), Add a machine in Machines (its sheet). Work, Artifacts, Reports
+/// and Status have nothing to add, so no +. ⌘N is New session in every section (the File menu).
 struct SectionListTop: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
     let window: FolderWindowState
+    var folders: [DaemonAPI.FolderSummary] = []
+
+    private var connectorsPlace: FolderKey? { SectionPagesList.connectorsPlace(folders, model: model) }
 
     var body: some View {
         HStack(spacing: Paper.Space.xs) {
@@ -209,21 +214,30 @@ struct SectionListTop: View {
                 .foregroundStyle(Paper.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if window.section == .machines {
-                PaperIconButton("Add a machine", icon: "plus") {
-                    model.settingsPaneAsked = .yourMachines
-                    openSettings()
-                }
-            } else {
-                PaperIconButton("New session", icon: "plus", shortcut: KeyboardShortcut("n")) {
-                    window.pick = .folder(model.newSessionFolder(in: window))
-                    window.requests.focusPrompt()
-                }
+            if let add = SectionRail.add(in: window.section, canAddConnector: connectorsPlace?.host == .mac) {
+                PaperIconButton(add.title, icon: "plus",
+                                shortcut: add == .session ? MenuKeys.newSession : nil) { act(add) }
             }
         }
         .padding(.leading, Paper.Space.m)
         .padding(.trailing, Paper.Space.s)
         .frame(height: Paper.Size.rowHeight + Paper.Space.s)
+    }
+
+    private func act(_ add: SectionRail.Add) {
+        switch add {
+        case .session:
+            window.pick = .folder(model.newSessionFolder(in: window))
+            window.requests.focusPrompt()
+        case .workflow:
+            window.requests.projectSettings = .workflows
+        case .connector:
+            guard let place = connectorsPlace else { return }
+            window.pick = .folderMCPServers(place)
+            window.requests.wantsAddConnector = true
+        case .machine:
+            window.requests.folderSheet = .addMachine
+        }
     }
 }
 
@@ -348,7 +362,8 @@ struct SectionPagesList: View {
         // under a search too, which looks in what they read.
         .task(id: window.section == .work && model.firstListDrawn ? model.workSource : nil) {
             guard window.section == .work, model.firstListDrawn else { return }
-            await model.prefetchWork()
+            // The window's own lists (#9433): only its project's rows are read, never the whole app's.
+            await ProjectWorkModel(base: model, lists: model.workLists(for: window), window: window).prefetchWork()
         }
     }
 
@@ -449,10 +464,21 @@ struct SectionPagesList: View {
             nil
         }
         let trailing = matched ?? count.map { "\($0)" }
-        return PaperRow(title(row), trailingWords: trailing) {
+        let label = PaperRow(title(row), trailingWords: trailing) {
             PaperRowIcon(icon: icon(row))
         } trailing: {
             PaperRowTime(text: trailing)
+        }
+        return Group {
+            // List selection does not change when the selected row is clicked again.
+            if let kind = window.selectedWorkDetailKind, row.item == .work(kind) {
+                Button(action: window.showSelectedWorkList) {
+                    label.contentShape(Rectangle())
+                }
+                .paperRowButton()
+            } else {
+                label
+            }
         }
         .paperRowSelected(window.pick == row.item)
         .help(help(row))
@@ -553,8 +579,7 @@ struct SectionPagesList: View {
     @ViewBuilder
     private var connectors: some View {
         let finds = finds
-        if finds.shows(page: "All connectors"), let place = (folders.first { $0.host == .mac }
-            ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key {
+        if finds.shows(page: "All connectors"), let place = connectorsPlace {
             let servers = model.work.mcpServers(in: place)
             let tally = MCPHealthWords.tally(servers)
             let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
@@ -678,7 +703,11 @@ struct SectionPagesList: View {
 
     /// Where the project's connectors are read: this Mac's folder first, then one on a machine
     /// that answers, as the Connectors section reads them.
-    private var connectorsPlace: FolderKey? {
+    private var connectorsPlace: FolderKey? { Self.connectorsPlace(folders, model: model) }
+
+    /// Where a project of `folders` reads its connectors: its folder on this Mac first, then one
+    /// on a machine that answers, then any.
+    static func connectorsPlace(_ folders: [DaemonAPI.FolderSummary], model: AppModel) -> FolderKey? {
         (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
     }
 
@@ -718,6 +747,8 @@ private struct SectionListEmpty: View {
         Text(words)
             .appText(.fine)
             .foregroundStyle(Paper.secondary)
+            // A sidebar list's rows are one line; this one wraps, never cut (#9333).
+            .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             .listRowSeparator(.hidden)
     }
@@ -760,8 +791,10 @@ struct SectionPageDetail: View {
             case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
-            case .allMachines: MachinesListPage()
-            case .spending, .tokens, .time: CostView()
+            case .allMachines: MachinesListPage { window?.pick = .machine($0) }
+            case .spending, .tokens, .time:
+                // A project's window shows only its project (#8772); Welcome the app-wide Cost.
+                if let window { ProjectCostView(window: window) } else { CostView() }
             case .velocity:
                 if let project = reportProject { ProjectVelocityPage(project: project) } else { VelocityView() }
             case .cycletime:
@@ -872,13 +905,24 @@ struct SectionSearchFinds {
 
     // MARK: Sessions
 
-    /// Each folder's fold, as the search leaves it.
-    private var folds: [SidebarFolderFold] {
-        folders.map { summary in
+    /// Each folder's fold, as the search leaves it: made once, on first ask (#9327), and
+    /// handed to the Sessions list, which would make them again.
+    var folds: [SidebarFolderFold] {
+        if let made = made.folds { return made }
+        let folds = folders.map { summary in
             SidebarFolderFold(summary.key, label: SidebarOrder.label(summary) { model.hosts.label($0) },
                               in: model.work, query: words, isOpen: true)
         }
+        made.folds = folds
+        return folds
     }
+
+    /// What a value of these finds made once: a view makes it again on every draw.
+    final class Made {
+        var folds: [SidebarFolderFold]?
+    }
+
+    let made = Made()
 
     /// How many sessions match, live and archived, each once.
     var sessions: Int {

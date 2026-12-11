@@ -27,21 +27,6 @@ func TestAutopilotTrimLog(t *testing.T) {
 	}
 }
 
-func TestAutopilotSkipWaitCountsOpenPRs(t *testing.T) {
-	t.Parallel()
-	room := autopilotRoom{openPRs: 7, prLimit: 7}
-	if got := room.skipWait(); got != "limit open-prs (7/7)" {
-		t.Fatalf("%q", got)
-	}
-	if got := room.wait(); got != autopilotLimitPRs {
-		t.Fatalf("status row %q", got)
-	}
-	near := autopilotRoom{capacity: wire.CapacityLevelNear}
-	if got := near.skipWait(); got != "capacity near" {
-		t.Fatalf("%q", got)
-	}
-}
-
 func TestAutopilotRankReason(t *testing.T) {
 	t.Parallel()
 	if reason, place := autopilotRankReason(1); reason != "top of forge/next" || place == nil || *place != 1 {

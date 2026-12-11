@@ -45,6 +45,10 @@ final class WindowRequests {
     /// its Prompts list.
     var wantsPrompts = false
 
+    /// Set by the Connectors section's + (#9329), taken (and cleared) by the project's
+    /// connectors page, which opens Add Connector…'s catalogue.
+    var wantsAddConnector = false
+
     /// New Meeting's sheet is up (#7585), with the flag `meeting-mode` on.
     var newMeeting = false
 
@@ -163,6 +167,15 @@ struct AgentsCommands: Commands {
         return model.liveFolders.first { $0.key == folderWindow.key }
     }
 
+    private func addMachine() {
+        if let folderWindow {
+            folderWindow.requests.folderSheet = .addMachine
+        } else {
+            model.bringMainWindowForward(opening: openWindow)
+            requests.folderSheet = .addMachine
+        }
+    }
+
     var body: some Commands {
         // The standard Show/Hide Sidebar (⌃⌘S) for the folders column.
         SidebarCommands()
@@ -171,8 +184,8 @@ struct AgentsCommands: Commands {
         // Command line section installs it, as VS Code and Docker put theirs in the app menu.
         CommandGroup(after: .appSettings) {
             Button(DragonCommand.menuItem) { model.settingsPaneAsked = .machines; openSettings() }
-            // Add Machine… (#8734): Settings ▸ Machines, the same in every window.
-            Button(ProjectMenus.addMachine) { model.settingsPaneAsked = .yourMachines; openSettings() }
+            // Add Machine… also works when there is no project window.
+            Button(ProjectMenus.addMachine) { addMachine() }
         }
 
         CommandGroup(replacing: .newItem) {
@@ -789,7 +802,7 @@ struct AgentsCommands: Commands {
             when: keyTerminal.isOpen || keyFolder?.exists == true) { keyTerminal.toggle() }
         add(ProjectMenus.newProject, keywords: ["folder", "start"]) { newProject() }
         add(OpenProjectList.Words.menuItem, MenuKeys.openProject) { openWindow(id: OpenProjectScene.id) }
-        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { model.settingsPaneAsked = .yourMachines; openSettings() }
+        add(ProjectMenus.addMachine, keywords: ["server", "host"]) { addMachine() }
         add("Add folder…", MenuKeys.addFolder) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
         add(FirstBuild.newAppItem, keywords: ["Let's build your idea", "first build"],

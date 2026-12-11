@@ -5695,10 +5695,13 @@ type DeployTargets struct {
 	At Date `json:"at"`
 }
 
-// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with none, every target, as before.
+// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with folder (#9434), only those of that folder's repo; with neither, every target, as before.
 type DeployTargetsRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
+
+	// A folder on this machine (#9434): a folder in no project names its window's scope by its path. Only the targets of the components of its repo.
+	Folder *string `json:"folder,omitzero"`
 }
 
 // The set of artifacts that go out together (#5262); one artifact is the simple case. name is set for a Release (v0.18.0), a Kargo alias, an Octopus release; system and id are set when the version is a thing of its own there (Kargo's Freight, Octopus's Release). ref is a Release's ref when it has a name, else its one artifact's.
@@ -12751,12 +12754,15 @@ type MessagesError struct {
 	Message string `json:"message"`
 }
 
-// messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or of every folder's when folder is absent.
+// messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of project's folders' (#8766), or of every folder's when all is true. With none of the three the call is refused (#9434): a missing scope never marks the whole machine read.
 type MessagesMarkAllReadRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
 
 	Folder *string `json:"folder,omitzero"`
+
+	// Every folder's connectors (#9434): asked for by name, as a page with no project does.
+	All *bool `json:"all,omitzero"`
 }
 
 // One connector that messages/markAllRead marked read (#5137): its name in mcp.json, a folder that reaches it, and how many messages it marked.
@@ -15429,6 +15435,85 @@ type ProjectTools struct {
 
 	// The boards in the project's Tasks slot (#3282), in their order. Absent with none.
 	Boards []ProjectBoard `json:"boards,omitzero"`
+}
+
+// usage/project's answer (#8772): what one project's folders on this machine used, for the Cost report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing of another project is in it.
+type ProjectUsage struct {
+	Range ReportRange `json:"range"`
+
+	// Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period with nothing used is absent.
+	Periods []ProjectUsagePeriod `json:"periods"`
+
+	// The range's spend by folder name.
+	ByFolder []SpendTotal `json:"byFolder"`
+
+	ByRuntime []SpendTotal `json:"byRuntime"`
+
+	ByFeature []SpendTotal `json:"byFeature"`
+
+	ByEpic []SpendTotal `json:"byEpic"`
+
+	// Since this machine's local midnight, whatever the range and the filters but the project.
+	Today ProjectUsagePeriod `json:"today"`
+
+	// Every kept day's spend by currency, whatever the range.
+	AllTime map[string]float64 `json:"allTime"`
+
+	// The oldest kept UTC day with any use (yyyy-MM-dd); absent with none.
+	Since *string `json:"since,omitzero"`
+
+	// The folder names counted, for the Folder filter.
+	Folders []string `json:"folders"`
+
+	// The runtimes in the range, for the Runtime filter.
+	Runtimes []string `json:"runtimes"`
+
+	Csv *string `json:"csv,omitzero"`
+}
+
+// One UTC hour or day of a project's use on one machine (#8772).
+type ProjectUsagePeriod struct {
+	// The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today.
+	At string `json:"at"`
+
+	// By currency, never added across.
+	Cost map[string]float64 `json:"cost"`
+
+	InputTokens int64 `json:"inputTokens"`
+
+	OutputTokens int64 `json:"outputTokens"`
+
+	ThoughtTokens int64 `json:"thoughtTokens"`
+
+	CachedReadTokens int64 `json:"cachedReadTokens"`
+
+	CachedWriteTokens int64 `json:"cachedWriteTokens"`
+
+	Turns int64 `json:"turns"`
+
+	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The agents' time: their own, their tools' and waiting on others.
+	WorkingSeconds float64 `json:"workingSeconds"`
+}
+
+// usage/project (#8772, #8952): the window's project, and what its Cost report filters by.
+type ProjectUsageRequest struct {
+	// The project's id. This machine counts its folders that are in it.
+	Project string `json:"project"`
+
+	// Folder names the client counts in the project as well: a window of a folder in no project names its folder here.
+	Folders []string `json:"folders,omitzero"`
+
+	Range ReportRange `json:"range"`
+
+	// Only this folder name; absent for every folder of the project.
+	Folder *string `json:"folder,omitzero"`
+
+	// Only this runtime; absent for every runtime.
+	Runtime *string `json:"runtime,omitzero"`
+
+	ExportCSV *bool `json:"exportCSV,omitzero"`
 }
 
 // control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder joined one.
@@ -21073,9 +21158,12 @@ type WarmPool struct {
 	Claims *WarmPoolClaims `json:"claims,omitzero"`
 }
 
-// pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine.
+// pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine with the selected pool’s projects.
 type WarmPoolClaim struct {
 	Provider string `json:"provider"`
+
+	// The pool whose saved projects the person saw.
+	Pool *string `json:"pool,omitzero"`
 
 	Size *string `json:"size,omitzero"`
 

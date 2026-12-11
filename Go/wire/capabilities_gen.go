@@ -290,6 +290,7 @@ const CapStoresClientSizes1 = "stores.client-sizes/1"
 const CapStoresSizes1 = "stores.sizes/1"
 const CapSurface1 = "surface/1"
 const CapTime1 = "time/1"
+const CapUsageProject1 = "usage-project/1"
 const CapUsageSpend1 = "usage-spend/1"
 const CapUsage1 = "usage/1"
 const CapUser1 = "user/1"
@@ -741,6 +742,7 @@ var HostCapabilities = pairs([][2]string{
 	{"surface/identify", "surface/1"},
 	{"time/history", "time/1"},
 	{"usage/history", "usage/1"},
+	{"usage/project", "usage-project/1"},
 	{"usage/spend", "usage-spend/1"},
 	{"velocity/history", "velocity/1"},
 	{"views/call", "views/1"},

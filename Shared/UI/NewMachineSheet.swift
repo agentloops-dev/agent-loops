@@ -12,18 +12,16 @@ struct NewMachineDraft: Equatable, Sendable {
     var provider: ProviderID
     var name: String
     var values: [String: JSONValue]
-    /// Clone these folders (#1122): git URLs. Only Settings' Add a Machine… asks for them.
-    var clones: [String] = []
     /// Stop when idle, in minutes (0 is never), for a sheet that asks (#5358); nil when it does not.
     var stopWhenIdleMinutes: Int?
     /// The project IDs the machine pulls after Your set-up.
     var projects: [String] = []
     /// Start from a warm pool (#5366): claim a ready machine of this provider and size.
     var fromPool = false
+    var poolID: String?
 }
 
-/// What the Mac's New Machine asks besides the provider's size (#5358): a sleep time and
-/// the projects to pull. The Remote's sheet has none of it and draws the provider's form.
+/// The projects to pull, and the Mac's warm pools and set-up scripts.
 struct NewMachineChoices {
     var loadProjects: @MainActor () async -> Result<MachineProjectList, NewMachineRefusal>
     /// The person's warm pools (#5366), for Start from; none on a control plane before pools.
@@ -72,12 +70,11 @@ struct NewMachineSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// The providers New Machine can use: a picker when there are two or more.
     let providers: [DaemonAPI.ProviderSummary]
-    /// Clone these folders: Settings' Add a Machine… has it; the sidebar's New Machine does
-    /// not (you add a folder later, the wireframe).
-    var showsClones = false
     /// The Mac's three choices (#5358): when set, the form shows only Size, Stop when idle and
     /// Projects to pull; name and every other field come from the provider's defaults.
-    var choices: NewMachineChoices?
+    let choices: NewMachineChoices
+    var showsMachineOptions = true
+    private let defaultProject: String?
     /// The provider's form, with the values to start with; nil for the default provider.
     let load: @MainActor (ProviderID?) async -> Result<DaemonAPI.ProviderOptions, Refusal>
     /// Makes it: nil when the sheet may close, or the provider's reason, shown in the sheet.
@@ -88,7 +85,6 @@ struct NewMachineSheet: View {
     @State private var loading = true
     @State private var name = ""
     @State private var values: [String: JSONValue] = [:]
-    @State private var clones = ""
     @State private var idleMinutes = WorkspaceLink.defaultIdleMinutes
     @State private var selectedProjects: Set<String> = []
     @State private var projectList: Result<MachineProjectList, NewMachineRefusal>?
@@ -109,11 +105,13 @@ struct NewMachineSheet: View {
     private let again: NewMachineDraft?
 
     init(providers: [DaemonAPI.ProviderSummary], provider: ProviderID? = nil, again: NewMachineDraft? = nil,
-         problem: String? = nil, showsClones: Bool = false, choices: NewMachineChoices? = nil,
+         problem: String? = nil, choices: NewMachineChoices, defaultProject: String? = nil,
+         showsMachineOptions: Bool = true,
          load: @escaping @MainActor (ProviderID?) async -> Result<DaemonAPI.ProviderOptions, Refusal>,
          make: @escaping @MainActor (NewMachineDraft) async -> String?) {
         self.providers = providers
-        self.showsClones = showsClones
+        self.defaultProject = defaultProject
+        self.showsMachineOptions = showsMachineOptions
         self.choices = choices
         self.load = load
         self.make = make
@@ -174,7 +172,7 @@ struct NewMachineSheet: View {
         .task { await reload(keeping: again) }
         // Read when the section first shows, which may be after the sheet opened (the flag
         // reaches the window), and again for another provider, which may have another sender.
-        .task(id: "\(provider?.rawValue ?? "")·\(choices?.scripts(provider) != nil)") {
+        .task(id: "\(provider?.rawValue ?? "")·\(choices.scripts(provider) != nil)") {
             scripts = nil
             scriptsProblem = nil
             await readScripts()
@@ -184,7 +182,7 @@ struct NewMachineSheet: View {
             makeAfterReview = false
             makeNow()
         }) { review in
-            if let setup = choices?.scripts(provider) {
+            if let setup = choices.scripts(provider) {
                 SetupScriptReviewSheet(scripts: review.scripts, sender: setup.sender, action: "Approve and Make",
                                        approve: setup.approve) {
                     makeAfterReview = true
@@ -193,22 +191,18 @@ struct NewMachineSheet: View {
                 .paperSheet()
             }
         }
-        .task(id: provider) {
-            guard let choices else { return }
+        .task {
             readingProjects = true
             let result = await choices.loadProjects()
             guard !Task.isCancelled else { return }
             readingProjects = false
-            if case .success(let list) = result {
-                let available = Set(list.projects.compactMap { project in
-                    project.repository.flatMap { GitRemote($0.url) }.map { _ in project.id }
-                })
-                selectedProjects.formIntersection(available)
-            }
             projectList = result
+            if again == nil, let defaultProject, eligibleProjects.contains(defaultProject) {
+                selectedProjects.insert(defaultProject)
+            }
         }
         .task {
-            guard let choices, again == nil || again?.fromPool == true else { return }
+            guard showsMachineOptions, again == nil || again?.fromPool == true else { return }
             pools = await choices.pools()
         }
     }
@@ -226,7 +220,7 @@ struct NewMachineSheet: View {
                 }
                 .disabled(working)
             }
-            if choices == nil {
+            if !showsMachineOptions {
                 labeled("Name") {
                     TextField("Name", text: $name, prompt: Text("machine-1"))
                         .autocorrectionDisabled()
@@ -235,37 +229,32 @@ struct NewMachineSheet: View {
                         #endif
                 }
             }
-            if choices != nil, !loading, let pool = matchingPool {
+            if showsMachineOptions, !loading, let pool = matchingPool {
                 startFrom(pool)
             }
             if loading {
                 ProgressView().controlSize(.small)
             } else {
                 ForEach(shownFields) { field in fieldView(field) }
-                if choices != nil, pools.contains(where: { $0.provider == provider }) {
+                if showsMachineOptions, pools.contains(where: { $0.provider == provider }) {
                     Text("A pool has one size: choosing another size starts a new machine.")
                         .appText(.fine).foregroundStyle(.secondary)
                 }
             }
-            if choices != nil {
+            if showsMachineOptions {
                 Picker("Stop when idle", selection: $idleMinutes) {
                     ForEach(MachineProviderWords.idleChoices, id: \.minutes) { Text($0.label).tag($0.minutes) }
                 }
-                MachineProjectsSection(
-                    list: projectList, selection: $selectedProjects, reading: readingProjects,
-                    pool: claimsFromPool ? matchingPool : nil,
-                    restoredSelection: Set(again?.projects ?? []),
-                    note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
-                    allowsSearch: true
-                )
             }
-            if let setup = choices?.scripts(provider) {
+            MachineProjectsSection(
+                list: projectList, selection: $selectedProjects, reading: readingProjects,
+                pool: claimsFromPool ? matchingPool : nil,
+                restoredSelection: Set(again?.projects ?? []),
+                note: "The machine pulls the selected projects after Your set-up. Git uses the settings from setup.sh.",
+                allowsSearch: true
+            )
+            if let setup = choices.scripts(provider) {
                 scriptsSection(setup)
-            }
-            if showsClones {
-                TextField("Clone these folders", text: $clones,
-                          prompt: Text("https://github.com/you/folder.git"), axis: .vertical)
-                    .lineLimit(1...5)
             }
             #if os(iOS)
             // The notes under the form, as a footer, where iOS puts a form's words.
@@ -279,7 +268,9 @@ struct NewMachineSheet: View {
     /// The pool Start from offers (#5366, board 1): one of this provider and size, with a
     /// ready machine if any has one. Nil when there is none, and Start from is not drawn.
     private var matchingPool: DaemonAPI.WarmPool? {
-        WarmPoolWords.matching(pools, provider: provider, size: chosenSize).first
+        let matches = WarmPoolWords.matching(pools, provider: provider, size: chosenSize)
+        if let previous = again?.poolID, let pool = matches.first(where: { $0.id == previous }) { return pool }
+        return matches.first
     }
 
     /// The size the form has chosen, as a pool names it.
@@ -315,9 +306,7 @@ struct NewMachineSheet: View {
     @ViewBuilder
     private var notes: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(showsClones
-                 ? "It joins as a machine by itself once it has started, and is linked to it. Then it clones the folders you list, one a line. A private repository needs git access on that machine."
-                 : "It joins as a machine by itself once it has started. The provider charges for it from when it is made.")
+            Text("It joins as a machine by itself once it has started. The provider charges for it from when it is made.")
                 .appText(.supporting).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             #if os(iOS)
             if !cost.isEmpty {
@@ -339,7 +328,7 @@ struct NewMachineSheet: View {
 
     /// The form's fields: all of the provider's, or with the Mac's choices only its size.
     private var shownFields: [Field] {
-        guard choices != nil else { return schema }
+        guard showsMachineOptions else { return schema }
         let size = schema.first { $0.id.lowercased() == "size" || $0.title.lowercased() == "size" }
             ?? schema.first { $0.kind == "enum" }
         return size.map { [$0] } ?? []
@@ -391,12 +380,24 @@ struct NewMachineSheet: View {
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var ready: Bool {
         !loading && !working && provider != nil && AddMachine.validName(trimmedName) && rootProblem == nil
-            && (choices == nil || (projectList != nil && !readingProjects))
+            && !readingProjects && !eligibleProjects.isDisjoint(with: projectsToPull)
+    }
+
+    private var eligibleProjects: Set<String> {
+        guard case .success(let list) = projectList else { return [] }
+        return Set(list.projects.compactMap { project in
+            project.repository.flatMap { GitRemote($0.url) }.map { _ in project.id }
+        })
+    }
+
+    private var projectsToPull: Set<String> {
+        if claimsFromPool { return Set(matchingPool?.projects ?? []) }
+        return selectedProjects
     }
 
     /// A root.sh that is there and can't be used (over its limit, unreadable): a make would stop.
     private var rootProblem: String? {
-        guard choices?.scripts(provider)?.canSign == true else { return nil }
+        guard choices.scripts(provider)?.canSign == true else { return nil }
         return scripts?.first { $0.name == "root" && $0.present }?.problem
     }
 
@@ -432,7 +433,7 @@ struct NewMachineSheet: View {
 
     /// Reads the scripts live: an approval must show the text that is there now.
     private func readScripts() async {
-        guard let setup = choices?.scripts(provider) else {
+        guard let setup = choices.scripts(provider) else {
             scripts = nil
             return
         }
@@ -471,7 +472,6 @@ struct NewMachineSheet: View {
             if let kept {
                 name = kept.name
                 values = kept.values
-                clones = kept.clones.joined(separator: "\n")
                 idleMinutes = kept.stopWhenIdleMinutes ?? idleMinutes
             } else {
                 // A name typed already stays when the provider changes.
@@ -486,7 +486,7 @@ struct NewMachineSheet: View {
     /// Make: first the scripts, read again; one that is new or changed since it was approved for
     /// new machines is reviewed before the make (#7157). Nothing changed shows nothing.
     private func press() {
-        guard let setup = choices?.scripts(provider), setup.canSign else { return makeNow() }
+        guard let setup = choices.scripts(provider), setup.canSign else { return makeNow() }
         // One make at a time: a second Return or click while it works does nothing (#9143).
         guard work.begin() else { return }
         Task {
@@ -499,15 +499,12 @@ struct NewMachineSheet: View {
     }
 
     private func makeNow() {
-        guard let provider, work.begin() else { return }
+        guard ready, let provider, work.begin() else { return }
         problem = nil
-        let urls = clones.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        var draft = NewMachineDraft(provider: provider, name: trimmedName, values: chosen, clones: urls)
-        if choices != nil {
-            draft.stopWhenIdleMinutes = idleMinutes
-            draft.projects = claimsFromPool ? [] : selectedProjects.sorted()
-            draft.fromPool = claimsFromPool
-        }
+        let draft = NewMachineDraft(provider: provider, name: trimmedName, values: chosen,
+                                    stopWhenIdleMinutes: showsMachineOptions ? idleMinutes : nil,
+                                    projects: claimsFromPool ? [] : selectedProjects.intersection(eligibleProjects).sorted(),
+                                    fromPool: claimsFromPool, poolID: claimsFromPool ? matchingPool?.id : nil)
         Task {
             let refused = await make(draft)
             work.end()

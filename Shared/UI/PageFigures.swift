@@ -48,13 +48,30 @@ struct StatTile: View {
     }
 }
 
-/// Stat tiles in one line, or 2 across under 860 pt (`StatTileWords.narrowWidth`). Each
-/// tile in a line has the same width and the line's height.
-struct StatTileGrid: Layout {
+/// Stat tiles in one line, or 2 across in a window under 860 pt (#8775). A window that says
+/// whether it is narrow (`windowIsNarrow`) decides it; else the grid's own width does
+/// (`StatTileWords.narrowWidth`). Each tile in a line has the same width and the line's height.
+struct StatTileGrid<Content: View>: View {
     var spacing: CGFloat = Paper.Space.s
+    @ViewBuilder let content: Content
+    @Environment(\.windowIsNarrow) private var windowIsNarrow
+
+    var body: some View {
+        StatTileLayout(spacing: spacing, narrow: windowIsNarrow) { content }
+    }
+}
+
+/// The grid's layout: `narrow` true is 2 across, false is one line, nil goes by its width.
+struct StatTileLayout: Layout {
+    var spacing: CGFloat = Paper.Space.s
+    var narrow: Bool?
 
     private func columns(_ count: Int, _ width: CGFloat) -> Int {
-        StatTileWords.columns(count: count, width: Double(width))
+        switch narrow {
+        case true?: StatTileWords.columns(count: count, width: 0)
+        case false?: max(count, 1)
+        case nil: StatTileWords.columns(count: count, width: Double(width))
+        }
     }
 
     private func cellWidth(_ columns: Int, _ width: CGFloat) -> CGFloat {
@@ -142,33 +159,18 @@ struct BarChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
-            HStack(spacing: Paper.Space.s) {
-                Text(series.title).appText(.label).foregroundStyle(Paper.ink)
-                Spacer(minLength: 0)
-                PaperIconButton(showsTable ? "Show as Chart" : "Show as Table",
-                                icon: showsTable ? "chart.bar" : "list.bullet.rectangle",
-                                shortcut: isFocused ? Self.tableShortcut : nil, isOn: showsTable) {
-                    showsTable.toggle()
-                }
-                .controlSize(.small)
-            }
+            ChartHead(title: series.title, showsTable: $showsTable, isFocused: isFocused)
             if showsTable {
                 table
             } else {
                 chart
             }
         }
-        .focusable()
-        .focusEffectDisabled()
-        .focused($isFocused)
-        .onKeyPress(.leftArrow) { move(-1) }
-        .onKeyPress(.rightArrow) { move(1) }
-    }
-
-    private func move(_ offset: Int) -> KeyPress.Result {
-        guard !showsTable, !series.bars.isEmpty else { return .ignored }
-        picked = series.step(from: picked, by: offset)
-        return .handled
+        .chartKeys(focused: $isFocused) { offset in
+            guard !showsTable, !series.bars.isEmpty else { return false }
+            picked = series.step(from: picked, by: offset)
+            return true
+        }
     }
 
     private var chart: some View {
@@ -287,6 +289,192 @@ struct BarChart: View {
     }
 }
 
+/// A chart's head: its title, and Show as Table (⌥⌘T while the chart has focus).
+private struct ChartHead: View {
+    let title: String
+    @Binding var showsTable: Bool
+    let isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: Paper.Space.s) {
+            Text(title).appText(.label).foregroundStyle(Paper.ink)
+            Spacer(minLength: 0)
+            PaperIconButton(showsTable ? "Show as Chart" : "Show as Table",
+                            icon: showsTable ? "chart.bar" : "list.bullet.rectangle",
+                            shortcut: isFocused ? BarChart.tableShortcut : nil, isOn: showsTable) {
+                showsTable.toggle()
+            }
+            .controlSize(.small)
+        }
+    }
+}
+
+private extension View {
+    /// A chart takes the keyboard: ← and → move between bars while `move` says they can.
+    func chartKeys(focused: FocusState<Bool>.Binding, move: @escaping (Int) -> Bool) -> some View {
+        focusable()
+            .focusEffectDisabled()
+            .focused(focused)
+            .onKeyPress(.leftArrow) { move(-1) ? .handled : .ignored }
+            .onKeyPress(.rightArrow) { move(1) ? .handled : .ignored }
+    }
+}
+
+/// The bar under the pointer, by its x value.
+private struct ChartHover: View {
+    let proxy: ChartProxy
+    @Binding var hovered: String?
+
+    var body: some View {
+        GeometryReader { geometry in
+            Rectangle().fill(.clear).contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        guard let plot = proxy.plotFrame else { return }
+                        hovered = proxy.value(atX: point.x - geometry[plot].origin.x, as: String.self)
+                    case .ended:
+                        hovered = nil
+                    }
+                }
+        }
+    }
+}
+
+/// The stacked bar chart (#8772, the Tokens chart of #8588): up to 3 parts in `chart.1`–
+/// `chart.3`, stacked with a 2 pt gap and `radius.bar`, a legend above, a tip on hover, ← →
+/// between bars, and Show as Table (⌥⌘T while it has focus; `chart.3` is under 3:1 on light
+/// paper, so the legend and the table carry it). VoiceOver reads one element with a summary.
+struct StackedBarChart: View {
+    let series: StackedBarSeries
+    var height: CGFloat = 180
+
+    @State private var showsTable: Bool
+    @State private var hovered: String?
+    @State private var picked: String?
+    @FocusState private var isFocused: Bool
+
+    init(_ series: StackedBarSeries, height: CGFloat = 180, showsTable: Bool = false, picked: String? = nil) {
+        self.series = series
+        self.height = height
+        _showsTable = State(initialValue: showsTable)
+        _picked = State(initialValue: picked)
+    }
+
+    static let colours = [Paper.chart1, Paper.chart2, Paper.chart3]
+
+    private var tipped: String? { hovered ?? picked }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            ChartHead(title: series.title, showsTable: $showsTable, isFocused: isFocused)
+            legend
+            if showsTable {
+                table
+            } else {
+                chart
+            }
+        }
+        .chartKeys(focused: $isFocused) { offset in
+            guard !showsTable, !series.bars.isEmpty else { return false }
+            picked = series.step(from: picked, by: offset)
+            return true
+        }
+    }
+
+    private var legend: some View {
+        HStack(spacing: Paper.Space.m) {
+            ForEach(Array(series.parts.enumerated()), id: \.offset) { index, part in
+                HStack(spacing: Paper.Space.xs) {
+                    RoundedRectangle(cornerRadius: Paper.Radius.bar).fill(Self.colours[index]).frame(width: 10, height: 10)
+                    Text(part).appText(.fine).foregroundStyle(Paper.secondary)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var chart: some View {
+        Chart {
+            ForEach(series.bars) { bar in
+                ForEach(Array(bar.values.prefix(Self.colours.count).enumerated()), id: \.offset) { index, value in
+                    BarMark(x: .value(series.barName, bar.id), y: .value(series.parts[index], value), width: .inset(1),
+                            stacking: .standard)
+                        .cornerRadius(Paper.Radius.bar)
+                        .foregroundStyle(Self.colours[index])
+                        .opacity(tipped == nil || tipped == bar.id ? 1 : 0.55)
+                        .accessibilityLabel(bar.id)
+                        .accessibilityValue("\(series.parts[index]) \(bar.valueTexts[index])")
+                }
+            }
+            if let tipped, let bar = series.bars.first(where: { $0.id == tipped }) {
+                RuleMark(x: .value(series.barName, bar.id))
+                    .foregroundStyle(.clear)
+                    .accessibilityHidden(true)
+                    .annotation(position: .top, spacing: Paper.Space.xs,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        tip(bar)
+                    }
+            }
+        }
+        .chartLegend(.hidden)
+        .chartYAxis {
+            AxisMarks(position: .leading) { value in
+                AxisGridLine().foregroundStyle(Paper.rule)
+                AxisValueLabel {
+                    if let number = value.as(Double.self) { Text(series.format(number)) }
+                }
+                .foregroundStyle(Paper.tertiary)
+            }
+        }
+        .chartXAxis {
+            AxisMarks { _ in AxisValueLabel().foregroundStyle(Paper.tertiary) }
+        }
+        .chartOverlay { ChartHover(proxy: $0, hovered: $hovered) }
+        .frame(height: height)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(series.summary())
+    }
+
+    private func tip(_ bar: StackedBarSeries.Bar) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(bar.id).appText(.fine).foregroundStyle(Paper.secondary)
+            Text(series.format(bar.total)).appText(.supporting).fontWeight(.semibold).monospacedDigit().foregroundStyle(Paper.ink)
+            Text(series.partsWords(bar)).appText(.fine).monospacedDigit().foregroundStyle(Paper.secondary)
+        }
+        .padding(.horizontal, Paper.Space.s)
+        .padding(.vertical, Paper.Space.xs)
+        .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Paper.Radius.control).strokeBorder(Paper.rule))
+    }
+
+    /// Show as Table: a column per part and the total.
+    private var table: some View {
+        Grid(alignment: .leading, horizontalSpacing: Paper.Space.l, verticalSpacing: Paper.Space.xs) {
+            GridRow {
+                Text(series.barName)
+                ForEach(series.parts, id: \.self) { Text($0).gridColumnAlignment(.trailing) }
+                Text("Total").gridColumnAlignment(.trailing)
+            }
+            .appText(.fine)
+            .fontWeight(.semibold)
+            .foregroundStyle(Paper.secondary)
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(series.bars) { bar in
+                GridRow {
+                    Text(bar.id)
+                    ForEach(Array(bar.valueTexts.enumerated()), id: \.offset) { Text($0.element).monospacedDigit() }
+                    Text(series.format(bar.total)).monospacedDigit()
+                }
+                .appText(.supporting)
+                .foregroundStyle(Paper.ink)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
+    }
+}
+
 /// An allowance meter: it fills with what is used, and the words say what is left. The
 /// accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words.
 struct AllowanceMeter: View {
@@ -298,14 +486,31 @@ struct AllowanceMeter: View {
         self.width = width
     }
 
+    /// In a wide window (#8775) the name is beside its meter; under 860 pt, or in a window that
+    /// does not say, it is above.
+    @Environment(\.windowIsNarrow) private var windowIsNarrow
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Paper.Space.xs) {
-            Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
-            MeterTrack(words: words, width: width)
+        Group {
+            if windowIsNarrow == false {
+                HStack(alignment: .center, spacing: Paper.Space.m) {
+                    name.frame(maxWidth: .infinity, alignment: .leading)
+                    MeterTrack(words: words, width: width)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                    name
+                    MeterTrack(words: words, width: width)
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words.title)
         .accessibilityValue(words.spoken)
+    }
+
+    private var name: some View {
+        Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
     }
 }
 

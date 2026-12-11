@@ -85,3 +85,14 @@ test("New goal or New lane starts in the project's folder on the first machine t
   assert.match(lane, /order: forge-next/);
   assert.match(lane, /## Rationale/);
 });
+
+test("the Mac's lane link opens the lane in the Mac window's project (#7949)", async () => {
+  const { askedProject } = await load("src/views/WorkPlanningPage.tsx");
+  const { parseRoute } = await load("src/route.ts");
+  const r = parseRoute("#/work/lanes/github%3Alane%3Aexample%2Fshop%23checkout?project=folder%3Amac%7C%2Ftmp%2Fshop");
+  assert.equal(r.item, "github:lane:example/shop#checkout");
+  assert.equal(askedProject(r, "lanes"), "folder:mac|/tmp/shop");
+  assert.equal(askedProject(r, "goals"), undefined);
+  assert.equal(askedProject(parseRoute("#/work/lanes/x"), "lanes"), undefined);
+  assert.deepEqual(parseRoute("#/work/issue/github%3Aexample%2Fshop%2312"), { nav: "work", section: "issue", item: "github:example/shop#12" });
+});

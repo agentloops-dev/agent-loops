@@ -4,8 +4,9 @@ import SwiftUI
 
 /// Welcome to Dragon Rider, the no-project window (#8733, epic #8728; the #8589 wireframe), the
 /// main window's content: recent projects on the left; on the right
-/// the app, Open Project… / New Project… / Clone from Git URL…, and only the machine and
-/// account cards. No sessions: a project's are in its own window. It has
+/// the app, Open Project… / New Project… / Clone from Git URL…, and Needs you: how many need
+/// you in each project, as links to its window (a project's sessions are in its own window),
+/// then the machine and account cards (#9328). It has
 /// the rail (#9092): Projects, Machines and Status for the whole app. It is 860 × 560,
 /// fixed, and closes itself when a project window opens. The control plane's banner, when it
 /// cannot be reached, is the main window's, above it: the last list stays under it.
@@ -27,6 +28,7 @@ struct WelcomeView: View {
     @SceneStorage("welcome.section") private var storedSection = ""
     /// The page a Machines or Status row opened beside the list; nil shows the app and the cards.
     @State private var pick: SidebarItem?
+    @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
 
     private var allRows: [WelcomeWindow.Row] {
         WelcomeWindow.rows(model.allProjectGroups, recents: model.recentProjects.entries,
@@ -71,7 +73,7 @@ struct WelcomeView: View {
             if WelcomeWindow.closes(projectWindowsBefore: before, after: after) { dismiss() }
         }
         // File ▸ Add Folder…, Clone Folder from Git URL… and Add a Machine… while it is in front.
-        .onChange(of: requests.folderSheet) { _, sheet in
+        .onChange(of: requests.folderSheet, initial: true) { _, sheet in
             guard let sheet else { return }
             requests.folderSheet = nil
             switch sheet {
@@ -89,7 +91,7 @@ struct WelcomeView: View {
         .sheet(isPresented: $isChoosingServerFolder) { RemoteFolderSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
             if let control = addingMachine {
-                AddMachineSheet(control: control)
+                AddMachineSheet(control: control, start: .newMachine)
                     .task { await control.start() }
                     .onDisappear { control.stop() }
                     .paperSheet()
@@ -114,7 +116,8 @@ struct WelcomeView: View {
         .onAppear { rail.section = WelcomeRail.section(stored: storedSection) }
         .onChange(of: rail.section) { _, section in
             storedSection = section.rawValue
-            pick = nil
+            pick = rail.pickAsked
+            rail.pickAsked = nil
         }
         // A section's key (⌘1–⌘3).
         .onChange(of: rail.sectionAsked) { _, asked in
@@ -129,6 +132,7 @@ struct WelcomeView: View {
     private func page(_ pick: SidebarItem) -> some View {
         switch pick {
         case .machine(let host): MachineDestination(host: host)
+        case .allMachines: MachinesListPage { self.pick = .machine($0) }
         // Your own workflow, from Status (#9218).
         case .workflow(let id, _): WorkflowPage(workflowID: id).paperGround()
         default: SectionPageDetail(pick: pick)
@@ -265,10 +269,14 @@ struct WelcomeView: View {
             .accessibilityAction { perform() }
     }
 
-    /// Only the machine and account cards (#8585 option 1): never a session's, which is the
-    /// project's. With none, the group keeps its place.
+    /// What needs you across all projects (#9328), and so what the rail's badges count: how many
+    /// sessions need you in how many projects, each project a link that opens its window at
+    /// Needs you; a card for each machine that needs something; the machine and account cards.
+    /// With none, the group keeps its place.
     private var needsYou: some View {
-        let count = model.accountCards(showsOffer: { _ in true }).count
+        let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
+        let cards = model.accountCards(showsOffer: { _ in true }).count
+        let count = needs.sessions + needs.machines.count + cards
         return VStack(alignment: .leading, spacing: Paper.Space.xs) {
             PaperGroupHeader(WelcomeWindow.needsYou, kind: .needsYou, isExpanded: .constant(true),
                              count: count == 0 ? nil : count) {}
@@ -278,12 +286,56 @@ struct WelcomeView: View {
                     .foregroundStyle(Paper.secondary)
                     .padding(.horizontal, Paper.Space.s)
             } else {
-                List { AccountCards() }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .frame(maxHeight: .infinity)
+                List {
+                    if let line = WelcomeRail.needsYouLine(sessions: needs.sessions, projects: needs.projects.count) {
+                        Section {
+                            ForEach(needs.projects, id: \.key) { projectNeed($0) }
+                        } header: {
+                            Text(line).appText(.supporting).foregroundStyle(Paper.secondary)
+                        }
+                    }
+                    ForEach(needs.machines, id: \.self) { machineCard($0) }
+                    AccountCards()
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .frame(maxHeight: .infinity)
             }
         }
+    }
+
+    /// A project's link: its name and how many need you; a click opens its window at Needs you.
+    private func projectNeed(_ need: WelcomeRail.ProjectNeed) -> some View {
+        let open = { _ = model.showNeedsYou(inProjectWindow: need.key) }
+        return PaperRow(need.name, detail: WelcomeRail.projectNeedDetail(need.count), icon: "folder",
+                        tint: Paper.accent, time: nil)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
+            .help(WelcomeRail.projectNeedHelp(need.name))
+            .listRowInsets(EdgeInsets())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+    }
+
+    /// A machine's need as a card (#8584's words); its one button shows the machine's page,
+    /// which has the fix.
+    private func machineCard(_ host: MachineRef) -> some View {
+        let name = model.hosts.label(host)
+        let need = model.need(of: host)
+        let show = WelcomeRail.showMachine(name)
+        let open = {
+            rail.pickAsked = .machine(host)
+            withAnimation(Paper.Motion.standard) { rail.section = .machines }
+        }
+        return AskCard(icon: MachineNeedCard.of(need)?.icon ?? WelcomeRail.Section.machines.icon,
+                       title: need.map { MachineNeedWords.line($0, name: name, row: model.hosts.controlRows[host]) } ?? name,
+                       asker: name) {
+            EmptyView()
+        } buttons: {
+            Button(show, action: open).buttonStyle(.paperProminent)
+        }
+        .askVoiceOverActions([AskCardAction(show, action: open)])
+        .listRowSeparator(.hidden)
     }
 
     /// The control plane this Mac is in, and Settings….

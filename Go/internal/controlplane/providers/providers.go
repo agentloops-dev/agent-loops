@@ -132,7 +132,8 @@ type Hooks struct {
 	// none.
 	MadeFor func(host, provider, workspace string)
 	// KeepPulls keeps the project ids and clone addresses before the provider starts the machine.
-	KeepPulls func(host, person string, projects, clones []string) error
+	KeepPulls        func(host, person string, projects, clones []string) error
+	ValidateProjects func(person string, projects []string) error
 	// KeepJoin saves the wait's original deadline with the machine's set-up.
 	KeepJoin func(JoinWait)
 	// JoinWaits reads the waits that were active when the control plane stopped.
@@ -899,6 +900,11 @@ func (p *Providers) answer(method string, params json.RawMessage, caller Caller,
 		var request ProviderCreate
 		if err := requireParams(params, &request, "ProviderCreate"); err != nil {
 			return nil, err
+		}
+		if p.hooks.ValidateProjects != nil {
+			if err := p.hooks.ValidateProjects(caller.Person, request.Projects); err != nil {
+				return nil, invalid("%s", errorWords(err))
+			}
 		}
 		return p.create(request, who, &caller)
 	case MethodProvidersDeleteWorkspace:

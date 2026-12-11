@@ -146,10 +146,14 @@ public extension DaemonAPI {
         public var sort: String?
         /// A Refresh (#6642): the daemon reads the forges, not the answer it keeps for a minute.
         public var fresh: Bool?
+        /// The window's project (#8952, #9433): only the machine's folders in it; an earlier daemon reads every folder.
+        public var project: String?
 
         public init(folder: String? = nil, state: String? = nil, label: String? = nil, assignee: String? = nil,
                     query: String? = nil, cursor: String? = nil, limit: Int? = nil, feature: String? = nil,
-                    board: String? = nil, updatedSince: Date? = nil, sort: String? = nil, fresh: Bool? = nil) {
+                    board: String? = nil, updatedSince: Date? = nil, sort: String? = nil, fresh: Bool? = nil,
+                    project: String? = nil) {
+            self.project = project
             self.folder = folder
             self.state = state
             self.label = label

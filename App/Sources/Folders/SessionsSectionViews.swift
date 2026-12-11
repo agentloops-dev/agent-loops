@@ -31,6 +31,9 @@ struct RailSessionRows: View {
     var draft: DaemonAPI.FolderSummary?
     /// The window's folds: which leads show the sessions under them.
     let folds: SidebarFolds
+    /// The folds the window's search made for `query` (#9327): the list takes them, not
+    /// making each folder's again.
+    var made: [SidebarFolderFold] = []
     @State private var pinTargeted = false
     @State private var showsAllMatches = false
 
@@ -42,8 +45,8 @@ struct RailSessionRows: View {
     }
 
     private var list: SessionsRailList {
-        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query, folds] in
-            SessionsRailList(keys, labels: labels, in: model.work, query: query) { folds.isOpen(session: $0) }
+        let make: @MainActor () -> SessionsRailList = { [model, keys, labels, query, made, folds] in
+            SessionsRailList(keys, labels: labels, in: model.work, query: query, made: made) { folds.isOpen(session: $0) }
         }
         guard let pace, !pace.isLive else { return make() }
         return pace.value(PacedRailList(folders: keys, query: query), read: make)

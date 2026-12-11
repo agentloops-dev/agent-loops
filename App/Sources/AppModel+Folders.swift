@@ -154,9 +154,7 @@ extension AppModel {
     }
 
     private func letGoOfSearched(_ brought: Set<UUID>) {
-        work.forget(brought.filter { id in
-            !isBeingRead(id) && heldAgent(id)?.state == .archived && !isInOpenArchivedFold(id)
-        })
+        work.forget(archivedToLetGo(brought))
     }
 
     /// The next page from each host that has more, newest first as the host lists them; every
@@ -178,17 +176,24 @@ extension AppModel {
         SessionSearch.noteFound(page.agents, words: request.query, into: work)
     }
 
-    /// Whether an archived session is on show in its folder's open Archived fold.
-    /// Held, without making a cell: a search or a history page asking must not leave
-    /// one behind for every id it looked at (#285).
+    /// Held, by the model's index (#9327), without making a cell: a search or a history page
+    /// asking must not leave one behind for every id it looked at (#285). A page's 200 ids
+    /// once cost a scan of every held session each.
     func heldAgent(_ id: UUID) -> Agent? {
-        work.agents.first { $0.id == id }
+        work.held(id)
     }
 
-    func isInOpenArchivedFold(_ id: UUID) -> Bool {
-        guard let agent = heldAgent(id) else { return false }
-        // As the sidebar keeps them: in defaults, read here once per search ended.
-        return SidebarFolds().isOpen(FolderKey(host: agent.host, folder: agent.folderPath), .archivedSessions)
+    /// Of the archived sessions a search or a history page brought in, those to let go: not
+    /// being read, and not on show in their folder's open Archived fold. Each id is looked up
+    /// once, and the folds are read once for them all (#9327).
+    func archivedToLetGo(_ ids: Set<UUID>) -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        // As the sidebar keeps them: in defaults.
+        let folds = SidebarFolds()
+        return ids.filter { id in
+            guard !isBeingRead(id), let agent = heldAgent(id), agent.state == .archived else { return false }
+            return !folds.isOpen(FolderKey(host: agent.host, folder: agent.folderPath), .archivedSessions)
+        }
     }
 
     /// A workflow's newest runs, archived ones included, for its History (#164).
@@ -210,10 +215,7 @@ extension AppModel {
                 introduced.insert(agent.id)
             }
         }
-        let left = previous.subtracting(introduced).filter { id in
-            !isBeingRead(id) && heldAgent(id)?.state == .archived && !isInOpenArchivedFold(id)
-        }
-        work.forget(left)
+        work.forget(archivedToLetGo(previous.subtracting(introduced)))
         work.takeListed(stamped)
         runsIntroduced[key] = introduced
     }
@@ -222,9 +224,7 @@ extension AppModel {
     func letGoOfRuns(of workflowID: String, in folder: URL, on host: MachineRef) {
         let key = RunsKey(host: host, folder: Folder.standardize(folder), workflowID: workflowID)
         guard let ids = runsIntroduced.removeValue(forKey: key) else { return }
-        work.forget(ids.filter { id in
-            !isBeingRead(id) && heldAgent(id)?.state == .archived && !isInOpenArchivedFold(id)
-        })
+        work.forget(archivedToLetGo(ids))
     }
 
     struct RunsKey: Hashable {

@@ -27,17 +27,13 @@ struct VelocityChartsSection<Refresh: Equatable>: View {
     @State private var failed = false
     /// Try again's count, which reads again.
     @State private var attempt = 0
+    /// A read is under way (#8775): the bars stay, and the top says "Updating…".
+    @State private var updating = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let read = pageRead {
-                if failed, history != nil {
-                    ChartReadFailureBanner(read: read, message: Self.couldNotRead) { attempt += 1 }
-                } else {
-                    // How old what the page shows is (#5144): the oldest of its reads, at the top.
-                    LastUpdateText(read: read).frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
+            ChartReadHead(read: pageRead, failed: failed, updating: updating, hasHistory: history != nil,
+                          message: Self.couldNotRead) { attempt += 1 }
             Picker("Range", selection: $range) {
                 ForEach(VelocityChart.Range.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -54,18 +50,12 @@ struct VelocityChartsSection<Refresh: Equatable>: View {
                 }
             }
         }
-        .onChange(of: range) { picked = nil }
-        .onChange(of: repo) { picked = nil }
-        .task(id: Reading(refresh: refresh, attempt: attempt)) {
-            switch await readChart(load) {
-            case let .read(loaded, at):
-                history = loaded
-                read = at
-                failed = false
-            case .failed: failed = true
-            case .cancelled: break
-            }
-        }
+        .chartRead(id: Reading(refresh: refresh, attempt: attempt), updating: $updating, load: load, apply: apply,
+                   picked: $picked, range: range, repo: repo)
+    }
+
+    private func apply(_ result: ChartReadResult<VelocityHistory>) {
+        applyChartRead(result, history: &history, read: &read, failed: &failed)
     }
 
     static var couldNotRead: String { "Could not read velocity" }

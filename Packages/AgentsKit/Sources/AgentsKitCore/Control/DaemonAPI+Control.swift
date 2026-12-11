@@ -374,6 +374,10 @@ public extension DaemonAPI {
         public var autoLabels: [String]?
         /// What it does (#6609): `agents`, `control` or both; nil from an older control plane, which means agents.
         public var roles: [String]?
+        public var needsProject: Bool {
+            guard let roles, !roles.isEmpty else { return true }
+            return roles.contains("agents")
+        }
         /// The control plane's count of host notes when it read this row (#9035), and the run
         /// that counted it: `HostRowNotes` keeps the newest. Nil from an older control plane.
         public var seq: Int?

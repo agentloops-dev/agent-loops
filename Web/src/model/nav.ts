@@ -88,7 +88,7 @@ export const navPages: Record<NavSection, readonly NavPage[]> = {
       ...k === "issue" ? [
         { id: "lanes", title: "Lanes", group: "Work", draw: { kind: "lanes" } } satisfies NavPage,
         { id: "timeline", title: "Timeline", group: "Work", draw: { kind: "timeline" } } satisfies NavPage,
-        { id: "next", title: "Next", group: "Work", draw: { kind: "next" } } satisfies NavPage,
+        { id: "next", title: "Autopilot", group: "Work", draw: { kind: "next" } } satisfies NavPage,
         // Autopilot activity (#8276) after Next: what Autopilot did on each run, and why; Next's summary opens it.
         { id: "autopilot", title: "Autopilot activity", group: "Work", draw: { kind: "autopilot" } } satisfies NavPage,
       ] : [],

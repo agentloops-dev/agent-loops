@@ -1,11 +1,11 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Work ▸ Next (#8211, #8276): the open epics of one project's folder in the order of `forge/next`
+/// Work ▸ Autopilot (#8211, #8276): the open epics of one project's folder in the order of `forge/next`
 /// with `level: epic`, the order Autopilot starts their leads in, as the web page
 /// (`Web/src/views/WorkNext.tsx`). Each row says **Starts next**, **Running** with its lead, or
 /// **Waits: <reason>**. An opened row reads that epic's children once, when it opens. The Remote
-/// has no sidebar row until #8214; the view is shared so that port is the row and Project Settings.
+/// has no sidebar row until #8214; the view is shared for that port.
 struct WorkNextPage: View {
     let model: any WorkModel
     @State private var choice = WorkNext.choice(WorkRememberedStore.kept(.next))
@@ -30,6 +30,7 @@ struct WorkNextPage: View {
     @State private var sources: [(host: MachineRef, sources: [DaemonAPI.ForgeSource])] = []
     /// The mode the Autopilot card's control is setting, drawn as set until the machine answers.
     @State private var settingMode: DaemonAPI.AutopilotMode?
+    @State private var confirmingMode: (folder: WorkNext.Folder, mode: DaemonAPI.AutopilotMode)?
     @Environment(\.openURL) private var openURL
     @Environment(\.narrowWindow) private var narrow
 
@@ -58,10 +59,9 @@ struct WorkNextPage: View {
                                         log: held.log) {
                 AutopilotCard(card: card, mode: settingMode ?? held.status.mode, setting: settingMode != nil,
                               problem: held.activity.problem, narrow: narrow,
-                              act: { act($0, rows: rows, proxy: nil) }, setMode: { mode in Task { await setMode(mode) } },
+                              act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
                               retry: { asked += 1 },
-                              activity: { model.showWork(WorkPlace(kind: .autopilot)) },
-                              settings: { WorkNext.open(.turnOn, model: model, folder: held.folder, openURL: openURL) })
+                              activity: { model.showWork(WorkPlace(kind: .autopilot)) })
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
             }
@@ -77,6 +77,14 @@ struct WorkNextPage: View {
             WorkPageBar(state: footer(projects: projects, machines: machines, drawn: drawn, lines: lines),
                         count: drawn ? WorkLook.pageCount(rows.count + running.count, "epic") : nil,
                         read: drawn ? readAt : nil) { asked += 1 }
+        }
+        .heldAlert(AutopilotWords.askTitle,
+                   isPresented: Binding(get: { confirmingMode != nil }, set: { if !$0 { confirmingMode = nil } }),
+                   presenting: confirmingMode) { request in
+            Button(AutopilotWords.turnOn) { Task { await setMode(request.mode, on: request.folder) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(AutopilotWords.askDetail)
         }
         .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
         .workTask(id: loadKey) {
@@ -251,6 +259,8 @@ struct WorkNextPage: View {
             Task { await takeOffHold(row) }
         case let .resume(ref):
             Task { await resume(ref) }
+        case .turnOn:
+            chooseMode(.on)
         default:
             WorkNext.open(fix, model: model, folder: autopilot?.folder, openURL: openURL)
         }
@@ -304,6 +314,8 @@ struct WorkNextPage: View {
         Binding(get: { choice.project }, set: { id in
             guard id != choice.project else { return }
             choice.project = id
+            autopilot = nil
+            confirmingMode = nil
             next = nil
             opened = [:]
             remember()
@@ -334,17 +346,27 @@ struct WorkNextPage: View {
         if let node = WorkNext.epicNode(ref), let url = WorkList.url(node) { openURL(url) }
     }
 
+    private func chooseMode(_ mode: DaemonAPI.AutopilotMode) {
+        guard let held = autopilot, held.status.mode != mode, settingMode == nil else { return }
+        if AutopilotWords.needsConfirm(from: held.status.mode, to: mode) {
+            confirmingMode = (held.folder, mode)
+        } else {
+            Task { await setMode(mode, on: held.folder) }
+        }
+    }
+
     /// The Autopilot card's control (#8763): `autopilot/set` on the folder Autopilot was read
     /// from, drawn as set at once and put back with why when it fails.
-    private func setMode(_ mode: DaemonAPI.AutopilotMode) async {
-        guard let held = autopilot, held.status.mode != mode else { return }
+    private func setMode(_ mode: DaemonAPI.AutopilotMode, on folder: WorkNext.Folder) async {
+        guard let held = autopilot, held.folder == folder, held.status.mode != mode, settingMode == nil else { return }
         settingMode = mode
         fixProblem = nil
         do {
             let status = try await model.forge(DaemonAPI.Method.autopilotSet,
                                                DaemonAPI.AutopilotSetRequest(folder: held.folder.url, mode: mode),
                                                returning: DaemonAPI.AutopilotStatus.self, on: held.folder.host)
-            autopilot = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model, keeping: held)
+            let updated = await WorkAutopilotHeld(status: status, folder: held.folder).withLog(model, keeping: held)
+            if autopilot?.folder == folder { autopilot = updated }
         } catch {
             fixProblem = "\(WorkNext.cardSetFailed): \(WorkList.failureWords(error))"
         }
@@ -367,6 +389,8 @@ struct WorkNextPage: View {
         let picked = self.mine ?? projects.first { $0.id == choice.project } ?? projects.first
         if self.mine == nil, let picked, choice.project != picked.id {
             choice.project = picked.id
+            autopilot = nil
+            confirmingMode = nil
             remember()
             return
         }
@@ -489,10 +513,7 @@ struct WorkNextPage: View {
     }
 }
 
-/// The Autopilot card on top of Next (#8763, #8584): On, On with high priority only, Paused (a
-/// warning edge and **Resume**) and Off (**Turn Autopilot on…**). The segmented control On ·
-/// High only · Off sets it at once; under 860 pt it is a menu. The links open Autopilot activity
-/// and Project Settings ▸ Autopilot.
+/// The card has mode controls and offers Resume when Autopilot pauses an epic.
 private struct AutopilotCard: View {
     let card: WorkNext.Card
     let mode: DaemonAPI.AutopilotMode
@@ -505,7 +526,6 @@ private struct AutopilotCard: View {
     let setMode: (DaemonAPI.AutopilotMode) -> Void
     let retry: () -> Void
     let activity: () -> Void
-    let settings: () -> Void
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.card)
@@ -529,7 +549,6 @@ private struct AutopilotCard: View {
                 if card.kind != .off {
                     Button(WorkNext.cardActivity, action: activity).paperLink().help("Open Work ▸ Autopilot activity")
                 }
-                Button(WorkNext.cardSettings, action: settings).paperLink().help("Open Project Settings ▸ Autopilot")
                 if let problem {
                     Text(WorkNext.activityNotUpdated)
                         .foregroundStyle(StateTint.warning.style(or: .primary))
@@ -552,15 +571,13 @@ private struct AutopilotCard: View {
 
     @ViewBuilder
     private var trailing: some View {
-        switch card.kind {
-        case .paused, .off:
-            if let action = card.action {
+        HStack(spacing: Paper.Space.s) {
+            if card.kind == .paused, let action = card.action {
                 Button(action.title) { act(action) }
                     .buttonStyle(.paper)
                     .controlSize(.small)
                     .help(action.help)
             }
-        case .on, .high:
             let choice = Binding(get: { mode }, set: { setMode($0) })
             Group {
                 if narrow {

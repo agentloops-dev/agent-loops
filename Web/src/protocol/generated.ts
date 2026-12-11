@@ -5583,7 +5583,8 @@ export interface DeployTargets {
 
 /**
  * deploys/targets (#5270): with project (#8766), only the targets of the components of that
- * project's repos; with none, every target, as before.
+ * project's repos; with folder (#9434), only those of that folder's repo; with neither, every
+ * target, as before.
  */
 export interface DeployTargetsRequest {
   /**
@@ -5591,6 +5592,11 @@ export interface DeployTargetsRequest {
    * only that project's records. Optional for now; a server without it ignores the field.
    */
   project?: string;
+  /**
+   * A folder on this machine (#9434): a folder in no project names its window's scope by its path.
+   * Only the targets of the components of its repo.
+   */
+  folder?: string;
 }
 
 /**
@@ -12535,8 +12541,9 @@ export interface MessagesError {
 }
 
 /**
- * messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or
- * of every folder's when folder is absent.
+ * messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of
+ * project's folders' (#8766), or of every folder's when all is true. With none of the three the
+ * call is refused (#9434): a missing scope never marks the whole machine read.
  */
 export interface MessagesMarkAllReadRequest {
   /**
@@ -12545,6 +12552,8 @@ export interface MessagesMarkAllReadRequest {
    */
   project?: string;
   folder?: string;
+  /** Every folder's connectors (#9434): asked for by name, as a page with no project does. */
+  all?: boolean;
 }
 
 /**
@@ -15222,6 +15231,70 @@ export interface ProjectTools {
   slots: ProjectSlot[];
   /** The boards in the project's Tasks slot (#3282), in their order. Absent with none. */
   boards?: ProjectBoard[];
+}
+
+/**
+ * usage/project's answer (#8772): what one project's folders on this machine used, for the Cost
+ * report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing
+ * of another project is in it.
+ */
+export interface ProjectUsage {
+  range: ReportRange;
+  /**
+   * Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period
+   * with nothing used is absent.
+   */
+  periods: ProjectUsagePeriod[];
+  /** The range's spend by folder name. */
+  byFolder: SpendTotal[];
+  byRuntime: SpendTotal[];
+  byFeature: SpendTotal[];
+  byEpic: SpendTotal[];
+  /** Since this machine's local midnight, whatever the range and the filters but the project. */
+  today: ProjectUsagePeriod;
+  /** Every kept day's spend by currency, whatever the range. */
+  allTime: Record<string, number>;
+  /** The oldest kept UTC day with any use (yyyy-MM-dd); absent with none. */
+  since?: string;
+  /** The folder names counted, for the Folder filter. */
+  folders: string[];
+  /** The runtimes in the range, for the Runtime filter. */
+  runtimes: string[];
+  csv?: string;
+}
+
+/** One UTC hour or day of a project's use on one machine (#8772). */
+export interface ProjectUsagePeriod {
+  /** The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today. */
+  at: string;
+  /** By currency, never added across. */
+  cost: Record<string, number>;
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+  turns: number;
+  unpricedTurns: number;
+  /** The agents' time: their own, their tools' and waiting on others. */
+  workingSeconds: number;
+}
+
+/** usage/project (#8772, #8952): the window's project, and what its Cost report filters by. */
+export interface ProjectUsageRequest {
+  /** The project's id. This machine counts its folders that are in it. */
+  project: string;
+  /**
+   * Folder names the client counts in the project as well: a window of a folder in no project names
+   * its folder here.
+   */
+  folders?: string[];
+  range: ReportRange;
+  /** Only this folder name; absent for every folder of the project. */
+  folder?: string;
+  /** Only this runtime; absent for every runtime. */
+  runtime?: string;
+  exportCSV?: boolean;
 }
 
 /**
@@ -20663,10 +20736,12 @@ export interface WarmPool {
 /**
  * pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a
  * pool of this provider and size, bound to the person with their Stop when idle; with none ready, a
- * new machine.
+ * new machine with the selected pool’s projects.
  */
 export interface WarmPoolClaim {
   provider: string;
+  /** The pool whose saved projects the person saw. */
+  pool?: string;
   size?: string;
   region?: string;
   /** Minutes; 0 is never. Absent keeps the machine's. */
@@ -23272,7 +23347,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeployTarget: { required: ["component", "environment"], optional: ["labels", "system", "id", "ref"] },
   DeployTargetNow: { required: ["target", "live", "next"], optional: ["failed"] },
   DeployTargets: { required: ["targets", "at"], optional: [] },
-  DeployTargetsRequest: { required: [], optional: ["project"] },
+  DeployTargetsRequest: { required: [], optional: ["project", "folder"] },
   DeployVersion: { required: ["artifacts"], optional: ["name", "system", "id", "ref"] },
   DeploysDelivery: { required: ["since", "at", "windowDays", "deploys", "targets"], optional: ["resolving"] },
   DeploysDeliveryRequest: { required: ["range"], optional: ["project", "tier", "scope"] },
@@ -23771,7 +23846,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MessagesConversationsAllRequest: { required: [], optional: ["project", "unread", "limit", "cursor"] },
   MessagesConversationsRequest: { required: [], optional: ["project", "folder", "cursor", "limit", "unread"] },
   MessagesError: { required: ["server", "folder", "message"], optional: [] },
-  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder"] },
+  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder", "all"] },
   MessagesMarked: { required: ["server", "folder", "marked"], optional: [] },
   MessagesMarkedAllRead: { required: ["marked"], optional: ["errors"] },
   MessagesRead: { required: ["server", "folder", "conversation", "messages", "untrusted"], optional: ["cursor", "markedRead"] },
@@ -23976,6 +24051,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectSlot: { required: ["slot"], optional: ["forge", "repository", "site", "skipped"] },
   ProjectSlotSet: { required: ["id", "slot"], optional: ["value"] },
   ProjectTools: { required: ["id", "name", "slots"], optional: ["boards"] },
+  ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
+  ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
+  ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },
@@ -24379,7 +24457,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WakeSettings: { required: ["keepsAwake", "graceHours", "warmRuntimes", "awakeOnPower"], optional: ["backgroundHours", "releaseAfterMinutes"] },
   WakeState: { required: ["isHolding", "agentsInFlight", "heldBackByBattery", "onPower"], optional: ["batteryPercent", "since", "graceUntil"] },
   WarmPool: { required: ["id", "name", "scope", "provider", "minReady", "maxSize", "target", "state"], optional: ["size", "region", "runtimes", "projects", "replaceAfter", "hours", "ready", "settingUp", "failedMakes", "stoppedBecause", "review", "waitingBecause", "machines", "claims"] },
-  WarmPoolClaim: { required: ["provider"], optional: ["size", "region", "stopWhenIdle"] },
+  WarmPoolClaim: { required: ["provider"], optional: ["pool", "size", "region", "stopWhenIdle"] },
   WarmPoolClaimed: { required: ["workspace", "name", "fromPool"], optional: ["host", "pool", "note"] },
   WarmPoolClaims: { required: ["count", "empty"], optional: ["medianSeconds"] },
   WarmPoolHours: { required: ["days", "from", "to"], optional: ["timezone"] },

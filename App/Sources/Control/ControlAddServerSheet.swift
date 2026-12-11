@@ -77,7 +77,10 @@ struct ControlAddServerSheet: View {
                 HostFoldersPicker(host: joinedHost, hostName: joined, paths: control.suggestedPaths,
                                   leaveTitle: "Skip") { dismiss() }
             } else {
-                PaperSheet(title: updating.map { "Update \($0.name)" } ?? "Register a machine") {
+                // The shared foot (#9180): a failure is the sheet's note; while ssh installs, the
+                // body and Cancel are off and Install says Installing….
+                PaperSheet(title: updating.map { "Update \($0.name)" } ?? "Register a machine",
+                           note: .failure(ifAny: failure), busy: working) {
                     if updating != nil {
                         sshPage
                     } else {
@@ -102,6 +105,7 @@ struct ControlAddServerSheet: View {
             }
         }
         .frame(width: Paper.SheetWidth.wide)
+        .interactiveDismissDisabled(working)
         // An update makes no join code: the host keeps its membership.
         .task { if updating == nil { await watchForJoin() } }
         .onAppear {
@@ -171,7 +175,15 @@ struct ControlAddServerSheet: View {
                 Text("Waiting for the machine to connect…").appText(.reading)
             }
         }
-        SheetNote(text: control.problem)
+    }
+
+    /// Why the page's last step failed: the join code on the command page, the install over ssh.
+    private var failure: String? {
+        if updating != nil || way == .ssh {
+            if case .failed(let why)? = outcome { return why }
+            return nil
+        }
+        return control.problem
     }
 
     /// Makes the code once, then watches for a host that was not there before, and goes on
@@ -292,10 +304,8 @@ struct ControlAddServerSheet: View {
             }
         }
         if working {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(stepWords(control.installStep)).appText(.supporting).foregroundStyle(.secondary)
-            }
+            // The step under way; the spinner is Install's own (`paperBusy`).
+            Text(stepWords(control.installStep)).appText(.supporting).foregroundStyle(.secondary)
         }
         switch outcome {
         case .added(let named, let tunnel)?:
@@ -305,23 +315,33 @@ struct ControlAddServerSheet: View {
         case .updated(let named)?:
             Text("Updated \(named). It starts again with this control plane’s version.")
                 .appText(.supporting).tinted(.vouched)
-        case .failed(let why)?:
-            SheetNote(text: why, reservesSpace: false)
         default:
+            // A failure is the sheet's note (`failure`).
             EmptyView()
         }
     }
 
     @ViewBuilder
     private var sshActions: some View {
-        Button(isDone ? "Done" : "Cancel") { dismiss() }.buttonStyle(.paper)
+        Button(isDone ? "Done" : "Cancel") { dismiss() }
+            .buttonStyle(.paper)
+            .keyboardShortcut(isDone ? .defaultAction : .cancelAction)
+            // The install runs on the machine: closing the sheet would not stop it.
+            .disabled(working)
         if !isDone {
-            Button(updating != nil ? (fingerprint == nil ? "Update" : "Trust and Update")
-                   : (fingerprint == nil ? "Install" : "Trust and Install")) { install() }
+            Button(installTitle) { install() }
                 .buttonStyle(.paperProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(working || destination.trimmingCharacters(in: .whitespaces).isEmpty || (keyPath.isEmpty && !keyOptional))
+                .paperBusy(working, verb: updating != nil ? "Updating…" : "Installing…")
         }
+    }
+
+    /// Install or Update; Trust and … when the machine's key is new; Try Again after a failure.
+    private var installTitle: String {
+        if failure != nil, fingerprint == nil { return PaperSheetPrimary.tryAgain }
+        let verb = updating != nil ? "Update" : "Install"
+        return fingerprint == nil ? verb : "Trust and \(verb)"
     }
 
     /// A server that dials back through a tunnel: how that tunnel stands (#435, #610).

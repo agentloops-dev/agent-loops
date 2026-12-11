@@ -791,7 +791,7 @@ extension RemoteModel {
         // `-canned-machines`: scratch machines with labels beside the canned daemon's Mac, for a walk of
         // the one machine picker (#5622): the canned daemon is one host with no control plane.
         if arguments.contains("-canned-machines") { cannedMachines() }
-        // `-canned-setup`: machines that set themselves up, for a walk of the steps and Try Again (#6012).
+        // `-canned-setup`: machines that set themselves up, for a walk of the steps and Re-run (#6012).
         if arguments.contains("-canned-setup") { cannedSetup() }
         if let name = value("-folder"),
            let summary = work.folders.first(where: { $0.name == name }) {

@@ -19,7 +19,6 @@ public extension WorkNext {
     }
 
     static let cardActivity = "Autopilot activity"
-    static let cardSettings = "Autopilot Settings…"
     static let cardOffLine = "Nothing starts on its own. The order is still shown."
     static let cardHighLine = "Starts only epics with priority high."
     static let cardModeHelp = "What Autopilot starts in this project. It changes at once."

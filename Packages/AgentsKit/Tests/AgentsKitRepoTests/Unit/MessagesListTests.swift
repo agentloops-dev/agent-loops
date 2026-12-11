@@ -113,6 +113,8 @@ struct MessagesListTests {
         #expect(schema.errors(try JSONValue.encoding(marked), against: "MessagesRead") == [])
         #expect(schema.errors(try JSONValue.encoding(DaemonAPI.MessagesMarkAllReadRequest(folder: "/p")),
                               against: "MessagesMarkAllReadRequest") == [])
+        #expect(schema.errors(try JSONValue.encoding(DaemonAPI.MessagesMarkAllReadRequest(all: true)),
+                              against: "MessagesMarkAllReadRequest") == [])
         let all = DaemonAPI.MessagesMarkedAllRead(marked: [.init(server: "email", folder: "/p", marked: 3)],
                                                   errors: [.init(server: "mail", folder: "/p", message: "No answer.")])
         #expect(schema.errors(try JSONValue.encoding(all), against: "MessagesMarkedAllRead") == [])
