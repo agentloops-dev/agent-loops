@@ -429,6 +429,11 @@ final class WorkListState {
     private(set) var all: [WorkList.Row] = []
     /// The rows as the list shows them: filtered and sorted.
     private(set) var rows: [WorkList.Row] = []
+    /// The rows read of the list's project (#8762), in every state and with no other filter: what a
+    /// search of the project looks in (#8739, #9243).
+    var projectRows: [WorkList.Row] {
+        WorkList.filter(all, WorkList.Filter(state: .all, project: filter.project), projects: projectRepos)
+    }
     /// Each project with the repos its folders read (#3283); none for releases,
     /// which lineage alone lists, with no folder.
     private(set) var projectRepos: [(project: WorkList.Project, repos: Set<String>)] = []

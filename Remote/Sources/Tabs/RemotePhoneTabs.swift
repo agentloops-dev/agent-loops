@@ -55,7 +55,8 @@ struct RemotePhoneTabs<Sessions: View>: View {
             Tab(value: PhoneTabs.Tab.search, role: .search) {
                 NavigationStack {
                     RemotePhoneSearch { item in
-                        tab = .sessions
+                        // A workflow or a Work page opens in its own tab; a session in Sessions.
+                        if PhoneTabs.open(item) == nil { tab = .sessions }
                         model.sidebarItem = item
                     }
                 }
@@ -350,58 +351,6 @@ struct RemoteWorkflowsList: View {
         .projectTitleMenu(onRail)
         .refreshable { await model.catchUp() }
         .shows([.workflows])
-    }
-}
-
-// MARK: Search
-
-/// The search tab (#9124): the sessions of the project in view that match, live then archived,
-/// as the list's search found them (#176). A press opens the session in the Sessions tab.
-/// Its scope bar (Sessions, Work, Workflows) is #9243.
-private struct RemotePhoneSearch: View {
-    @Environment(RemoteModel.self) private var model
-    let open: (SidebarItem) -> Void
-    @State private var folds = SidebarFolds(scope: "search")
-    /// The field's words once typing pauses (#176).
-    @State private var searched = ""
-    @State private var showingAllMatches: Set<FolderKey> = []
-
-    var body: some View {
-        let groups = SidebarProjects.groups(model.shownFolders)
-        List(selection: Binding<SidebarItem?>(get: { nil }, set: { if let item = $0 { open(item) } })) {
-            if !searched.isEmpty {
-                ForEach(groups) { group in
-                    RemoteFolderFold(summary: group.main, folds: folds, query: searched, label: group.main.name,
-                                     showsAllMatches: showingAllMatches.contains(group.id),
-                                     showAllMatches: { showingAllMatches.insert(group.id) },
-                                     others: group.others)
-                }
-                if model.searchHasMore {
-                    Button("More matches…") { Task { await model.searchMore() } }
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                }
-            }
-        }
-        .overlay {
-            if searched.isEmpty {
-                ContentUnavailableView("Search Sessions", icon: "magnifyingglass",
-                                       description: Text("Find a session of this project by its title or labels."))
-            }
-        }
-        .environment(\.sidebarPick, nil)
-        .phoneRoot(PhoneTabs.Tab.search.title)
-        .searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
-        .task(id: model.sidebarSearch) {
-            let words = model.sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-            guard !Task.isCancelled else { return }
-            if words != searched {
-                searched = words
-                showingAllMatches = []
-            }
-            await model.searchSessions(words)
-        }
     }
 }
 

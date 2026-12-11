@@ -89,6 +89,10 @@ func (d *Daemon) autopilotStatus(r wire.AutopilotRequest) (wire.AutopilotStatus,
 func (d *Daemon) autopilotRowsNotEnded(rows []wire.AutopilotRow) []wire.AutopilotRow {
 	out := make([]wire.AutopilotRow, 0, len(rows))
 	for _, r := range rows {
+		// Older daemons left a waiting main row after CI recovered.
+		if r.Ref == autopilotMainRef && r.State != wire.AutopilotRowStatePaused {
+			continue
+		}
 		if r.State == wire.AutopilotRowStateStarted && r.Session != nil && sessionEnded(d.Store.Agent(*r.Session)) {
 			continue
 		}
@@ -190,36 +194,39 @@ func (d *Daemon) resumeAutopilot(r wire.AutopilotResumeRequest) (wire.AutopilotS
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.AutopilotStatus{}, noSuchFolder(folder + " is not a folder.")
 	}
-	var cleared *wire.AutopilotRow
-	err := d.autopilotFile.Update(func(m map[string]autopilotRecord) error {
-		e, ok := m[folder]
-		if !ok {
-			return nil
-		}
-		rows := make([]wire.AutopilotRow, 0, len(e.Rows))
-		for _, row := range e.Rows {
-			if row.Ref == r.Ref && row.State == wire.AutopilotRowStatePaused {
-				row := row
-				cleared = &row
-				continue
-			}
-			rows = append(rows, row)
-		}
-		e.Rows, e.Updated = rows, now()
-		m[folder] = e
-		return nil
-	})
+	cleared, err := d.autopilotClearPause(folder, r.Ref)
 	if err != nil {
 		return wire.AutopilotStatus{}, &Error{Code: CodeInternal, Message: "Autopilot's status could not be written: " + err.Error()}
 	}
 	if cleared != nil {
 		at := now()
-		d.raise(autopilotDraft(autopilotResumed, folder, "resumed", cleared.Ref, map[string]string{"ref": cleared.Ref, "reason": cleared.Reason}, at))
 		// A person resumed it. The reason stays empty, so the line names the item and not the old pause.
 		d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "", at)
 		d.autopilotHear(wire.Event{Name: "forge.changed"})
 	}
 	return d.autopilotStatus(wire.AutopilotRequest{Folder: r.Folder})
+}
+
+// autopilotClearPause removes the paused row and raises the resume event once.
+func (d *Daemon) autopilotClearPause(folder, ref string) (*wire.AutopilotRow, error) {
+	var cleared *wire.AutopilotRow
+	err := d.autopilotFile.Update(func(m map[string]autopilotRecord) error {
+		e := m[folder]
+		for i, row := range e.Rows {
+			if row.Ref == ref && row.State == wire.AutopilotRowStatePaused {
+				cleared = &row
+				e.Rows = slices.Delete(e.Rows, i, i+1)
+				e.Updated = now()
+				m[folder] = e
+				break
+			}
+		}
+		return nil
+	})
+	if err == nil && cleared != nil {
+		d.raise(autopilotDraft(autopilotResumed, folder, "resumed", ref, map[string]string{"ref": ref, "reason": cleared.Reason}, now()))
+	}
+	return cleared, err
 }
 
 // autopilotForget drops the folder's status rows. The activity log stays: turning Autopilot off
