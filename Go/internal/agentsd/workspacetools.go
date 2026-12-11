@@ -303,13 +303,7 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		if !yes {
 			return "Nothing was made: the person said no, or didn’t answer.", nil
 		}
-		params := map[string]any{"id": found.ID}
-		if name != "" {
-			params["name"] = name
-		}
-		if len(args["options"]) > 0 && string(args["options"]) != "null" {
-			params["options"] = args["options"]
-		}
+		params := machineCreateParams(found.ID, name, d.projectOfAgent(agent), args["options"])
 		out, err := d.askWorkspaces(agent, providersCreate, params)
 		if err != nil {
 			return "", err
@@ -329,6 +323,20 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 		return "Made " + made.Workspace.Name + "." + at + " It can’t install Dragon Rider on its first boot, so the person adds it from " +
 			"Settings ▸ Machine Providers with Add as Machine….", nil
 	})
+}
+
+func machineCreateParams(provider wire.ProviderID, name, project string, options json.RawMessage) map[string]any {
+	params := map[string]any{"id": provider}
+	if project != "" {
+		params["projects"] = []string{project}
+	}
+	if name != "" {
+		params["name"] = name
+	}
+	if len(options) > 0 && string(options) != "null" {
+		params["options"] = options
+	}
+	return params
 }
 
 // deleteMachine is delete_machine.

@@ -21079,9 +21079,12 @@ type WarmPool struct {
 	Claims *WarmPoolClaims `json:"claims,omitzero"`
 }
 
-// pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine.
+// pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine with the selected pool’s projects.
 type WarmPoolClaim struct {
 	Provider string `json:"provider"`
+
+	// The pool whose saved projects the person saw.
+	Pool *string `json:"pool,omitzero"`
 
 	Size *string `json:"size,omitzero"`
 

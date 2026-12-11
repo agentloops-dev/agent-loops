@@ -454,6 +454,7 @@ struct FolderWindowColumns: View {
     @State private var inspectorOver = false
     /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
     @State private var startInNarrow = false
+    @State private var addingMachine: ControlSettingsModel?
     private var chatAgent: Agent? { chat.flatMap { model.work.agent($0.id) } }
 
     /// The section rail (#8564): a project's window has it; a folder's own window does not.
@@ -508,6 +509,19 @@ struct FolderWindowColumns: View {
             }
             case .folder(let key): window.lastFolder = key
             default: break
+            }
+        }
+        .onChange(of: window.requests.folderSheet) { _, sheet in
+            guard case .addMachine? = sheet else { return }
+            window.requests.folderSheet = nil
+            addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
+        }
+        .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
+            if let addingMachine {
+                AddMachineSheet(control: addingMachine, start: .newMachine)
+                    .task { await addingMachine.start() }
+                    .onDisappear { addingMachine.stop() }
+                    .paperSheet()
             }
         }
         // Add Folder… in a project's window (#8736): no project picker.

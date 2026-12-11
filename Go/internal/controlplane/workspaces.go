@@ -95,14 +95,15 @@ func (s *Service) makeProviders() *providers.Providers {
 				}
 				return command, host, shown.Expires.Time(), nil
 			},
-			SetupStep:    s.madeStep,
-			SetupNotSent: s.setupNotSent,
-			KeepJoin:     s.keepJoinWait,
-			KeepPulls:    s.keepProjectPulls,
-			JoinWaits:    s.joinWaits,
-			PendingJoin:  s.pendingJoinForOwner,
-			CancelJoin:   s.cancelProviderJoin,
-			Setup:        func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
+			SetupStep:        s.madeStep,
+			SetupNotSent:     s.setupNotSent,
+			KeepJoin:         s.keepJoinWait,
+			KeepPulls:        s.keepProjectPulls,
+			ValidateProjects: s.validateMachineProjects,
+			JoinWaits:        s.joinWaits,
+			PendingJoin:      s.pendingJoinForOwner,
+			CancelJoin:       s.cancelProviderJoin,
+			Setup:            func(host string) *wire.MachineSetup { return s.machineSetup(context.Background(), host) },
 			RetrySetup: func(host string, step wire.MachineSetupStepID) error {
 				if step == "" {
 					return s.retrySetup(context.Background(), host)

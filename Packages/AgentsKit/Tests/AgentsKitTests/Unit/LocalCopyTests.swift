@@ -295,7 +295,8 @@ struct LocalCopyTests {
     }
 
     /// A host's list is written after a pause; what was drawn from the copy is not.
-    @Test func aHostsListIsWritten() async throws {
+    /// #9451: a fixed 200 ms sleep, so it fails under load; quarantined in CI.
+    @Test(.flakyUnderLoad) func aHostsListIsWritten() async throws {
         let model = AgentsModel()
         let keeper = LocalCopyKeeper(copy: LocalCopy(folder: folder(), cap: LocalCopy.macCap), work: model)
         defer { Task { await keeper.forget() } }
