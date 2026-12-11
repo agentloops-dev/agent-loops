@@ -63,7 +63,9 @@ struct SectionRailView: View {
 extension SectionRailView {
     /// Each item's badge (#8565), from counts the window already reads, for this project only:
     /// Sessions is its Needs you (as the list's group counts it) and the machine and account
-    /// cards that ask, which every window counts; Machines is its machines that need something.
+    /// cards that ask, which every window counts; Machines is its machines whose row says
+    /// "Waiting for you" (#9498): an offline or stopped machine, or one being set up, is a state
+    /// its row says, not a need its list shows, so Welcome alone counts it.
     /// Status has none: the runtimes are the app's, so their dot is on Welcome's Status (#9218).
     private var badges: [SectionRail.Section: SectionRail.Badge] {
         let projectMachines = model.machineIDs(of: folders)
@@ -76,7 +78,7 @@ extension SectionRailView {
             }
         let all = (model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers
         let machines = MachinesSectionList.split(all, projectHosts: Set(folders.map(\.host))).project
-            .count { model.need(of: $0) != nil }
+            .count { MachinePageWords.rowNeedsYou(need: model.need(of: $0), status: model.machineShownStatus($0).kind) }
         var badges: [SectionRail.Section: SectionRail.Badge] = [:]
         for section in SectionRail.Section.allCases {
             badges[section] = SectionRail.badge(of: section, sessions: sessions, machines: machines, status: nil)
