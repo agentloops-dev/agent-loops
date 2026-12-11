@@ -143,4 +143,20 @@ struct EventsPageModelTests {
         #expect(EventFilter(type: "agent.finished").matches(event(1)))
         #expect(!EventFilter(provider: "github").matches(event(1)))
     }
+
+    /// A new issue, pull request or Autopilot event moves `workChanges` once (#9468); a repeat or a
+    /// consequence added to it, or an event about something else, does not.
+    @Test func workChangesCountNewWorkEvents() {
+        let model = AgentsModel()
+        func heard(_ e: Event) { model.apply(.eventsChanged(DaemonAPI.EventsChange(event: e, waiting: []))) }
+        heard(event(1, "agent.finished"))
+        #expect(model.workChanges == 0)
+        heard(event(2, "issue.closed"))
+        heard(event(2, "issue.closed"))
+        #expect(model.workChanges == 1)
+        heard(event(3, "checks.passed"))
+        heard(event(4, "autopilot.started"))
+        heard(event(5, "pr.merged"))
+        #expect(model.workChanges == 3)
+    }
 }

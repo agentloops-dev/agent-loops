@@ -68,6 +68,9 @@ protocol WorkModel: AnyObject, Sendable {
     func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn?
     /// Goes up on each `control/lineageChanged` (#4276): a machine sent new lineage.
     var lineageChanges: Int { get }
+    /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
+    /// Autopilot activity read again. 0 where the app hears none.
+    var workChanges: Int { get }
     /// What a node is linked to, `depth` links away (1 to 4).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph
     func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup?
@@ -196,6 +199,7 @@ extension WorkModel {
     var deploysMachines: [(id: MachineRef, name: String)] { [] }
     func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? { nil }
     var lineageChanges: Int { 0 }
+    var workChanges: Int { 0 }
 
     /// The boards of every machine's folders' projects (#3282), each once, by url, the first
     /// name kept; none from a machine that cannot be read. With a control plane, every machine's in

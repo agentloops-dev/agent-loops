@@ -23,6 +23,7 @@ extension WorkModelForwarding {
     var workFolders: [FolderKey] { workBase.workFolders }
     var lineageMachines: [(id: MachineRef, name: String)] { workBase.lineageMachines }
     var lineageChanges: Int { workBase.lineageChanges }
+    var workChanges: Int { workBase.workChanges }
     var workAgents: [Agent] { workBase.workAgents }
     var workCopy: LocalCopy? { workBase.workCopy }
     var workCache: (any WorkCaching)? { workBase.workCache }
