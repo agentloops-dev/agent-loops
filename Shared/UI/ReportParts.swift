@@ -27,17 +27,29 @@ struct ReportProjectChip: View {
 }
 
 /// A report page's head (#8588): its title and the scope line beside it ("shop · 2 repos · pull
-/// requests merged").
+/// requests merged"), and "Last update" at its trailing end, the one place on every report page
+/// (#9500, the design system's "How fresh the data is"). The scope line gives way first, so the
+/// line is never cut.
 struct ReportHead: View {
     let title: String
     let scope: String
+    /// When the page's figures were read; nil before the first read and while a read failed
+    /// (the failure banner says the age then).
+    var read: Date?
+    /// A read is under way over figures already shown: "Updating…" in the line's place.
+    var updating = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
             Text(title).appText(.title).fontWeight(.semibold).foregroundStyle(Paper.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(scope).appText(.fine).foregroundStyle(Paper.secondary)
-            Spacer(minLength: 0)
+            Text(scope).appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1)
+            Spacer(minLength: Paper.Space.s)
+            if updating {
+                Text("Updating…").appText(.fine).foregroundStyle(Paper.secondary).fixedSize()
+            } else if let read {
+                LastUpdateText(read: read).fixedSize()
+            }
         }
     }
 }

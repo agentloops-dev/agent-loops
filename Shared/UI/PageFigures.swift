@@ -124,6 +124,8 @@ struct BarChart: View {
     @State private var showsTable: Bool
     @State private var hovered: String?
     @State private var arrowed: String?
+    /// The plot's width, for how many x-axis labels fit (#9500).
+    @State private var width: Double = 0
     @FocusState private var isFocused: Bool
     /// The bar a click picked (#8773): drawn with an accent outline, and the page's tiles show it.
     /// Nil: a click picks nothing, and ← → only move the tip.
@@ -205,8 +207,12 @@ struct BarChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks { _ in AxisValueLabel().foregroundStyle(Paper.tertiary) }
+            // Only the labels that fit, so none run into each other at 900 pt (#9500).
+            AxisMarks(values: series.axisLabels(width: width > 0 ? width : .infinity)) { _ in
+                AxisValueLabel().foregroundStyle(Paper.tertiary)
+            }
         }
+        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = $0 }
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 if selection != nil, let picked, let plot = proxy.plotFrame, let x = proxy.position(forX: picked) {
@@ -351,6 +357,8 @@ struct StackedBarChart: View {
     @State private var showsTable: Bool
     @State private var hovered: String?
     @State private var picked: String?
+    /// The plot's width, for how many x-axis labels fit (#9500).
+    @State private var width: Double = 0
     @FocusState private var isFocused: Bool
 
     init(_ series: StackedBarSeries, height: CGFloat = 180, showsTable: Bool = false, picked: String? = nil) {
@@ -426,8 +434,12 @@ struct StackedBarChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks { _ in AxisValueLabel().foregroundStyle(Paper.tertiary) }
+            // Only the labels that fit (#9500), as the bar chart.
+            AxisMarks(values: BarSeries.axisLabels(series.bars.map(\.id), width: width > 0 ? width : .infinity)) { _ in
+                AxisValueLabel().foregroundStyle(Paper.tertiary)
+            }
         }
+        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = $0 }
         .chartOverlay { ChartHover(proxy: $0, hovered: $hovered) }
         .frame(height: height)
         .accessibilityElement(children: .contain)

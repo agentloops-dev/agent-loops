@@ -57,11 +57,6 @@ struct ProjectCostView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer(minLength: 0)
-                if loading, cost != nil {
-                    Text("Updating…").appText(.fine).foregroundStyle(Paper.secondary)
-                } else if let read {
-                    LastUpdateText(read: read)
-                }
             }
             .padding([.horizontal, .top], 24)
             ScrollView {
@@ -133,7 +128,9 @@ struct ProjectCostView: View {
         let machines = Set(keys.map(\.host)).count
         let folders = keys.count == 1 ? "1 folder" : "\(keys.count) folders"
         let on = machines == 1 ? "1 machine" : "\(machines) machines"
-        return ReportHead(title: (model.costTab ?? .spend).title, scope: "\(project.name) · \(folders) · \(on)")
+        // Last update at the head's trailing end, as Velocity and Cycle time have it (#9500).
+        return ReportHead(title: (model.costTab ?? .spend).title, scope: "\(project.name) · \(folders) · \(on)",
+                          read: read, updating: loading && cost != nil)
     }
 
     /// The project, locked; Folder and Runtime (in More when narrow); the range.

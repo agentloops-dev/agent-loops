@@ -57,6 +57,15 @@ struct ProjectReportsTests {
         #expect(ProjectReports.picked(chart, "not a bar") == nil)
     }
 
+    @Test("Velocity's rule says the tile's average, not the mean of every bar (#9500)")
+    func velocityRuleIsTheTile() throws {
+        for range in [UsageChart.Range.week, .month, .threeMonths] {
+            let chart = VelocityChart(history, range: range, calendar: pacific)
+            let tile = try #require(ProjectReports.velocityTiles(chart, picked: nil, byRepo: []).first)
+            #expect(ProjectReports.series(chart).ruleWords(ProjectReports.figure) == "Average \(tile.value)")
+        }
+    }
+
     @Test("A count a bar keeps one place under 10")
     func figure() {
         #expect(ProjectReports.figure(9.84) == "9.8")
