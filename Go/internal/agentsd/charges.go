@@ -46,7 +46,7 @@ func (d *Daemon) bankCharge(a *wire.Agent, runtime string, at time.Time, cost wi
 		}
 		for _, line := range lines {
 			line.charge = withChargeFeature(line.charge, a)
-			row := wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost}
+			row := rowForProject(wire.UsageRollupRow{Charge: &line.charge, Cost: line.cost}, base.Project)
 			if estimated {
 				row.EstimatedCost = line.cost
 			}
