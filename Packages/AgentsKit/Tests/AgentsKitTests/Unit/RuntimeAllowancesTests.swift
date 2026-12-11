@@ -182,6 +182,13 @@ struct RuntimeTallyTests {
         #expect(tally.lowWords == "Claude: 8% left")
     }
 
+    /// The row's grey line with no warning (#8546): the working count.
+    @Test func availableWordsCountTheWorking() throws {
+        let tally = try #require(RuntimeTally(two + [status("grok", available)], allowances: nil))
+        #expect(tally.availableWords == "3 available")
+        #expect(RuntimeTally(working: 0, total: 2).availableWords == "0 available")
+    }
+
     @Test func eightyPercentUsedIsNotLow() throws {
         let tally = try #require(RuntimeTally(two, allowances: allowances(["claude": AllowanceReading(used: 0.85, at: now)])))
         #expect(!tally.isLow)
