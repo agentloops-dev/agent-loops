@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The cards at the top of Needs you in a project window's Sessions (#8566, epic #8559):
 /// the machine and account cards and a new achievement, in #8557's order, as
-/// compact `AskCard`s. At most 3 show; the rest fold under "N more requests". The machine and
+/// compact `AskCard`s. At most 3 show (2 in a window under 900 pt, #9332); the rest fold under
+/// "N more requests". While the rail's search is on, they show only their title lines (#9332). The machine and
 /// account cards are the same in every project window, and so marked; one answered while another
 /// window is in front leaves a settled line for 4 s (#8731). With no card and no row that
 /// waits, one quiet line keeps the group in its place.
@@ -33,7 +34,7 @@ struct NeedsYouCardsView: View {
     var body: some View {
         let accounts = model.accountCardItems(showsOffer: showsOffer)
         let cards = NeedsYouCard.all(in: model, showsOffer: showsOffer)
-        let split = NeedsYouCards.split(cards, showsAll: window.showsAllCards)
+        let split = NeedsYouCards.split(cards, showsAll: window.showsAllCards, short: window.isShort)
         let lines = settled.shown(at: .now)
         let ids = model.accountCards(showsOffer: showsOffer)
         Group {
@@ -57,13 +58,14 @@ struct NeedsYouCardsView: View {
                         .pickableCard(card.id)
                 }
             }
-            if split.folded > 0 || window.showsAllCards && cards.count > NeedsYouCards.limit {
+            if split.folded > 0 || window.showsAllCards && cards.count > NeedsYouCards.most(short: window.isShort) {
                 foldLine(folded: split.folded)
             }
             ForEach(lines) { line in
                 SettledCardLine(line: line)
             }
         }
+        .environment(\.askCardTitleOnly, NeedsYouCards.showsTitlesOnly(search: window.search))
         .onChange(of: ids, initial: true) { _, ids in
             settled.update(ids, at: .now, inFront: appearsActive)
         }
