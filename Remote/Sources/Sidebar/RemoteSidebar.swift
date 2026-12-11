@@ -18,7 +18,8 @@ struct RemoteSidebar: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var folds = SidebarFolds(scope: "")
     /// The search field's words, the model's so a label's chip can set them (#3898).
-    private var query: String { model.sidebarSearch }
+    /// Not in an iPhone's Sessions tab: the search tab has the words, and the list stays whole (#9239).
+    private var query: String { inPhoneTabs ? "" : model.sidebarSearch }
     /// The field's words once typing pauses, so a keystroke costs the field and not a
     /// pass over every folder (#176).
     @State private var searched = ""
@@ -41,6 +42,9 @@ struct RemoteSidebar: View {
     @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     /// Settings (#846), opened from the sidebar's foot.
     @State private var showsSettings = false
+    /// The Sessions tab of an iPhone (#9239): Work, Status, Machines, Reports, the workflows,
+    /// Settings and the search have tabs or More's rows of their own, so they leave the list.
+    @Environment(\.inPhoneTabs) private var inPhoneTabs
 
     private var selection: Binding<SidebarItem?> {
         Binding(get: { model.sidebarItem },
@@ -70,66 +74,68 @@ struct RemoteSidebar: View {
             // Work (#3119, #3256): a row per list, as the window has them (#4004), above
             // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
             // No Deploys: it is Mac + web. No Next: the port is #8214, on hold.
-            Section(isExpanded: $showsWork) {
-                ForEach(Self.workKinds) { kind in
-                    HStack { Text(kind.title); Spacer() }
-                        .accessibilityHint(kind.sidebarHelp)
-                        .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))
-                        // Open in New Window on an iPad (#7255): the list, or selected, the page it shows now.
-                        .contextMenu {
-                            SidebarWindowButton(kind: kind, selected: model.sidebarItem == .work(kind), model: model)
-                        }
+            if !inPhoneTabs {
+                Section(isExpanded: $showsWork) {
+                    ForEach(Self.workKinds) { kind in
+                        HStack { Text(kind.title); Spacer() }
+                            .accessibilityHint(kind.sidebarHelp)
+                            .activityIcon(kind.sidebarIcon).appText(.supporting).paperTag(SidebarItem.work(kind))
+                            // Open in New Window on an iPad (#7255): the list, or selected, the page it shows now.
+                            .contextMenu {
+                                SidebarWindowButton(kind: kind, selected: model.sidebarItem == .work(kind), model: model)
+                            }
+                    }
+                    // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a
+                    // machine joins or a folder is added (#6152).
+                    .task(id: model.workSource) { await model.prefetchWork() }
+                } header: {
+                    Text("Work")
                 }
-                // Work shown: its first list read ahead, so the page draws at once (#4930), and again when a
-                // machine joins or a folder is added (#6152).
-                .task(id: model.workSource) { await model.prefetchWork() }
-            } header: {
-                Text("Work")
-            }
 
-            // Pages about all the work rather than one folder, above the smart
-            // groups, as the window has them (#495). Plain titles beside their icons
-            // in the accent (#155). It folds, as a folder does.
-            // Runtimes, Events, Secrets and Accounts, in the window's order (#5454).
-            Section(isExpanded: $showsStatus) {
-                RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
-                                           tint: runtimesTally?.isLow == true ? .warning : .failure)
-                    .appText(.supporting).paperTag(SidebarItem.runtimes)
-                EventsRow().activityIcon("list.bullet.rectangle").appText(.supporting).paperTag(SidebarItem.events)
-                // What happened last to the person's secrets and accounts (#4161), as the window's.
-                ForEach([StatusSecretsKind.secrets, .accounts], id: \.self) { kind in
-                    StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
-                        .activityIcon(kind.systemImage)
-                        .appText(.supporting).paperTag(kind.sidebarItem)
+                // Pages about all the work rather than one folder, above the smart
+                // groups, as the window has them (#495). Plain titles beside their icons
+                // in the accent (#155). It folds, as a folder does.
+                // Runtimes, Events, Secrets and Accounts, in the window's order (#5454).
+                Section(isExpanded: $showsStatus) {
+                    RuntimesRow().activityIcon("cpu", warns: runtimesTally.map { $0.noneWorking || $0.isLow } ?? false,
+                                               tint: runtimesTally?.isLow == true ? .warning : .failure)
+                        .appText(.supporting).paperTag(SidebarItem.runtimes)
+                    EventsRow().activityIcon("list.bullet.rectangle").appText(.supporting).paperTag(SidebarItem.events)
+                    // What happened last to the person's secrets and accounts (#4161), as the window's.
+                    ForEach([StatusSecretsKind.secrets, .accounts], id: \.self) { kind in
+                        StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }
+                            .activityIcon(kind.systemImage)
+                            .appText(.supporting).paperTag(kind.sidebarItem)
+                    }
+                    // The plain variables sessions get (#5260), as the window's.
+                    StatusSecretsRow(kind: .environment, state: model.userScope)
+                        .activityIcon(StatusSecretsKind.environment.systemImage)
+                        .appText(.supporting).paperTag(SidebarItem.environmentStatus)
+                } header: {
+                    Text("Status")
                 }
-                // The plain variables sessions get (#5260), as the window's.
-                StatusSecretsRow(kind: .environment, state: model.userScope)
-                    .activityIcon(StatusSecretsKind.environment.systemImage)
-                    .appText(.supporting).paperTag(SidebarItem.environmentStatus)
-            } header: {
-                Text("Status")
-            }
 
-            // A row per machine (#4034), each its page, as the window's (#3973).
-            machinesSection
+                // A row per machine (#4034), each its page, as the window's (#3973).
+                machinesSection
 
-            // Reports (#5454), after Machines, as the window has them: the pages that report
-            // on the work. Tokens and Time are the Mac's and the web's (their tier).
-            Section(isExpanded: $showsReports) {
-                // The Achievements page (#4116), first, as the window has it.
-                AchievementsRow().accessibilityHint(AchievementsRow.help)
-                    .activityIcon("multiply.circle").appText(.supporting).paperTag(SidebarItem.achievements)
-                HStack { Text("Cost"); Spacer() }
-                    .activityIcon("dollarsign.circle").appText(.supporting).paperTag(SidebarItem.spending)
-                // Velocity (#4758): the Multiplier's PRs over time (tier Core).
-                HStack { Text("Velocity"); Spacer() }
-                    .accessibilityHint("The pull requests that landed, over time")
-                    .activityIcon("arrow.triangle.merge").appText(.supporting).paperTag(SidebarItem.velocity)
-                HStack { Text("Cycle time"); Spacer() }
-                    .accessibilityHint("How long work took to land, over time")
-                    .activityIcon("hourglass").appText(.supporting).paperTag(SidebarItem.cycletime)
-            } header: {
-                Text("Reports")
+                // Reports (#5454), after Machines, as the window has them: the pages that report
+                // on the work. Tokens and Time are the Mac's and the web's (their tier).
+                Section(isExpanded: $showsReports) {
+                    // The Achievements page (#4116), first, as the window has it.
+                    AchievementsRow().accessibilityHint(AchievementsRow.help)
+                        .activityIcon("multiply.circle").appText(.supporting).paperTag(SidebarItem.achievements)
+                    HStack { Text("Cost"); Spacer() }
+                        .activityIcon("dollarsign.circle").appText(.supporting).paperTag(SidebarItem.spending)
+                    // Velocity (#4758): the Multiplier's PRs over time (tier Core).
+                    HStack { Text("Velocity"); Spacer() }
+                        .accessibilityHint("The pull requests that landed, over time")
+                        .activityIcon("arrow.triangle.merge").appText(.supporting).paperTag(SidebarItem.velocity)
+                    HStack { Text("Cycle time"); Spacer() }
+                        .accessibilityHint("How long work took to land, over time")
+                        .activityIcon("hourglass").appText(.supporting).paperTag(SidebarItem.cycletime)
+                } header: {
+                    Text("Reports")
+                }
             }
 
             // Pinned, Needs You, Working, Unread: a group each across every folder
@@ -352,8 +358,10 @@ struct RemoteSidebar: View {
             // This device, at the very foot, as the page's sidebar ends with its browser
             // (#344): its Settings (#846), and the way to forget it from here.
             Section {
-                Button("Settings…") { showsSettings = true }
-                    .appText(.supporting)
+                if !inPhoneTabs {
+                    Button("Settings…") { showsSettings = true }
+                        .appText(.supporting)
+                }
                 if !model.needsPairing {
                     ForgetThisDeviceRow()
                 }
@@ -365,7 +373,7 @@ struct RemoteSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .toolbarBackground(Paper.sidebar, for: .navigationBar)
-        .navigationTitle("Dragon Rider")
+        .navigationTitle(inPhoneTabs ? PhoneTabs.Tab.sessions.title : "Dragon Rider")
         // The + (#5447): New Session, Add Folder… and Clone Git URL… on a machine (#4036), New Machine.
         .toolbar {
             if !model.needsPairing {
@@ -373,7 +381,8 @@ struct RemoteSidebar: View {
             }
         }
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
-        .searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
+        // On an iPhone the search tab searches (#9239), not a field over the list.
+        .modifier(SidebarSearchField(isOn: !inPhoneTabs))
         .task(id: query) {
             let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
@@ -870,6 +879,8 @@ struct RemoteFolderFold: View {
     var inScene = false
     /// The project's other folders (#3278), whose sessions are listed in this group too.
     var others: [DaemonAPI.FolderSummary] = []
+    /// On an iPhone the workflows are More's (#9239): not under the folder.
+    @Environment(\.inPhoneTabs) private var inPhoneTabs
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -896,7 +907,7 @@ struct RemoteFolderFold: View {
                 sessionsFold(fold)
                 // Its workflows after the sessions (Alex, #495), in a Workflows fold of
                 // their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
-                if !fold.workflows.isEmpty {
+                if !fold.workflows.isEmpty, !inPhoneTabs {
                     workflowsFold(fold)
                 }
                 if fold.isSearching {
@@ -913,7 +924,7 @@ struct RemoteFolderFold: View {
                                        count: sessions, item: .archivedSessions(key))
                     }
                     let flows = fold.archivedWorkflows.count
-                    if flows > 0 {
+                    if flows > 0, !inPhoneTabs {
                         FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
                                        count: flows, item: .archivedWorkflows(key))
                     }
@@ -1116,8 +1127,8 @@ private struct SidebarFoldRow: View {
 
 /// A page about all the work in the sidebar's Activity group (#495): its icon, in the
 /// accent, before the row. Beside the row rather than a `Label`, whose title a sidebar
-/// list draws in its own style (#155).
-private extension View {
+/// list draws in its own style (#155). More's pages on an iPhone draw it too (#9239).
+extension View {
     /// Red when the page has something wrong to say (#587): the row has no figure at its
     /// end to colour, which is only a session's.
     /// `tint` is the attention orange for a page that only warns (#4161).
@@ -1216,7 +1227,7 @@ struct NewSessionButton: View {
 /// The Runtimes row under Activity, as the window's: the title alone (#587), how many of
 /// the Mac's runtimes work said to VoiceOver, and none working turns the row's icon red
 /// (#379).
-private struct RuntimesRow: View {
+struct RuntimesRow: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
@@ -1278,5 +1289,20 @@ private struct ProjectPickRow: View {
     private func name(of group: SidebarProjects.Group) -> String {
         ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { model.projectNames.name(of: $0) }
             ?? labels[group.id] ?? group.main.name
+    }
+}
+
+/// The list's search field (#176), when the list searches: not in an iPhone's Sessions tab,
+/// where the search tab does (#9239).
+private struct SidebarSearchField: ViewModifier {
+    @Environment(RemoteModel.self) private var model
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
+        } else {
+            content
+        }
     }
 }
