@@ -1142,7 +1142,7 @@ Go/internal/controlplane/machine.go: G306: Expect WriteFile permissions to be 06
 Go/internal/controlplane/machine.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/controlplane/machine.go: os/exec.Command must not be called. use os/exec.CommandContext (noctx)
 Go/internal/controlplane/machinegroupsync.go: error is not nil (line 146) but it returns nil (nilerr)
-Go/internal/controlplane/machinesetup.go: error is not nil (line 858) but it returns nil (nilerr)
+Go/internal/controlplane/machinesetup.go: error is not nil (line 874) but it returns nil (nilerr)
 Go/internal/controlplane/machinesetup.go: type assertion on error will fail on wrapped errors. Use errors.As to check for specific errors (errorlint)
 Go/internal/controlplane/machinesetup.go: type assertion on error will fail on wrapped errors. Use errors.As to check for specific errors (errorlint)
 Go/internal/controlplane/machineversions.go: error is not nil (line 69) but it returns nil (nilerr)
