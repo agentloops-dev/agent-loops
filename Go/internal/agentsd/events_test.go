@@ -234,3 +234,28 @@ func TestADiskCrossingIsSaidOnce(t *testing.T) {
 	}
 	d.Shutdown()
 }
+
+// A project's window asks events/list for its folders (#9462): the host leaves out every
+// other folder's events and the machine's own, so a quiet project still gets a full page.
+func TestEventsListNarrowsToFolders(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	mine, other := t.TempDir(), t.TempDir()
+	d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(mine), Sentence: "mine", Details: map[string]string{"branch": "a"}})
+	for i := range 3 {
+		d.raise(wire.EventDraft{Name: "branch.moved", At: now(), Scope: folderScope(other), Sentence: "other", Details: map[string]string{"branch": fmt.Sprint(i)}})
+	}
+	d.raise(wire.EventDraft{Name: "server.online", At: now(), Scope: macScope(), Sentence: "ci came back.", Details: map[string]string{"server": "ci"}})
+
+	var page wire.EventsPage
+	mustUnmarshal(t, c.call(t, 1, "events/list", map[string]any{"limit": 1, "folders": []string{"file://" + mine + "/"}}), &page)
+	if len(page.Events) != 1 || page.Events[0].Sentence != "mine" || page.HasMore {
+		t.Fatalf("%+v", page)
+	}
+	page = wire.EventsPage{}
+	mustUnmarshal(t, c.call(t, 2, "events/list", map[string]any{"limit": 200, "folders": []string{}}), &page)
+	if len(page.Events) != 0 {
+		t.Fatalf("no folders, no events: %+v", page)
+	}
+}

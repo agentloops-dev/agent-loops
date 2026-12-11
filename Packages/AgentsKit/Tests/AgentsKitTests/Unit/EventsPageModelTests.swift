@@ -76,6 +76,70 @@ struct EventsPageModelTests {
         #expect(model.moreEvents)
     }
 
+    // MARK: Two windows (#9462)
+
+    /// Two windows with different filters each keep their own list: a page for one does not
+    /// replace the other's, and a live event that misses one window's filter still reaches
+    /// the other's.
+    @Test func twoWindowsKeepTheirOwnFilterAndEvents() {
+        let model = AgentsModel()
+        let apiOnly = EventFilter(scope: api), webOnly = EventFilter(scope: web)
+        let first = model.makeEventsFeed(filter: apiOnly)
+        let second = model.makeEventsFeed(filter: webOnly)
+        model.takeEvents(page([event(1)]), for: apiOnly, into: first)
+        model.takeEvents(page([event(2, "agent.finished", web)]), for: webOnly, into: second)
+        #expect(first.recentEvents.map(\.position) == [1])
+        #expect(second.recentEvents.map(\.position) == [2])
+        #expect(first.loaded && second.loaded)
+
+        model.takeEvent(event(3, "agent.finished", web))
+        model.takeEvent(event(4))
+        #expect(first.recentEvents.map(\.position) == [4, 1])
+        #expect(second.recentEvents.map(\.position) == [3, 2])
+        #expect(first.shown(apiOnly).events.map(\.position) == [4, 1])
+        #expect(second.shown(webOnly).events.map(\.position) == [3, 2])
+        // A page asked for one window's filter does not land in the other's.
+        model.takeEvents(page([event(9)]), for: apiOnly, into: second)
+        #expect(second.recentEvents.map(\.position) == [3, 2])
+    }
+
+    /// Each window's days are worked out once per change of its own events, not again
+    /// because another window drew with another filter.
+    @Test func eachWindowKeepsItsOwnMemo() {
+        let model = AgentsModel()
+        let apiOnly = EventFilter(scope: api), webOnly = EventFilter(scope: web)
+        let first = model.makeEventsFeed(filter: apiOnly)
+        let second = model.makeEventsFeed(filter: webOnly)
+        model.takeEvents(page([event(2, "agent.finished", web), event(1)]), for: apiOnly, into: first)
+        model.takeEvents(page([event(2, "agent.finished", web), event(1)]), for: webOnly, into: second)
+        let one = first.shown(apiOnly)
+        _ = second.shown(webOnly)
+        #expect(first.shown(apiOnly).events.map(\.position) == one.events.map(\.position))
+        #expect(first.shown(apiOnly).days.first?.day == one.days.first?.day)
+    }
+
+    /// A closed window's feed goes: live events stop going to it, and the model keeps no copy.
+    @Test func aClosedWindowsFeedGoes() {
+        let model = AgentsModel()
+        weak var gone: EventsFeed?
+        do {
+            let feed = model.makeEventsFeed()
+            gone = feed
+            #expect(model.eventsFeeds.count == 2)
+        }
+        #expect(gone == nil)
+        #expect(model.eventsFeeds.count == 1)
+        model.takeEvent(event(1))
+        #expect(model.recentEvents.map(\.position) == [1])
+    }
+
+    /// A project's window asks the host for its folders only (#9462).
+    @Test func aProjectsFoldersAreAskedOfTheHost() {
+        let request = DaemonAPI.EventsListRequest(EventFilter(folders: [URL(filePath: "/tmp/work/web"), URL(filePath: "/tmp/work/api")]))
+        #expect(request.folders?.map(\.path).map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 } == ["/tmp/work/api", "/tmp/work/web"])
+        #expect(DaemonAPI.EventsListRequest(EventFilter()).folders == nil)
+    }
+
     // MARK: The bus log (#4732)
 
     private func bus(_ n: Int, at seconds: TimeInterval, from machine: String = "linux-b",
