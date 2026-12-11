@@ -476,14 +476,27 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.openFile)
                 .disabled(!canSearchFiles)
             Divider()
-            // Along every page the window showed (#5784), as the toolbar's ‹ ›.
-            // A Work page's own window has its own (#5475).
-            Button("Back") { if let workWindow { workWindow.pages.step(back: true) } else { model.goBack() } }
-                .keyboardShortcut(MenuKeys.back)
-                .disabled(!(workWindow?.pages.canGoBack ?? model.canGoBack))
-            Button("Forward") { if let workWindow { workWindow.pages.step(back: false) } else { model.goForward() } }
-                .keyboardShortcut(MenuKeys.forward)
-                .disabled(!(workWindow?.pages.canGoForward ?? model.canGoForward))
+            // The project window's Work history belongs to the window in front.
+            let workProjectWindow: FolderWindowState? = folderWindow.flatMap { window in
+                if case .work = window.pick { return window }
+                return nil
+            }
+            Button("Back") {
+                if let workWindow { workWindow.pages.step(back: true) }
+                else if let workProjectWindow { workProjectWindow.workHistory.back() }
+                else { model.goBack() }
+            }
+            .keyboardShortcut(MenuKeys.back)
+            .disabled(!(workWindow?.pages.canGoBack ?? workProjectWindow?.workHistory.canGoBack
+                        ?? (folderWindow == nil && model.canGoBack)))
+            Button("Forward") {
+                if let workWindow { workWindow.pages.step(back: false) }
+                else if let workProjectWindow { workProjectWindow.workHistory.forward() }
+                else { model.goForward() }
+            }
+            .keyboardShortcut(MenuKeys.forward)
+            .disabled(!(workWindow?.pages.canGoForward ?? workProjectWindow?.workHistory.canGoForward
+                        ?? (folderWindow == nil && model.canGoForward)))
             Divider()
             // ⌥⌘↓ and ⌥⌘↑ go through the list in front: a Work page's list while one opened
             // from it is shown (#3257), else the folder's sessions. One item per key, so the

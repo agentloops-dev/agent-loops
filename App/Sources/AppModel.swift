@@ -1083,6 +1083,8 @@ final class AppModel {
     /// What a project's window picks when it opens (#8735): a notification clicked while
     /// the window was closed, waiting for the window's state.
     @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
+    /// The Work place a link asked a closed project window to show when it opens.
+    @ObservationIgnored var projectWindowWorkPlaces: [ProjectWindowKey: WorkPlace] = [:]
     /// The project window last in front (#8735): where a machine's or an account's
     /// notification opens, and what a Dock click with no window opens again (#8733). Kept
     /// for the next start-up.
@@ -1405,19 +1407,23 @@ final class AppModel {
     /// through the control plane (058). Set once more when first run chooses one.
     var client = DaemonClient(link: UnreachableLink())
     /// The one connection to the control plane every host's client is carried on (058).
-    var controlLink: ControlLink? = ControlConfig.endpoint.flatMap(ControlConfig.link)
+    var controlLink: ControlLink?
 
-    init() {
+    init(controlLink: ControlLink? = ControlConfig.endpoint.flatMap(ControlConfig.link),
+         windowCopy: LocalCopy? = AppModel.windowCopy()) {
+        self.controlLink = controlLink
         userScope.lock = lock
         // The window takes an agent's secret for the person (#5308): it seals, as Add a Secret does.
         userScope.sealing = { ControlConfig.sealing().map { ($0.key, $0.client) } }
-        let localCopy = LocalCopyKeeper(copy: Self.windowCopy(), work: work)
-        self.localCopy = localCopy
-        // At once, so the sidebar and a chat restored at launch draw before the host answers.
-        Task { [weak self] in
-            await localCopy.drawMachines()
-            // Opened also when Work is not, so its records age out (#6788).
-            _ = self?.workCache
+        if let windowCopy {
+            let localCopy = LocalCopyKeeper(copy: windowCopy, work: work)
+            self.localCopy = localCopy
+            // At once, so the sidebar and a chat restored at launch draw before the host answers.
+            Task { [weak self] in
+                await localCopy.drawMachines()
+                // Opened also when Work is not, so its records age out (#6788).
+                _ = self?.workCache
+            }
         }
         // On `controlLink` itself, not a link of its own (#445): a second connection that
         // nothing else knew of was never let go of, so a wedged one stayed for good.
