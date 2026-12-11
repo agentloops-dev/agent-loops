@@ -494,6 +494,8 @@ public enum UserScopeWords {
     }
 
     public static let nameHint = "Capital letters, digits and _, such as GITHUB_TOKEN."
+    /// What Add or Replace says while the secret is sealed (#9180).
+    public static let saving = "Saving…"
 
     // A secret's description (#4167): not secret, and kept beside the name.
     public static let descriptionLabel = "Description"
