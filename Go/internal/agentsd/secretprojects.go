@@ -3,6 +3,7 @@ package agentsd
 import (
 	"encoding/json"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,8 +17,8 @@ import (
 // by a session whose folder is in a project adds that project to the secret's list, the first
 // first, in secret-projects.json. Only project ids: never a value, a hint or a session. The list goes
 // to the control plane with held (MachineSecretHeld.usedIn) and on this machine's own secrets
-// (LocalSecret.usedIn). A secret this machine no longer holds goes from the file with its last
-// operation.
+// (LocalSecret.usedIn). A secret this machine no longer holds goes from the file at the next
+// save; one that secret-ops.json drops as one of its oldest keeps its list (#9495).
 
 // secretProjectsMost is how many projects one secret keeps: a later one is not added.
 const secretProjectsMost = 20
@@ -76,23 +77,32 @@ func (d *Daemon) forgetSecretProjectsLocked(name string) {
 	}
 }
 
-// saveSecretProjectsLocked writes the record, bounded to the secrets the last operations keep:
-// those this machine holds, at most secretOpsMost.
+// saveSecretProjectsLocked writes the record, bounded to the secrets this machine holds
+// (#9495): a secret that secret-ops.json lets go of as one of its oldest keeps its list while
+// it is held. More than secretOpsMost lists keep those with a last operation first.
 func (d *Daemon) saveSecretProjectsLocked() {
 	path := d.secretProjectsPath()
 	if path == "" {
 		return
 	}
 	projects := d.secretOps.projects
-	last := d.secretOpsLocked()
-	for n := range projects {
-		if _, ok := last[n]; !ok {
-			delete(projects, n)
+	held := d.heldSecretNames()
+	maps.DeleteFunc(projects, func(n string, _ []string) bool { return !held[n] })
+	if over := len(projects) - secretOpsMost; over > 0 {
+		last := d.secretOpsLocked()
+		for _, n := range slices.Sorted(maps.Keys(projects)) {
+			if over == 0 {
+				break
+			}
+			if _, ok := last[n]; !ok {
+				delete(projects, n)
+				over--
+			}
 		}
 	}
 	raw, err := json.Marshal(projects)
 	if err == nil {
-		// store-bounds: kind=key-value; count=500; size=4KiB a secret; age=until-deleted; applied=on write (only the secrets secret-ops.json keeps, 20 projects each) (#9290)
+		// store-bounds: kind=key-value; count=500; size=4KiB a secret; age=until-deleted; applied=on write (only the secrets this machine holds, those with a last operation first, 20 projects each) (#9290, #9495)
 		err = store.WriteAtomically(path, raw, 0o600)
 	}
 	if err != nil {
