@@ -102,11 +102,13 @@ final class WorkListState {
         /// With Work's cache on (#6353): everything the forge is asked, so a change of label, assignee or sort asks
         /// again; nil with it off, where those narrow and sort the rows on this Mac.
         var query: WorkCache.Query?
+        /// The window's project (#9433): a list given another project reads again.
+        var project: String?
     }
 
     var ask: Ask {
         Ask(state: filter.state.forge, sort: nodesSort, asked: asked, board: filter.board, source: source,
-            query: cacheOn ? cacheQuery : nil)
+            query: cacheOn ? cacheQuery : nil, project: project?.id)
     }
 
     // MARK: Work's cache (#6353, epic #6348)
@@ -134,8 +136,28 @@ final class WorkListState {
     /// the answer on this Mac.
     var cacheQuery: WorkCache.Query {
         WorkCache.Query(kind: kind, state: filter.state.forge, board: Self.word(filter.board), label: Self.word(filter.label),
-                        assignee: Self.word(filter.assignee), sort: forgeSort)
+                        assignee: Self.word(filter.assignee), sort: forgeSort, project: project?.id)
     }
+
+    /// The machines the list asks (#9433): with the window's project, only those it has a folder on.
+    func machines(_ model: any WorkModel) -> [(id: MachineRef, name: String)] {
+        let all = model.workMachines(board: filter.board)
+        guard let project else { return all }
+        let hosts = project.hosts
+        return all.filter { hosts.contains($0.id) }
+    }
+
+    /// What a machine is asked for the window's project (#9433): the project's id, or, for a folder in no project
+    /// (which no call can name), that folder on the machine. Nil, nil for the app's own lists.
+    func projectAsk(on host: MachineRef) -> (project: String?, folder: String?) {
+        guard let project else { return (nil, nil) }
+        if let id = project.scope { return (id, nil) }
+        let prefix = host.rawValue + "|"
+        return (nil, project.folders.sorted().first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+    }
+
+    /// One call to the control plane can name the window's project; a folder in no project is asked a machine at a time.
+    private var asksAll: Bool { project.map { $0.scope != nil } ?? true }
 
     private static func word(_ text: String) -> String? { text.isEmpty ? nil : text }
 
@@ -157,8 +179,7 @@ final class WorkListState {
         defer { if ask == mine { reading = false } }
         fromDeviceRead = nil
         let query = cacheQuery
-        let machines = model.workMachines(board: filter.board)
-        let ids = machines.map(\.id)
+        let ids = machines(model).map(\.id)
         if cacheShown != query {
             let start = ContinuousClock.now
             let kept = await cache.answer(query)
@@ -249,7 +270,9 @@ final class WorkListState {
 
     /// Where a machine's scopes are kept (#6641), by the kind and the board: a board narrows what a list reads.
     private static let scopesPage = "work-scopes"
-    private func scopesAsked(_ host: MachineRef) -> String { [kind.rawValue, filter.board, host.rawValue].joined(separator: "|") }
+    private func scopesAsked(_ host: MachineRef) -> String {
+        ([kind.rawValue, filter.board, host.rawValue] + (project.map { [$0.id] } ?? [])).joined(separator: "|")
+    }
 
     /// Each machine's kept scopes (#6641), of those kept since Work's machines and folders last changed.
     private func keptScopes(_ cache: any WorkCaching, _ hosts: [MachineRef], source: String) async -> [MachineRef: [String]] {
@@ -272,7 +295,7 @@ final class WorkListState {
         guard !hosts.isEmpty else { return [] }
         do {
             let pages = hosts == all ? nil : hosts.map { DaemonAPI.MachineCursor(machine: $0, cursor: "") }
-            if let got = try await model.controlAll(DaemonAPI.Method.forgeListAll, listAllRequest(pages: pages, fresh: fresh),
+            if asksAll, let got = try await model.controlAll(DaemonAPI.Method.forgeListAll, listAllRequest(pages: pages, fresh: fresh),
                                                     returning: DaemonAPI.ForgeListAll.self) {
                 return WorkList.hostLists(got, hosts: hosts)
             }
@@ -283,10 +306,11 @@ final class WorkListState {
     }
 
     /// forge/listAll's request for the cached query, at the cursors in `pages` for a next page.
-    private func listAllRequest(pages: [DaemonAPI.MachineCursor]? = nil, fresh: Bool = false) -> DaemonAPI.ForgeListAllRequest {
+    func listAllRequest(pages: [DaemonAPI.MachineCursor]? = nil, fresh: Bool = false) -> DaemonAPI.ForgeListAllRequest {
         let query = cacheQuery
         return .init(kind: kind == .pr ? "pulls" : "issues", state: query.state, board: query.board, label: query.label,
-                     assignee: query.assignee, sort: query.sort, limit: 100, pages: pages, fresh: fresh ? true : nil)
+                     assignee: query.assignee, sort: query.sort, limit: 100, pages: pages, fresh: fresh ? true : nil,
+                     project: project?.scope)
     }
 
     /// The cached query on each machine: page 1 with no cursors, else only the machines in `cursors`, at theirs. One
@@ -298,9 +322,11 @@ final class WorkListState {
         let asked = cursors.isEmpty ? hosts : hosts.filter { cursors[$0] != nil }
         return await withTaskGroup(of: (MachineRef, DaemonAPI.ForgeList).self) { group in
             for host in asked {
-                let request = DaemonAPI.ForgeListRequest(state: query.state, label: query.label, assignee: query.assignee,
-                                                         cursor: cursors[host], limit: 100, board: query.board, sort: query.sort,
-                                                         fresh: fresh ? true : nil)
+                let scoped = projectAsk(on: host)
+                let request = DaemonAPI.ForgeListRequest(folder: scoped.folder, state: query.state, label: query.label,
+                                                         assignee: query.assignee, cursor: cursors[host], limit: 100,
+                                                         board: query.board, sort: query.sort, fresh: fresh ? true : nil,
+                                                         project: scoped.project)
                 group.addTask {
                     let read = await Result.catching { try await model.forgeList(kind, request, on: host) }
                     return (host, (try? read.get()) ?? .init(errors: [.init(forge: "", message: read.error?.localizedDescription ?? "")]))
@@ -327,7 +353,7 @@ final class WorkListState {
         var got: [(host: MachineRef, list: DaemonAPI.ForgeList)]
         do {
             let pages = had.compactMap { entry in cursors[entry.host].map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
-            if let all = try await model.controlAll(DaemonAPI.Method.forgeListAll, listAllRequest(pages: pages),
+            if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll, listAllRequest(pages: pages),
                                                     returning: DaemonAPI.ForgeListAll.self) {
                 got = WorkList.hostLists(all, hosts: had.map(\.host).filter { cursors[$0] != nil })
             } else {
@@ -358,7 +384,10 @@ final class WorkListState {
     var readingAsk: Bool { reading && read == ask }
 
     /// What a list's first page is kept under in this device's copy (#4930): the kind, state, sort and board.
-    var copyAsk: String { [kind.rawValue, filter.state.forge, nodesSort.rawValue, filter.board].joined(separator: "|") }
+    /// A project window's copy is its own (#9433); the app's key is as it was.
+    var copyAsk: String {
+        ([kind.rawValue, filter.state.forge, nodesSort.rawValue, filter.board] + (project.map { [$0.id] } ?? [])).joined(separator: "|")
+    }
 
     /// A list's first page as this device keeps it (#4930): each machine's page, the lineage
     /// figures, and the boards the Board menu offers.
@@ -582,16 +611,17 @@ final class WorkListState {
             readBoards = await model.workBoards()
             guard ask == mine else { return }
         }
-        let machines = model.workMachines(board: board)
+        let machines = self.machines(model)
         let ids = machines.map(\.id)
         var got: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
         if !ids.isEmpty {
             // Every machine's list in one call to the control plane (#5592), which waits for a slow machine at most 5 s;
             // with none, a call to each machine. The rows read before stay until it answers.
             do {
-                if let all = try await model.controlAll(DaemonAPI.Method.forgeListAll,
-                                                        Self.listAllRequest(kind, state: state, board: board),
-                                                        returning: DaemonAPI.ForgeListAll.self) {
+                if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll,
+                                                                 Self.listAllRequest(kind, state: state, board: board,
+                                                                                     project: project?.scope),
+                                                                 returning: DaemonAPI.ForgeListAll.self) {
                     got = WorkList.hostLists(all, hosts: ids)
                 } else {
                     got = await readEach(machines, .init(state: state, limit: 100, board: board.isEmpty ? nil : board),
@@ -637,8 +667,9 @@ final class WorkListState {
     /// forge/listAll's request (#5592) for a kind's list: its state, a page of 100, the board when one is chosen, and
     /// `pages`, each machine still to read and its cursor, for the next page.
     static func listAllRequest(_ kind: WorkList.Kind, state: String, board: String,
-                               pages: [DaemonAPI.MachineCursor]? = nil) -> DaemonAPI.ForgeListAllRequest {
-        .init(kind: kind == .pr ? "pulls" : "issues", state: state, board: board.isEmpty ? nil : board, limit: 100, pages: pages)
+                               pages: [DaemonAPI.MachineCursor]? = nil, project: String? = nil) -> DaemonAPI.ForgeListAllRequest {
+        .init(kind: kind == .pr ? "pulls" : "issues", state: state, board: board.isEmpty ? nil : board, limit: 100, pages: pages,
+              project: project)
     }
 
     /// Each machine's list, a call to each, with no control plane. Each machine's rows draw as it answers (#5449): the
@@ -651,6 +682,8 @@ final class WorkListState {
         var got: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
         await withTaskGroup(of: (MachineRef, DaemonAPI.ForgeList).self) { group in
             for machine in machines {
+                var request = request
+                (request.project, request.folder) = projectAsk(on: machine.id)
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let read = await Result.catching { try await model.forgeList(kind, request, on: machine.id) }
@@ -719,7 +752,7 @@ final class WorkListState {
         let hosts = (lists ?? []).map(\.host)
         let answer = await cache.answer(query)
         guard ask == mine, cacheShown == query else { return }
-        show(answer, hosts: hosts.isEmpty ? model.workMachines(board: filter.board).map(\.id) : hosts)
+        show(answer, hosts: hosts.isEmpty ? machines(model).map(\.id) : hosts)
     }
 
     private func write(_ method: String, _ params: some Encodable & Sendable, on host: MachineRef,
@@ -773,10 +806,10 @@ final class WorkListState {
                 let pages = had.compactMap { entry in entry.list.cursor.map { DaemonAPI.MachineCursor(machine: entry.host, cursor: $0) } }
                 // Each machine's next page in one call to the control plane (#5592). A forge or a machine that could not
                 // read its next page says so: the rows and the cursor stay, so Try again reads it again.
-                if let all = try await model.controlAll(DaemonAPI.Method.forgeListAll,
-                                                        Self.listAllRequest(kind, state: filter.state.forge, board: board,
-                                                                            pages: pages),
-                                                        returning: DaemonAPI.ForgeListAll.self) {
+                if asksAll, let all = try await model.controlAll(DaemonAPI.Method.forgeListAll,
+                                                                 Self.listAllRequest(kind, state: filter.state.forge, board: board,
+                                                                                     pages: pages, project: project?.scope),
+                                                                 returning: DaemonAPI.ForgeListAll.self) {
                     let (next, problem) = WorkList.addPages(all, to: had)
                     lists = next
                     pageProblem = problem
@@ -785,8 +818,10 @@ final class WorkListState {
                 var next: [(host: MachineRef, list: DaemonAPI.ForgeList)] = []
                 for entry in had {
                     guard let cursor = entry.list.cursor else { next.append(entry); continue }
-                    let page = try await model.forgeList(kind, .init(state: filter.state.forge, cursor: cursor, limit: 100,
-                                                                     board: board.isEmpty ? nil : board),
+                    let scoped = projectAsk(on: entry.host)
+                    let page = try await model.forgeList(kind, .init(folder: scoped.folder, state: filter.state.forge, cursor: cursor,
+                                                                     limit: 100, board: board.isEmpty ? nil : board,
+                                                                     project: scoped.project),
                                                          on: entry.host)
                     next.append((entry.host, .init(items: entry.list.items + page.items, cursor: page.cursor, errors: page.errors,
                                                    forges: WorkList.joinForges(entry.list.forges, page.forges),

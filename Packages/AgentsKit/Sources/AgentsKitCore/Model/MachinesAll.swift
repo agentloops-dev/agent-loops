@@ -30,9 +30,13 @@ public extension DaemonAPI {
         public var pages: [MachineCursor]?
         /// A Refresh (#6642): each machine reads its forges, not its kept answer.
         public var fresh: Bool?
+        /// The window's project (#8952, #9433): only its machines are asked, and each reads only its folders' repos.
+        public var project: String?
 
         public init(kind: String, state: String? = nil, board: String? = nil, label: String? = nil, assignee: String? = nil,
-                    sort: String? = nil, limit: Int? = nil, pages: [MachineCursor]? = nil, fresh: Bool? = nil) {
+                    sort: String? = nil, limit: Int? = nil, pages: [MachineCursor]? = nil, fresh: Bool? = nil,
+                    project: String? = nil) {
+            self.project = project
             self.kind = kind
             self.state = state
             self.board = board

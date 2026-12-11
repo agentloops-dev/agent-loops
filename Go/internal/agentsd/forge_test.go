@@ -741,3 +741,38 @@ func TestForgeListFreshReadsAgainAndKeepsItsReadTime(t *testing.T) {
 		t.Fatalf("fresh: %+v", fresh)
 	}
 }
+
+// #9433: a list asked for a project searches only the repos of its folders, so a project's
+// window gets its own items and total; a project with no folder here lists nothing and asks
+// GitHub nothing.
+func TestForgeListOfAProjectSearchesOnlyItsRepos(t *testing.T) {
+	t.Parallel()
+
+	d, c, gh, _ := forgeDaemon(t)
+	shop, other := wire.NewProjectID(), wire.NewProjectID()
+	for _, f := range d.folderPaths() {
+		project := other
+		if d.folderRepo(f) == (forgeRepo{"github", "alexec/agents"}) {
+			project = shop
+		}
+		must(t, setFolderConfig(f, "project", project))
+	}
+	for i, tc := range []struct{ project, repos string }{
+		{shop, "alexec/agents is:issue"},
+		{other, "alexec/web is:issue"},
+	} {
+		before, _ := gh.asked()
+		var list wire.ForgeList
+		mustUnmarshal(t, c.call(t, 1+i, "forge/issues", wire.ForgeListRequest{Project: new(tc.project)}), &list)
+		searches, _ := gh.asked()
+		if len(searches) != len(before)+1 || !strings.HasPrefix(searches[len(searches)-1], tc.repos) {
+			t.Fatalf("project %s searched %q, want one search of %q", tc.project, searches[len(before):], tc.repos)
+		}
+	}
+	before, _ := gh.asked()
+	var none wire.ForgeList
+	mustUnmarshal(t, c.call(t, 9, "forge/issues", wire.ForgeListRequest{Project: new(wire.NewProjectID())}), &none)
+	if searches, _ := gh.asked(); len(none.Items) != 0 || len(searches) != len(before) {
+		t.Fatalf("a project with no folder here listed %+v after %q", none, searches[len(before):])
+	}
+}

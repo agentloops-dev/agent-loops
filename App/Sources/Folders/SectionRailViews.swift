@@ -348,7 +348,8 @@ struct SectionPagesList: View {
         // under a search too, which looks in what they read.
         .task(id: window.section == .work && model.firstListDrawn ? model.workSource : nil) {
             guard window.section == .work, model.firstListDrawn else { return }
-            await model.prefetchWork()
+            // The window's own lists (#9433): only its project's rows are read, never the whole app's.
+            await ProjectWorkModel(base: model, lists: model.workLists(for: window), window: window).prefetchWork()
         }
     }
 
