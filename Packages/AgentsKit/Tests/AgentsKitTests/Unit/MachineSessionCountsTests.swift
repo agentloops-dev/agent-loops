@@ -24,7 +24,8 @@ struct MachineSessionCountsTests {
     /// What `MachineSessions` says, the full count the machine's page draws.
     private func full(_ model: AgentsModel, _ host: MachineRef) -> MachineSessionCounts {
         let sessions = MachineSessions(model.agents.filter { $0.host == host })
-        return MachineSessionCounts(working: sessions.agents(.working).count, waiting: sessions.agents(.waiting).count)
+        return MachineSessionCounts(working: sessions.agents(.working).count, waiting: sessions.agents(.waiting).count,
+                                    queued: model.agents.filter { $0.host == host && $0.state == .queued }.count)
     }
 
     private func expectAgree(_ model: AgentsModel, sourceLocation: SourceLocation = #_sourceLocation) {
@@ -108,6 +109,49 @@ struct MachineSessionCountsTests {
         model.upsert(busy)
         #expect(moved.withLock { $0 })
         #expect(model.sessionCounts(on: .mac) == MachineSessionCounts(waiting: 2))
+    }
+
+    /// The machine page's queued line reads the machine's count, not every agent (#9463).
+    @Test func queuedStartsAreCountedPerMachine() {
+        let model = AgentsModel()
+        var waiting = agent(.queued, on: Self.box, at: 1)
+        model.replaceAgents([waiting, agent(.queued, on: Self.box, at: 2), agent(.running, at: 3)])
+        #expect(model.sessionCounts(on: Self.box).queued == 2)
+        #expect(model.sessionCounts(on: .mac).queued == 0)
+        expectAgree(model)
+
+        waiting.state = .starting
+        model.upsert(waiting)
+        #expect(model.sessionCounts(on: Self.box).queued == 1)
+        expectAgree(model)
+
+        model.forget([waiting.id])
+        model.replaceAgents([], from: Self.box)
+        #expect(model.sessionCounts(on: Self.box) == MachineSessionCounts())
+        expectAgree(model)
+    }
+
+    /// The machine page asks whether a machine has a project folder (#9463). A folder's new
+    /// summary, as each session line sends, must not redraw it.
+    @Test func aFolderSummaryThatMovesNoProjectRedrawsNoMachinePage() {
+        let model = AgentsModel()
+        func summary(_ path: String, project: String?, at: Double) -> DaemonAPI.FolderSummary {
+            var summary = DaemonAPI.FolderSummary(folder: Folder(folder: URL(fileURLWithPath: path)), name: "f", exists: true,
+                                                  lastActivityAt: Date(timeIntervalSince1970: at), counts: [:])
+            summary.project = project
+            return summary
+        }
+        model.replaceFolders([summary("/tmp/shop", project: "shop", at: 1), summary("/tmp/loose", project: nil, at: 2)])
+        #expect(model.projectHosts == [.mac])
+
+        let moved = Mutex(false)
+        withObservationTracking { _ = model.projectHosts } onChange: { moved.withLock { $0 = true } }
+        model.replaceFolders([summary("/tmp/shop", project: "shop", at: 5), summary("/tmp/loose", project: nil, at: 6)])
+        #expect(!moved.withLock { $0 })
+
+        model.replaceFolders([summary("/tmp/loose", project: nil, at: 7)])
+        #expect(moved.withLock { $0 })
+        #expect(model.projectHosts.isEmpty)
     }
 
     /// The measurement for P20261117-1, run only when asked (`AGENTS_BENCH_MACHINES=1`):
