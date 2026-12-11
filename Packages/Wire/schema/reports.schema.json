@@ -2104,6 +2104,13 @@
           "$ref": "lineage.schema.json#/definitions/LineageNode",
           "description": "On multiplier/changed: the PR whose merge or revert changed it."
         },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "On multiplier/changed with changedBy (#9493): the projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges. Absent on a read and on a baseline change."
+        },
         "bestWeek": {
           "type": "number",
           "description": "The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in the host's time zone, this week too, counted as multiplier is. Absent until the first counted merge is 7 days old, or when no week has a figure."
