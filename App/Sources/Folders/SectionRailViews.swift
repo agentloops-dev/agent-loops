@@ -195,10 +195,17 @@ extension SectionRail.Section {
     }
 }
 
-/// The list's top line (#8564): the section's name and +.
+/// The list's top line (#8564): the section's name and +, which adds that section's own thing
+/// (#9329): New session in Sessions, New Workflow… in Workflows (Project Settings ▸ Workflows,
+/// where a file is added), Add Connector… in Connectors (the catalogue, over the project's
+/// connectors page), Add a machine in Machines (its sheet). Work, Artifacts, Reports
+/// and Status have nothing to add, so no +. ⌘N is New session in every section (the File menu).
 struct SectionListTop: View {
     @Environment(AppModel.self) private var model
     let window: FolderWindowState
+    var folders: [DaemonAPI.FolderSummary] = []
+
+    private var connectorsPlace: FolderKey? { SectionPagesList.connectorsPlace(folders, model: model) }
 
     var body: some View {
         HStack(spacing: Paper.Space.xs) {
@@ -207,20 +214,30 @@ struct SectionListTop: View {
                 .foregroundStyle(Paper.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if window.section == .machines {
-                PaperIconButton("Add a machine", icon: "plus") {
-                    window.requests.folderSheet = .addMachine
-                }
-            } else {
-                PaperIconButton("New session", icon: "plus", shortcut: KeyboardShortcut("n")) {
-                    window.pick = .folder(model.newSessionFolder(in: window))
-                    window.requests.focusPrompt()
-                }
+            if let add = SectionRail.add(in: window.section, canAddConnector: connectorsPlace?.host == .mac) {
+                PaperIconButton(add.title, icon: "plus",
+                                shortcut: add == .session ? MenuKeys.newSession : nil) { act(add) }
             }
         }
         .padding(.leading, Paper.Space.m)
         .padding(.trailing, Paper.Space.s)
         .frame(height: Paper.Size.rowHeight + Paper.Space.s)
+    }
+
+    private func act(_ add: SectionRail.Add) {
+        switch add {
+        case .session:
+            window.pick = .folder(model.newSessionFolder(in: window))
+            window.requests.focusPrompt()
+        case .workflow:
+            window.requests.projectSettings = .workflows
+        case .connector:
+            guard let place = connectorsPlace else { return }
+            window.pick = .folderMCPServers(place)
+            window.requests.wantsAddConnector = true
+        case .machine:
+            window.requests.folderSheet = .addMachine
+        }
     }
 }
 
@@ -562,8 +579,7 @@ struct SectionPagesList: View {
     @ViewBuilder
     private var connectors: some View {
         let finds = finds
-        if finds.shows(page: "All connectors"), let place = (folders.first { $0.host == .mac }
-            ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key {
+        if finds.shows(page: "All connectors"), let place = connectorsPlace {
             let servers = model.work.mcpServers(in: place)
             let tally = MCPHealthWords.tally(servers)
             let ended = model.endedConnections.inFolders[place].flatMap { ConnectorSetupWords.endedLine([$0]) }
@@ -687,7 +703,11 @@ struct SectionPagesList: View {
 
     /// Where the project's connectors are read: this Mac's folder first, then one on a machine
     /// that answers, as the Connectors section reads them.
-    private var connectorsPlace: FolderKey? {
+    private var connectorsPlace: FolderKey? { Self.connectorsPlace(folders, model: model) }
+
+    /// Where a project of `folders` reads its connectors: its folder on this Mac first, then one
+    /// on a machine that answers, then any.
+    static func connectorsPlace(_ folders: [DaemonAPI.FolderSummary], model: AppModel) -> FolderKey? {
         (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
     }
 

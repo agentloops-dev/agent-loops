@@ -142,6 +142,12 @@ struct MCPServersView: View {
         }
         .pageTitle(folderName.map { "\($0) \u{2014} Connectors" } ?? "Connectors")
         .task(id: host) { await load() }
+        // The Connectors section's + (#9329): the catalogue, as Add Connector… opens it.
+        .onChange(of: requests?.wantsAddConnector, initial: true) { _, wants in
+            guard wants == true, folder != nil else { return }
+            requests?.wantsAddConnector = false
+            if host == .mac { adding = CatalogueSearch(words: "") }
+        }
         .heldAlert(removing.map { "Remove \($0.name)?" } ?? "",
                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                    presenting: removing) { server in
