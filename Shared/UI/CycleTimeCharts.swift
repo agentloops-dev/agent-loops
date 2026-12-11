@@ -15,16 +15,13 @@ struct CycleTimeChartsSection<Refresh: Equatable>: View {
     @State private var picked: Date?
     @State private var failed = false
     @State private var attempt = 0
+    /// A read is under way (#8775): the bars stay, and the top says "Updating…".
+    @State private var updating = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let read = pageRead {
-                if failed, history != nil {
-                    ChartReadFailureBanner(read: read, message: Self.couldNotRead) { attempt += 1 }
-                } else {
-                    LastUpdateText(read: read).frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
+            ChartReadHead(read: pageRead, failed: failed, updating: updating, hasHistory: history != nil,
+                          message: Self.couldNotRead) { attempt += 1 }
             HStack {
                 Picker("Range", selection: $range) {
                     ForEach(CycleTimeChart.Range.allCases) { Text($0.rawValue).tag($0) }
@@ -49,24 +46,14 @@ struct CycleTimeChartsSection<Refresh: Equatable>: View {
                 }
             }
         }
-        .onChange(of: range) { picked = nil }
-        .onChange(of: repo) { picked = nil }
-        .task(id: Reading(refresh: refresh, attempt: attempt)) {
-            apply(await readChart(load))
-        }
+        .chartRead(id: Reading(refresh: refresh, attempt: attempt), updating: $updating, load: load, apply: apply,
+                   picked: $picked, range: range, repo: repo)
     }
 
     static var couldNotRead: String { "Could not read cycle time" }
 
     private func apply(_ result: ChartReadResult<CycleTimeHistory>) {
-        switch result {
-        case let .read(loaded, at):
-            history = loaded
-            read = at
-            failed = false
-        case .failed: failed = true
-        case .cancelled: break
-        }
+        applyChartRead(result, history: &history, read: &read, failed: &failed)
     }
 
     private struct Reading: Equatable {

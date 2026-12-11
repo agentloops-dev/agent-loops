@@ -101,7 +101,7 @@ func TestHelpersLeaveOutSessionsArchivedSinceTheCount(t *testing.T) {
 	if h := d.helpersIn(mine); len(h) != 1 || h[0].ID != me.ID {
 		t.Fatalf("helpers %+v", h)
 	}
-	room := d.autopilotRoomOf(t.Context(), mine)
+	room := d.autopilotRoomOf(mine)
 	if room.Working != 0 || len(room.Places) != 0 {
 		t.Fatalf("room %+v", room)
 	}

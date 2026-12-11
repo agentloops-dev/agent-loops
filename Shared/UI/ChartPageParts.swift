@@ -48,8 +48,7 @@ struct RepositoryPicker: View {
 
 struct ChartEmpty: View {
     var body: some View {
-        ContentUnavailableView("No pull requests landed in this range.", icon: "chart.bar")
-            .frame(maxWidth: .infinity, minHeight: 160)
+        PageEmpty("Nothing landed", icon: "chart.bar", line: "No pull requests landed in this range.")
     }
 }
 
@@ -127,6 +126,63 @@ struct ChartReadFailureBanner: View {
     }
 }
 
+/// The top of a chart page (#5144, #8775): a failed read's banner with Try Again over the last
+/// values, "Updating…" while it reads again with the bars kept, else how old the values are.
+struct ChartReadHead: View {
+    let read: Date?
+    let failed: Bool
+    let updating: Bool
+    let hasHistory: Bool
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        if let read {
+            if failed, hasHistory {
+                ChartReadFailureBanner(read: read, message: message, retry: retry)
+            } else if updating, hasHistory {
+                PageUpdating().frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                // How old what the page shows is (#5144): the oldest of its reads, at the top.
+                LastUpdateText(read: read).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+}
+
+/// A chart read's result into a page's state: a read keeps the history and its time, a failure
+/// keeps the last values, a cancel changes nothing.
+func applyChartRead<History>(_ result: ChartReadResult<History>, history: inout History?, read: inout Date?,
+                             failed: inout Bool) {
+    switch result {
+    case let .read(loaded, at):
+        history = loaded
+        read = at
+        failed = false
+    case .failed: failed = true
+    case .cancelled: break
+    }
+}
+
+extension View {
+    /// Reads a chart each time `id` changes, with `updating` true while the read is under way
+    /// (#8775), and gives the result to `apply`.
+    /// A change of range or repository lets go of the picked bar.
+    func chartRead<History, ID: Equatable, Range: Equatable>(
+        id: ID, updating: Binding<Bool>, load: @escaping () async -> History?,
+        apply: @escaping (ChartReadResult<History>) -> Void,
+        picked: Binding<Date?>, range: Range, repo: String
+    ) -> some View {
+        onChange(of: range) { picked.wrappedValue = nil }
+        .onChange(of: repo) { picked.wrappedValue = nil }
+        .task(id: id) {
+            updating.wrappedValue = true
+            defer { updating.wrappedValue = false }
+            apply(await readChart(load))
+        }
+    }
+}
+
 struct ChartLoadingOrFailure<Content: View>: View {
     let failed: Bool
     let hasHistory: Bool
@@ -152,7 +208,8 @@ struct ChartLoadingOrFailure<Content: View>: View {
             }
             .frame(maxWidth: .infinity, minHeight: 200)
         } else {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+            // The first load is the shape of the bars, never an empty state (#8775).
+            PageFirstLoad(.bars).frame(minHeight: 200)
         }
     }
 }

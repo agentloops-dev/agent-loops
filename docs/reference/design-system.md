@@ -525,7 +525,8 @@ lets one use through.
 | Stat tile | One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail. | `StatTile` (`PageFigures.swift`). `StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. | Not yet: the port epic of #8769. | one line, two across | Mac only |
 | Bar chart | The one bar chart shape on a page (#8770): one series over days, weeks or items. | `BarChart` (`PageFigures.swift`). `BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. With `selection:` a click picks a bar, drawn with an accent outline, so the page's tiles can show it (#8773); a second click puts it down. | Not yet: the port epic of #8769. | average, P85, tip, table, picked | Mac only |
 | Report project chip | The window's project, locked, first in a report's filter bar (#8588, #8773): the report counts only that project. | `ReportProjectChip` (`ReportParts.swift`). `ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. | Not yet: the port epic of #8769. | locked | Mac only |
-| Allowance meter | How much of an allowance is used and what is left (#8770): a plan window, a daily limit. | `AllowanceMeter` (`PageFigures.swift`). `AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. | Not yet: the port epic of #8769. | normal, nearly out, out | Mac only |
+| Allowance meter | How much of an allowance is used and what is left (#8770): a plan window, a daily limit. | `AllowanceMeter` (`PageFigures.swift`). `AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. The name is above its meter, or beside it when the window says it is 860 pt or wider (`windowIsNarrow`, #8775). | Not yet: the port epic of #8769. | normal, nearly out, out, beside | Mac only |
+| Page states | The states of every page (#8775): Machines, Reports and Status. The first load, a refresh, an offline machine, empty. | `PageFirstLoad` (`PageStates.swift`). `PageFirstLoad(.rows \| .tiles(n) \| .bars, reading:)`: the shape of what comes, with "Reading 7 of 12 machines…". `PageUpdating(machines:)`: the rows or bars stay, "Updating…". A failed update is `ChartReadFailureBanner` (Try Again, the last values with their age, no rail badge). `MissingMachinesStrip`: a warning strip, "Without gpu-01: it is offline. The chart has 3 of 4 machines." `PageEmpty`: an icon of 28, a title, one line, at most one action. Words in `PageStateWords` (AgentsKitCore). | Not yet: the port epic of #8769. | first load rows, first load tiles, first load bars, updating, offline machine, empty | Mac only |
 <!-- /design.sh gen -->
 
 ### Approved components (#8585)
@@ -738,7 +739,10 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
   12 machines…"); first load (the shape of 6 rows, tiles or bars); a failed update (a
   banner with Try Again, the last values stay with their age, no rail badge); an offline
   machine (a warning strip that says what is missing); empty (an icon of 28, a title, one
-  line in the project's words, at most one action).
+  line in the project's words, at most one action). On the Mac (#8775) they are the Page
+  states parts in `PageStates.swift`.
+- **Narrow window (under 860 pt):** a project's window sets `windowIsNarrow`; stat tiles go
+  2 across and each allowance's name is above its meter (beside it when wider).
 
 ### Sheets and settings (Approved, #8585)
 

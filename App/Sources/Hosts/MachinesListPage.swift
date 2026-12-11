@@ -46,7 +46,7 @@ struct MachinesListPage: View {
             if !selected.isEmpty { bulkBar }
             if let problem {
                 PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
-                    Button("Retry") { Task { await read(choice, cursor: failedCursor) } }
+                    Button(WorkLook.tryAgain) { Task { await read(choice, cursor: failedCursor) } }
                         .disabled(loading)
                 }
             }
@@ -108,7 +108,7 @@ struct MachinesListPage: View {
             Text("Machines").appText(.reading)
             Spacer(minLength: 16)
             if model.showsControlPlaneMachine, model.controlCapacity.refreshing {
-                ProgressView().controlSize(.small).accessibilityLabel("Refreshing capacity")
+                PageUpdating()
             }
             if let readAt { LastUpdateText(read: readAt) }
             if ControlConfig.endpoint != nil {
@@ -333,11 +333,13 @@ struct MachinesListPage: View {
     /// VoiceOver reads them and their actions (#8387).
     private var emptyState: some View {
         ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
+            // At most one action (#8775).
             if choice.narrowed {
                 Button("Clear Filters") { choice = choice.cleared }
+            } else {
+                Button(AddMachine.Words.menuItem) { add(.newMachine) }
+                    .disabled(ControlConfig.endpoint == nil)
             }
-            Button(AddMachine.Words.menuItem) { add(.newMachine) }
-                .disabled(ControlConfig.endpoint == nil)
         }
         .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
     }

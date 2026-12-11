@@ -464,6 +464,8 @@ struct FolderWindowColumns: View {
         .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
         // Work ▸ Next lays its rows out for it (#8763).
         .environment(\.narrowWindow, startInNarrow)
+        // The pages' tiles and meters follow it too (#8775): 2 across, each name above its meter.
+        .environment(\.windowIsNarrow, startInNarrow)
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's

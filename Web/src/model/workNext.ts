@@ -205,10 +205,6 @@ export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: re
     return b && b.estimate > 0 ? `spent ${times(b.spent / b.estimate)} its estimate` : undefined;
   }
   if (state?.kind === "waits" && state.why === limitRunning) return st?.room ? `${st.room.working} of ${st.room.mostWorking} places` : undefined;
-  if (state?.kind === "waits" && state.why === limitPRs) {
-    const room = st?.room;
-    return room && room.openPRs !== undefined ? `${room.openPRs} of ${room.mostOpenPRs} open PRs` : undefined;
-  }
   if (state?.kind !== "waits" || !state.why.startsWith("blocked by")) return undefined;
   const first = row.waitsFor?.[0];
   if (!first) return undefined;
@@ -231,7 +227,7 @@ export function rowLine(row: ForgeNextRow): string {
  * Work ▸ Autopilot activity. */
 export interface NextSummary {
   head: string; paused: boolean; starts?: string; lastRun?: string;
-  /** "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278); absent from an older machine. */
+  /** "5 of 5 places working · capacity OK" (#8278); absent from an older machine. */
   room?: string;
   /** Autopilot is off: the summary offers Turn on… (wireframes v2). */
   off?: boolean;
@@ -251,11 +247,9 @@ export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | u
   return out;
 }
 
-/** "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278). The open PRs are left out when the forge could not
- * be read. */
+/** "5 of 5 places working · capacity OK" (#8278). */
 export function roomWords(room: AutopilotRoom): string {
   const parts = [`${room.working} of ${room.mostWorking} ${room.mostWorking === 1 ? "place" : "places"} working`];
-  if (room.openPRs !== undefined) parts.push(`${room.openPRs} of ${room.mostOpenPRs} open PRs`);
   parts.push(capacityWords(room.capacity));
   return parts.join(" · ");
 }
@@ -396,7 +390,6 @@ export function activityWhy(e: AutopilotLogEntry): string {
 
 export const overBudget = "over budget";
 export const limitRunning = "limit running";
-export const limitPRs = "limit open-prs";
 export const onHold = "on hold";
 export const modeHigh = "mode high";
 export const mainRed = "main red";
@@ -409,7 +402,6 @@ export type Fix =
   | { kind: "goTo"; ref: string }
   | { kind: "takeOffHold"; ref: string }
   | { kind: "showPlaces" }
-  | { kind: "showPullRequests" }
   | { kind: "limits" }
   | { kind: "machineUse" }
   | { kind: "openFixMain"; session: string }
@@ -425,7 +417,6 @@ export function fixTitle(f: Fix): string {
     case "goTo": return `Go to ${itemNumber(f.ref)}`;
     case "takeOffHold": return "Take off hold";
     case "showPlaces": return "Show places";
-    case "showPullRequests": return "Show PRs";
     case "limits": return "Limits…";
     case "machineUse": return "Show machine use";
     case "openFixMain": return "Open Fix main";
@@ -443,12 +434,11 @@ export function fixHelp(f: Fix): string {
     case "goTo": return "Show the epic it waits for";
     case "takeOffHold": return "Let Autopilot start this epic in its turn";
     case "showPlaces": return "The sessions that use the places now";
-    case "showPullRequests": return "The open pull requests";
     case "limits": return "Project Settings ▸ Policy: how many sessions may run and stay";
     case "machineUse": return "What uses this machine now";
     case "openFixMain": return "The Fix main session, which makes main green again";
     case "openRun": return "Main's newest failed run";
-    case "turnOn": return "Project Settings ▸ Autopilot: start every epic, not only high priority";
+    case "turnOn": return "Set Autopilot to On";
     case "resume": return resumeHelp;
     case "lastLead": return "The last lead Autopilot started for this epic";
     case "openLead": return leadHelp;
@@ -465,10 +455,8 @@ export function reasonFixes(why: string, ref: string | undefined, blocker?: stri
     return [];
   }
   if (why.startsWith("capacity")) return [{ kind: "machineUse" }];
-  // A log line's reason may carry a count: "limit open-prs (7 of 7)".
   if (why.startsWith(onHold)) return ref ? [{ kind: "takeOffHold", ref }] : [];
   if (why.startsWith(limitRunning)) return [{ kind: "showPlaces" }, { kind: "limits" }];
-  if (why.startsWith(limitPRs)) return [{ kind: "showPullRequests" }, { kind: "limits" }];
   if (why.startsWith(modeHigh)) return [{ kind: "turnOn" }];
   if (why.startsWith(leadStopping)) {
     const out: Fix[] = [];

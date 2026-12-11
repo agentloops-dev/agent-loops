@@ -12,7 +12,8 @@ Product Owner files it, and Autopilot starts it (#5897).
 
 Autopilot is a setting on the folder, beside the helper limits: `off`, `high` (only
 `priority:high` work) or `on`. Absent is `off`, because it starts paid work with no press.
-It is set with `autopilot/set` and read with `autopilot/status` (`docs/reference/events.md`,
+Set the mode on **Work ▸ Autopilot** on Mac or web. Turning it on from Off asks for confirmation.
+The page writes with `autopilot/set` and reads with `autopilot/status` (`docs/reference/events.md`,
 "Autopilot"). The daemon of the folder runs the loop, so it works with no control plane.
 
 ## What it starts
@@ -84,7 +85,6 @@ Autopilot starts a lead or a lane only when all of these are true:
   its ledger counts every session that is not archived. Elsewhere the folder's helper limits
   count the sessions started by sessions and Autopilot's lanes, and for Autopilot the leads
   count too. At the total the row waits with `limit running`.
-- **The open pull requests are below their limit** (`limit open-prs`).
 
 Autopilot checks project space when it plans the run and again at start. Project admission
 reserves a session place in the project ledger. A capacity refusal leaves the lead waiting
@@ -96,7 +96,7 @@ Running.
 ## What it says
 
 Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
-`limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
+`capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
 `mode high` or `lead to confirm`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
@@ -104,13 +104,10 @@ Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused
 `autopilot/log` is the history (#8185): what each run started, paused, resumed or skipped, newest first.
 A run that started nothing is one line, and only when its reason changed, so a reason that holds
 does not add a line every ten minutes. The daemon keeps the last 200 runs in `autopilot-log.json`.
-Work ▸ Next shows them under **Autopilot activity**, with *Last update*. Project Settings ▸ Autopilot
-adds one line under the choices: *Last run 3 min ago: started nothing: capacity near*.
+Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
 Turning Autopilot off clears the status and leaves the log.
 
-On the Mac, a project window's Work ▸ Next has the Autopilot card on top (#8763): On, On with
-high priority only, Paused (with **Resume**) or Off (with **Turn Autopilot on…**). Its control
-(On · High only · Off) sets the mode at once. Under it is one row per epic of that project only:
+On the Mac, the Autopilot card shows the mode and offers **Resume** when Autopilot pauses work. Under it is one row per epic of that project only:
 its place, title, detail, its state with the reason, and at most one fix. When an epic waits for
 an item of another project, the row links to it (`ops#88 ↗`), and the link opens that project's
 window at the item.
