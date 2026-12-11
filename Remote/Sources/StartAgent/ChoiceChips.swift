@@ -486,7 +486,7 @@ struct StartChip: View {
                     .appText(.fine).fontWeight(.semibold)
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, Paper.Space.xs)
                     .frame(minWidth: 18, minHeight: 18)
                     .background(Paper.accent, in: Capsule())
             }
@@ -498,8 +498,9 @@ struct StartChip: View {
         }
         .appText(.fine)
         .foregroundStyle(plain ? AnyShapeStyle(Paper.secondary) : AnyShapeStyle(.primary))
-        .padding(.horizontal, 10)
-        .frame(minHeight: 32)
+        .padding(.horizontal, Paper.Space.m)
+        // `size.pill.touch`, in a 44 hit area (#9233).
+        .frame(minHeight: Paper.Size.pillTouch)
         .contentShape(Capsule())
         .background { if plain { Capsule().fill(Paper.wash) } }
         .modifier(RaisedUnlessPlain(plain: plain))
@@ -512,6 +513,7 @@ struct StartChip: View {
             }
         }
         .fixedSize(horizontal: maxTitleWidth == nil, vertical: true)
+        .paperHitArea()
     }
 }
 

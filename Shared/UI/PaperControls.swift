@@ -90,13 +90,10 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
     private var isHovered: Bool { hovering || interaction == .hover }
     private var isBusy: Bool { busy?.isOn == true }
 
-    /// Regular 24; small 20 in a row, a table or a strip; large 28 for an empty state.
+    /// Regular 24; small 20 in a row, a table or a strip; large 28 for an empty state. On iPhone
+    /// and iPad 44, and small 32 with a 44 hit area (`size.button.touch`, #9233).
     static func height(for size: ControlSize) -> CGFloat {
-        switch size {
-        case .mini, .small: 20
-        case .large, .extraLarge: 28
-        default: 24
-        }
+        Paper.Metrics.current.buttonHeight(for: size)
     }
 
     var body: some View {
@@ -114,8 +111,8 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
                 if kind == .standard { shape.paperButtonEdge(Paper.edge, lineWidth: 1) }
             }
             .contentShape(shape)
-            // The 44 pt tap where a row asks for it on iOS (#2897), as today's look has (#9232).
-            .paperTapTarget()
+            // The 44 pt tap on iPhone and iPad round a small button (#2897, #9233).
+            .paperHitArea()
             .onHover { hovering = $0 }
             .animation(Paper.Motion.quick, value: isHovered)
             .opacity(isEnabled || isBusy ? 1 : 0.4)
@@ -386,7 +383,7 @@ extension View {
         #if os(macOS)
         controlSize(.small)
         #else
-        // A paper button ignores the control size: its tap area grows to 44 pt instead.
+        // A card's button is `size.button.touch` (44) high (#9233).
         controlSize(.large).environment(\.paperTapTargets, true)
         #endif
     }
@@ -455,12 +452,10 @@ private struct PaperIconButtonBody: View {
     private var isPressed: Bool { configuration.isPressed || interaction == .pressed }
     private var isHovered: Bool { hovering || interaction == .hover }
 
-    /// 28 on its own (the toolbar, a pane's bar); 24 small, in a row.
+    /// 28 on its own (the toolbar, a pane's bar); 24 small, in a row. On iPhone and iPad 44, and
+    /// small 32 with a 44 hit area (#9233).
     static func side(for size: ControlSize) -> CGFloat {
-        switch size {
-        case .mini, .small: 24
-        default: 28
-        }
+        Paper.Metrics.current.iconButton(for: size)
     }
 
     var body: some View {
@@ -473,6 +468,7 @@ private struct PaperIconButtonBody: View {
             .frame(minWidth: side, minHeight: side)
             .background(fill, in: shape)
             .contentShape(shape)
+            .paperHitArea()
             .onHover { hovering = $0 }
             .animation(Paper.Motion.quick, value: isHovered)
             .opacity(isEnabled ? 1 : 0.4)

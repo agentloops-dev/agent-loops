@@ -368,15 +368,15 @@ struct StartAgentView: View {
                         .accessibilityValue(model.isStarting ? AgentState.startingLabel : "")
                     }
                 }
-                // Each button takes a 44 pt tap, though it is drawn at 32 (#2897).
-                .environment(\.paperTapTargets, true)
+                // Each button is drawn small, at 32, and takes a 44 pt tap (#2897, #9233).
+                .controlSize(.small)
             }
-            .padding(10)
+            .padding(Paper.Space.m)
             .frame(minHeight: 94, alignment: .topLeading)
             .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.m)
         .background(Paper.ground)
     }
 

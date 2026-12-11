@@ -170,8 +170,8 @@ struct ShellScreen: View {
             .buttonStyle(.paper)
             .disabled(model.isStale)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
         .background(Paper.well)
     }
 }
@@ -333,8 +333,8 @@ private struct Note: View {
             .appText(.fine)
             .foregroundStyle(Paper.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
+            .padding(.horizontal, Paper.Space.m)
+            .padding(.vertical, Paper.Space.xs)
             .background(Paper.well)
     }
 }
@@ -357,7 +357,7 @@ private struct Trouble: View {
             Button("Try Again") { Task { await retry() } }
                 .buttonStyle(.paper)
         }
-        .padding(20)
+        .padding(Paper.Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

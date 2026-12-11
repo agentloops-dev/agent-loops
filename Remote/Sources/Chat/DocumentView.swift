@@ -23,8 +23,8 @@ struct DocumentView: View {
     var body: some View {
         ScrollView(.vertical) {
             content
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
+                .padding(.horizontal, Paper.Space.xl)
+                .padding(.vertical, Paper.Space.xxl)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .readableWidth()
         }
