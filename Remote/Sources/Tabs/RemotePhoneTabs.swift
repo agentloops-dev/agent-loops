@@ -116,7 +116,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
 
 extension View {
     /// A tab's pages (#9239): pushed with an inline title and no tab bar.
-    fileprivate func phonePages() -> some View {
+    func phonePages() -> some View {
         navigationDestination(for: PhoneTabs.Place.self) { place in
             RemotePhonePage(place: place)
                 .toolbar(.hidden, for: .tabBar)
@@ -152,7 +152,7 @@ private struct RemotePhonePage: View {
         case .section: NothingPickedPage().paperGround()
         case .page(.workflow(let id, let folder)): WorkflowPage(workflowID: id, folder: folder).paperGround()
         case .page(let item): RemoteActivityPage(item: item)
-        case .allProjects: RemoteAllProjectsList()
+        case .allProjects: RemoteNoProjectProjects()
         }
     }
 }
@@ -251,8 +251,11 @@ private struct RemoteMoreRoot: View {
                 } label: {
                     PhoneRow(title: "Settings", icon: "gearshape")
                 }
-                NavigationLink(value: PhoneTabs.Place.allProjects) {
-                    PhoneRow(title: "All Projects", icon: "square.grid.2x2")
+                // The view with no project (#9241): Projects, Machines and Status.
+                Button {
+                    model.allProjectsAsked = true
+                } label: {
+                    PhoneRow(title: ProjectTitleMenu.allProjects, icon: ProjectTitleMenu.allProjectsIcon)
                 }
             }
         }
@@ -274,6 +277,8 @@ struct RemotePagesList: View {
     @Environment(\.onRail) private var onRail
     let section: PhoneTabs.Section
     let items: [SidebarItem]
+    /// The root of a tab (the view with no project, #9241): a large title.
+    var isRoot = false
 
     var body: some View {
         List {
@@ -283,7 +288,9 @@ struct RemotePagesList: View {
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
+        .navigationBarTitleDisplayMode(onRail || isRoot ? .large : .inline)
+        // A section's root beside an iPad's rail has the project title menu (#9241).
+        .projectTitleMenu(onRail)
         .shows([.runtimes, .allowances])
     }
 
@@ -341,51 +348,9 @@ struct RemoteWorkflowsList: View {
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
         .navigationBarTitleDisplayMode(onRail ? .large : .inline)
+        .projectTitleMenu(onRail)
         .refreshable { await model.catchUp() }
         .shows([.workflows])
-    }
-}
-
-/// More ▸ All Projects: the projects, the one in view ticked; a press shows that one.
-private struct RemoteAllProjectsList: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let shown = model.shownProject
-        List {
-            ForEach(model.projectGroups) { group in
-                let key = ProjectWindowKey(group.main)
-                Button {
-                    model.pickProject(key)
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(name(of: group))
-                        Spacer()
-                        if key == shown {
-                            Image(icon: "checkmark").foregroundStyle(Paper.accent).accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .paperRowButton()
-                .accessibilityAddTraits(key == shown ? .isSelected : [])
-            }
-        }
-        .overlay {
-            if model.projectGroups.isEmpty {
-                ContentUnavailableView("No projects", icon: "square.grid.2x2",
-                                       description: Text("Add a folder on a machine to start a project."))
-            }
-        }
-        .phoneList()
-        .navigationTitle("All Projects")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func name(of group: SidebarProjects.Group) -> String {
-        ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { model.projectNames.name(of: $0) } ?? group.main.name
     }
 }
 
@@ -415,6 +380,8 @@ extension View {
         phoneList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
+            // The project in view, as a menu over the large title (#9241).
+            .projectTitleMenu()
     }
 
     /// A tab's list on Paper's ground, not the system's grey.

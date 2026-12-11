@@ -146,19 +146,7 @@ struct WelcomeView: View {
         guard let group = row.key.group(in: model.allProjectGroups) else {
             return (row.detail, row.openedAt.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })
         }
-        var working = 0, waiting = 0
-        var last: Date?
-        for folder in group.folders {
-            for kind in AgentGroup.allCases where kind != .archived {
-                let agents = model.work.agents(in: folder.key, group: kind)
-                switch kind {
-                case .running: working += agents.count
-                case .needsAttention, .blocked, .waiting: waiting += agents.count
-                default: break
-                }
-                if let newest = agents.map(\.lastActivityAt).max(), newest > last ?? .distantPast { last = newest }
-            }
-        }
+        let (working, waiting, last) = model.work.projectActivity(in: group.folders.map(\.key))
         let time = WelcomeRail.lastActivity(sessions: last, opened: row.openedAt)
         return (WelcomeRail.projectDetail(row.detail, working: working, waiting: waiting),
                 time.map { WorkLook.ageWords(Date().timeIntervalSince($0)) })

@@ -164,3 +164,24 @@ public enum WelcomeRail {
     /// The help tag of a project's row in Status: where a click goes.
     public static func projectHelp(_ name: String) -> String { "Open \(name)’s connectors in its window" }
 }
+
+extension AgentsModel {
+    /// How many sessions of `folders` work and wait, and their newest activity: a project's
+    /// row in Welcome (#9092) and in the Remote's view with no project (#9241).
+    public func projectActivity(in folders: [FolderKey]) -> (working: Int, waiting: Int, last: Date?) {
+        var working = 0, waiting = 0
+        var last: Date?
+        for folder in folders {
+            for kind in AgentGroup.allCases where kind != .archived {
+                let agents = agents(in: folder, group: kind)
+                switch kind {
+                case .running: working += agents.count
+                case .needsAttention, .blocked, .waiting: waiting += agents.count
+                default: break
+                }
+                if let newest = agents.map(\.lastActivityAt).max(), newest > last ?? .distantPast { last = newest }
+            }
+        }
+        return (working, waiting, last)
+    }
+}

@@ -225,7 +225,6 @@ struct RemoteSidebar: View {
         let groups = SidebarProjects.groups(folders)
         let labels = groupLabels(choices)
         List(selection: selection) {
-            ProjectPickSection(choices: choices, shown: shown, labels: labels)
             // The ⌘K command menu from the search (#4792), for a phone with no keyboard: what
             // is typed, found in the actions, folders, issues and pull requests too.
             if !query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -379,6 +378,9 @@ struct RemoteSidebar: View {
         .background(Paper.sidebar)
         .toolbarBackground(Paper.sidebar, for: .navigationBar)
         .navigationTitle(sectionsApart ? PhoneTabs.Tab.sessions.title : "Dragon Rider")
+        // The project in view, as a menu over the large title (#9241): the projects, All Projects,
+        // Project Settings… and, on an iPad, Open in New Window.
+        .projectTitleMenu()
         // The + (#5447): New Session, Add Folder… and Clone Git URL… on a machine (#4036), New Machine.
         .toolbar {
             if !model.needsPairing {
@@ -1258,45 +1260,6 @@ struct RuntimesRow: View {
                                                         : "\($0.working) of \($0.total) working", $0.lowDetail]
                                 .compactMap { $0 }.joined(separator: ", ") } ?? "")
         .accessibilityHint("Opens Runtimes")
-    }
-}
-
-/// The picker's section at the list's top, when there is a project to show.
-private struct ProjectPickSection: View {
-    let choices: [SidebarProjects.Group]
-    let shown: ProjectWindowKey?
-    let labels: [FolderKey: String]
-
-    var body: some View {
-        if let shown, !choices.isEmpty {
-            Section {
-                ProjectPickRow(choices: choices, shown: shown, labels: labels)
-            }
-        }
-    }
-}
-
-/// The project picker (#8961): the Remote shows one project at a time, as a Mac window does.
-/// A menu picker, the design system's Picker for a set of choices.
-private struct ProjectPickRow: View {
-    @Environment(RemoteModel.self) private var model
-    let choices: [SidebarProjects.Group]
-    let shown: ProjectWindowKey
-    let labels: [FolderKey: String]
-
-    var body: some View {
-        Picker(ProjectPick.label, selection: Binding(get: { shown }, set: { model.pickProject($0) })) {
-            ForEach(choices) { group in
-                Text(name(of: group)).tag(ProjectWindowKey(group.main))
-            }
-        }
-        .pickerStyle(.menu)
-        .accessibilityHint(ProjectPick.help)
-    }
-
-    private func name(of group: SidebarProjects.Group) -> String {
-        ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { model.projectNames.name(of: $0) }
-            ?? labels[group.id] ?? group.main.name
     }
 }
 
