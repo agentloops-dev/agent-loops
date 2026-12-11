@@ -236,7 +236,7 @@ final class RemoteModel {
         let key = ShellKey(agentID: agentID, shell: shell)
         if let existing = shells[key] { return existing }
         let fresh = ShellClient(agentID: agentID, shell: shell, client: client, describe: { error in
-            (error as? JSONRPCError)?.message ?? "Your Mac is not answering."
+            (error as? JSONRPCError)?.message ?? "\(Self.keptMacNameAtStart) is not answering."
         })
         shells[key] = fresh
         return fresh
@@ -250,7 +250,7 @@ final class RemoteModel {
         if let existing = shells[key] { return existing }
         let fresh = ShellClient(agentID: id, shell: shell, folderContext: folder, client: folderHostClient(for: folder),
                                 describe: { error in
-            (error as? JSONRPCError)?.message ?? "Your Mac is not answering."
+            (error as? JSONRPCError)?.message ?? "\(Self.keptMacNameAtStart) is not answering."
         })
         shells[key] = fresh
         return fresh
@@ -377,13 +377,27 @@ final class RemoteModel {
         return [controlStatus.maturity] + controlHosts.map(\.maturity)
     }
     /// Where the control plane runs, for the words said when it can't be reached (#4916):
-    /// "your Mac" when it is in Agents on the home Mac, the control plane and its address
+    /// the Mac's name when it is in Agents on the home Mac, the control plane and its address
     /// when it is not. Kept across launches, so a phone opened while nothing answers still
     /// names the right one.
     var controlPlaneReach = ControlPlaneReach(
         onHomeMac: WindowDefaults.store.object(forKey: RemoteModel.planeOnMacKey) as? Bool ?? true,
-        address: ControlPlaneReach.address(of: RemoteControl.membership?.url))
+        address: ControlPlaneReach.address(of: RemoteControl.membership?.url),
+        homeName: WindowDefaults.store.string(forKey: RemoteModel.homeNameKey))
     static let planeOnMacKey = "controlPlaneOnHomeMac"
+    /// The home Mac's name, kept across launches so the words name it while nothing answers (#9237).
+    nonisolated static let homeNameKey = "controlPlaneHomeName"
+
+    /// The home Mac in a sentence, by its name (#9237): never "your Mac".
+    var macName: String { controlPlaneReach.macName }
+    /// The home Mac at the start of a sentence, by its name (#9237).
+    var macNameAtStart: String { controlPlaneReach.macNameAtStart }
+    /// The home Mac's name as last kept, for the words made off the model (#9237).
+    nonisolated static var keptHomeName: String? { WindowDefaults.store.string(forKey: homeNameKey) }
+    /// The kept name in a sentence, or "the Mac".
+    nonisolated static var keptMacName: String { ControlPlaneReach(homeName: keptHomeName).macName }
+    /// The kept name at the start of a sentence, or "The Mac".
+    nonisolated static var keptMacNameAtStart: String { ControlPlaneReach(homeName: keptHomeName).macNameAtStart }
 
     init(link: any DaemonLink) {
         baseLink = link
@@ -482,7 +496,7 @@ final class RemoteModel {
             }
             return
         }
-        pairing = .failed("That isn't a pairing code from your control plane. Show a new one in Settings ▸ Control plane and scan it again.")
+        pairing = .failed("That is not a pairing code from your control plane. Show a new one in Settings ▸ Control plane and scan it again.")
     }
 
     func forgetPairingOutcome() {
@@ -501,7 +515,7 @@ final class RemoteModel {
         } catch let error as JSONRPCError {
             return error.message
         } catch {
-            return "Your Mac is not answering. This \(UIDevice.current.model) is still paired."
+            return "\(macNameAtStart) is not answering. This \(UIDevice.current.model) is still paired."
         }
         note("pairing: forgot itself")
         RemoteControl.forget()

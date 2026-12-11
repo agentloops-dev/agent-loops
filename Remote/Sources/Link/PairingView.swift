@@ -19,7 +19,7 @@ struct PairingView: View {
     private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Paper.Space.m) {
             // The mark of a team (#1007), above the words; it hides itself from VoiceOver.
             Huddle(promptFocused: false, pointer: nil, height: 64)
                 .padding(.bottom, Paper.Space.xs)
@@ -69,7 +69,7 @@ struct PairingView: View {
 
     @ViewBuilder private var code: some View {
         Text(noneOn ? SignInWords.noneOn
-             : "On your Mac, choose Pair a phone or iPad… in the Dragon Rider menu bar item, or Pair a client… in "
+             : "On the Mac, choose Pair a phone or iPad… in the Dragon Rider menu bar item, or Pair a client… in "
                + "Dragon Rider ▸ Settings ▸ Clients. Then scan the code it shows.")
             .appText(.fine)
             .foregroundStyle(Paper.secondary)
@@ -107,8 +107,9 @@ struct PairingView: View {
             Label("Paired", icon: "checkmark.circle")
                 .appText(.fine)
         case .failed(let why):
-            // The pairing's note (#4737), in place of its spinner.
-            SheetNote(text: why, reservesSpace: false)
+            // The pairing's failure (#4737, #9237), in place of its spinner: the Remote's
+            // one banner, as the stale and pair banners at the top of a page.
+            PaneBanner(tone: .failure, why)
         }
     }
 }
@@ -125,7 +126,7 @@ private struct ScanSheet: View {
                     Scanner(found: found)
                         .ignoresSafeArea()
                 } else {
-                    ContentUnavailableView("Can't use the camera",
+                    ContentUnavailableView("Cannot use the camera",
                                            icon: "camera",
                                            description: Text("Allow Dragon Rider to use the camera in Settings, "
                                                              + "then try again."))

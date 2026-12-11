@@ -11,6 +11,9 @@ tla/check.sh                                   # every config, as CI does
 tla/run.sh KeepAwake.tla KeepAwakeFixed.cfg    # one config
 ```
 
+For `tla/check.sh`, put Java and Go on the `PATH`. The spec checks run Go tests
+to record the traces that TLC replays.
+
 `run.sh` uses the official TLA+ tools release
 [v1.7.1](https://github.com/tlaplus/tlaplus/releases/tag/v1.7.1) (TLC 2.16, `cdddf55`). It
 checks the jar's SHA-1 and keeps it in `~/.cache/tla`. With Java on the `PATH`, as in CI,
@@ -368,11 +371,12 @@ signers. TLC starts a container for each config, which is most of the run.
 
 ## Other models
 
-These models are already under `specs/*/model` and are not modelled again here:
+CI also runs the `validate-trace.sh` scripts under `specs/*/model` (#8915):
 `036-resource-leases` (leases and the lease queue), `042-events-and-waiting` (event waits),
 `058-control-plane` (session moves and store handovers), `5897-autopilot` (Autopilot) and
-`8229-session-status` (a session's status over time). No CI job runs their configs yet:
-[#8915](https://github.com/agentloops-dev/agent-loops/issues/8915) adds them.
+`8229-session-status` (a session's status over time). Each script checks the expected
+TLC exit codes and messages for its configs. It also checks the traces from Go tests.
+When you add a config to a spec, add its expected result to that spec's script.
 
 Other concurrent Go code that was read and not modelled, because no race was found:
 the uplink's told queue (`controllink/toldqueue.go`), the MCP events front

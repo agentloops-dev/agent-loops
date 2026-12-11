@@ -310,7 +310,7 @@ extension RemoteModel {
     /// its own machine, as the window's Project Settings ▸ Work at Once and Sessions set them.
     func setHelperLimits(_ limits: HelperLimits, for key: FolderKey) async {
         guard let target = hostClient(key.host) else {
-            problem = "\(hostLabel(key.host)) can't be reached now."
+            problem = "\(hostLabel(key.host)) cannot be reached now."
             return
         }
         do {

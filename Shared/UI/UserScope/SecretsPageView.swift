@@ -166,7 +166,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
             let failures = Set([state.problem].compactMap { $0 } + readProblems).sorted()
             if !failures.isEmpty {
                 PaneBanner(tone: .failure, "Could not read secrets.", detail: failures.joined(separator: "\n")) {
-                    Button("Retry") { Task { await reload() } }
+                    Button("Try Again") { Task { await reload() } }
                         .disabled(reading)
                 }
             }
