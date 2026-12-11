@@ -114,37 +114,9 @@ func BenchmarkAutopilotActivity(b *testing.B) {
 				b.Fatal(err)
 			}
 			run := rec.Updated + 60
-			b.Run("legacy/read", func(b *testing.B) {
-				for b.Loop() {
-					if feeds, err := old.Read(); err != nil || len(feeds[folder].Entries) != autopilotLogRuns {
-						b.Fatal("legacy read failed", err)
-					}
-				}
-			})
-			b.Run("folder/read", func(b *testing.B) {
-				for b.Loop() {
-					if feed, err := s.read(folder); err != nil || len(feed.Entries) != autopilotLogRuns {
-						b.Fatal("folder read failed", err)
-					}
-				}
-			})
-			b.Run("legacy/unchanged-pass", func(b *testing.B) {
-				for b.Loop() {
-					feeds, err := old.Read()
-					if err != nil || autopilotRunHas(feeds[folder].Entries, run) {
-						b.Fatal("unexpected legacy pass", err)
-					}
-					if err := old.Update(func(feeds map[string]autopilotLogRecord) error {
-						entries := feeds[folder].Entries
-						if autopilotRunHas(entries, run) || entries[0].Reason != "capacity near" {
-							b.Fatal("unexpected legacy skip")
-						}
-						return nil
-					}); err != nil {
-						b.Fatal(err)
-					}
-				}
-			})
+			b.Run("legacy/read", func(b *testing.B) { benchAutopilotLegacyRead(b, old, folder) })
+			b.Run("folder/read", func(b *testing.B) { benchAutopilotFolderRead(b, s, folder) })
+			b.Run("legacy/unchanged-pass", func(b *testing.B) { benchAutopilotLegacyPass(b, old, folder, run) })
 			b.Run("folder/unchanged-pass", func(b *testing.B) {
 				d := &Daemon{}
 				d.autopilotLogFile = s
@@ -153,5 +125,39 @@ func BenchmarkAutopilotActivity(b *testing.B) {
 				}
 			})
 		})
+	}
+}
+
+func benchAutopilotLegacyRead(b *testing.B, old *store.JSONFile[autopilotLogRecord], folder string) {
+	for b.Loop() {
+		if feeds, err := old.Read(); err != nil || len(feeds[folder].Entries) != autopilotLogRuns {
+			b.Fatal("legacy read failed", err)
+		}
+	}
+}
+
+func benchAutopilotFolderRead(b *testing.B, s *autopilotLogStore, folder string) {
+	for b.Loop() {
+		if feed, err := s.read(folder); err != nil || len(feed.Entries) != autopilotLogRuns {
+			b.Fatal("folder read failed", err)
+		}
+	}
+}
+
+func benchAutopilotLegacyPass(b *testing.B, old *store.JSONFile[autopilotLogRecord], folder string, run wire.Date) {
+	for b.Loop() {
+		feeds, err := old.Read()
+		if err != nil || autopilotRunHas(feeds[folder].Entries, run) {
+			b.Fatal("unexpected legacy pass", err)
+		}
+		if err := old.Update(func(feeds map[string]autopilotLogRecord) error {
+			entries := feeds[folder].Entries
+			if autopilotRunHas(entries, run) || entries[0].Reason != "capacity near" {
+				b.Fatal("unexpected legacy skip")
+			}
+			return nil
+		}); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
