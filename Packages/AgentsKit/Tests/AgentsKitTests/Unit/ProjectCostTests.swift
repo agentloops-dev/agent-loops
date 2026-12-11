@@ -52,6 +52,7 @@ struct ProjectCostTests {
         let shares = cost.shares(by: .folder)
         #expect(shares.map(\.name) == ["web · This Mac", "api · build-01"])
         #expect(shares.first?.part == 0.6)
+        #expect(shares.first?.accessibilityLabel(in: "USD") == "web · This Mac, $\(shares[0].amount), 60%")
         #expect(cost.shares(by: .feature).map(\.name) == ["design", "Overhead"])
         #expect(cost.shares(by: .runtime).first?.amount == 20)
     }

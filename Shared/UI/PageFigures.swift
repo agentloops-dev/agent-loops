@@ -180,8 +180,7 @@ struct BarChart: View {
                     .cornerRadius(Paper.Radius.bar)
                     .foregroundStyle(Paper.chart1)
                     .opacity(Self.barOpacity(tipped: tipped, bar: bar.id))
-                    .accessibilityLabel(bar.id)
-                    .accessibilityValue(bar.valueText)
+                    .accessibilityLabel(bar.accessibilityLabel)
                     .annotation(position: .top, spacing: Paper.Space.xs,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         if tipped == bar.id { tip(bar) }
@@ -403,8 +402,7 @@ struct StackedBarChart: View {
                         .cornerRadius(Paper.Radius.bar)
                         .foregroundStyle(Self.colours[index])
                         .opacity(tipped == nil || tipped == bar.id ? 1 : 0.55)
-                        .accessibilityLabel(bar.id)
-                        .accessibilityValue("\(series.parts[index]) \(bar.valueTexts[index])")
+                        .accessibilityLabel(bar.accessibilityLabel(part: index, parts: series.parts))
                 }
             }
             if let tipped, let bar = series.bars.first(where: { $0.id == tipped }) {

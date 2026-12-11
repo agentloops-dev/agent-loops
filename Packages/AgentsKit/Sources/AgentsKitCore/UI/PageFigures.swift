@@ -47,6 +47,9 @@ public struct BarSeries: Sendable, Equatable {
             self.value = value
             self.valueText = valueText
         }
+
+        /// What VoiceOver reads for the bar: its x value and its value, "Dec 3, $43" (#9499).
+        public var accessibilityLabel: String { "\(id), \(valueText)" }
     }
 
     /// Which line the dashed rule draws.
@@ -150,6 +153,11 @@ public struct StackedBarSeries: Sendable, Equatable {
         }
 
         public var total: Double { values.reduce(0, +) }
+
+        /// What VoiceOver reads for one part of the bar: "Dec 3, Input 2.9M" (#9499).
+        public func accessibilityLabel(part index: Int, parts: [String]) -> String {
+            "\(id), \(parts[index]) \(valueTexts[index])"
+        }
     }
 
     /// What the chart shows: "Tokens a day".
