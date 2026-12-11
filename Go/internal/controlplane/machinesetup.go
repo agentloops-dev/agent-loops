@@ -664,10 +664,10 @@ func (s *Service) madeStep(host string, report wire.MachineSetupReport) {
 // validateMachineProjects checks a provider request before it creates a machine or a join code.
 func (s *Service) validateMachineProjects(person string, projects []string) error {
 	if len(projects) == 0 {
-		return fmt.Errorf("Choose at least one project to pull.")
+		return &providers.Failure{Code: providers.CodeInvalidParams, Message: "Choose at least one project to pull."}
 	}
 	if len(projects) > 100 {
-		return fmt.Errorf("Choose at most 100 projects to pull.")
+		return &providers.Failure{Code: providers.CodeInvalidParams, Message: "Choose at most 100 projects to pull."}
 	}
 	for _, id := range projects {
 		if repository := s.setupRepository(person, id); repository.Problem != nil {
