@@ -450,3 +450,39 @@ func TestForgeNextReadsEachEpicsBlockersOnceAcrossCalls(t *testing.T) {
 		}
 	}
 }
+
+// #9474: one GitHub Blockers read keeps githubmcp.BlockersMost numbers, so 150 epics are read in
+// chunks, and the blocker of the last epic is still found.
+func TestGitHubBlockersReadsEveryEpicInChunks(t *testing.T) {
+	t.Parallel()
+
+	d, _, gh, _ := forgeDaemon(t)
+	f := githubForge{d: d}
+	var refs []forgeRef
+	for n := 1000; n < 1150; n++ {
+		ref, ok := f.Owns(forgeRepo{"github", "alexec/agents"}.issue(n))
+		if !ok {
+			t.Fatalf("#%d is not on GitHub", n)
+		}
+		refs = append(refs, ref)
+	}
+	gh.blockers = map[int][]githubmcp.Ref{1149: {{Repo: "alexec/agents", Number: 99, Open: true}}}
+
+	by, err := f.Blockers(t.Context(), refs)
+	must(t, err)
+	if got := by[refs[149]]; len(got) != 1 || !got[0].open || got[0].node != (forgeRepo{"github", "alexec/agents"}.issue(99)) {
+		t.Fatalf("epic 150's blockers = %+v", got)
+	}
+	gh.mu.Lock()
+	defer gh.mu.Unlock()
+	sent := 0
+	for _, batch := range gh.blocked {
+		if len(batch) > githubmcp.BlockersMost {
+			t.Errorf("a read of %d numbers, more than %d", len(batch), githubmcp.BlockersMost)
+		}
+		sent += len(batch)
+	}
+	if len(gh.blocked) != 2 || sent != 150 {
+		t.Fatalf("reads = %d of %d numbers, want 2 of 150", len(gh.blocked), sent)
+	}
+}

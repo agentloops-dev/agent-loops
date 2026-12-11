@@ -263,7 +263,8 @@ func (g githubForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 	return out, nil
 }
 
-// Blockers is one read for each repo the children are on (the epic's own, as a rule).
+// Blockers is one read for each repo the children are on (the epic's own, as a rule), and for
+// each chunk of githubmcp.BlockersMost children there.
 func (g githubForge) Blockers(ctx context.Context, children []forgeRef) (map[forgeRef][]planRef, error) {
 	if len(children) == 0 {
 		return nil, nil
@@ -282,17 +283,22 @@ func (g githubForge) Blockers(ctx context.Context, children []forgeRef) (map[for
 		byRepo[c.Repo] = append(byRepo[c.Repo], c)
 	}
 	for _, repo := range repos {
-		numbers := make([]int, len(byRepo[repo]))
-		for n, c := range byRepo[repo] {
-			numbers[n] = c.Number
-		}
-		by, err := gh.Blockers(ctx, repo, numbers)
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range byRepo[repo] {
-			for _, b := range by[c.Number] {
-				out[c] = append(out[c], planRef{node: forgeRepo{"github", strings.ToLower(b.Repo)}.issue(b.Number), open: b.Open})
+		// One read keeps githubmcp.BlockersMost numbers, so more are read a chunk at a time (#9474).
+		for left := byRepo[repo]; len(left) > 0; {
+			chunk := left[:min(len(left), githubmcp.BlockersMost)]
+			left = left[len(chunk):]
+			numbers := make([]int, len(chunk))
+			for n, c := range chunk {
+				numbers[n] = c.Number
+			}
+			by, err := gh.Blockers(ctx, repo, numbers)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range chunk {
+				for _, b := range by[c.Number] {
+					out[c] = append(out[c], planRef{node: forgeRepo{"github", strings.ToLower(b.Repo)}.issue(b.Number), open: b.Open})
+				}
 			}
 		}
 	}
