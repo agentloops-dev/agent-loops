@@ -397,6 +397,48 @@ public enum MessagesList {
         }
     }
 
+    /// The pages of conversations that a list keeps (#9470): a page after the last that it keeps drops the oldest page,
+    /// so a long read holds a bounded number of conversations (data principles, bounded stores).
+    public struct Pages: Sendable, Hashable {
+        /// The most pages a list keeps: 10 pages of 50 conversations.
+        public static let mostKept = 10
+        public let most: Int
+        /// The number of conversations of each machine on each page that the list keeps, the oldest page first.
+        public private(set) var sizes: [[MachineRef: Int]] = []
+
+        public init(most: Int = Pages.mostKept) {
+            self.most = max(1, most)
+        }
+
+        /// The first page: the pages before it go.
+        public mutating func first(_ lists: [HostConversations]) {
+            sizes = [Self.counts(lists)]
+        }
+
+        /// `lists` is `before` with one more page added (as `hostConversations(_:into:)` adds it). Gives `lists` with the
+        /// oldest pages removed, so that it has at most `most` pages.
+        public mutating func added(_ lists: [HostConversations], to before: [HostConversations]) -> [HostConversations] {
+            let had = Self.counts(before)
+            sizes.append(Self.counts(lists).reduce(into: [:]) { page, count in
+                page[count.key] = max(0, count.value - (had[count.key] ?? 0))
+            })
+            var lists = lists
+            while sizes.count > most {
+                let oldest = sizes.removeFirst()
+                lists = lists.map { list in
+                    var list = list
+                    list.conversations.removeFirst(min(oldest[list.host] ?? 0, list.conversations.count))
+                    return list
+                }
+            }
+            return lists
+        }
+
+        static func counts(_ lists: [HostConversations]) -> [MachineRef: Int] {
+            lists.reduce(into: [:]) { counts, list in counts[list.host, default: 0] += list.conversations.count }
+        }
+    }
+
     /// One row: a conversation and the machine to read it on.
     public struct Row: Sendable, Hashable, Identifiable {
         public var host: MachineRef
