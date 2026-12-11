@@ -6,8 +6,14 @@ public extension DaemonAPI {
     /// project, as an older client does.
     struct ProjectScope: Codable, Sendable, Equatable {
         public let project: String?
+        /// With no project, the folders (paths on the host) whose repos `velocity/history` and
+        /// `cycletime/history` count (#9501): a window of folders in no project. Nil counts every repo.
+        public let folders: [String]?
 
-        public init(project: String?) { self.project = project }
+        public init(project: String?, folders: [String]? = nil) {
+            self.project = project
+            self.folders = folders
+        }
     }
 }
 

@@ -182,7 +182,7 @@ struct FolderListView: View {
                     // The control plane's machines first, for an admin with its flag (#6591).
                     ForEach(controlFirst(rows.machines), id: \.self) { host in
                         Group {
-                            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+                            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHost(host)) {
                                 ControlPlaneRow(host: host) { picked = [.machine(host)] }
                             } else {
                                 MachineRow(host: host) { picked = [.machine(host)] }

@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"path/filepath"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -14,9 +15,8 @@ import (
 // work, so this counts from it on each ask and keeps no ledger of its own.
 
 // velocityHistory is velocity/history at now: 168 hours and 90 days, in the host's time zone.
-// A project (#8773) keeps only the PRs in its folders' repos; "" keeps every repo.
-func (d *Daemon) velocityHistory(now time.Time, project string) wire.VelocityHistory {
-	repos := d.projectRepos(project)
+// It keeps only the PRs in repos (#8773, #9501); nil keeps every repo.
+func (d *Daemon) velocityHistory(now time.Time, repos repoSet) wire.VelocityHistory {
 	h := wire.VelocityHistory{Hours: map[string]map[string]wire.VelocityBucket{},
 		Days: map[string]map[string]wire.VelocityBucket{}, Now: hourStamp(now), TimeZone: zoneName()}
 	firstHour, firstDay := oldestHour(now, usageHoursKept), oldestDay(now, usageDaysKept)
@@ -82,6 +82,25 @@ func (d *Daemon) projectRepos(project string) repoSet {
 	for f := range d.projectFolders(project) {
 		if r := d.folderRepo(f); r.forge != "" && r.path != "" {
 			out[r.text()] = true
+		}
+	}
+	return out
+}
+
+// scopeRepos is the repos a velocity/history or cycletime/history call counts: its project's, else
+// those of the folders it names (#9501: a window of folders in no project), else nil, every repo.
+func (d *Daemon) scopeRepos(r wire.ProjectScope) repoSet {
+	if project := projectAsked(r.Project); project != "" || len(r.Folders) == 0 {
+		return d.projectRepos(project)
+	}
+	out := repoSet{}
+	for _, f := range r.Folders {
+		// Only this machine's folders: a path it does not keep counts nothing.
+		if _, ok := d.summaryFor(filepath.Clean(f)); !ok {
+			continue
+		}
+		if repo := d.folderRepo(filepath.Clean(f)); repo.forge != "" && repo.path != "" {
+			out[repo.text()] = true
 		}
 	}
 	return out

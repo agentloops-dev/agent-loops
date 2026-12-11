@@ -15374,6 +15374,9 @@ type ProjectRequest struct {
 type ProjectScope struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
+
+	// With no project, the folders (paths on the server) whose repos velocity/history and cycletime/history count (#9501): a window of folders in no project. Other methods ignore it; with neither, every repo counts.
+	Folders []string `json:"folders,omitzero"`
 }
 
 // One session of projects/sessions (#3276): the machine it runs on, and the session as that machine lists it, lean.

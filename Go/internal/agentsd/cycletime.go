@@ -18,10 +18,9 @@ type cycleFixerIndex struct {
 	mergedFixers map[string][]wire.LineageCostNode
 }
 
-// cycletimeHistory is cycletime/history at now. A project (#8773) keeps only the PRs in its
-// folders' repos; "" keeps every repo.
-func (d *Daemon) cycletimeHistory(now time.Time, project string) wire.CycleTimeHistory {
-	repos := d.projectRepos(project)
+// cycletimeHistory is cycletime/history at now, of the PRs in repos (nil: every repo; #8773,
+// #9501).
+func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHistory {
 	h := wire.CycleTimeHistory{Hours: map[string]wire.CycleTimeBucket{},
 		Days: map[string]wire.CycleTimeBucket{}, Now: hourStamp(now), TimeZone: zoneName()}
 	bounds := cycleTimeBounds{
@@ -35,7 +34,15 @@ func (d *Daemon) cycletimeHistory(now time.Time, project string) wire.CycleTimeH
 	index := cycleFixerIndexFrom(nodes)
 	covered := map[string]bool{}
 	for _, l := range lineage.Landings(nodes) {
-		if l.Cycle == nil || !repos.has(l.Repo) {
+		// The repo is worked out before the filter (#9501), as the sample does, so a PR whose
+		// issue has no repo yet counts here as it does in Velocity.
+		if l.Cycle == nil {
+			continue
+		}
+		if l.Repo == "" {
+			l.Repo = lineage.RepoOf(index.byRef[l.Ref].Node)
+		}
+		if !repos.has(l.Repo) {
 			continue
 		}
 		covered[l.Ref] = true

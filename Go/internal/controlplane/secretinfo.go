@@ -116,6 +116,8 @@ func (s *Service) addSecretInfo(user string, rows []wire.UserSecretRow) {
 	b := &s.secretInfoBook
 	b.secretInfoMu.Lock()
 	defer b.secretInfoMu.Unlock()
+	// The machines in one order, sorted once, not once per row (#9501).
+	hosts := slices.Sorted(maps.Keys(b.secretUsedIn[user]))
 	for i := range rows {
 		r := &rows[i]
 		name := string(r.Name)
@@ -123,7 +125,7 @@ func (s *Service) addSecretInfo(user string, rows []wire.UserSecretRow) {
 			r.LastOp = new(op)
 		}
 		r.UsedIn = nil
-		for _, host := range slices.Sorted(maps.Keys(b.secretUsedIn[user])) {
+		for _, host := range hosts {
 			for _, p := range b.secretUsedIn[user][host][name] {
 				if len(r.UsedIn) < secretUsedInMost && !slices.Contains(r.UsedIn, p) {
 					r.UsedIn = append(r.UsedIn, p)

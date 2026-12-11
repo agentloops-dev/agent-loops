@@ -27,6 +27,8 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
     var openAccount: (DaemonAPI.OutsideAccount) -> Void = { _ in }
     /// A project's name by its id, for which projects used a secret (#9290).
     var projectName: (String) -> String? = { _ in nil }
+    /// The names `projectName` reads, so a name that arrives makes the items again (#9501).
+    var projectNames: [String: String] = [:]
 
     @State private var search = ""
     @State private var chip: SecretsPage.Chip = .all
@@ -48,14 +50,28 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
         var id: String { rawValue }
     }
 
-    private var items: [SecretsPage.Item] {
-        SecretsPage.items(yours: state.secrets?.secrets ?? [], sessions: sessions?.secrets ?? [], local: local?.secrets ?? [],
-                          accounts: state.accounts, machineNames: machineNames, hostName: hostName,
-                          noCopy: show?.noCopy ?? [], clientName: hostName, projectName: projectName)
+    /// The page's items: made once per change of what they read (#9501), not in each `body`.
+    @State private var items: [SecretsPage.Item] = []
+
+    /// What the items are made from: a change makes them again.
+    private struct ItemsAsk: Equatable {
+        let yours: [DaemonAPI.UserSecretRow]
+        let sessions: SessionSecrets?
+        let local: LocalSecrets?
+        let accounts: [DaemonAPI.OutsideAccount]
+        let machineNames: [String: String]
+        let hostName: String
+        let noCopy: Set<String>
+        let projectNames: [String: String]
+    }
+
+    private var itemsAsk: ItemsAsk {
+        ItemsAsk(yours: state.secrets?.secrets ?? [], sessions: sessions, local: local, accounts: state.accounts,
+                 machineNames: machineNames, hostName: hostName, noCopy: show?.noCopy ?? [],
+                 projectNames: projectNames)
     }
 
     var body: some View {
-        let items = items
         GeometryReader { geo in
             let wide = geo.size.width >= 720
             VStack(alignment: .leading, spacing: 0) {
@@ -71,6 +87,11 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                     narrow(items)
                 }
             }
+        }
+        .onChange(of: itemsAsk, initial: true) { _, ask in
+            items = SecretsPage.items(yours: ask.yours, sessions: ask.sessions?.secrets ?? [], local: ask.local?.secrets ?? [],
+                                      accounts: ask.accounts, machineNames: ask.machineNames, hostName: ask.hostName,
+                                      noCopy: ask.noCopy, clientName: ask.hostName, projectName: projectName)
         }
         .task(id: control != nil) { await reload() }
         .refreshable { await reload() }
@@ -268,7 +289,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
         #if os(iOS)
         list(items)
             .navigationDestination(item: $selection) { id in
-                if let item = self.items.first(where: { $0.id == id }) {
+                if let item = items.first(where: { $0.id == id }) {
                     ScrollView { detail(item) }
                         .navigationTitle(item.name)
                         .navigationBarTitleDisplayMode(.inline)

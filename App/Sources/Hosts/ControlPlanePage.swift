@@ -11,7 +11,7 @@ struct ControlPlanePage: View {
     @Environment(AppModel.self) private var model
     let host: MachineRef
 
-    private var row: DaemonAPI.ControlMachine? { model.controlPlaneHosts?.first { $0.id == host } }
+    private var row: DaemonAPI.ControlMachine? { model.controlPlaneHost(host) }
     private var title: String { ControlPlaneMachine.title(row, among: model.controlPlaneHosts ?? []) }
 
     var body: some View {

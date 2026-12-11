@@ -11,6 +11,9 @@ import SwiftUI
 struct ReportProject: Equatable {
     let id: String?
     let name: String
+    /// With no id, the window's folders on this Mac (#9501): Velocity and Cycle time count their
+    /// repos alone, not every repo.
+    var folders: [String]? = nil
 }
 
 /// What starts a read: a change of `refresh` (a merge moves the Multiplier), or Try Again.
@@ -112,8 +115,16 @@ struct ProjectVelocityPage: View {
     @State private var range = ProjectReports.defaultRange
     @State private var repo = ""
     @State private var picked: String?
+    /// Each repo's chart, for the tile's PRs by repo: made once per read and range (#9501), not in `body`.
+    @State private var repoCharts: [(name: String, chart: VelocityChart)] = []
 
     private var repos: [String] { history.map(VelocityChart.repositories(in:)) ?? [] }
+
+    /// What the repo charts are made from: a new read or another range makes them again.
+    private struct RepoChartsAsk: Equatable {
+        let read: Date?
+        let range: UsageChart.Range
+    }
 
     var body: some View {
         ReportPage(title: "Velocity",
@@ -122,13 +133,20 @@ struct ProjectVelocityPage: View {
                    couldNotRead: VelocityChartsSection<Int>.couldNotRead, retry: { attempt += 1 },
                    filters: AnyView(ReportFilters(project: project, repo: $repo, repos: repos, range: $range))) {
             if let history {
-                figures(VelocityChart(history, range: range, repo: repo.isEmpty ? nil : repo), history: history)
+                figures(VelocityChart(history, range: range, repo: repo.isEmpty ? nil : repo))
             }
         }
         .onChange(of: range) { picked = nil }
         .onChange(of: repo) { picked = nil }
+        .onChange(of: RepoChartsAsk(read: read, range: range), initial: true) {
+            repoCharts = history.map { history in
+                VelocityChart.repositories(in: history).map { key in
+                    (name: VelocityChart.repoName(key), chart: VelocityChart(history, range: range, repo: key))
+                }
+            } ?? []
+        }
         .task(id: Reading(refresh: model.work.multiplier, attempt: attempt)) {
-            switch await readChart({ await model.velocityHistory(project: project.id) }) {
+            switch await readChart({ await model.velocityHistory(project: project.id, folders: project.folders) }) {
             case let .read(loaded, at):
                 history = loaded
                 read = at
@@ -140,10 +158,10 @@ struct ProjectVelocityPage: View {
     }
 
     @ViewBuilder
-    private func figures(_ chart: VelocityChart, history: VelocityHistory) -> some View {
+    private func figures(_ chart: VelocityChart) -> some View {
         let bar = ProjectReports.picked(chart, picked)
         StatTileGrid {
-            ForEach(ProjectReports.velocityTiles(chart, picked: bar, byRepo: byRepo(bar ?? chart.bars.last, history: history)),
+            ForEach(ProjectReports.velocityTiles(chart, picked: bar, byRepo: byRepo(bar ?? chart.bars.last)),
                     id: \.key) { StatTile($0) }
         }
         if chart.isEmpty {
@@ -155,11 +173,10 @@ struct ProjectVelocityPage: View {
     }
 
     /// The bar's PRs in each repo, for its tile; none with a Repo picked.
-    private func byRepo(_ bar: VelocityChart.Bar?, history: VelocityHistory) -> [(name: String, merged: Int)] {
+    private func byRepo(_ bar: VelocityChart.Bar?) -> [(name: String, merged: Int)] {
         guard let bar, repo.isEmpty else { return [] }
-        return VelocityChart.repositories(in: history).map { key in
-            let merged = VelocityChart(history, range: range, repo: key).bars.first { $0.stamp == bar.stamp }?.merged ?? 0
-            return (name: VelocityChart.repoName(key), merged: merged)
+        return repoCharts.map { repo in
+            (name: repo.name, merged: repo.chart.bars.first { $0.stamp == bar.stamp }?.merged ?? 0)
         }
     }
 }
@@ -193,7 +210,7 @@ struct ProjectCycleTimePage: View {
         .onChange(of: range) { picked = nil }
         .onChange(of: repo) { picked = nil }
         .task(id: Reading(refresh: model.work.multiplier, attempt: attempt)) {
-            switch await readChart({ await model.cycleTimeHistory(project: project.id) }) {
+            switch await readChart({ await model.cycleTimeHistory(project: project.id, folders: project.folders) }) {
             case let .read(loaded, at):
                 history = loaded
                 read = at

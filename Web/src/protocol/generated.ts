@@ -15174,6 +15174,12 @@ export interface ProjectScope {
    * only that project's records. Optional for now; a server without it ignores the field.
    */
   project?: string;
+  /**
+   * With no project, the folders (paths on the server) whose repos velocity/history and
+   * cycletime/history count (#9501): a window of folders in no project. Other methods ignore it;
+   * with neither, every repo counts.
+   */
+  folders?: string[];
 }
 
 /**
@@ -24057,7 +24063,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectRepository: { required: ["url", "branch"], optional: [] },
   ProjectRepositorySet: { required: ["id"], optional: ["repository"] },
   ProjectRequest: { required: ["id"], optional: [] },
-  ProjectScope: { required: [], optional: ["project"] },
+  ProjectScope: { required: [], optional: ["project", "folders"] },
   ProjectSession: { required: ["machine", "machineName", "session"], optional: [] },
   ProjectSessions: { required: ["sessions", "unreached"], optional: [] },
   ProjectSessionsRequest: { required: ["project"], optional: ["includeArchived"] },
