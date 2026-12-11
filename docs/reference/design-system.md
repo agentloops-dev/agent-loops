@@ -367,6 +367,9 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   `size.inspector.width-min-touch` (320), the inspector opens over the chat at
   `size.inspector.overlay-width-touch` (360). The inspector takes half when it opens, each
   column keeps at least a third (#8903), and a drag stays for that window.
+  In code (#9240): `RemotePadColumns` (the decisions in `PadColumns`); the chat's `PaneHost`
+  puts the inspector where `PadColumns` says, and a list's row opens its page in the chat's
+  column (`PlaceLink`).
 - **Compact widths on iPad** (Slide Over, a third, half of an 11-inch, a narrow Stage
   Manager window) use the iPhone layout. One layout for each size class.
 - **The project** is the title menu on each section's root. It holds the project picker
@@ -381,6 +384,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
   archived session opens read-only, with a banner that has **Unarchive**. There is no
   Archived page (#9132).
+  In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
+  part); ⌘K on an iPad lists only the project in view; the scope bar is the search tab's.
 
 ### Sessions and chat
 

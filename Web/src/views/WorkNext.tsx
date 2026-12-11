@@ -9,6 +9,7 @@ import { useEffect } from "preact/hooks";
 import type { URLString, AutopilotMode, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
+import { watchWorkRefresh } from "../model/workRefresh";
 import { CallFailed, describe, methodNotFound } from "../model/errors";
 import { sessionHost } from "../model/lineage";
 import { forgeHosts } from "../model/workLists";
@@ -231,6 +232,8 @@ async function toggle(store: Store, ref: string) {
   opened.value = after;
 }
 
+let lastForgeRead: number | undefined;
+
 async function load(store: Store) {
   const projects = workProjects(store);
   const hosts = forgeHosts(store).map((h) => h.id);
@@ -252,6 +255,7 @@ async function load(store: Store) {
     }
     // Each pane is drawn when its own read ends (#8271): a slow Autopilot feed does not hold the rows. The blocked view
     // keeps the epics that wait for another, with what they wait for (#8263).
+    if (folders.length > 0) lastForgeRead = Date.now();
     const rows = ask(store, folders, { level: "epic", blocked: true }).then((got) => {
       if (read !== key) return;
       problem.value = got.got ? null : got.failed.join("\n") || null;
@@ -288,11 +292,7 @@ export function WorkNext({ store }: { store: Store }) {
     if ((route.peek().query ?? "") !== words) replace({ nav: "work", section: "next", ...words ? { query: words } : {} });
   }, [words]);
   useEffect(() => { void load(store); }, [asked.value, words, hostKey, projectKey]);
-  // Read again every minute while the page is open, as Deploys does: forge/next's forge reads are a minute's cache.
-  useEffect(() => {
-    const t = setInterval(() => { asked.value++; }, 60_000);
-    return () => clearInterval(t);
-  }, []);
+  useEffect(() => watchWorkRefresh(store.workChanges, () => { asked.value++; }, () => lastForgeRead), [store]);
   const refresh = () => { asked.value++; };
   const c = choice.value;
   const rows = next.value?.rows ?? [];

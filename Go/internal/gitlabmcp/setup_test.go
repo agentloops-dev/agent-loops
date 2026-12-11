@@ -70,7 +70,7 @@ func TestProjectAt(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:alexec/agents.git"}} {
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // G204: the test's own git arguments
+		if out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // G204: the test's own git arguments
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}

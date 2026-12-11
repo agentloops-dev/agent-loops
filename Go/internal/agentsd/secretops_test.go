@@ -331,3 +331,43 @@ func TestSecretSaysWhichProjectsUsedIt(t *testing.T) {
 		t.Fatalf("a removed secret's list stays: %v", got)
 	}
 }
+
+// #9495: a secret that secret-ops.json drops as one of its oldest keeps its "Used in" list
+// while this machine holds it; a list of a secret it does not hold goes at the next save.
+func TestSecretKeepsItsProjectsWhenItsLastOpGoes(t *testing.T) {
+	setFor(t, &secretOpsBatch, time.Hour)
+	home := t.TempDir()
+	personalHomeFor(t, home)
+	must(t, os.MkdirAll(filepath.Join(home, ".agents"), 0o700))
+	d, _ := start(t, t.TempDir())
+	t.Cleanup(d.Shutdown)
+	must(t, d.saveSecret("OLD_TOKEN", "projects-9495-A1", false))
+	must(t, d.saveSecret("NEW_TOKEN", "projects-9495-B2", false))
+	shop, ops := wire.NewProjectID(), wire.NewProjectID()
+	in := func(project string) wire.UUID {
+		dir := t.TempDir()
+		must(t, setFolderConfig(dir, "project", project))
+		return seeded(t, d, dir, nil).ID
+	}
+	d.secretRead(in(shop), "OLD_TOKEN", wire.SecretOperationUseFill, "example.com")
+	// What trimOldest does to the oldest past secretOpsMost; and a list of a name not held.
+	d.secretOps.mu.Lock()
+	delete(d.secretOpsLocked(), "OLD_TOKEN")
+	d.secretProjectsLocked()["GONE_TOKEN"] = []string{shop}
+	d.secretOps.mu.Unlock()
+	d.secretRead(in(ops), "NEW_TOKEN", wire.SecretOperationUseFill, "example.com")
+	if got := d.secretUsedIn("OLD_TOKEN"); !slices.Equal(got, []string{shop}) {
+		t.Fatalf("OLD_TOKEN used in %v, want [%s]", got, shop)
+	}
+	if got := d.secretUsedIn("NEW_TOKEN"); !slices.Equal(got, []string{ops}) {
+		t.Fatalf("NEW_TOKEN used in %v, want [%s]", got, ops)
+	}
+	if got := d.secretUsedIn("GONE_TOKEN"); got != nil {
+		t.Fatalf("a secret not held keeps its list: %v", got)
+	}
+	raw, err := os.ReadFile(d.secretProjectsPath())
+	must(t, err)
+	if !strings.Contains(string(raw), "OLD_TOKEN") || strings.Contains(string(raw), "GONE_TOKEN") {
+		t.Fatalf("file: %s", raw)
+	}
+}

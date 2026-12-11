@@ -76,3 +76,59 @@ struct SectionSearchTests {
         #expect(SectionSearch.offline(["build-01", "devbox", "gpu"]) == "build-01, devbox and gpu are offline and were not searched.")
     }
 }
+
+@Suite("The Remote's search: the project in view, three scopes, archived last (#9243)")
+struct PhoneSearchTests {
+    private func agent(_ title: String, state: AgentState = .finished, created: TimeInterval, archived: TimeInterval? = nil) -> Agent {
+        var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/harbor"), title: title, state: state,
+                          createdAt: Date(timeIntervalSince1970: created))
+        agent.archivedAt = archived.map { Date(timeIntervalSince1970: $0) }
+        return agent
+    }
+
+    @Test("The scope bar is Sessions, Work and Workflows, in that order")
+    func scopes() {
+        #expect(SectionSearch.phoneScopes == [.sessions, .work, .workflows])
+    }
+
+    @Test("Live finds come first, pinned then newest started; archived after, newest archived first")
+    func order() {
+        let old = agent("Tide chart widget", created: 100)
+        let new = agent("Cache the tide tables", created: 300)
+        let pinned = agent("Tide API: paginate stations", created: 50)
+        let archivedEarly = agent("Spike: tide prediction", state: .archived, created: 10, archived: 20)
+        let archivedLate = agent("Parse the NOAA tide feed", state: .archived, created: 5, archived: 400)
+        let finds = SectionSearch.sessionFinds(pinned: [pinned], live: [old, new, pinned],
+                                               archived: [archivedEarly, archivedLate])
+        #expect(finds.live.map(\.title) == [pinned.title, new.title, old.title])
+        #expect(finds.archived.map(\.title) == [archivedLate.title, archivedEarly.title])
+        #expect(finds.count == 5)
+        #expect(finds.heading == "5 sessions · 2 archived")
+    }
+
+    @Test("A session listed live and archived at once is listed once, with the archived")
+    func once() {
+        let moved = agent("Tide times", state: .archived, created: 1, archived: 2)
+        let finds = SectionSearch.sessionFinds(pinned: [], live: [moved], archived: [moved])
+        #expect(finds.live.isEmpty)
+        #expect(finds.archived.map(\.id) == [moved.id])
+        #expect(finds.heading == "1 session · 1 archived")
+    }
+
+    @Test("No finds: the heading has no archived count, and the finds are empty")
+    func empty() {
+        let finds = SectionSearch.sessionFinds(pinned: [], live: [], archived: [])
+        #expect(finds.isEmpty)
+        #expect(SectionSearch.sessionFinds(pinned: [], live: [agent("A", created: 1)], archived: []).heading == "1 session")
+    }
+
+    @Test("No match says what it looked in, in the project, for each scope")
+    func noMatch() {
+        #expect(SectionSearch.phoneNoMatchTitle(.sessions, " sextant ") == "No sessions match “sextant”")
+        #expect(SectionSearch.phoneNoMatchTitle(.work, "sextant") == "No work matches “sextant”")
+        #expect(SectionSearch.phoneNoMatchTitle(.workflows, "sextant") == "No workflows match “sextant”")
+        #expect(SectionSearch.phoneLookedIn(.sessions, project: "Harbor").contains("archived sessions in Harbor"))
+        #expect(SectionSearch.phoneLookedIn(.work, project: "Harbor").hasSuffix("for Harbor."))
+        #expect(SectionSearch.phonePrompt(.workflows, project: "Harbor") == "Find a workflow in Harbor by its name.")
+    }
+}

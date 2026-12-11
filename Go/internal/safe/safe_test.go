@@ -33,7 +33,7 @@ func TestFuncAndCatch(t *testing.T) {
 func TestHandler(t *testing.T) {
 	h := Handler("http", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("bad request") }))
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/mcp/agents", nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/mcp/agents", nil))
 	if rec.Code != 500 {
 		t.Fatalf("code %d", rec.Code)
 	}

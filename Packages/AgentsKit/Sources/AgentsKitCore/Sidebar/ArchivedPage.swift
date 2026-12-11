@@ -61,6 +61,10 @@ public enum ArchivedPage {
         public static let systemImage = "archivebox"
         /// After an archived session's title in the rail's search matches (#9132).
         public static let mark = "Archived"
+        /// The banner over an archived session's chat on the Remote (#9243): read-only until
+        /// Unarchive.
+        public static let bannerTitle = "This session is archived"
+        public static let bannerLine = "Unarchive it to reply."
     }
 
     public enum Workflows {

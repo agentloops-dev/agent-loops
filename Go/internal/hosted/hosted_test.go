@@ -355,7 +355,7 @@ func TestTheCopyCountsEachClientNotTheProxy(t *testing.T) {
 // With no trusted proxy in front, what a client says in X-Forwarded-For is not believed.
 func TestTheCopyBelievesNoClientsForwardedFor(t *testing.T) {
 	s, _ := start(t, store.NewMemory())
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	r.RemoteAddr = "192.0.2.4:5000"
 	r.Header.Set("X-Forwarded-For", "203.0.113.7")
 	if got := s.clientOf(r); got != "192.0.2.4" {

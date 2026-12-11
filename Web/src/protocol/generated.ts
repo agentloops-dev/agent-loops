@@ -12934,6 +12934,12 @@ export interface Multiplier {
   /** On multiplier/changed: the PR whose merge or revert changed it. */
   changedBy?: LineageNode;
   /**
+   * On multiplier/changed with changedBy (#9493): the projects whose folders on this host have
+   * changedBy's repo, so a project's window reads its reports again only for its own merges. Absent
+   * on a read and on a baseline change.
+   */
+  projects?: string[];
+  /**
    * The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in
    * the host's time zone, this week too, counted as multiplier is. Absent until the first counted
    * merge is 7 days old, or when no week has a figure.
@@ -23883,7 +23889,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MoveRequest: { required: ["agentID", "removeLeft", "discardChanges"], optional: ["project", "target"] },
   MoveToMachineAnswer: { required: ["folder", "carriesOn"], optional: [] },
   MoveToMachineRequest: { required: ["agentID", "machine"], optional: ["project", "machineName", "folder"] },
-  Multiplier: { required: ["prsMerged", "reverts", "agentsWorking", "since", "baseline"], optional: ["multiplier", "engineerHours", "changedBy", "bestWeek", "mostAtOnce", "firstMergeAt"] },
+  Multiplier: { required: ["prsMerged", "reverts", "agentsWorking", "since", "baseline"], optional: ["multiplier", "engineerHours", "changedBy", "projects", "bestWeek", "mostAtOnce", "firstMergeAt"] },
   MultiplierBaseline: { required: ["prsPerWeek", "hoursPerWeek", "source"], optional: ["line"] },
   MultiplierCountParams: { required: [], optional: ["timeZone", "prsPerWeek"] },
   NativeSetting: { required: [], optional: ["options", "sandbox", "clientPermission"] },

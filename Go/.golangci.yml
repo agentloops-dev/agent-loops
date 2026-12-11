@@ -1,13 +1,16 @@
 # scripts/lint.sh runs golangci-lint for bugs and security (#1224), gocognit for
 # readability (#6182), and the performance and correctness rules of #6321: a value copied
 # on each call or loop, a slice that grows in a loop, a slower fmt call, a switch that
-# misses a case. A finding not in Go/.golangci-baseline.txt fails the run (#5645).
+# misses a case. The correctness rules in #6313 check HTTP body closure, request
+# contexts, wrapped errors and nil returns after errors. A finding not in
+# Go/.golangci-baseline.txt fails the run (#5645).
 version: "2"
 linters:
   default: none
   enable:
     [govet, staticcheck, errcheck, ineffassign, unused, gosec, forbidigo, gocognit,
-     gocritic, prealloc, perfsprint, exhaustive]
+     gocritic, prealloc, perfsprint, exhaustive,
+     bodyclose, errorlint, nilerr, noctx]
   settings:
     # govet: all its analyzers (#6321). fieldalignment is off: it moves a struct's fields
     # to save a few bytes of memory, which makes the code harder to read and review for a

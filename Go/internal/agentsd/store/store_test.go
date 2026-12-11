@@ -348,7 +348,7 @@ func TestAWorktreeWithNoFolderIsFilled(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "repo")
 	wt := filepath.Join(repo, ".agents", "worktrees", "lane")
 	must(t, os.MkdirAll(wt, 0o755)) //nolint:gosec // G301: the mode this folder always had; only its error is new
-	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "init", "-q", repo).CombinedOutput(); err != nil {
 		t.Skipf("no git here: %v %s", err, out)
 	}
 	write := func(id, worktree string) {

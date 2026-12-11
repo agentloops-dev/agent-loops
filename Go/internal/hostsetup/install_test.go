@@ -596,7 +596,7 @@ func TestANoRuntimesMachineInstallsNoRuntime(t *testing.T) {
 // A run of the installer marks the checkout, so a send of the same script runs nothing (#7158).
 func TestRunScriptMarksTheCheckout(t *testing.T) {
 	project := t.TempDir()
-	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	must(t, os.MkdirAll(filepath.Join(project, ".agents"), 0o700))

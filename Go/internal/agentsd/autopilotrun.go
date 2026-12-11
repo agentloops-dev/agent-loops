@@ -250,8 +250,13 @@ func (d *Daemon) autopilotMainCheck(folder string) bool {
 	since, red := d.autopilotMainRed(folder)
 	if red {
 		d.autopilotPause(folder, autopilotMainRef, wire.AutopilotRowKindLead, autopilotMainWords(since), nil)
-	} else {
-		d.autopilotResume(folder, autopilotMainRef, wire.AutopilotRowKindLead, "main is green")
+	} else if d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused {
+		cleared, err := d.autopilotClearPause(folder, autopilotMainRef)
+		if err != nil {
+			log.Printf("autopilot: %s: %v", folder, err)
+		} else if cleared != nil {
+			d.autopilotRecordResume(folder, cleared.Ref, cleared.Kind, "main is green", 0)
+		}
 	}
 	return red
 }

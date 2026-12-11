@@ -73,8 +73,10 @@ public struct CycleTimeChart: Sendable, Hashable {
         self.bars = bars
         self.noStart = noStart
         self.count = all.count
-        self.median = Self.median(all.map(\.cycle)) ?? 0
-        self.p85 = Self.percentile(0.85, all.map(\.cycle)) ?? 0
+        // One sort for the range's median and P85 (#9493).
+        let cycles = all.map(\.cycle).sorted()
+        self.median = Self.median(sorted: cycles) ?? 0
+        self.p85 = Self.percentile(0.85, sorted: cycles) ?? 0
         self.coding = Self.median(all.compactMap(\.coding))
         self.pr = Self.median(all.compactMap(\.pr))
 
@@ -90,6 +92,10 @@ public struct CycleTimeChart: Sendable, Hashable {
     }
 
     public var isEmpty: Bool { count == 0 }
+
+    /// The range's median and P85 for the eye, or "—" with nothing landed: no samples, no figure (#9497).
+    public var medianWords: String { isEmpty ? "—" : Self.words(median) }
+    public var p85Words: String { isEmpty ? "—" : Self.words(p85) }
 
     /// The figure above the bars: the whole range's median, not an average of medians.
     public static let headline = "Median cycle time"
@@ -126,16 +132,18 @@ public struct CycleTimeChart: Sendable, Hashable {
         return "\(Self.words(coding)) coding · \(Self.words(pr)) PR"
     }
 
-    static func median(_ values: [Double]) -> Double? {
-        guard !values.isEmpty else { return nil }
-        let sorted = values.sorted()
+    static func median(_ values: [Double]) -> Double? { median(sorted: values.sorted()) }
+
+    static func median(sorted: [Double]) -> Double? {
+        guard !sorted.isEmpty else { return nil }
         let middle = sorted.count / 2
         return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 
-    static func percentile(_ fraction: Double, _ values: [Double]) -> Double? {
-        guard !values.isEmpty else { return nil }
-        let sorted = values.sorted()
+    static func percentile(_ fraction: Double, _ values: [Double]) -> Double? { percentile(fraction, sorted: values.sorted()) }
+
+    static func percentile(_ fraction: Double, sorted: [Double]) -> Double? {
+        guard !sorted.isEmpty else { return nil }
         let rank = Int((Double(sorted.count) * fraction).rounded(.up))
         return sorted[max(0, min(sorted.count - 1, rank - 1))]
     }

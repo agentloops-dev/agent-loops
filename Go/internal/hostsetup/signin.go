@@ -124,7 +124,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		}
 		select {
 		case <-ctx.Done():
-			if context.Cause(ctx) == errPersonWait {
+			if errors.Is(context.Cause(ctx), errPersonWait) {
 				return signInFailure(ctx, rep, ctx.Err(), instructions)
 			}
 			problem := fmt.Sprintf("The installer stopped before %s signed in. Run it again to finish the set-up.", strings.Join(waiting, ", "))
@@ -140,7 +140,7 @@ func signInFailure(ctx context.Context, rep *Reporter, err error, instructions s
 	if errors.Is(err, errSignInYielded) {
 		return err
 	}
-	if context.Cause(ctx) == errPersonWait {
+	if errors.Is(context.Cause(ctx), errPersonWait) {
 		err = errors.New(instructions)
 	}
 	step := wire.MachineSetupStepIDSignIn
