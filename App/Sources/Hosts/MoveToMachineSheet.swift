@@ -66,7 +66,13 @@ struct MoveToMachineSheet: View {
     private var targets: [MachineRef] { model.moveTargets(for: agent) ?? [] }
 
     var body: some View {
-        PaperSheet(title: MoveToMachineWords.title(agent.title)) {
+        // The shared foot (#9180): a failure is the sheet's note and the primary says Try
+        // Again; while the host checks the move, Move says Moving… and Cancel is off.
+        PaperSheet(title: MoveToMachineWords.title(agent.title), note: .failure(ifAny: problem), busy: moving,
+                   primary: PaperSheetPrimary(title: "Move", busyVerb: MoveToMachineWords.moving,
+                                              isEnabled: machine != nil && !targets.isEmpty) {
+                       Task { await move() }
+                   }) {
             if targets.isEmpty {
                 Text(MoveToMachineWords.noTargets)
                     .appText(.supporting).foregroundStyle(.secondary)
@@ -89,19 +95,8 @@ struct MoveToMachineSheet: View {
                     .appText(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // The sheet's note (#4737): it failed, or it is moving.
-            SheetNote(tone: problem == nil ? .neutral : .failure,
-                      text: problem ?? (moving ? MoveToMachineWords.moving : nil))
-        } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }
-                .buttonStyle(.paper)
-                .keyboardShortcut(.cancelAction)
-                .disabled(moving)
-            Button("Move") { Task { await move() } }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(moving || machine == nil)
         }
+        .interactiveDismissDisabled(moving)
         .frame(width: Paper.SheetWidth.regular)
         .onAppear { machine = machine ?? targets.first }
     }

@@ -1,6 +1,6 @@
 // A machine's set-up as steps on its page (#5354, epic #5353, boards 2 to 4), as the window's MachineSetupSection: a
 // mark, the name, one line and the time for each of the eight steps. A failed step stops the run, says why, and offers
-// Try Again and Delete Machine…. Step 7 has a card for each runtime still to sign in, which opens the sign-in panel.
+// Re-run and Delete Machine…. Step 7 has a card for each runtime still to sign in, which opens the sign-in panel.
 // After 24 hours ready the steps fold into one line. Read from the control plane's row, which it pushes as the machine
 // changes (`ControlMachine.setup`); the page says when it last heard (#5139).
 import { useEffect, useState } from "preact/hooks";
@@ -63,8 +63,8 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
             </span>
             <span class="small quiet setup-time">{stepTime(step, now)}</span>
             {showsRetry(step) && (
-              <button type="button" class="small" aria-label={`Retry ${stepName(step)}`}
-                onClick={() => void store.retrySetup(row.id, step.id)}>Retry</button>
+              <button type="button" class="small" aria-label={`Re-run ${stepName(step)}`}
+                onClick={() => void store.retrySetup(row.id, step.id)}>Re-run</button>
             )}
             {row.id !== store.macHostID.value && <ScriptLink store={store} step={step} />}
             {step.id === "root" && step.state === "failed" && <RootSetupActions store={store} row={row} failed />}
@@ -81,7 +81,7 @@ export function MachineSetupSection({ store, row, setup }: { store: Store; row: 
             ? <RootFailed machine={row.name} lines={failed.detail} />
             : <p class="failure" role="alert">{failed.error ?? `${stepName(failed)} failed.`}</p>}
           <div class="row-actions">
-            <button type="button" onClick={() => void store.retrySetup(row.id)}>Try Again</button>
+            <button type="button" onClick={() => void store.retrySetup(row.id)}>Re-run</button>
             <button type="button" class="destructive" onClick={() => void remove()}>Delete Machine…</button>
           </div>
         </>

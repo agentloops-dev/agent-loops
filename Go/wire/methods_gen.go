@@ -429,6 +429,7 @@ var CallStoresList = Method[StoreSizesQuery, StoreSizes]{"stores/list"}
 var CallSurfaceIdentify = Method[SurfaceIdentification, Empty]{"surface/identify"}
 var CallTimeHistory = Method[Empty, TimeHistory]{"time/history"}
 var CallUsageHistory = Method[Empty, UsageHistory]{"usage/history"}
+var CallUsageProject = Method[ProjectUsageRequest, ProjectUsage]{"usage/project"}
 var CallUsageSpend = Method[SpendRequest, SpendBreakdown]{"usage/spend"}
 var CallVelocityHistory = Method[ProjectScope, VelocityHistory]{"velocity/history"}
 var CallViewsCall = Method[ViewCallRequest, JSONValue]{"views/call"}

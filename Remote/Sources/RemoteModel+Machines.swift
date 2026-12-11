@@ -149,7 +149,7 @@ extension RemoteModel {
         await machineCall(DaemonAPI.Method.hostsDeleteMachine, host)
     }
 
-    /// Try Again on a machine's set-up (#5357, #6012): the control plane runs the failed step and
+    /// Re-run on a machine’s set-up (#5357, #6012): the control plane runs the failed step and
     /// the ones after it. The row stays; its next push says how the run goes.
     func retrySetup(_ host: MachineRef) async {
         guard let control = controlPlane else {

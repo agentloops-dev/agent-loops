@@ -15234,6 +15234,70 @@ export interface ProjectTools {
 }
 
 /**
+ * usage/project's answer (#8772): what one project's folders on this machine used, for the Cost
+ * report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing
+ * of another project is in it.
+ */
+export interface ProjectUsage {
+  range: ReportRange;
+  /**
+   * Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period
+   * with nothing used is absent.
+   */
+  periods: ProjectUsagePeriod[];
+  /** The range's spend by folder name. */
+  byFolder: SpendTotal[];
+  byRuntime: SpendTotal[];
+  byFeature: SpendTotal[];
+  byEpic: SpendTotal[];
+  /** Since this machine's local midnight, whatever the range and the filters but the project. */
+  today: ProjectUsagePeriod;
+  /** Every kept day's spend by currency, whatever the range. */
+  allTime: Record<string, number>;
+  /** The oldest kept UTC day with any use (yyyy-MM-dd); absent with none. */
+  since?: string;
+  /** The folder names counted, for the Folder filter. */
+  folders: string[];
+  /** The runtimes in the range, for the Runtime filter. */
+  runtimes: string[];
+  csv?: string;
+}
+
+/** One UTC hour or day of a project's use on one machine (#8772). */
+export interface ProjectUsagePeriod {
+  /** The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today. */
+  at: string;
+  /** By currency, never added across. */
+  cost: Record<string, number>;
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+  turns: number;
+  unpricedTurns: number;
+  /** The agents' time: their own, their tools' and waiting on others. */
+  workingSeconds: number;
+}
+
+/** usage/project (#8772, #8952): the window's project, and what its Cost report filters by. */
+export interface ProjectUsageRequest {
+  /** The project's id. This machine counts its folders that are in it. */
+  project: string;
+  /**
+   * Folder names the client counts in the project as well: a window of a folder in no project names
+   * its folder here.
+   */
+  folders?: string[];
+  range: ReportRange;
+  /** Only this folder name; absent for every folder of the project. */
+  folder?: string;
+  /** Only this runtime; absent for every runtime. */
+  runtime?: string;
+  exportCSV?: boolean;
+}
+
+/**
  * control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder
  * joined one.
  */
@@ -23987,6 +24051,9 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ProjectSlot: { required: ["slot"], optional: ["forge", "repository", "site", "skipped"] },
   ProjectSlotSet: { required: ["id", "slot"], optional: ["value"] },
   ProjectTools: { required: ["id", "name", "slots"], optional: ["boards"] },
+  ProjectUsage: { required: ["range", "periods", "byFolder", "byRuntime", "byFeature", "byEpic", "today", "allTime", "folders", "runtimes"], optional: ["since", "csv"] },
+  ProjectUsagePeriod: { required: ["at", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds"], optional: [] },
+  ProjectUsageRequest: { required: ["project", "range"], optional: ["folders", "folder", "runtime", "exportCSV"] },
   ProjectsChanged: { required: [], optional: ["id", "removed"] },
   ProjectsJoined: { required: ["folders"], optional: [] },
   PromptRequest: { required: ["agentID", "text", "attachments", "from"], optional: ["project", "sendID", "voice"] },

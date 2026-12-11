@@ -15437,6 +15437,85 @@ type ProjectTools struct {
 	Boards []ProjectBoard `json:"boards,omitzero"`
 }
 
+// usage/project's answer (#8772): what one project's folders on this machine used, for the Cost report of the project's window. Hours and days are UTC, as the report ledger keeps them; nothing of another project is in it.
+type ProjectUsage struct {
+	Range ReportRange `json:"range"`
+
+	// Each UTC hour of the last 24 for day, else each UTC day of the range, oldest first; a period with nothing used is absent.
+	Periods []ProjectUsagePeriod `json:"periods"`
+
+	// The range's spend by folder name.
+	ByFolder []SpendTotal `json:"byFolder"`
+
+	ByRuntime []SpendTotal `json:"byRuntime"`
+
+	ByFeature []SpendTotal `json:"byFeature"`
+
+	ByEpic []SpendTotal `json:"byEpic"`
+
+	// Since this machine's local midnight, whatever the range and the filters but the project.
+	Today ProjectUsagePeriod `json:"today"`
+
+	// Every kept day's spend by currency, whatever the range.
+	AllTime map[string]float64 `json:"allTime"`
+
+	// The oldest kept UTC day with any use (yyyy-MM-dd); absent with none.
+	Since *string `json:"since,omitzero"`
+
+	// The folder names counted, for the Folder filter.
+	Folders []string `json:"folders"`
+
+	// The runtimes in the range, for the Runtime filter.
+	Runtimes []string `json:"runtimes"`
+
+	Csv *string `json:"csv,omitzero"`
+}
+
+// One UTC hour or day of a project's use on one machine (#8772).
+type ProjectUsagePeriod struct {
+	// The UTC hour (2026-12-10T15) or day (2026-12-10); empty for today.
+	At string `json:"at"`
+
+	// By currency, never added across.
+	Cost map[string]float64 `json:"cost"`
+
+	InputTokens int64 `json:"inputTokens"`
+
+	OutputTokens int64 `json:"outputTokens"`
+
+	ThoughtTokens int64 `json:"thoughtTokens"`
+
+	CachedReadTokens int64 `json:"cachedReadTokens"`
+
+	CachedWriteTokens int64 `json:"cachedWriteTokens"`
+
+	Turns int64 `json:"turns"`
+
+	UnpricedTurns int64 `json:"unpricedTurns"`
+
+	// The agents' time: their own, their tools' and waiting on others.
+	WorkingSeconds float64 `json:"workingSeconds"`
+}
+
+// usage/project (#8772, #8952): the window's project, and what its Cost report filters by.
+type ProjectUsageRequest struct {
+	// The project's id. This machine counts its folders that are in it.
+	Project string `json:"project"`
+
+	// Folder names the client counts in the project as well: a window of a folder in no project names its folder here.
+	Folders []string `json:"folders,omitzero"`
+
+	Range ReportRange `json:"range"`
+
+	// Only this folder name; absent for every folder of the project.
+	Folder *string `json:"folder,omitzero"`
+
+	// Only this runtime; absent for every runtime.
+	Runtime *string `json:"runtime,omitzero"`
+
+	ExportCSV *bool `json:"exportCSV,omitzero"`
+}
+
 // control/projectsChanged (#2317): a project was made, renamed, adopted or removed, or a folder joined one.
 type ProjectsChanged struct {
 	ID *string `json:"id,omitzero"`

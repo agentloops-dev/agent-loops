@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A machine's set-up as steps on its page (#5357, epic #5353, boards 2 and 3): a mark, the
 /// name, one line and the time for each of the eight steps; a step done in a warm pool says
-/// *pool* (#5366). A failed step stops the run, says why, and offers Try Again and Delete
+/// *pool* (#5366). A failed step stops the run, says why, and offers Re-run and Delete
 /// Machine…. After 24 hours the steps fold into one line. Read from the control plane's row,
 /// which it pushes as the machine changes. Drawn by the Mac window and the Remote (#6012); the
 /// window puts its sign-in cards under step 7 (#5361).
@@ -12,7 +12,7 @@ struct MachineSetupSection<SignIn: View>: View {
     let setup: DaemonAPI.MachineSetup
     /// How many sessions run there, for Delete's question.
     var sessions = 0
-    /// Try Again: the control plane runs the failed step and the ones after it.
+    /// Re-run: the control plane runs the failed step and the ones after it.
     let onRetry: () -> Void
     var onRetryStep: ((DaemonAPI.MachineSetupStep.ID) async -> Void)?
     var readAt: Date?
@@ -81,7 +81,7 @@ struct MachineSetupSection<SignIn: View>: View {
                     .foregroundStyle(StateTint.failure.style(or: .primary))
             }
             HStack {
-                if onRetryStep == nil { Button("Try Again", action: onRetry) }
+                if onRetryStep == nil { Button("Re-run", action: onRetry) }
                 if failed.id == "root" {
                     if let onRootCommand { Button("Copy Root Command…", action: onRootCommand) }
                     if let onRootLog { Button("Show Log", action: onRootLog) }
@@ -92,8 +92,8 @@ struct MachineSetupSection<SignIn: View>: View {
             .buttonStyle(.paper)
             #endif
         } else if onRetryStep == nil, MachineSetupWords.stuckStep(setup) != nil {
-            // A stuck step still runs (#9034): Retry runs it again, and it can still end well.
-            Button("Try Again", action: onRetry)
+            // A stuck step still runs (#9034): Re-run runs it again, and it can still end well.
+            Button("Re-run", action: onRetry)
             #if os(iOS)
             .buttonStyle(.paper)
             #endif
@@ -134,7 +134,7 @@ struct MachineSetupSection<SignIn: View>: View {
                     .accessibilityLabel("Edit \(script).sh")
             }
             if let onRetryStep, MachineSetupWords.showsRetry(step) {
-                Button("Try Again") {
+                Button("Re-run") {
                     requestingRetry = true
                     Task {
                         defer { requestingRetry = false }
@@ -144,7 +144,7 @@ struct MachineSetupSection<SignIn: View>: View {
                 .buttonStyle(.paper)
                 .controlSize(.small)
                 .disabled(requestingRetry)
-                .accessibilityLabel("Try Again: \(MachineSetupWords.name(step))")
+                .accessibilityLabel("Re-run \(MachineSetupWords.name(step))")
             }
         }
     }

@@ -51,17 +51,20 @@ public struct SessionsRailList: Equatable {
     /// The list for `folders`, in the project's order. `labels` are the folders' names, which
     /// a search also matches (as a folder's group did); a folder with none goes by its path.
     /// `isOpen` says whether a lead's fold shows the sessions under it (`SidebarFolds`).
+    /// `made` are folds a caller has already made for the same words, open (#9327): one that
+    /// is there is taken, not made again; one for other words is not.
     public init(_ folders: [FolderKey], labels: [FolderKey: String] = [:], in work: AgentsModel, query: String = "",
-                isOpen: (UUID) -> Bool = { _ in false }) {
+                made: [SidebarFolderFold] = [], isOpen: (UUID) -> Bool = { _ in false }) {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         self.query = words
         var seen = Set<UUID>()
         var live: [Agent] = []
         var gone: [Agent] = []
         var folds: [(key: FolderKey, fold: SidebarFolderFold, found: [Agent])] = []
+        let given = Dictionary(made.filter { $0.query == words && $0.isUnfolded }.map { ($0.key, $0) }) { first, _ in first }
         for key in folders {
-            let fold = SidebarFolderFold(key, label: labels[key] ?? key.folder.lastPathComponent, in: work,
-                                         query: words, isOpen: true)
+            let fold = given[key] ?? SidebarFolderFold(key, label: labels[key] ?? key.folder.lastPathComponent, in: work,
+                                                       query: words, isOpen: true)
             // A search for an epic puts what it found under each issue (#3900): no groups here.
             let found = fold.issueGroups.flatMap(\.sessions)
             folds.append((key, fold, found))

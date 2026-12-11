@@ -33,7 +33,9 @@ struct ConnectSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: "Connect to a control plane") {
+        // The shared foot (#9180): a failure is the sheet's note, and Connect says Connecting…
+        // while the pairing runs. Cancel stays on then: it stops the pairing.
+        PaperSheet(title: "Connect to a control plane", note: .failure(ifAny: answer)) {
             Text("ON THIS NETWORK").appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 0) {
                 if browser.found.isEmpty {
@@ -110,7 +112,6 @@ struct ConnectSheet: View {
                     .appText(.supporting).tinted(.vouched)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            SheetNote(text: answer)
         } actions: {
             if joined != nil {
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.paperProminent)
@@ -121,12 +122,12 @@ struct ConnectSheet: View {
                 }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.paper)
-                if connecting { ProgressView().controlSize(.small) }
                 if usingCode {
-                    Button(answer == nil ? "Connect" : "Try Again") { connect() }
+                    Button(answer == nil ? "Connect" : PaperSheetPrimary.tryAgain) { connect() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || connecting || isHostCode)
                         .buttonStyle(.paperProminent)
+                        .paperBusy(connecting, verb: "Connecting…")
                 }
             }
         }
