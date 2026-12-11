@@ -11,7 +11,11 @@ struct InstallAgentsSheet: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        PaperSheet(title: "Install your agents") {
+        // The shared foot (#9180): a failed install is the sheet's note as well as its row's;
+        // Cancel and Done both remember the offer. An install goes on after the sheet closes.
+        PaperSheet(title: "Install your agents", note: .failure(ifAny: InstallAgentsWords.failed(failedNames)),
+                   primary: PaperSheetPrimary(title: "Done", busyVerb: "Done") { model.rememberInstallOffer() },
+                   cancel: { model.rememberInstallOffer() }) {
             Text(summary)
                 .appText(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -23,15 +27,15 @@ struct InstallAgentsSheet: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
-        } actions: {
-            Button("Cancel") { model.rememberInstallOffer() }
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(.paper)
-            Button("Done") { model.rememberInstallOffer() }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.paperProminent)
         }
         .frame(width: Paper.SheetWidth.regular)
+    }
+
+    /// The agents whose install failed, in the list's order.
+    private var failedNames: [String] {
+        model.runtimes.compactMap { status in
+            if case .installFailed = status.availability { status.runtime.name } else { nil }
+        }
     }
 
     /// Names what is missing rather than saying "these" over a list that also has the
@@ -45,6 +49,16 @@ struct InstallAgentsSheet: View {
         let verb = missing.count == 1 ? "is not" : "are not"
         let them = missing.count == 1 ? "it" : "them"
         return "\(lead) \(names) \(verb) here yet. Install \(them) now, or later from Settings ▸ Agent Runtimes."
+    }
+}
+
+/// The words of the install sheet (#9180).
+enum InstallAgentsWords {
+    /// The sheet's note when installs failed: which ones, and where to go on. Nil when none did.
+    static func failed(_ names: [String]) -> String? {
+        guard let list = ListFormatter.localizedString(byJoining: names).nilIfEmpty else { return nil }
+        let row = names.count == 1 ? "its row" : "their rows"
+        return "\(list) could not be installed. Try again from \(row), or open the install page."
     }
 }
 

@@ -11,6 +11,9 @@ struct ProjectPicker: View {
     /// Set while a pick or New Project… runs (#9169), so the sheet that holds the picker can
     /// turn off its Cancel and say what it does.
     var busy: Binding<Bool>?
+    /// Why the last pick, New Project… or Rename Project… was refused (#9180), for a sheet
+    /// that says it in its own note (`PaperSheet(note:)`); when given, the picker does not.
+    var failure: Binding<String?>?
     /// The window's cache of the projects (#9179): read through it, not with a
     /// `projects/list` of the picker's own, when given.
     var names: ProjectNames?
@@ -132,7 +135,7 @@ struct ProjectPicker: View {
     }
 
     /// Why the folder is not in its project, then why the last change was refused.
-    private var failures: [String] { [summary.projectProblem, problem].compactMap { $0 } }
+    private var failures: [String] { [summary.projectProblem, failure == nil ? problem : nil].compactMap { $0 } }
 
     /// The picker's row reads the projects and asks for a name, so the one view that is
     /// always there with a control plane holds them.
@@ -140,6 +143,7 @@ struct ProjectPicker: View {
         content
             .task(id: summary.project) { await load() }
             .onChange(of: isAsking) { _, asking in busy?.wrappedValue = asking }
+            .onChange(of: problem) { _, why in failure?.wrappedValue = why }
             .heldAlert({ if case .new = $0 { ProjectWords.newProjectTitle } else { ProjectWords.renameTitle } },
                        item: { naming }, dismiss: { if naming?.id == $0.id { naming = nil } }) { asked in
                 TextField(ProjectWords.namePrompt, text: $name)
