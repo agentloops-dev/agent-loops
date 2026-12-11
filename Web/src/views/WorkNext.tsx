@@ -6,7 +6,7 @@
 // page finds the page as it was left.
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import type { URLString, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
+import type { URLString, AutopilotMode, AutopilotRoom, AutopilotRow, AutopilotStatus, ForgeNext, ForgeNextRequest, ForgeNextRow } from "../protocol/generated";
 import { fromWireDate, toWireDate } from "../protocol/dates";
 import type { Store } from "../model/store";
 import { CallFailed, describe, methodNotFound } from "../model/errors";
@@ -20,9 +20,9 @@ import {
   readingChildren, rowFixes, rowLine, rowState, runningLeads, startsNext, stateDetail, stateWords, autopilotRowOf, fixFailed,
   activityAfter, activityNotRead, activityNotUpdated, type ActivityAnswer, type Fix, type NextChoice, type NextState, visibleChildren,
 } from "../model/workNext";
-import type { ProjectPane } from "../model/projectSettings";
-import { FixButtons, RaiseEstimateModal, SettingsAt, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
-import { MessageBanner } from "./MessageKinds";
+import { FixButtons, RaiseEstimateModal, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
+import { autopilotModes, autopilotWords, needsConfirm } from "../model/autopilotSettings";
+import { ask as confirm, MessageBanner } from "./MessageKinds";
 import { go, replace, route, routeHash } from "../route";
 import { ForgeTitle } from "../render/ForgeTitle";
 import { workProjects } from "./Work";
@@ -53,13 +53,13 @@ const readAt = signal<number | undefined>(undefined);
 const fromDevice = signal(false);
 /** Autopilot's status for the project (#5905), the activity log (#8185), and the folder Resume writes to. */
 const autopilot = signal<Held | null>(null);
+const settingMode = signal<AutopilotMode | null>(null);
 /** The epics whose fix is on its way (#8278): drawn as if it worked, until the next read. */
 const pending = signal<ReadonlySet<string>>(new Set());
 /** Why the last fix failed, with its row back as it was. */
 const fixProblem = signal<string | null>(null);
-/** The epic Raise estimate… is open for, and the Project Settings pane a fix opened. */
+/** The epic Raise estimate… is open for. */
 const raising = signal<RaiseAsk | null>(null);
-const settingsPane = signal<ProjectPane | null>(null);
 /** The opened epics, by ref, and their children: read when the row opens, not on each refresh (#8276). */
 type Children = { rows?: ForgeNextRow[]; read?: number; failed?: string };
 const opened = signal<ReadonlyMap<string, Children>>(new Map());
@@ -156,8 +156,29 @@ function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
       return;
     }
     case "resume": void resume(store, f.ref); return;
+    case "turnOn": void setMode(store, "on"); return;
   }
-  openFix(store, f, autopilot.value, (pane) => { settingsPane.value = pane; });
+  openFix(store, f, autopilot.value);
+}
+
+async function setMode(store: Store, mode: AutopilotMode) {
+  const held = autopilot.value;
+  if (!held || held.status.mode === mode || settingMode.value !== null) return;
+  const project = choice.value.project;
+  settingMode.value = mode;
+  try {
+    if (needsConfirm(held.status.mode, mode) && !await confirm(`${autopilotWords.askTitle}\n\n${autopilotWords.askDetail}`)) return;
+    if (choice.value.project !== project || !readFolders.some((f) => f.host === held.host && f.folder === held.folder)) return;
+    fixProblem.value = null;
+    const status = await store.setAutopilot(held.host, held.folder, mode);
+    const updated = await withLog(store, { status, host: held.host, folder: held.folder }, held);
+    if (autopilot.value?.host === held.host && autopilot.value?.folder === held.folder) autopilot.value = updated;
+    asked.value++;
+  } catch (e) {
+    fixProblem.value = describe(e);
+  } finally {
+    settingMode.value = null;
+  }
 }
 
 async function resume(store: Store, ref: string) {
@@ -218,7 +239,7 @@ async function load(store: Store) {
   const key = `${asked.value} ${project?.id} ${hosts.join(",")}`;
   if (read === key) return;
   read = key;
-  if (!project) { next.value = { rows: [], readAt: toWireDate(new Date()) }; return; }
+  if (!project) { autopilot.value = null; readFolders = []; next.value = { rows: [], readAt: toWireDate(new Date()) }; return; }
   if (c.project !== project.id) choice.value = { ...c, project: project.id };
   const folders = nextFolders(project, hosts);
   readFolders = folders;
@@ -260,7 +281,7 @@ export function WorkNext({ store }: { store: Store }) {
   useEffect(() => {
     if (query === undefined) return;
     const said = parseNextQuery(query, projects);
-    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; next.value = null; opened.value = new Map(); }
+    if (nextQuery(said) !== nextQuery(choice.peek())) { choice.value = said; autopilot.value = null; next.value = null; opened.value = new Map(); }
   }, [query, projectKey]);
   const words = nextQuery(choice.value);
   useEffect(() => {
@@ -296,11 +317,11 @@ export function WorkNext({ store }: { store: Store }) {
     : pageFooterState(n !== null, reading.value, fromDevice.value, errors);
   return (
     <div class="work-list next-page work-footed">
-      <div class="work-filters next-bar" role="group" aria-label="Next">
+      <div class="work-filters next-bar" role="group" aria-label="Autopilot">
         <div class="work-menus">
           {projects.length > 1 && (
             <FilterMenu label="Project" value={c.project} choices={projects.map((p) => ({ value: p.id, words: p.name }))}
-              onPick={(id) => { choice.value = { project: id }; next.value = null; opened.value = new Map(); }} />
+              onPick={(id) => { choice.value = { project: id }; autopilot.value = null; next.value = null; opened.value = new Map(); }} />
           )}
         </div>
         <label class="switch-row" title="Show issues that wait for open blockers">
@@ -312,15 +333,23 @@ export function WorkNext({ store }: { store: Store }) {
       </div>
       <p class="next-page-line quiet small">{pageLine}</p>
       {summary && (
-        <p class={`next-autopilot${summary.paused ? " paused" : ""}`} role="status">
+        <div class={`next-autopilot${summary.paused ? " paused" : ""}`}>
           <strong>{summary.head}</strong>
-          {summary.off && <> <FixButtons store={store} fixes={[{ kind: "turnOn" }]} act={doAct} /></>}
+          {held && <>{" "}<select aria-label="Autopilot mode" value={held.status.mode} disabled={settingMode.value !== null}
+            onChange={(event) => {
+              const select = event.currentTarget;
+              const mode = autopilotModes.find((option) => option.mode === select.value)?.mode;
+              select.value = held.status.mode;
+              if (mode) void setMode(store, mode);
+            }}>
+            {autopilotModes.map((option) => <option key={option.mode} value={option.mode}>{option.title}</option>)}
+          </select></>}
           {summary.room && <> · <span>{summary.room}</span></>}
           {summary.starts && <> · <span>{summary.starts}</span></>}
           {summary.lastRun && <> · <a class="link" href={routeHash(activityPage)} onClick={(e) => goIn(e, activityPage)}>{summary.lastRun} ›</a></>}
           {held?.logProblem && <> · <span class="next-activity-problem" title={held.logProblem}>{activityNotUpdated}</span>
             {" "}<button type="button" class="link" onClick={refresh}>Try again</button></>}
-        </p>
+        </div>
       )}
       {fixProblem.value && (
         <MessageBanner tone="failure" actions={<button type="button" onClick={() => { fixProblem.value = null; }}>Dismiss</button>}>
@@ -329,7 +358,6 @@ export function WorkNext({ store }: { store: Store }) {
       )}
       {raising.value && <RaiseEstimateModal ask={raising.value} close={() => { raising.value = null; }}
         raise={(d, h) => { const ask = raising.value; if (ask) void raise(store, ask, d, h); }} />}
-      {settingsPane.value && held && <SettingsAt store={store} held={held} pane={settingsPane.value} close={() => { settingsPane.value = null; }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
         : (

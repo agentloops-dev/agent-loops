@@ -137,9 +137,9 @@ func (d *Daemon) autopilotFinish(folder string) {
 }
 
 // autopilotLeadQuiet is why a lead pass started nothing. A start, or a failed start, decides it.
-// An open-PR limit names the count. An epic that is only paused still names its pause, so the
+// An epic that is only paused still names its pause, so the
 // next quiet pass does not add a second line for the same reason.
-func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string, room autopilotRoom) string {
+func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string) string {
 	if started {
 		return ""
 	}
@@ -161,19 +161,6 @@ func autopilotLeadQuiet(outcomes []autopilotOutcome, started bool, failed string
 				break
 			}
 		}
-	}
-	return autopilotCountPRs(why, room)
-}
-
-// skipWait is wait with the open-PR count, for the activity line only. The status row stays
-// "limit open-prs", with no count.
-func (r autopilotRoom) skipWait() string {
-	return autopilotCountPRs(r.wait(), r)
-}
-
-func autopilotCountPRs(why string, room autopilotRoom) string {
-	if why == autopilotLimitPRs && room.prLimit > 0 && room.openPRs >= 0 {
-		return fmt.Sprintf("%s (%d/%d)", autopilotLimitPRs, room.openPRs, room.prLimit)
 	}
 	return why
 }

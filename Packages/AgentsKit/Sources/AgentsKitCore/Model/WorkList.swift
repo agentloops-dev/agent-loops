@@ -26,7 +26,7 @@ public enum WorkList {
             case .timeline: "Timeline"
             case .goals: "Goals"
             case .lanes: "Lanes"
-            case .next: "Next"
+            case .next: "Autopilot"
             case .autopilot: "Autopilot activity"
             }
         }

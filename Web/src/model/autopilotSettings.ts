@@ -1,6 +1,4 @@
-// Project Settings ▸ Autopilot (#5904, epic #5897), as the window's ProjectAutopilotPane in
-// App/Sources/Folders/ProjectSettingsSheet.swift: the person turns Autopilot off, on, or on for
-// high priority only, with autopilot/set, and reads what it did with autopilot/status (#5898).
+// The mode controls on Work ▸ Autopilot.
 import type { AutopilotMode, AutopilotStatus } from "../protocol/generated";
 import { lastUpdateAge } from "./lastUpdate";
 
@@ -8,14 +6,14 @@ import { lastUpdateAge } from "./lastUpdate";
 export const autopilotModes: readonly { mode: AutopilotMode; title: string }[] = [
   { mode: "off", title: "Off" },
   { mode: "high", title: "Only high priority" },
-  { mode: "on", title: "On: start a lead for each epic, and a lane for each ready issue" },
+  { mode: "on", title: "On" },
 ];
 
 export const autopilotWords = {
   title: "Autopilot",
   /** Turning it on, or to high priority only, asks once. */
   askTitle: "Turn on Autopilot?",
-  askDetail: "Autopilot starts paid agent work with no press from you, within these limits.",
+  askDetail: "Autopilot starts paid agent work within the project session limit and available machine capacity.",
   changeLimits: "Change limits",
   seeWhatWaits: "See what waits",
   never: "Autopilot has not run in this folder yet.",
