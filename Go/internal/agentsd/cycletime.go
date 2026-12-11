@@ -18,7 +18,10 @@ type cycleFixerIndex struct {
 	mergedFixers map[string][]wire.LineageCostNode
 }
 
-func (d *Daemon) cycletimeHistory(now time.Time) wire.CycleTimeHistory {
+// cycletimeHistory is cycletime/history at now. A project (#8773) keeps only the PRs in its
+// folders' repos; "" keeps every repo.
+func (d *Daemon) cycletimeHistory(now time.Time, project string) wire.CycleTimeHistory {
+	repos := d.projectRepos(project)
 	h := wire.CycleTimeHistory{Hours: map[string]wire.CycleTimeBucket{},
 		Days: map[string]wire.CycleTimeBucket{}, Now: hourStamp(now), TimeZone: zoneName()}
 	bounds := cycleTimeBounds{
@@ -32,7 +35,7 @@ func (d *Daemon) cycletimeHistory(now time.Time) wire.CycleTimeHistory {
 	index := cycleFixerIndexFrom(nodes)
 	covered := map[string]bool{}
 	for _, l := range lineage.Landings(nodes) {
-		if l.Cycle == nil {
+		if l.Cycle == nil || !repos.has(l.Repo) {
 			continue
 		}
 		covered[l.Ref] = true
@@ -40,7 +43,7 @@ func (d *Daemon) cycletimeHistory(now time.Time) wire.CycleTimeHistory {
 	}
 
 	for _, n := range nodes {
-		if !cycleNoStart(n) || cycleCovered(n.Fixes, covered) {
+		if !cycleNoStart(n) || cycleCovered(n.Fixes, covered) || !repos.has(deref(n.Repo)) {
 			continue
 		}
 		bounds.addNoStart(&h, n.EndedAt.Time())
