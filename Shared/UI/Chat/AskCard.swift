@@ -38,6 +38,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var onSettled: (@MainActor () -> Void)?
     /// At the accessibility text sizes the asker wraps, so nothing is cut off (#9232).
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Only the title line (#9332): the Mac's Needs you cards during a search.
+    @Environment(\.askCardTitleOnly) private var titleOnly
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -145,6 +147,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         Group {
             if case .answeredElsewhere(let line) = answer {
                 AskSettledLine(line: line, onSettled: onSettled)
+            } else if titleOnly {
+                sharpTitleLine
             } else {
                 VStack(alignment: .leading, spacing: compact ? Paper.Space.s : Paper.Space.m) {
                     sharpHead
@@ -224,6 +228,24 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
     }
 
+    /// The card folded to its title line (#9332): the icon and the title, one line, no asker,
+    /// body or foot. The foot's actions stay VoiceOver actions.
+    private var sharpTitleLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            Image(icon: icon)
+                .frame(width: 16, height: 16)
+                .tinted(iconTint)
+                .foregroundStyle(Paper.secondary)
+                .accessibilityHidden(true)
+            Text((try? AttributedString(markdown: title)) ?? AttributedString(title))
+                .appText(.supporting).fontWeight(.semibold)
+                .foregroundStyle(Paper.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     /// One foot (#8581): the ways to say no or not now as links on the left, at most two
     /// buttons on the right, the primary last. While it answers, a spinner and the verb take
     /// the links' place and the buttons are off; the foot keeps its size.
@@ -282,6 +304,12 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         guard let last = trimmed.last, !".?!…".contains(last) else { return trimmed }
         return trimmed + "."
     }
+}
+
+extension EnvironmentValues {
+    /// Ask cards show only their title line (#9332): the Mac's Needs you cards while the
+    /// rail's search is on, so the matches are not under them.
+    @Entry var askCardTitleOnly = false
 }
 
 extension AskCard {

@@ -2,11 +2,35 @@ import Foundation
 
 /// Needs you at the top of Sessions (#8566, epic #8559): the request
 /// cards (join, cap reached, channel link, secret offer, sign-in, lock, achievement, in #8557's
-/// order), then the rows that wait, then Later. At most 3 cards show; the rest fold under "N
-/// more requests" (#8581 card spec).
+/// order), then the rows that wait, then Later. At most 3 cards show (2 in a window under 900 pt);
+/// the rest fold under "N more requests" (#8581 card spec, #9332). During a search they show only
+/// their title lines (#9332).
 public enum NeedsYouCards {
     /// The most cards that show before the rest fold: 7 cards would push the rows off the list.
     public static let limit = 3
+
+    /// Under this window height (pt) the cards would leave too few rows (#9332): at 800 pt a
+    /// machine card and an achievement took 300 pt and left 7 rows.
+    public static let shortHeight = 900.0
+
+    /// The most cards that show in a window under `shortHeight`.
+    public static let shortLimit = 2
+
+    /// Whether a window this tall is short. 0 is not measured yet, so not short.
+    public static func isShort(windowHeight: Double) -> Bool {
+        windowHeight > 0 && windowHeight < shortHeight
+    }
+
+    /// The most cards that show before the rest fold, for a short window or not.
+    public static func most(short: Bool) -> Int {
+        short ? shortLimit : limit
+    }
+
+    /// While a search is on, the cards fold to their title lines (#9332), so the matches show
+    /// near the top and not under the cards.
+    public static func showsTitlesOnly(search: String) -> Bool {
+        !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     /// The line in place of the group when nothing needs the person: quiet, not yellow, so the
     /// list does not move.
@@ -16,10 +40,11 @@ public enum NeedsYouCards {
     public static let fewer = "Show fewer requests"
 
     /// `cards` split into the ones that show and how many fold. `showsAll`: the person opened
-    /// "N more requests".
-    public static func split<Card>(_ cards: [Card], showsAll: Bool) -> (shown: [Card], folded: Int) {
-        guard !showsAll, cards.count > limit else { return (cards, 0) }
-        return (Array(cards.prefix(limit)), cards.count - limit)
+    /// "N more requests". `short`: the window is under `shortHeight`, so at most `shortLimit` show.
+    public static func split<Card>(_ cards: [Card], showsAll: Bool, short: Bool = false) -> (shown: [Card], folded: Int) {
+        let shows = most(short: short)
+        guard !showsAll, cards.count > shows else { return (cards, 0) }
+        return (Array(cards.prefix(shows)), cards.count - shows)
     }
 
     /// The line that shows the folded cards: "1 more request", "4 more requests".
