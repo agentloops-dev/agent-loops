@@ -3,27 +3,42 @@ import SwiftUI
 
 /// Work in a project's window (#8762, epic #8761): Issues, Pull requests and Releases of this
 /// window's project only, never of every project (Alex, 2026-12-09). The window has lists of its
-/// own, fixed to its project. The window also keeps its Work place and history.
+/// own, fixed to its project, so two project windows never share a filter or a row, and a place
+/// of its own (#9314); every other read and write is the app's, as before.
 @MainActor
 final class ProjectWorkModel: WorkModelForwarding {
     private let base: AppModel
-    private let window: FolderWindowState
     let workLists: WorkLists
+    /// The window: Work's place is its own (#9314), so Back in it goes along its own pages,
+    /// and a link followed here leaves another project's Work as it was.
+    private let window: FolderWindowState
 
-    init(base: AppModel, window: FolderWindowState, lists: WorkLists) {
+    init(base: AppModel, lists: WorkLists, window: FolderWindowState) {
         self.base = base
-        self.window = window
         workLists = lists
+        self.window = window
     }
 
     var workHistory: LineageHistory<WorkPlace> {
-        get { window.workHistory }
-        set { window.workHistory = newValue }
+        get { window.history.work }
+        set { window.setWork(newValue) }
     }
 
     func showWork(_ place: WorkPlace) { window.showWork(place) }
 
+    /// Another project's item opens in its window, whose Back comes here (#8763, #9314).
+    func openOutside(_ place: WorkOutside) -> Bool {
+        if case let .projectWindow(key, place) = place { return base.showWork(place, inProjectOf: key, from: window) }
+        return base.openOutside(place)
+    }
+
     var workBase: any WorkModel { base }
+}
+
+/// The project window whose Work link opened another project's item (#9314): "Back to <name>".
+struct ProjectWorkOrigin {
+    let window: ProjectWindowKey
+    let name: String
 }
 
 extension AppModel {
