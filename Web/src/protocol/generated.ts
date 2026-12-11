@@ -6726,6 +6726,12 @@ export interface EventsListRequest {
   limit: number;
   scope?: EventScope;
   groups?: EventGroup[];
+  /**
+   * Only these folders' events (#9462): a project's window asks for its own, so a quiet project
+   * still gets a full page. This machine's own events have no folder and are left out. Not said:
+   * every place.
+   */
+  folders?: URLString[];
 }
 
 export interface EventsPage {
@@ -23425,7 +23431,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   EventsChange: { required: ["waiting"], optional: ["project", "event"] },
   EventsListAll: { required: ["pages", "unreached", "notAsked"], optional: [] },
   EventsListAllRequest: { required: [], optional: ["project", "limit"] },
-  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups"] },
+  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups", "folders"] },
   EventsPage: { required: ["events", "waiting", "hasMore"], optional: ["producer"] },
   FeatureUsage: { required: ["days", "features"], optional: ["since"] },
   FeatureUsageAll: { required: ["usage", "unreached", "notAsked"], optional: [] },

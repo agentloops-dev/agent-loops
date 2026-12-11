@@ -6924,6 +6924,9 @@ type EventsListRequest struct {
 	Scope *EventScope `json:"scope,omitzero"`
 
 	Groups []EventGroup `json:"groups,omitzero"`
+
+	// Only these folders' events (#9462): a project's window asks for its own, so a quiet project still gets a full page. This machine's own events have no folder and are left out. Not said: every place.
+	Folders []URL `json:"folders,omitzero"`
 }
 
 type EventsPage struct {

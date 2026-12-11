@@ -40,6 +40,8 @@ struct EventsView: View {
     @State private var olderProblems: [String] = []
     @State private var readingOlder = false
     @State private var retryCount = 0
+    /// This window's events, filter and days (#9462): another window's filter does not touch them.
+    @State private var feed = EventsFeed()
 
     private var filter: EventFilter {
         EventFilter(scope: scope, groups: groups, provider: provider, type: type, topic: topic, folders: folders)
@@ -63,7 +65,7 @@ struct EventsView: View {
     /// in the moment between a capsule changing and its page arriving. Narrowed and cut
     /// into days once per change of the events or the filter, not per redraw (#137).
     private var shown: ShownEvents {
-        model.work.shownEvents(filter)
+        feed.shown(filter)
     }
 
     private func unseen(_ events: [Event]) -> Int {
@@ -71,10 +73,7 @@ struct EventsView: View {
     }
 
     private var pickedEvent: Event? {
-        picked.flatMap { position in
-            model.work.recentEvents.first { $0.position == position }
-                ?? model.work.busEvents.first { $0.position == position }
-        }
+        picked.flatMap(feed.event(at:))
     }
 
     /// The machine that raised it, when that is not this Mac (#4732).
@@ -126,10 +125,10 @@ struct EventsView: View {
         guard !readingOlder else { return }
         readingOlder = true
         defer { readingOlder = false }
-        let next = model.work.busNext
-        let bus = if let next { await model.refreshBusLog(asked, before: next) } else { nil as String? }
+        let next = feed.busNext
+        let bus = if let next { await model.refreshBusLog(asked, before: next, into: feed) } else { nil as String? }
         guard asked == filter else { return }
-        let local = await model.loadOlderEvents(filter: asked)
+        let local = await model.loadOlderEvents(filter: asked, into: feed)
         guard asked == filter else { return }
         olderProblems = [local, bus].compactMap { $0 }
     }
@@ -167,7 +166,7 @@ struct EventsView: View {
                             .padding(.top, 20)
                         }
                         if shown.events.isEmpty, failures.isEmpty {
-                            if model.work.eventsLoaded {
+                            if feed.loaded {
                                 ContentUnavailableView(emptyWords, icon: "clock")
                             } else {
                                 WorkPlaceholderRows().padding(.top, 20)
@@ -190,7 +189,7 @@ struct EventsView: View {
                                     .background { CardSlice(isFirst: isFirst, isLast: isLast) }
                             }
                         }
-                        if model.work.moreEventsAnywhere {
+                        if feed.moreAnywhere {
                             Button("Show more") { Task { await loadOlder(filter) } }
                                 .disabled(readingOlder)
                                 .paperLink()
@@ -204,9 +203,9 @@ struct EventsView: View {
                 }
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 40 } action: { _, down in
                     isScrolledDown = down
-                    if !down { seenHead = model.work.recentEvents.first?.position ?? seenHead }
+                    if !down { seenHead = feed.recentEvents.first?.position ?? seenHead }
                 }
-                .onChange(of: model.work.recentEvents.first?.position) { _, head in
+                .onChange(of: feed.recentEvents.first?.position) { _, head in
                     if !isScrolledDown, let head { seenHead = head }
                 }
                 .overlay(alignment: .top) {
@@ -234,20 +233,22 @@ struct EventsView: View {
         }
         .task(id: ReadKey(filter: filter, retryCount: retryCount)) {
             let asked = filter
+            model.work.register(feed)
             localProblem = nil
             busProblem = nil
             olderProblems = []
-            let problems = await model.refreshEvents(asked)
+            let problems = await model.refreshEvents(asked, into: feed)
             guard !Task.isCancelled else { return }
             localProblem = problems.local
             busProblem = problems.bus
-            seenHead = model.work.recentEvents.first?.position ?? 0
+            seenHead = feed.recentEvents.first?.position ?? 0
             // Other machines' events come from the bus log, which tells no one when it
-            // grows: read it again while the page is open (#4732).
-            while !Task.isCancelled {
+            // grows: read it again while the page is open (#4732). A project's window
+            // shows none of them, so it does not poll (#9462).
+            while folders == nil, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 if Task.isCancelled { break }
-                let problem = await model.refreshBusLog(asked)
+                let problem = await model.refreshBusLog(asked, into: feed)
                 if !Task.isCancelled { busProblem = problem }
             }
         }
@@ -297,7 +298,7 @@ struct EventsView: View {
             HStack(spacing: 8) {
                 menus
                 // Other machines' events are read every 30 s (#5146): how old the last read is.
-                if scope == nil, let read = model.work.busReadAt {
+                if scope == nil, let read = feed.busReadAt {
                     Spacer(minLength: 8)
                     LastUpdateText(read: read)
                 }
@@ -350,7 +351,7 @@ struct EventsView: View {
     /// One of the envelope's menus (#4732): every value the held events have, and the one
     /// picked, so a filter that hides them all can still be taken off.
     private func envelopeMenu(_ all: String, values: (Event) -> String?, selection: Binding<String?>) -> some View {
-        let held = (model.work.recentEvents + model.work.busEvents).compactMap(values).filter { !$0.isEmpty }
+        let held = (feed.recentEvents + feed.busEvents).compactMap(values).filter { !$0.isEmpty }
         let choices = Set(held + [selection.wrappedValue].compactMap { $0 }).sorted()
         return Menu {
             Button(all) { selection.wrappedValue = nil }
