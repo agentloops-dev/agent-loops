@@ -73,8 +73,9 @@ struct PaperRowTime: View {
     }
 }
 
-/// One row in a list (#8722): a lead mark of 16, the title, the place, at most 3 marks and a
-/// trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
+/// One row in a list (#8722): 28 or 46 high on the Mac, 44 or 60 with `radius.row-touch` on
+/// iPhone and iPad (#9233, `Paper.Metrics`). A lead mark of 16, the title, the place, at most 3
+/// marks and a trailing time or count that is never cut. Hover draws `wash`; selected draws `selection` and
 /// the 3 pt accent bar (tertiary when the window is behind); a drop target draws a 2 pt accent
 /// line inside the edge. One VoiceOver element: the title, then the state, place and time.
 ///
@@ -210,11 +211,11 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         .background { surface }
         .overlay {
             if isDropTarget {
-                RoundedRectangle(cornerRadius: Paper.Radius.row)
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius)
                     .strokeBorder(Paper.accent, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
         .onHover { inside in
             // `motion.quick` in, no animation out.
             if inside {
@@ -230,7 +231,8 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     }
 
     private var minHeight: CGFloat {
-        isReading || detail != nil ? Paper.Size.rowHeightTwoLine : Paper.Size.rowHeight
+        let metrics = Paper.Metrics.current
+        return isReading || detail != nil ? metrics.rowHeightTwoLine : metrics.rowHeight
     }
 
     /// A tree row's chevron (#8748): 10 wide, turned down when open, and room kept for it on a
@@ -271,9 +273,9 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                 .overlay(alignment: .leading) {
                     selectionBar.frame(width: 3)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+                .clipShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
         } else if isHovered {
-            RoundedRectangle(cornerRadius: Paper.Radius.row).fill(Paper.wash)
+            RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
         }
     }
 
@@ -441,7 +443,7 @@ extension View {
 
 // MARK: - Group header
 
-/// A group header in a list (#8722): 28 pt, the `label` step, a chevron of 12 in the 16 pt lead
+/// A group header in a list (#8722): 28 pt (44 on iPhone and iPad, #9233), the `label` step, a chevron of 12 in the 16 pt lead
 /// column, the count on the right, sentence case. Projects in `ink`, folders and smart groups in
 /// `secondary`, Needs you in `tint.attention` (the only yellow header; it never folds). On hover,
 /// New Session (+) and the menu (…) take the count's place. Folded, its contents show on one line.
@@ -527,20 +529,21 @@ struct PaperGroupHeader<MenuItems: View>: View {
                 .fixedSize()
         }
         .padding(.horizontal, Paper.Space.s)
-        .frame(height: Paper.Size.rowHeight)
+        // A minimum, so a large text size makes the header grow and never cuts its words (#9233).
+        .frame(minHeight: Paper.Metrics.current.rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if isHovered {
-                RoundedRectangle(cornerRadius: Paper.Radius.row).fill(Paper.wash)
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius).fill(Paper.wash)
             }
         }
         .overlay {
             if isDropTarget {
-                RoundedRectangle(cornerRadius: Paper.Radius.row)
+                RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius)
                     .strokeBorder(Paper.accent, lineWidth: 2)
             }
         }
-        .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.row))
+        .contentShape(RoundedRectangle(cornerRadius: Paper.Metrics.current.rowRadius))
         .onTapGesture { toggle() }
         .onHover { inside in
             if inside {

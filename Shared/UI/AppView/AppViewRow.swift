@@ -140,7 +140,7 @@ private struct AppViewFailure: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(words).appText(.supporting).foregroundStyle(.secondary)
             if host.canRetry {
-                Button("Retry") { host.retry() }.buttonStyle(.paper)
+                Button("Try Again") { host.retry() }.buttonStyle(.paper)
             }
         }
     }

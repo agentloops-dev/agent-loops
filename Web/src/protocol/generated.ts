@@ -5518,6 +5518,15 @@ export type DeployOutcome =
   | "cancelled";
 
 /**
+ * deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as
+ * deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its
+ * system can (GitHub Actions: the run's failed jobs).
+ */
+export interface DeployRerunRequest {
+  ref: string;
+}
+
+/**
  * A deploy's or a check's state (#5262). Every system's states map to these five, and its own word
  * is kept beside it as rawState: GitHub's queued and in_progress are running, success is succeeded,
  * failure and error are failed. A deploy that a newer one replaced, or a rollback, is computed, not
@@ -5555,6 +5564,12 @@ export interface DeployTargetNow {
   target: DeployTarget;
   live: DeployOnTarget[];
   next: DeployOnTarget[];
+  /**
+   * The target's newest deploy when it failed and began after the newest live one began (#8766):
+   * the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy
+   * is newer than what is live.
+   */
+  failed?: DeployOnTarget;
 }
 
 /**
@@ -5566,8 +5581,17 @@ export interface DeployTargets {
   at: WireDate;
 }
 
-/** deploys/targets (#5270): no parameters. */
-export interface DeployTargetsRequest {}
+/**
+ * deploys/targets (#5270): with project (#8766), only the targets of the components of that
+ * project's repos; with none, every target, as before.
+ */
+export interface DeployTargetsRequest {
+  /**
+   * The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns
+   * only that project's records. Optional for now; a server without it ignores the field.
+   */
+  project?: string;
+}
 
 /**
  * The set of artifacts that go out together (#5262); one artifact is the simple case. name is set
@@ -22136,6 +22160,7 @@ export interface Methods {
   "daemon/policyState": { params: Empty; result: PolicyState };
   "deploys/delivery": { params: DeploysDeliveryRequest; result: DeploysDelivery };
   "deploys/deliveryAll": { params: DeploysDeliveryRequest; result: DeploysDelivery };
+  "deploys/rerun": { params: DeployRerunRequest; result: ForgeDone };
   "deploys/targets": { params: DeployTargetsRequest; result: DeployTargets };
   "desktopControl/resume": { params: AgentRequest; result: Empty };
   "desktopControl/set": { params: DesktopControlSettings; result: DesktopControlSettings };
@@ -22634,6 +22659,7 @@ export const HostMethods = new Set<keyof Methods>([
   "cycletime/history",
   "daemon/policyState",
   "deploys/delivery",
+  "deploys/rerun",
   "deploys/targets",
   "desktopControl/resume",
   "desktopControl/set",
@@ -23290,10 +23316,11 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeployEnvironment: { required: ["system", "name", "tier"], optional: ["ephemeral", "url"] },
   DeployEvent: { required: ["deploy", "component", "environment", "tier"], optional: ["outcome"] },
   DeployOnTarget: { required: ["deploy"], optional: ["release", "since", "share"] },
+  DeployRerunRequest: { required: ["ref"], optional: [] },
   DeployTarget: { required: ["component", "environment"], optional: ["labels", "system", "id", "ref"] },
-  DeployTargetNow: { required: ["target", "live", "next"], optional: [] },
+  DeployTargetNow: { required: ["target", "live", "next"], optional: ["failed"] },
   DeployTargets: { required: ["targets", "at"], optional: [] },
-  DeployTargetsRequest: { required: [], optional: [] },
+  DeployTargetsRequest: { required: [], optional: ["project"] },
   DeployVersion: { required: ["artifacts"], optional: ["name", "system", "id", "ref"] },
   DeploysDelivery: { required: ["since", "at", "windowDays", "deploys", "targets"], optional: ["resolving"] },
   DeploysDeliveryRequest: { required: ["range"], optional: ["project", "tier", "scope"] },

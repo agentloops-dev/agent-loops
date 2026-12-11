@@ -97,7 +97,7 @@ struct PromptBar: View {
         // The same column the transcript draws in, so the bar's edges track its edges
         // at every width, as on the Mac (FR-020, FR-021).
         .chatColumn()
-        .padding(.vertical, 12)
+        .padding(.vertical, Paper.Space.m)
         .animation(ResponseMotion.response, value: isCompleting)
         .animation(ResponseMotion.response, value: isMentioning)
         .onAppear { restoreDraft() }
@@ -319,10 +319,10 @@ struct PromptBar: View {
                     .accessibilityHint(willQueue ? PromptWords.sendHelp(willQueue: true) : "")
                 }
             }
-            // Each button takes a 44 pt tap, though it is drawn at 32 (#2897).
-            .environment(\.paperTapTargets, true)
+            // Each button is drawn small, at 32, and takes a 44 pt tap (#2897, #9233).
+            .controlSize(.small)
         }
-        .padding(10)
+        .padding(Paper.Space.m)
         .frame(minHeight: 94, alignment: .topLeading)
         .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
     }
@@ -573,8 +573,8 @@ struct PromptBar: View {
                 }
                 // What it has used, beside how it thinks.
                 ContextMeter(agent: agent)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, Paper.Space.m)
+                    .padding(.vertical, Paper.Space.xs)
                     .paperPill()
             }
             .padding(.vertical, 1)
@@ -611,14 +611,14 @@ private struct SuggestionChip: View {
                 .appText(.fine)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.xs)
                 .contentShape(.capsule)
+                .paperPill()
+                .paperHitArea()
         }
         .buttonStyle(.plain)
-        .paperPill()
         .padding(.horizontal, 2)
-        .frame(height: 36)
         .accessibilityHint("Puts this in the prompt. Nothing is sent yet.")
     }
 }
@@ -641,8 +641,8 @@ private struct PromptHead: View {
                 Text(place)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, Paper.Space.m)
+                    .padding(.vertical, Paper.Space.xs)
                     .appText(.fine)
                     .paperPill()
                     .accessibilityLabel("Worktree: \(place)")
@@ -654,8 +654,8 @@ private struct PromptHead: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(PromptWords.runtimeName(agent, accounts: model.accountProfiles))
                 .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.xs)
                 .appText(.fine)
                 .fixedSize()
                 .paperPill()
@@ -714,7 +714,7 @@ private struct PromptHead: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Paper.accent)
         }
-        .padding(12)
+        .padding(Paper.Space.m)
         .frame(width: 300)
     }
 

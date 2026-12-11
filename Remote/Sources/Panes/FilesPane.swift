@@ -191,8 +191,8 @@ struct FilesPane: View {
             }
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
 
     /// An HTML file's two ways of being read (#67), as on the Mac: the page or its
@@ -309,7 +309,7 @@ struct FilesPane: View {
                                 Text(words)
                                     .appText(.fine)
                                     .foregroundStyle(Paper.secondary)
-                                Button("Retry") {
+                                Button("Try Again") {
                                     reads.read(folder, agentID: agent.id, files: model.files) { readUnread() }
                                 }
                                 .appText(.fine)
@@ -486,7 +486,7 @@ struct FilesPane: View {
         case .problem(let message):
             Said(message: message, symbol: "doc.questionmark") { Task { await reopen() } }
         case .other(let description):
-            Said(message: "\(description). It can't be shown here.", symbol: "doc")
+            Said(message: "\(description). It cannot be shown here.", symbol: "doc")
         case .image(let box, let describedAs, _):
             Picture(image: box.image, description: describedAs)
         case .text(let text, _, _, _) where canDrawPage(url) && !state.htmlShowsSource:
@@ -523,8 +523,8 @@ struct FilesPane: View {
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, Paper.Space.m)
+                        .padding(.vertical, Paper.Space.s)
                     Divider()
                 }
                 if isTruncated {
@@ -763,11 +763,11 @@ private struct Said: View {
                 .foregroundStyle(Paper.secondary)
                 .multilineTextAlignment(.center)
             if let retry {
-                Button("Retry", action: retry)
-                    .padding(.top, 4)
+                Button("Try Again", action: retry)
+                    .padding(.top, Paper.Space.xs)
             }
         }
-        .padding(20)
+        .padding(Paper.Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

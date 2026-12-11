@@ -274,6 +274,70 @@ enum Paper {
     }
 }
 
+extension Paper {
+    /// The sizes that one kind of screen draws (#9233, `docs/reference/design-system.md`, "Touch
+    /// sizes"): `pointer` on the Mac, `touch` on iPhone and iPad. Shared views read `current`, so
+    /// one view has the Mac's sizes on the Mac and the `-touch` tokens on the Remote.
+    struct Metrics: Equatable, Sendable {
+        /// A one-line row, and a two-line row (a session, #8914).
+        var rowHeight: CGFloat
+        var rowHeightTwoLine: CGFloat
+        /// A row's and a group header's corners.
+        var rowRadius: CGFloat
+        /// A pill: model, level, Charge to, Reach. Nil: its words and padding give its height.
+        var pillHeight: CGFloat?
+        /// A paper button: regular, small (in a row, a table, a strip) and large.
+        var buttonHeight: CGFloat
+        var buttonHeightSmall: CGFloat
+        var buttonHeightLarge: CGFloat
+        /// An icon button: regular (on its own) and small (in a row).
+        var iconButton: CGFloat
+        var iconButtonSmall: CGFloat
+        /// The least hit area round a control, both ways. Nil: the control's own size (the
+        /// Mac is clicked, and its controls are at least 20).
+        var hit: CGFloat?
+
+        /// The Mac.
+        static let pointer = Metrics(
+            rowHeight: Size.rowHeight, rowHeightTwoLine: Size.rowHeightTwoLine, rowRadius: Radius.row,
+            pillHeight: nil, buttonHeight: 24, buttonHeightSmall: 20, buttonHeightLarge: 28,
+            iconButton: 28, iconButtonSmall: 24, hit: nil)
+
+        /// iPhone and iPad (#9123): a small button and a pill keep a 44 hit area round them.
+        static let touch = Metrics(
+            rowHeight: Size.rowHeightTouch, rowHeightTwoLine: Size.rowHeightTwoLineTouch, rowRadius: Radius.rowTouch,
+            pillHeight: Size.pillTouch, buttonHeight: Size.buttonTouch, buttonHeightSmall: Size.buttonTouchSmall,
+            buttonHeightLarge: Size.buttonTouch, iconButton: Size.buttonTouch, iconButtonSmall: Size.buttonTouchSmall,
+            hit: Size.hit)
+
+        /// This platform's sizes.
+        static var current: Metrics {
+            #if os(iOS)
+            touch
+            #else
+            pointer
+            #endif
+        }
+
+        /// A paper button's height at a control size.
+        func buttonHeight(for size: ControlSize) -> CGFloat {
+            switch size {
+            case .mini, .small: buttonHeightSmall
+            case .large, .extraLarge: buttonHeightLarge
+            default: buttonHeight
+            }
+        }
+
+        /// An icon button's side at a control size.
+        func iconButton(for size: ControlSize) -> CGFloat {
+            switch size {
+            case .mini, .small: iconButtonSmall
+            default: iconButton
+            }
+        }
+    }
+}
+
 extension View {
     /// One of Paper's shadows, for what floats.
     func paperShadow(_ shadow: Paper.Shadow) -> some View {
@@ -379,10 +443,32 @@ extension View {
     /// nothing on the page casts one (#8918). A capsule that floats over the page (Jump to
     /// end, a "3 new" button) uses `paperRaised(in: .capsule)` with a reason; the design
     /// lint's `pill-shadow` rule asks for one.
+    /// On iPhone and iPad it is at least `size.pill.touch` (28) high (#9233); a pill you press
+    /// also takes `paperHitArea()`, inside its button's label.
     func paperPill() -> some View {
         self
+            .frame(minHeight: Paper.Metrics.current.pillHeight)
             .background(Paper.raised, in: .capsule)
             .overlay(Capsule().strokeBorder(Paper.rule, lineWidth: 1))
+    }
+
+    #if os(iOS)
+    /// A page's edge to its content on iPhone and iPad (#9233): `space.page` (16) at a compact
+    /// width, `space.page-regular` (20) at a regular one.
+    func paperPageEdge(_ edges: Edge.Set = .horizontal) -> some View {
+        modifier(PaperPageEdge(edges: edges))
+    }
+    #endif
+
+    /// The least hit area round a control (#9233): 44 × 44 on iPhone and iPad (`size.hit`), round
+    /// a small button or a pill that is drawn smaller. Put it inside the button's label, after
+    /// what draws the control, so the space round it takes the press. The Mac is unchanged.
+    @ViewBuilder func paperHitArea() -> some View {
+        if let hit = Paper.Metrics.current.hit {
+            frame(minWidth: hit, minHeight: hit).contentShape(Rectangle())
+        } else {
+            self
+        }
     }
 
     /// Something set into the page: a code block, your own message, a diff.
@@ -459,3 +545,22 @@ private struct PaperHoverRow: ViewModifier {
             .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
+
+#if os(iOS)
+private struct PaperPageEdge: ViewModifier {
+    let edges: Edge.Set
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content.padding(edges, Paper.Space.page(for: sizeClass))
+    }
+}
+
+extension Paper.Space {
+    /// A page's edge at a width (#9123): `page` at a compact width or none, `pageRegular` at a
+    /// regular one.
+    static func page(for sizeClass: UserInterfaceSizeClass?) -> CGFloat {
+        sizeClass == .regular ? pageRegular : page
+    }
+}
+#endif

@@ -211,8 +211,8 @@ struct AgentCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
+            .padding(.horizontal, Paper.Space.l)
+            .padding(.vertical, Paper.Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
             .paperRow()

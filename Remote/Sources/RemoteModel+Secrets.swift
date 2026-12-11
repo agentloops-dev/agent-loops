@@ -376,7 +376,7 @@ extension RemoteModel {
             await loadLabelVocabulary(in: agent.folderPath)
             return true
         } catch {
-            problem = (error as? JSONRPCError)?.message ?? "That label change did not reach your Mac."
+            problem = (error as? JSONRPCError)?.message ?? "That label change did not reach \(macName)."
             return false
         }
     }
@@ -435,7 +435,7 @@ extension RemoteModel {
         } catch {
             // Out of patience too (#208): the page is let go, and the start is settled
             // when the host is back, by its `requestID`.
-            startRefusal = "\((error as? HostAway).map { hostName($0.host) } ?? "Your Mac") stopped answering before it said whether the agent "
+            startRefusal = "\((error as? HostAway).map { hostName($0.host) } ?? macNameAtStart) stopped answering before it said whether the agent "
                 + "started. This will be checked when it is back."
             return false
         }
@@ -494,6 +494,6 @@ extension RemoteModel {
     }
 
     func sentence(for error: any Error) -> String {
-        (error as? JSONRPCError).map(OlderPeer.controlRefusal) ?? "Your Mac did not answer."
+        (error as? JSONRPCError).map(OlderPeer.controlRefusal) ?? "\(macNameAtStart) did not answer."
     }
 }

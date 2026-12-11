@@ -131,7 +131,7 @@ struct PermissionSheet: View {
     private func label(_ option: PermissionOption) -> some View {
         Text(option.name)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
+            .padding(.vertical, Paper.Space.xs)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -161,6 +161,6 @@ private struct Sending: View {
                 .foregroundStyle(Paper.secondary)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Paper.Space.s)
     }
 }

@@ -654,23 +654,35 @@ struct FolderWindowColumns: View {
         switch window.pick {
         case .session:
             if let chat {
+                let showsInspector = window.frame.isOpen && SidebarFrame.fits(inWindowOf: width)
+                // The inspector with its resize handle, beside the chat or over it.
+                let inspectorWidth = SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8
                 HStack(spacing: 0) {
                     ChatView()
                         .frame(maxWidth: .infinity)
-                    if !overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
-                        SidebarView(windowWidth: width)
-                            .transition(.move(edge: .trailing))
+                    // From 1060 pt the chat leaves the inspector its room.
+                    if showsInspector, !overChat {
+                        Color.clear
+                            .frame(width: inspectorWidth)
+                            .accessibilityHidden(true)
                     }
                 }
-                // Under 1060 pt (#8748): over the chat at level 1; Esc puts it away.
+                // One inspector, in one place in the tree at every width (#9205): only its
+                // room beside the chat, its shadow and Esc change at 1060 pt, so crossing it
+                // does not build every pane again. Under 1060 pt (#8748) it is over the chat
+                // at level 1 and Esc puts it away.
                 .overlay(alignment: .trailing) {
-                    if overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
+                    if showsInspector {
                         AboveAppKit {
                             SidebarView(windowWidth: width)
-                                .onExitCommand { window.frame.isOpen = false }
+                                .onExitCommand(perform: overChat ? { window.frame.isOpen = false } : nil)
                         }
-                        .frame(width: SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8)
-                        .paperShadow(.floating)
+                        .frame(width: inspectorWidth)
+                        .background {
+                            Paper.ground
+                                .paperShadow(.floating)
+                                .opacity(overChat ? 1 : 0)
+                        }
                         .transition(.move(edge: .trailing))
                     }
                 }
@@ -844,7 +856,7 @@ private struct FolderWindowSidebar: View {
                 // Needs you at the top of Sessions (#8566), with no header (#9131).
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft)
+                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in

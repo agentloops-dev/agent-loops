@@ -164,6 +164,11 @@ func (d *Daemon) messagesConversations(ctx context.Context, r wire.MessagesConve
 			return wire.MessagesConversations{}, Invalid("%s: %s is not a folder on this machine", method, f)
 		}
 		folders = []string{f}
+	} else if p := projectAsked(r.Project); p != "" {
+		// A project's window (#8766): only its folders' messaging connectors.
+		if folders = d.foldersInProject(p); len(folders) == 0 {
+			return wire.MessagesConversations{Conversations: []wire.MessagesConversation{}, Errors: []wire.MessagesError{}}, nil
+		}
 	}
 	secrets := d.secrets()
 	var connectors []messagesConnector
@@ -361,6 +366,11 @@ func (d *Daemon) messagesMarkAllRead(ctx context.Context, r wire.MessagesMarkAll
 			return wire.MessagesMarkedAllRead{}, Invalid("%s: %s is not a folder on this machine", method, f)
 		}
 		folders = []string{f}
+	} else if p := projectAsked(r.Project); p != "" {
+		// A project's window (#8766): only its folders' messaging connectors.
+		if folders = d.foldersInProject(p); len(folders) == 0 {
+			return wire.MessagesMarkedAllRead{Marked: []wire.MessagesMarked{}}, nil
+		}
 	}
 	secrets := d.secrets()
 	connectors := d.messagesConnectors(folders)

@@ -51,14 +51,17 @@ struct WelcomeRailView: View {
     }
 
     /// Each item's badge, across all projects: every folder's Needs you and the machine and
-    /// account cards that ask; every machine that needs something; the runtimes' dot.
+    /// account cards that ask; every machine that needs something; the Status dot (runtimes,
+    /// allowances and the daily limit, #8774).
     private var badges: [WelcomeRail.Section: SectionRail.Badge] {
         let needsYou = SidebarSmartRow.needsYou.count(in: model.work, folders: model.liveFolders.map(\.key),
                                                       on: SidebarSmartRow.on(off: smartOff))
             + model.askingAccountCards { _ in true }
         let machines = ((model.hasMacHost ? [MachineRef.mac] : []) + model.hosts.servers)
             .count { model.need(of: $0) != nil }
-        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
+        // The runtimes and the daily limit for all projects (#8774).
+        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances),
+                                           daily: DailyLimitWords(model.costState))
         var badges: [WelcomeRail.Section: SectionRail.Badge] = [:]
         for section in WelcomeRail.Section.allCases {
             badges[section] = WelcomeRail.badge(of: section, needsYou: needsYou, machines: machines, status: status)
@@ -95,7 +98,8 @@ struct WelcomeMachinesList: View {
     }
 }
 
-/// Welcome's Status (#9092): the App-wide pages (runtimes and allowances, secrets, accounts,
+/// Welcome's Status (#9092, #8774): the App-wide pages (runtimes and allowances, with the daily
+/// limit for all projects, secrets, accounts,
 /// environment, your connectors), then your own workflows, which are no project's (#9218),
 /// then each project's Autopilot and connector health. A project's row opens its connectors
 /// in its own window.
@@ -107,13 +111,15 @@ struct WelcomeStatusList: View {
     @State private var autopilot: [ProjectWindowKey: DaemonAPI.AutopilotMode] = [:]
 
     var body: some View {
-        let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
+        let daily = DailyLimitWords(model.costState)
+        let dot = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances), daily: daily)
         let groups = model.allProjectGroups
         let yours = WorkflowsSectionList.user(model.liveFolders.map(\.key)) { model.work.workflows(in: $0.folder) }
         List(selection: $pick) {
             Section {
-                RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
-                                           tint: tally?.isLow == true ? .warning : .failure)
+                // The Status dot's reason is on this row in words (#8774).
+                RuntimesRow(title: StatusSection.runtimes, daily: daily)
+                    .activityIcon("cpu", warns: dot != nil, tint: dot?.tone == .warning ? .warning : .failure)
                     .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
                 ForEach([StatusSecretsKind.secrets, .accounts, .environment], id: \.self) { kind in
                     let item = kind.sidebarItem

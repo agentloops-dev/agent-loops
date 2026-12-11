@@ -79,6 +79,7 @@ const CapDeploysArtifacts1 = "deploys.artifacts/1"
 const CapDeploysCopy1 = "deploys.copy/1"
 const CapDeploysDelivery1 = "deploys.delivery/1"
 const CapDeploysRead1 = "deploys.read/1"
+const CapDeploysRerun1 = "deploys.rerun/1"
 const CapDeploysTargets1 = "deploys.targets/1"
 const CapDevice1 = "device/1"
 const CapDevices1 = "devices/1"
@@ -444,6 +445,7 @@ var HostCapabilities = pairs([][2]string{
 	{"daemon/quit", "daemon/1"},
 	{"daemon/status", "daemon/1"},
 	{"deploys/delivery", "deploys.delivery/1"},
+	{"deploys/rerun", "deploys.rerun/1"},
 	{"deploys/targets", "deploys.targets/1"},
 	{"desktopControl/resume", "host.desktop-control/1"},
 	{"desktopControl/set", "host.desktop-control/1"},

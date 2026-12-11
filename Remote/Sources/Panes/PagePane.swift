@@ -73,8 +73,8 @@ struct PagePane: View {
                     .appText(.fine)
                     .foregroundStyle(Paper.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, Paper.Space.m)
+                    .padding(.vertical, Paper.Space.s)
                 Divider()
             }
             switch loaded {
@@ -84,7 +84,7 @@ struct PagePane: View {
                 Text(why)
                     .appText(.supporting)
                     .foregroundStyle(Paper.secondary)
-                    .padding(20)
+                    .padding(Paper.Space.xl)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             default:
                 LivePage(text: text, url: url, line: state.openLine,
@@ -116,8 +116,8 @@ struct PagePane: View {
                 .buttonStyle(.borderless)
                 .disabled(!pinned && model.pins(in: agent.folderPath).count >= PinLimits.perFolder)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, Paper.Space.m)
+            .padding(.vertical, Paper.Space.s)
             Divider()
         }
     }

@@ -206,8 +206,8 @@ private struct ArchivedStaleStrip: View {
         LastUpdateTimeline(read: read ?? .distantPast) { now in
             PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, ArchivedPage.staleLine(read: read, now: now))
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .paperPageEdge()
+        .padding(.top, Paper.Space.s)
     }
 }
 
@@ -241,7 +241,7 @@ private struct ArchivedPlaceholderRows: View {
                         Spacer()
                         Text("2 h ago").appText(.fine)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Paper.Space.xs)
                 }
             }
         }

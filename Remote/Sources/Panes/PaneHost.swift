@@ -123,18 +123,18 @@ struct PaneView: View {
                 .accessibilityHint("Closes the pane beside the conversation")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
 
     @ViewBuilder
     private var content: some View {
         if model.macLacksPanes {
             VStack(spacing: 0) {
-                Text("Update Agent Loops on your Mac to read files and use the terminal here.")
+                Text("Update Agent Loops on \(model.macName) to read files and use the terminal here.")
                     .appText(.fine)
                     .foregroundStyle(Paper.secondary)
-                    .padding(12)
+                    .padding(Paper.Space.m)
                 ArtifactsList()
             }
         } else {
