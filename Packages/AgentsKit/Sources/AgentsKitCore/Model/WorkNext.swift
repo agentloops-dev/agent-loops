@@ -140,6 +140,31 @@ public enum WorkNext {
         WorkPlan.labels(item.labels, onHold: item.onHold == true).filter { !$0.name.lowercased().hasPrefix("priority:") }
     }
 
+    /// The fallback read of Next and Autopilot activity while open (#9468): they read again on an event
+    /// that moves them (`movesWork`), so the tick only catches what no event said, such as another machine's.
+    public static let refreshEvery: Duration = .seconds(300)
+
+    /// The issue and pull request changes a forge server publishes, and Autopilot's runs (#9468). A
+    /// check or a comment does not move the order of the epics.
+    public static func movesWork(_ name: String) -> Bool {
+        let subject = name.split(separator: ".", maxSplits: 1).first.map(String.init) ?? ""
+        switch subject {
+        case "issue", "autopilot": return true
+        case "pr": return ["pr.opened", "pr.merged", "pr.closed", "pr.reopened"].contains(name)
+        default: return false
+        }
+    }
+
+    /// How long Next waits after an event before it reads again (#9468): a moment, so that a burst of events
+    /// is one read, and at least until the daemon's forge answer of the last read has aged out (it keeps
+    /// one for a minute), so that the read sees the change.
+    public static func afterChange(readAt: Date?, now: Date = Date()) -> Duration {
+        let settle: TimeInterval = 2
+        guard let readAt else { return .seconds(settle) }
+        let left = 61 - now.timeIntervalSince(readAt)
+        return .seconds(min(61, max(settle, left)))
+    }
+
     public static let pageLine = "The epics Autopilot works on, in the order it starts them, and why each one waits."
     public static let childrenRead = "read when opened"
     public static let emptyTitle = "No open epics"

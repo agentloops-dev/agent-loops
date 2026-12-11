@@ -6119,6 +6119,9 @@ struct FolderGoneAsk: Identifiable, Equatable {
 
 /// Work (#3119) is drawn by `Shared/UI/Work`, for the window and the Remote (#3256).
 extension AppModel: WorkModel {
+    /// This Mac's daemon's issue, pull request and Autopilot events (#9468).
+    var workChanges: Int { work.workChanges }
+
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
         return true

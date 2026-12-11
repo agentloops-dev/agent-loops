@@ -478,6 +478,11 @@ public final class AgentsModel {
     /// The time of the newest event heard of, whatever the filter, for the sidebar's
     /// "Last 07:40".
     public private(set) var lastEventAt: Date?
+    /// Goes up on each new event that can move Work ▸ Next or Autopilot activity (#9468): an issue,
+    /// a pull request or Autopilot changed. Those pages read again on it, not on a short tick.
+    public private(set) var workChanges = 0
+    /// The newest event that moved `workChanges`: a repeat or a consequence added to it does not.
+    @ObservationIgnored private var workChangeAt: EventPosition?
     /// Every agent waiting on something, for the Waiting now strip.
     public private(set) var waitingAgents: [DaemonAPI.WaitingAgent] = []
     /// Whether the default feed has had a page; see `EventsFeed.loaded`.
@@ -931,7 +936,10 @@ public final class AgentsModel {
 
         case .eventsChanged(let change):
             waitingAgents = change.waiting
-            if let event = change.event { takeEvent(event) }
+            if let event = change.event {
+                takeEvent(event)
+                noteWorkChange(event)
+            }
 
         case .modesChanged(let modes):
             rememberedModes = modes
@@ -1537,6 +1545,12 @@ public final class AgentsModel {
     func takeEvent(_ event: Event) {
         noteEventAt(event.latest)
         for feed in eventsFeeds { feed.take(event) }
+    }
+
+    private func noteWorkChange(_ event: Event) {
+        guard WorkNext.movesWork(event.name), workChangeAt.map({ event.position > $0 }) ?? true else { return }
+        workChangeAt = event.position
+        workChanges &+= 1
     }
 
     private func noteEventAt(_ date: Date?) {
