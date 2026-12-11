@@ -25,8 +25,10 @@ func (d *Daemon) registerProjectUsage() {
 	})
 }
 
-// projectFolderNames is the folder names, as the report ledger keeps them, of this
-// machine's folders in project, archived ones too, with the names the client adds.
+// projectFolderNames is the folder names, as the report ledger keeps them, that a ledger
+// row with no project (one from before #9460) counts by: the names of this machine's
+// folders in project, archived ones too, that no folder outside it also has, with the
+// names the client adds.
 func (d *Daemon) projectFolderNames(project string, more []string) map[string]bool {
 	names := map[string]bool{}
 	for _, name := range more {
@@ -41,24 +43,37 @@ func (d *Daemon) projectFolderNames(project string, more []string) map[string]bo
 	for _, p := range d.Store.Folders() {
 		paths = append(paths, store.FolderPath(p.Folder))
 	}
+	ours, others := map[string]bool{}, map[string]bool{}
 	for _, path := range paths {
-		if path == "" || path == "/" || names[filepath.Base(path)] {
+		if path == "" || path == "/" {
 			continue
 		}
 		if projectOfFolder(path) == project {
-			names[filepath.Base(path)] = true
+			ours[filepath.Base(path)] = true
+		} else {
+			others[filepath.Base(path)] = true
+		}
+	}
+	for name := range ours {
+		if !others[name] {
+			names[name] = true
 		}
 	}
 	return names
 }
 
-// projectRowMatches is whether a ledger row is the project's: its folder is one of the
-// project's, or its spend was charged to the project.
+// projectRowMatches is whether a ledger row is the project's (#9460). Its charge's project
+// says first, as spend charged to another project is that project's; then the project the
+// row was added for. Only a row with neither, from before #9460 or of a folder in no
+// project, counts by its folder name.
 func projectRowMatches(row wire.UsageRollupRow, project string, names map[string]bool) bool {
-	if names[row.Folder] {
-		return true
+	if c := row.Charge; c != nil && c.Project != "" {
+		return c.Project == project
 	}
-	return project != "" && row.Charge != nil && row.Charge.Project == project
+	if p := deref(row.Project); p != "" {
+		return p == project
+	}
+	return names[row.Folder]
 }
 
 func addProjectPeriod(p *wire.ProjectUsagePeriod, row wire.UsageRollupRow) {

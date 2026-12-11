@@ -132,6 +132,7 @@ struct WelcomeView: View {
     private func page(_ pick: SidebarItem) -> some View {
         switch pick {
         case .machine(let host): MachineDestination(host: host)
+        case .allMachines: MachinesListPage { self.pick = .machine($0) }
         // Your own workflow, from Status (#9218).
         case .workflow(let id, _): WorkflowPage(workflowID: id).paperGround()
         default: SectionPageDetail(pick: pick)

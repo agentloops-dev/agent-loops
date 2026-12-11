@@ -13,8 +13,9 @@ import Testing
 struct MachineSessionCountsTests {
     private static let box = MachineRef(rawValue: "box")
 
-    private func agent(_ state: AgentState, on host: MachineRef = .mac, at offset: Double = 0) -> Agent {
-        var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"), state: state,
+    private func agent(_ state: AgentState, on host: MachineRef = .mac, at offset: Double = 0,
+                       in folder: String = "/tmp/work") -> Agent {
+        var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: folder), state: state,
                           lastActivityAt: Date(timeIntervalSince1970: offset))
         agent.host = host
         return agent
@@ -23,7 +24,8 @@ struct MachineSessionCountsTests {
     /// What `MachineSessions` says, the full count the machine's page draws.
     private func full(_ model: AgentsModel, _ host: MachineRef) -> MachineSessionCounts {
         let sessions = MachineSessions(model.agents.filter { $0.host == host })
-        return MachineSessionCounts(working: sessions.agents(.working).count, waiting: sessions.agents(.waiting).count)
+        return MachineSessionCounts(working: sessions.agents(.working).count, waiting: sessions.agents(.waiting).count,
+                                    queued: model.agents.filter { $0.host == host && $0.state == .queued }.count)
     }
 
     private func expectAgree(_ model: AgentsModel, sourceLocation: SourceLocation = #_sourceLocation) {
@@ -68,6 +70,25 @@ struct MachineSessionCountsTests {
         #expect(model.sessionCounts(on: .mac).runningLine == "1 running")
     }
 
+    /// A project's window counts only its project's sessions (#9461): two projects on two
+    /// machines, each window sees its own folders' sessions and not the other's.
+    @Test func aProjectsCountsAreItsFoldersAlone() {
+        let model = AgentsModel()
+        let shop = [FolderKey(host: .mac, folder: URL(fileURLWithPath: "/tmp/shop")),
+                    FolderKey(host: Self.box, folder: URL(fileURLWithPath: "/tmp/shop"))]
+        let docs = [FolderKey(host: Self.box, folder: URL(fileURLWithPath: "/tmp/docs"))]
+        model.replaceAgents([agent(.running, at: 1, in: "/tmp/shop"), agent(.waitingOnUser, at: 2, in: "/tmp/shop"),
+                             agent(.running, on: Self.box, at: 3, in: "/tmp/docs"),
+                             agent(.running, on: Self.box, at: 4, in: "/tmp/docs"),
+                             agent(.archived, on: Self.box, at: 5, in: "/tmp/shop")])
+        #expect(model.sessionCounts(on: .mac, in: shop) == MachineSessionCounts(working: 1, waiting: 1))
+        #expect(model.sessionCounts(on: Self.box, in: shop) == MachineSessionCounts())
+        #expect(model.sessionCounts(on: Self.box, in: docs) == MachineSessionCounts(working: 2))
+        #expect(model.sessionCounts(on: .mac, in: docs) == MachineSessionCounts())
+        // Every project's, outside a project's window.
+        #expect(model.sessionCounts(on: Self.box) == MachineSessionCounts(working: 2))
+    }
+
     /// The cost #165 removed and #5286 brought back: an agent's update that moves no count
     /// redraws the Machines group and every row. What they read must not change.
     @Test func anUpdateThatMovesNoCountRedrawsNoMachine() {
@@ -88,6 +109,49 @@ struct MachineSessionCountsTests {
         model.upsert(busy)
         #expect(moved.withLock { $0 })
         #expect(model.sessionCounts(on: .mac) == MachineSessionCounts(waiting: 2))
+    }
+
+    /// The machine page's queued line reads the machine's count, not every agent (#9463).
+    @Test func queuedStartsAreCountedPerMachine() {
+        let model = AgentsModel()
+        var waiting = agent(.queued, on: Self.box, at: 1)
+        model.replaceAgents([waiting, agent(.queued, on: Self.box, at: 2), agent(.running, at: 3)])
+        #expect(model.sessionCounts(on: Self.box).queued == 2)
+        #expect(model.sessionCounts(on: .mac).queued == 0)
+        expectAgree(model)
+
+        waiting.state = .starting
+        model.upsert(waiting)
+        #expect(model.sessionCounts(on: Self.box).queued == 1)
+        expectAgree(model)
+
+        model.forget([waiting.id])
+        model.replaceAgents([], from: Self.box)
+        #expect(model.sessionCounts(on: Self.box) == MachineSessionCounts())
+        expectAgree(model)
+    }
+
+    /// The machine page asks whether a machine has a project folder (#9463). A folder's new
+    /// summary, as each session line sends, must not redraw it.
+    @Test func aFolderSummaryThatMovesNoProjectRedrawsNoMachinePage() {
+        let model = AgentsModel()
+        func summary(_ path: String, project: String?, at: Double) -> DaemonAPI.FolderSummary {
+            var summary = DaemonAPI.FolderSummary(folder: Folder(folder: URL(fileURLWithPath: path)), name: "f", exists: true,
+                                                  lastActivityAt: Date(timeIntervalSince1970: at), counts: [:])
+            summary.project = project
+            return summary
+        }
+        model.replaceFolders([summary("/tmp/shop", project: "shop", at: 1), summary("/tmp/loose", project: nil, at: 2)])
+        #expect(model.projectHosts == [.mac])
+
+        let moved = Mutex(false)
+        withObservationTracking { _ = model.projectHosts } onChange: { moved.withLock { $0 = true } }
+        model.replaceFolders([summary("/tmp/shop", project: "shop", at: 5), summary("/tmp/loose", project: nil, at: 6)])
+        #expect(!moved.withLock { $0 })
+
+        model.replaceFolders([summary("/tmp/loose", project: nil, at: 7)])
+        #expect(moved.withLock { $0 })
+        #expect(model.projectHosts.isEmpty)
     }
 
     /// The measurement for P20261117-1, run only when asked (`AGENTS_BENCH_MACHINES=1`):

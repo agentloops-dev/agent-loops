@@ -617,7 +617,7 @@ private struct SuggestionChip: View {
                 .paperPill()
                 .paperHitArea()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain) // design-token-ignore button-style: The approved suggested prompt is a pill (#8582); the pill is drawn by paperPill.
         .padding(.horizontal, 2)
         .accessibilityHint("Puts this in the prompt. Nothing is sent yet.")
     }
@@ -687,7 +687,7 @@ private struct PromptHead: View {
                         .environment(\.labelFilter, nil)
                 }
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityLabel(agent.labels.isEmpty
                 ? "Add label"
                 : "Labels: \(agent.labels.map(\.value).joined(separator: ", "))")
@@ -711,7 +711,7 @@ private struct PromptHead: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Done") { editingLabels = false }
                 .appText(.fine)
-                .buttonStyle(.plain)
+                .paperLink()
                 .foregroundStyle(Paper.accent)
         }
         .padding(Paper.Space.m)

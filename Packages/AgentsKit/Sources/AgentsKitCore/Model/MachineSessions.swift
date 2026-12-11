@@ -49,14 +49,20 @@ public struct MachineSessionCounts: Equatable, Sendable {
     public var working = 0
     /// Sessions waiting for the person (needs attention, blocked, waiting).
     public var waiting = 0
+    /// Sessions that wait for a place to start there (#4377): the machine page's queued line
+    /// reads this, not every agent (#9463).
+    public var queued = 0
 
-    public init(working: Int = 0, waiting: Int = 0) {
+    public init(working: Int = 0, waiting: Int = 0, queued: Int = 0) {
         self.working = working
         self.waiting = waiting
+        self.queued = queued
     }
 
     /// Sessions work or wait for the person there: what makes the machine active in the group.
     public var busy: Bool { working > 0 || waiting > 0 }
+    /// Nothing counted: the machine is left out of `AgentsModel.sessionsByMachine`.
+    public var isEmpty: Bool { !busy && queued == 0 }
     /// The sidebar's line under an online machine, as `MachineSessions.runningLine`.
     /// Running sessions come first; waiting sessions take the line when none run (#8205).
     public var runningLine: String { Self.line(working: working, waiting: waiting) }

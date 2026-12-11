@@ -217,7 +217,7 @@ struct AgentCard: View {
             .contentShape(RoundedRectangle(cornerRadius: Paper.Radius.card))
             .paperRow()
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .contextMenu { AgentMenuItems(agent: agent) }
         .swipeActions(edge: .leading) {
             if agent.state == .archived {
