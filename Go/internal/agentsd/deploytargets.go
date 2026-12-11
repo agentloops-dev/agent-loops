@@ -14,13 +14,21 @@ import (
 // deploys/targets (#5270, Work ▸ Deploys): every target this host keeps deploys of, with its
 // live and next versions as lineage computes them (#5246), so a page can draw each component in
 // each environment. Read from lineage-deploys.json; nothing is stored. With a project (#8766),
-// only the targets of the components of the repos its folders on this host read.
+// only the targets of the components of the repos its folders on this host read; with a folder
+// (#9434), only those of the folder's repo.
 
 func (d *Daemon) registerDeployTargets() {
 	On(d, wire.CallDeploysTargets, func(_ context.Context, _ *Client, r wire.DeployTargetsRequest) (wire.DeployTargets, error) {
 		project := projectAsked(r.Project)
 		if project != "" && !wire.ValidProjectID(project) {
 			return wire.DeployTargets{}, Invalid("deploys/targets: project is a project's id")
+		}
+		if f := deref(r.Folder); f != "" {
+			// A folder in no project (#9434): its window names the folder, never the whole machine.
+			if !slices.Contains(d.folderPaths(), f) {
+				return wire.DeployTargets{}, Invalid("deploys/targets: %s is not a folder on this machine", f)
+			}
+			return d.deployTargetsOf(d.folderRepos(f)), nil
 		}
 		return d.deployTargets(project), nil
 	})
@@ -40,7 +48,21 @@ func deployRepo(ref string) (forgeRepo, bool) {
 
 func (d *Daemon) deployTargets(project string) wire.DeployTargets {
 	// Read before the deploys' lock: a folder's repo may ask git. "" is nil, every repo.
-	repos := d.projectRepos(project)
+	return d.deployTargetsOf(d.projectRepos(project))
+}
+
+// folderRepos is the repo one folder reads (#9434), in a set that is never nil: a folder that
+// reads no forge keeps no target.
+func (d *Daemon) folderRepos(folder string) repoSet {
+	out := repoSet{}
+	if r := d.folderRepo(folder); r.forge != "" && r.path != "" {
+		out[r.text()] = true
+	}
+	return out
+}
+
+// deployTargetsOf is the targets of the components of repos; nil is every target.
+func (d *Daemon) deployTargetsOf(repos repoSet) wire.DeployTargets {
 	d.deployBookMu.Lock()
 	defer d.deployBookMu.Unlock()
 	f := d.deploysFileLocked()

@@ -399,7 +399,7 @@ func TestDeployReleaseKeepsPinnedArtifactOnReplay(t *testing.T) {
 
 // #8766: a target whose newest deploy failed after its live one began says it in failed, with
 // its ref, for Try Again; one a later deploy put right does not. With a project, only the
-// targets of its folders' repos; deploys/rerun runs the failed Actions run again.
+// targets of its folders' repos; with a folder (#9434), only its repo's; deploys/rerun runs the failed Actions run again.
 func TestDeployTargetsFailedAndProject(t *testing.T) {
 	t.Parallel()
 
@@ -437,6 +437,24 @@ func TestDeployTargetsFailedAndProject(t *testing.T) {
 		if got := d.deployTargets(p).Targets; len(got) != 0 {
 			t.Fatalf("project %s has %d targets, want none", p, len(got))
 		}
+	}
+	// A folder in no project (#9434): its window names the folder, and gets only its repo's targets.
+	id := 100
+	for _, f := range d.folderPaths() {
+		want := 0
+		if d.folderRepo(f) == (forgeRepo{"github", "alexec/agents"}) {
+			want = 2
+		}
+		var got wire.DeployTargets
+		id++
+		mustUnmarshal(t, c.call(t, id, "deploys/targets", wire.DeployTargetsRequest{Folder: &f}), &got)
+		if len(got.Targets) != want {
+			t.Fatalf("folder %s has %d targets, want %d", f, len(got.Targets), want)
+		}
+	}
+	nowhere := "/nowhere"
+	if e := c.callError(t, 99, "deploys/targets", wire.DeployTargetsRequest{Folder: &nowhere}); e == nil || e.Code != CodeInvalidParams {
+		t.Fatalf("not a folder: %+v", e)
 	}
 
 	var done wire.ForgeDone

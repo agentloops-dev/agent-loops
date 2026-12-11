@@ -5583,7 +5583,8 @@ export interface DeployTargets {
 
 /**
  * deploys/targets (#5270): with project (#8766), only the targets of the components of that
- * project's repos; with none, every target, as before.
+ * project's repos; with folder (#9434), only those of that folder's repo; with neither, every
+ * target, as before.
  */
 export interface DeployTargetsRequest {
   /**
@@ -5591,6 +5592,11 @@ export interface DeployTargetsRequest {
    * only that project's records. Optional for now; a server without it ignores the field.
    */
   project?: string;
+  /**
+   * A folder on this machine (#9434): a folder in no project names its window's scope by its path.
+   * Only the targets of the components of its repo.
+   */
+  folder?: string;
 }
 
 /**
@@ -12525,8 +12531,9 @@ export interface MessagesError {
 }
 
 /**
- * messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or
- * of every folder's when folder is absent.
+ * messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of
+ * project's folders' (#8766), or of every folder's when all is true. With none of the three the
+ * call is refused (#9434): a missing scope never marks the whole machine read.
  */
 export interface MessagesMarkAllReadRequest {
   /**
@@ -12535,6 +12542,8 @@ export interface MessagesMarkAllReadRequest {
    */
   project?: string;
   folder?: string;
+  /** Every folder's connectors (#9434): asked for by name, as a page with no project does. */
+  all?: boolean;
 }
 
 /**
@@ -23256,7 +23265,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   DeployTarget: { required: ["component", "environment"], optional: ["labels", "system", "id", "ref"] },
   DeployTargetNow: { required: ["target", "live", "next"], optional: ["failed"] },
   DeployTargets: { required: ["targets", "at"], optional: [] },
-  DeployTargetsRequest: { required: [], optional: ["project"] },
+  DeployTargetsRequest: { required: [], optional: ["project", "folder"] },
   DeployVersion: { required: ["artifacts"], optional: ["name", "system", "id", "ref"] },
   DeploysDelivery: { required: ["since", "at", "windowDays", "deploys", "targets"], optional: ["resolving"] },
   DeploysDeliveryRequest: { required: ["range"], optional: ["project", "tier", "scope"] },
@@ -23755,7 +23764,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MessagesConversationsAllRequest: { required: [], optional: ["project", "unread", "limit", "cursor"] },
   MessagesConversationsRequest: { required: [], optional: ["project", "folder", "cursor", "limit", "unread"] },
   MessagesError: { required: ["server", "folder", "message"], optional: [] },
-  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder"] },
+  MessagesMarkAllReadRequest: { required: [], optional: ["project", "folder", "all"] },
   MessagesMarked: { required: ["server", "folder", "marked"], optional: [] },
   MessagesMarkedAllRead: { required: ["marked"], optional: ["errors"] },
   MessagesRead: { required: ["server", "folder", "conversation", "messages", "untrusted"], optional: ["cursor", "markedRead"] },

@@ -48,11 +48,13 @@ final class WorkDeploysState {
             fromDevice = true
         }
         let machines = self.machines(model)
-        let request = DaemonAPI.DeployTargetsRequest(project: project?.scope)
+        let project = project
         var got: [(Int, [DaemonAPI.DeployTargetNow])] = []
         var failed: [String] = []
         await withTaskGroup(of: (Int, [DaemonAPI.DeployTargetNow]?, String?).self) { group in
             for (i, machine) in machines.enumerated() {
+                // A folder window names its folder (#9434), so the machine answers with its targets only.
+                let request = DaemonAPI.DeployTargetsRequest(project: project?.scope, folder: project?.folder(on: machine.id))
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let got = await Result.catching {
