@@ -760,7 +760,7 @@ struct SectionPageDetail: View {
             case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
-            case .allMachines: MachinesListPage()
+            case .allMachines: MachinesListPage { window?.pick = .machine($0) }
             case .spending, .tokens, .time: CostView()
             case .velocity:
                 if let project = reportProject { ProjectVelocityPage(project: project) } else { VelocityView() }

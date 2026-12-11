@@ -408,6 +408,11 @@ struct MachinePage: View {
             if !offline { MachineResourcesSection(host: host) }
         case .labels:
             if let row {
+                LabeledContent("OS", value: MachineListChoice.osTitle(row.os ?? "unknown"))
+                LabeledContent("Architecture", value: row.arch ?? String(localized: "Unknown"))
+                if let provider = row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName {
+                    LabeledContent("Provider", value: provider)
+                }
                 MachineLabelsSection(row: row) { labels in Task { await model.setMachineLabels(host, labels) } }
             }
         case .providerLink:
