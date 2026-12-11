@@ -1,0 +1,88 @@
+import AgentsKitCore
+import SwiftUI
+import UIKit
+
+extension View {
+    /// The project title menu on a section's root (#9241, gates #9124 and #9126): the project in
+    /// view under the large title, a press showing the projects to pick from, All Projects,
+    /// Project Settings… and, on an iPad, Open in New Window. Once the title goes inline as the
+    /// list scrolls, the title itself holds the same menu. In the view with no project it says
+    /// "All projects" and lists the projects to pick from.
+    func projectTitleMenu() -> some View {
+        modifier(ProjectTitleMenuModifier())
+    }
+}
+
+private struct ProjectTitleMenuModifier: ViewModifier {
+    @Environment(RemoteModel.self) private var model
+
+    func body(content: Content) -> some View {
+        if model.needsPairing || model.projectGroups.isEmpty {
+            content
+        } else {
+            let name = model.showsNoProject ? ProjectTitleMenu.noProjectTitle : (model.shownProjectName ?? "")
+            content
+                .toolbar {
+                    ToolbarItem(placement: .largeSubtitle) {
+                        Menu {
+                            ProjectTitleMenuItems()
+                        } label: {
+                            HStack(spacing: Paper.Space.xs) {
+                                Text(name).lineLimit(1)
+                                Image(icon: "chevron.down").imageScale(.small)
+                            }
+                            .appText(.supporting)
+                            .foregroundStyle(Paper.secondary)
+                        }
+                        .accessibilityLabel(ProjectTitleMenu.label(project: name))
+                        .accessibilityHint(ProjectTitleMenu.hint)
+                    }
+                }
+                .toolbarTitleMenu { ProjectTitleMenuItems() }
+        }
+    }
+}
+
+/// The menu's items: the projects, the one in view ticked; then All Projects, Project
+/// Settings… and Open in New Window, which the view with no project leaves out.
+private struct ProjectTitleMenuItems: View {
+    @Environment(RemoteModel.self) private var model
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let noProject = model.showsNoProject
+        Section(ProjectTitleMenu.heading) {
+            ForEach(model.projectGroups) { group in
+                let key = ProjectWindowKey(group.main)
+                Button {
+                    model.pickProject(key)
+                } label: {
+                    if !noProject, key == model.shownProject {
+                        Label(model.projectName(of: group), icon: "checkmark")
+                    } else {
+                        Text(model.projectName(of: group))
+                    }
+                }
+            }
+        }
+        if !noProject {
+            Section {
+                Button(ProjectTitleMenu.allProjects, icon: ProjectTitleMenu.allProjectsIcon) {
+                    model.allProjectsAsked = true
+                }
+                if let folder = model.shownProjectFolder {
+                    Button(ProjectTitleMenu.projectSettings, icon: ProjectTitleMenu.projectSettingsIcon) {
+                        model.projectSettingsFolder = folder
+                    }
+                    // An iPad scene of its own (#1089); an iPhone has one scene.
+                    if supportsMultipleWindows, UIDevice.current.userInterfaceIdiom == .pad {
+                        Button(ProjectTitleMenu.openInNewWindow, icon: ProjectTitleMenu.openInNewWindowIcon) {
+                            openWindow(id: RemoteFolderState.sceneID, value: folder)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

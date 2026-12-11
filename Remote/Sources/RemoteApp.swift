@@ -239,7 +239,11 @@ struct RemoteView: View {
         // An iPhone, and an iPad at a compact width (#9124): four tabs and the search tab,
         // each with its own stack; Sessions is the split view, collapsed to its list.
         Group {
-            if sizeClass == .compact {
+            // No project (#9241): All Projects, or a new pairing with several projects and none
+            // picked yet. Projects, Machines and Status until a project is picked.
+            if model.showsNoProject {
+                RemoteNoProjectView()
+            } else if sizeClass == .compact {
                 RemotePhoneTabs { split }
             } else {
                 split
