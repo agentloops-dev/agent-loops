@@ -13131,6 +13131,9 @@ type Multiplier struct {
 	// On multiplier/changed: the PR whose merge or revert changed it.
 	ChangedBy *LineageNode `json:"changedBy,omitzero"`
 
+	// On multiplier/changed with changedBy (#9493): the projects whose folders on this host have changedBy's repo, so a project's window reads its reports again only for its own merges. Absent on a read and on a baseline change.
+	Projects []string `json:"projects,omitzero"`
+
 	// The person's best week (#3988): the highest Multiplier of a calendar week, Monday to Sunday in the host's time zone, this week too, counted as multiplier is. Absent until the first counted merge is 7 days old, or when no week has a figure.
 	BestWeek *float64 `json:"bestWeek,omitzero"`
 

@@ -765,7 +765,7 @@ func TestThePublicPagesViewsAreAtTheViewsNameOnly(t *testing.T) {
 	p := &Public{origin: "https://agents.test:8444", host: "agents.test:8444",
 		viewsOrigin: "https://views.test:8444", viewsHost: "views.test:8444", files: testGate.files}
 	serve := func(method, host, uri string, upgrade bool) (*httptest.ResponseRecorder, bool) {
-		r := httptest.NewRequest(method, uri, nil)
+		r := httptest.NewRequestWithContext(t.Context(), method, uri, nil)
 		r.Host = host
 		if upgrade {
 			r.Header.Set("Upgrade", "websocket")

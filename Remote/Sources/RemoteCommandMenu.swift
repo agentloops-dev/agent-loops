@@ -63,10 +63,11 @@ enum RemoteCommandMenu {
 
     /// The menu's items: the open folder's sessions, the actions, each other folder's sessions,
     /// the folders, the person's secrets, accounts and environment variables (#5261), and the Work
-    /// lists' issues and pull requests, the nearest first.
+    /// lists' issues and pull requests, the nearest first. Only the project in view's (#9243), as
+    /// the Mac's project window has only its own (#8739).
     static func items(_ model: RemoteModel, actions: [Action]) -> [CommandFinder.Item] {
         let servers = model.hostSections.map(\.id).filter { $0 != .mac }
-        let folders = SidebarOrder.folders(model.folders, servers: servers)
+        let folders = model.shownFolders
         let here = model.selectedKey
         func sessions(_ summaries: [DaemonAPI.FolderSummary]) -> [CommandFinder.Item] {
             summaries.flatMap { summary in
@@ -83,7 +84,8 @@ enum RemoteCommandMenu {
         }
         return sessions(folders.filter { $0.key == here }) + actions.map(\.item)
             + sessions(folders.filter { $0.key != here }) + folderItems + model.userScope.commandMenuItems
-            + CommandMenuWork.items(model.workLists, .issue) + CommandMenuWork.items(model.workLists, .pr)
+            + CommandMenuWork.items(model.workLists, .issue, projectOnly: true)
+            + CommandMenuWork.items(model.workLists, .pr, projectOnly: true)
     }
 
     private static func folderID(_ key: FolderKey) -> String { "\(key.host)|\(key.folder.path)" }

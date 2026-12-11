@@ -31,6 +31,14 @@ public struct ProjectCost: Sendable, Equatable {
         public let amount: Decimal
         /// Of the range's spend, 0 to 1.
         public let part: Double
+
+        /// The share of the range: "35%".
+        public var partWords: String { part.formatted(.percent.precision(.fractionLength(0))) }
+
+        /// What VoiceOver reads for the whole line, once (#9499): "shop12 · This Mac, $595, 35%".
+        public func accessibilityLabel(in currency: String) -> String {
+            "\(name), \(amount.money(in: currency)), \(partWords)"
+        }
     }
 
     /// A folder the Folder filter offers: its name as the machine keeps it, and its machine.
@@ -321,6 +329,12 @@ public struct ProjectCost: Sendable, Equatable {
         case "other": return "Other"
         default: return by == .runtime ? UsageChart.runtimeName(key) : key
         }
+    }
+
+    /// The Reports rail's Cost line in a project's window (#9496), from the same answers as the
+    /// page's Today tiles: "$62.00 today. 1,204,000 tokens today".
+    public var railWords: String {
+        "\(money(today).money(in: currency)) today. \(Self.drawnTokens(today).formatted()) tokens today"
     }
 
     /// The Today tile's words for every project (#8588): "all projects: $34 of the $40 daily limit, on Status".

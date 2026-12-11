@@ -26,6 +26,8 @@ struct VelocityView: View {
 /// the Multiplier counts them.
 struct VelocityRow: View {
     @Environment(AppModel.self) private var model
+    /// In a project's window, the project's own line (#9496); `.app` reads the app's Multiplier.
+    var source: RailFigures = .app
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -38,6 +40,7 @@ struct VelocityRow: View {
     }
 
     private var figure: String? {
+        if case .project(let words) = source { return words }
         guard let multiplier = model.work.multiplier else { return nil }
         return multiplier.prsMerged == 1 ? "1 PR in the last 7 days"
             : "\(multiplier.prsMerged.formatted()) PRs in the last 7 days"

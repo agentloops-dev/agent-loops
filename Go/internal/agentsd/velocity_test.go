@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -154,6 +155,10 @@ func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
 		t.Fatalf("an unknown folder: %d PRs, want none", got)
 	}
 
+	if got := merged(velocity(10, map[string]any{"folders": []string{}})); got != 0 {
+		t.Fatalf("no local folders: %d PRs, want none", got)
+	}
+
 	var cycle wire.CycleTimeHistory
 	must(t, json.Unmarshal(c.call(t, 6, "cycletime/history", map[string]any{"project": "p-two"}), &cycle))
 	var samples int
@@ -173,5 +178,13 @@ func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
 	must(t, json.Unmarshal(c.call(t, 7, "multiplier/state", map[string]any{"project": "p-one"}), &m))
 	if m.PrsMerged != 2 || m.MostAtOnce != nil {
 		t.Fatalf("p-one's multiplier: %d PRs, most at once %v; want 2 and none", m.PrsMerged, m.MostAtOnce)
+	}
+
+	// #9493: a merge tells only the projects of its repo, so only their windows read again.
+	if got := d.projectsOfRepo(lineage.RepoOf(ours.pr(11))); !slices.Equal(got, []string{"p-one"}) {
+		t.Fatalf("projects of ours: %v, want [p-one]", got)
+	}
+	if got := d.projectsOfRepo(lineage.RepoOf(forgeRepo{"github", "alexec/nobody"}.pr(14))); len(got) != 0 {
+		t.Fatalf("projects of nobody's repo: %v, want none", got)
 	}
 }

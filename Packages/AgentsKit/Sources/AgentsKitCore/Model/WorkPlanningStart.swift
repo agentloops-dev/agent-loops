@@ -36,8 +36,7 @@ public enum WorkPlanningStart {
             let path = project.folders
                 .filter { $0.hasPrefix(prefix) }
                 .map { String($0.dropFirst(prefix.count)) }
-                .sorted()
-                .first
+                .min()
             if let path, let key = FolderKey(stored: prefix + path) { return key }
         }
         return nil

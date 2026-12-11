@@ -13,19 +13,37 @@ struct PaneHost<Chat: View>: View {
     @ViewBuilder var chat: Chat
 
     @State private var width: Double = 0
+    /// The iPad's columns place the inspector (#9240): a column, or over the chat at 360.
+    @Environment(\.padInspector) private var padInspector
 
     private var state: PaneState { model.panes.state(for: agent.id) }
     private var placement: PanePlacement {
-        PanePlacement.decide(width: width, preferredPaneWidth: model.panes.preferredColumnWidth)
+        switch padInspector {
+        case .column(let paneWidth): .column(paneWidth: paneWidth)
+        // Over the chat, not pushed: the iPad's inspector is never a page of its own.
+        case .overlay, .closed: .column(paneWidth: 0)
+        case nil: PanePlacement.decide(width: width, preferredPaneWidth: model.panes.preferredColumnWidth)
+        }
     }
 
     var body: some View {
         HStack(spacing: 0) {
             chat
-            if case .column(let paneWidth) = placement, state.pane != nil {
+            if case .column(let paneWidth) = placement, paneWidth > 0, state.pane != nil {
                 ColumnHandle(width: paneWidth)
                 PaneView(agent: agent, isColumn: true)
                     .frame(width: paneWidth)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        // When the chat and the inspector cannot each have 320, it opens over the chat (#9126).
+        .overlay(alignment: .trailing) {
+            if case .overlay(let paneWidth) = padInspector, state.pane != nil {
+                PaneView(agent: agent, isColumn: true)
+                    .frame(width: paneWidth)
+                    .background(Paper.ground)
+                    .overlay(alignment: .leading) { Rectangle().fill(Paper.rule).frame(width: 1) }
+                    .paperShadow(.floating)
                     .transition(.move(edge: .trailing))
             }
         }

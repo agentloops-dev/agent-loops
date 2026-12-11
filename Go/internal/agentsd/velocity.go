@@ -90,7 +90,7 @@ func (d *Daemon) projectRepos(project string) repoSet {
 // scopeRepos is the repos a velocity/history or cycletime/history call counts: its project's, else
 // those of the folders it names (#9501: a window of folders in no project), else nil, every repo.
 func (d *Daemon) scopeRepos(r wire.ProjectScope) repoSet {
-	if project := projectAsked(r.Project); project != "" || len(r.Folders) == 0 {
+	if project := projectAsked(r.Project); project != "" || r.Folders == nil {
 		return d.projectRepos(project)
 	}
 	out := repoSet{}

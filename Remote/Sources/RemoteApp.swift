@@ -237,12 +237,13 @@ struct RemoteView: View {
     var body: some View {
         @Bindable var model = model
         // An iPhone, and an iPad at a compact width (#9124): four tabs and the search tab,
-        // each with its own stack; Sessions is the split view, collapsed to its list.
+        // each with its own stack; Sessions is the split view, collapsed to its list. An iPad at
+        // a regular width: the rail, the section's list, the chat and the inspector (#9240).
         Group {
             if sizeClass == .compact {
                 RemotePhoneTabs { split }
             } else {
-                split
+                RemotePadColumns { detail }
             }
         }
         // One project at a time (#8961): its ID on each call once the folders say which.
@@ -343,29 +344,35 @@ struct RemoteView: View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             RemoteSidebar()
         } detail: {
-            NavigationStack(path: pushed) {
-                Group {
-                    if let root = routes.first {
-                        page(root)
-                    } else if let activity = model.openActivity {
-                        activityPage(activity)
-                    } else {
-                        NothingPickedPage().paperGround()
-                    }
-                }
-                // The collapsed split view keeps its empty detail too: the tab bar hides only
-                // when the detail has a page on screen (#9239).
-                .toolbar(sizeClass == .compact && (routes.first != nil || model.openActivity != nil) ? .hidden : .automatic,
-                         for: .tabBar)
-                .navigationDestination(for: RemoteRoute.self) {
-                    page($0).toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
-                }
-            }
-            // The detail's own page changes with the pick, so nothing pushed over the
-            // last one is left on top of the next (#226).
-            .id(model.sidebarItem)
+            detail
         }
         .navigationSplitViewStyle(.balanced)
+    }
+
+    /// What the list picked, with what was opened from it pushed over it: the split view's
+    /// detail on a phone, the chat's column on an iPad (#9240).
+    private var detail: some View {
+        NavigationStack(path: pushed) {
+            Group {
+                if let root = routes.first {
+                    page(root)
+                } else if let activity = model.openActivity {
+                    activityPage(activity)
+                } else {
+                    NothingPickedPage().paperGround()
+                }
+            }
+            // The collapsed split view keeps its empty detail too: the tab bar hides only
+            // when the detail has a page on screen (#9239).
+            .toolbar(sizeClass == .compact && (routes.first != nil || model.openActivity != nil) ? .hidden : .automatic,
+                     for: .tabBar)
+            .navigationDestination(for: RemoteRoute.self) {
+                page($0).toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
+            }
+        }
+        // The detail's own page changes with the pick, so nothing pushed over the
+        // last one is left on top of the next (#226).
+        .id(model.sidebarItem)
     }
 
     /// A page of the folder, with the way to the folder's own shell (#418) on it:

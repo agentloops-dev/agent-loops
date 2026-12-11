@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"slices"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -30,32 +31,70 @@ func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHi
 
 	d.workMu.Lock()
 	defer d.workMu.Unlock()
-	nodes := ledgerNodes(d.costLedgerLocked())
+	nodes, noStart := cycleNodes(d.costLedgerLocked().Nodes, repos, wire.DateOf(now.AddDate(0, 0, -usageDaysKept)))
 	index := cycleFixerIndexFrom(nodes)
 	covered := map[string]bool{}
 	for _, l := range lineage.Landings(nodes) {
-		// The repo is worked out before the filter (#9501), as the sample does, so a PR whose
-		// issue has no repo yet counts here as it does in Velocity.
 		if l.Cycle == nil {
-			continue
-		}
-		if l.Repo == "" {
-			l.Repo = lineage.RepoOf(index.byRef[l.Ref].Node)
-		}
-		if !repos.has(l.Repo) {
 			continue
 		}
 		covered[l.Ref] = true
 		bounds.addSample(&h, l.At, index.sample(l))
 	}
 
-	for _, n := range nodes {
-		if !cycleNoStart(n) || cycleCovered(n.Fixes, covered) || !repos.has(deref(n.Repo)) {
-			continue
+	for _, n := range noStart {
+		if !cycleCovered(n.Fixes, covered) {
+			bounds.addNoStart(&h, n.EndedAt.Time())
 		}
-		bounds.addNoStart(&h, n.EndedAt.Time())
 	}
 	return h
+}
+
+// cycleNodes is what cycletime/history reads of the ledger (#9493), in three passes and with
+// no sort, so the work after it is O(k log k) in this project's last usageDaysKept days, not
+// the ledger: the issues in repos that a PR merged or reverted since since fixes (none of
+// them an epic by parent), and all the PRs that fix them; and the merged or reverted PRs in
+// repos that ended since since. An issue lands when its last fixer merged, so one that lands
+// in the days has a fixer here; one whose last fixer was reverted in the days is here too,
+// so that revert is still covered by its landing.
+func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wire.Date) (nodes, noStart []wire.LineageCostNode) {
+	issues := map[string]bool{}
+	parents := map[string]bool{}
+	for _, n := range ledger {
+		if n.Parent != nil {
+			parents[*n.Parent] = true
+		}
+		if !cycleNoStart(n) || *n.EndedAt < since {
+			continue
+		}
+		for _, f := range n.Fixes {
+			issues[f] = true
+		}
+		if repos.has(deref(n.Repo)) {
+			noStart = append(noStart, n)
+		}
+	}
+	kept := map[string]bool{}
+	for _, n := range ledger {
+		if n.Node.Kind != lineage.KindIssue || !issues[n.Node.Ref] || parents[n.Node.Ref] {
+			continue
+		}
+		// The repo field may be missing. Use the issue ref before applying the scope (#9501).
+		repo := deref(n.Repo)
+		if repo == "" {
+			repo = lineage.RepoOf(n.Node)
+		}
+		if repos.has(repo) {
+			kept[n.Node.Ref] = true
+			nodes = append(nodes, n)
+		}
+	}
+	for _, n := range ledger {
+		if n.Node.Kind == lineage.KindPR && slices.ContainsFunc(n.Fixes, func(f string) bool { return kept[f] }) {
+			nodes = append(nodes, n)
+		}
+	}
+	return nodes, noStart
 }
 
 func cycleFixerIndexFrom(nodes []wire.LineageCostNode) cycleFixerIndex {
@@ -64,15 +103,16 @@ func cycleFixerIndexFrom(nodes []wire.LineageCostNode) cycleFixerIndex {
 		allFixers:    map[string][]wire.LineageCostNode{},
 		mergedFixers: map[string][]wire.LineageCostNode{},
 	}
-	for _, n := range nodes {
-		index.byRef[n.Node.Ref] = n
+	for i := range nodes {
+		n := &nodes[i]
+		index.byRef[n.Node.Ref] = *n
 		if n.Node.Kind != lineage.KindPR {
 			continue
 		}
 		for _, f := range n.Fixes {
-			index.allFixers[f] = append(index.allFixers[f], n)
+			index.allFixers[f] = append(index.allFixers[f], *n)
 			if n.Outcome != nil && *n.Outcome == lineage.OutcomeMerged && n.EndedAt != nil {
-				index.mergedFixers[f] = append(index.mergedFixers[f], n)
+				index.mergedFixers[f] = append(index.mergedFixers[f], *n)
 			}
 		}
 	}
@@ -84,9 +124,11 @@ func (index cycleFixerIndex) sample(l lineage.Landing) wire.CycleTimeSample {
 	if s.Repo == "" {
 		s.Repo = lineage.RepoOf(index.byRef[l.Ref].Node)
 	}
-	starts := []*wire.Date{index.byRef[l.Ref].StartedAt}
-	for _, pr := range index.allFixers[l.Ref] {
-		starts = append(starts, pr.StartedAt)
+	fixers := index.allFixers[l.Ref]
+	starts := make([]*wire.Date, 0, 1+len(fixers))
+	starts = append(starts, index.byRef[l.Ref].StartedAt)
+	for i := range fixers {
+		starts = append(starts, fixers[i].StartedAt)
 	}
 	if start := earliestDate(starts...); start != nil {
 		opened := index.opened(l.Ref)
@@ -100,8 +142,9 @@ func (index cycleFixerIndex) sample(l lineage.Landing) wire.CycleTimeSample {
 
 func (index cycleFixerIndex) opened(ref string) *wire.Date {
 	var opened *wire.Date
-	for _, pr := range index.mergedFixers[ref] {
-		opened = earliestDate(opened, pr.OpenedAt)
+	merged := index.mergedFixers[ref]
+	for i := range merged {
+		opened = earliestDate(opened, merged[i].OpenedAt)
 	}
 	return opened
 }

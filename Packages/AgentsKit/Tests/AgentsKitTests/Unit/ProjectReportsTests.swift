@@ -113,6 +113,10 @@ struct ProjectReportsTests {
         #expect(ProjectReports.earnedWords(achievements) == "1 of \(Achievement.allCases.count) earned")
         #expect(ProjectReports.earnedWords(nil) == "0 of \(Achievement.allCases.count) earned")
         #expect(ProjectReports.achievementTiles(nil).isEmpty)
+        let baseline = DaemonAPI.MultiplierBaseline(prsPerWeek: 2, hoursPerWeek: 40, source: "DX 2025")
+        #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 66, since: Date(), baseline: baseline)) == "66 PRs in the last 7 days")
+        #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 1, since: Date(), baseline: baseline)) == "1 PR in the last 7 days")
+        #expect(ProjectReports.railVelocityWords(nil) == nil)
     }
 
     @Test("The project scope sends the project, and nothing for every project")
