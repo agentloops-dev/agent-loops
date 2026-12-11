@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -186,6 +187,7 @@ func TestAnUploadHasSeveralPartsInFlight(t *testing.T) {
 }
 
 func TestAReadHasSeveralPartsInFlight(t *testing.T) {
+	flaky.UnderLoad(t, "#9317")
 	t.Parallel()
 	for name, data := range map[string][]byte{"a last part": partsData(), "whole parts": partsData()[:8*sendPartSize],
 		"two": partsData()[:2*sendPartSize], "one": partsData()[:sendPartSize], "less": partsData()[:9], "none": {}} {

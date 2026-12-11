@@ -60,6 +60,36 @@ func (d *Daemon) multiplierState(ctx context.Context) wire.Multiplier {
 	return m
 }
 
+// projectMultiplier is multiplier/state for one project (#8773): this machine's merges in the
+// repos of the project's folders, and its agents working there. The control plane's count and
+// the record of most agents at once are the person's over every project, so it has neither.
+func (d *Daemon) projectMultiplier(project string) wire.Multiplier {
+	now := nowFunc()
+	b := d.multiplierBaseline()
+	repos := d.projectRepos(project)
+	d.workMu.Lock()
+	nodes := d.costLedgerLocked().Nodes
+	merges := map[wire.LineageNode]lineage.Merge{}
+	for n, m := range d.multiplierMergesLocked() {
+		if repos.has(mergeRepo(nodes, n)) {
+			merges[n] = m
+		}
+	}
+	d.workMu.Unlock()
+	m := lineage.MultiplierOf(merges, now, b)
+	m.BestWeek = lineage.BestWeekOf(merges, now, time.Local, b)
+	m.FirstMergeAt = lineage.FirstMergeOf(merges)
+	var working int64
+	projects := projectsOfFolders{}
+	for _, a := range d.Store.LiveAgents() {
+		if (a.State == wire.AgentStateStarting || a.State == wire.AgentStateRunning) && projects.of(&a) == project {
+			working++
+		}
+	}
+	m.AgentsWorking = working
+	return m
+}
+
 // mostAtOnce is the time history's record of agents in a turn at once (#3988), nil when
 // none has run.
 func (d *Daemon) mostAtOnce() *int64 {
