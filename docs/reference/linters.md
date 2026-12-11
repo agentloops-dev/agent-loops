@@ -12,18 +12,18 @@ is what each target runs.
 
 | Target | Linter | Fails on | Runs in CI |
 |---|---|---|---|
-| `go:lint` | golangci-lint, every rule in `Go/.golangci.yml` (bugs, security, and gocognit for readability) | a finding not in `Go/.golangci-baseline.txt` | `go-lint` (Linux), in the `go` check |
+| `go:lint` | golangci-lint, every rule in `Go/.golangci.yml` (bugs, error handling, security, and gocognit for readability) | a finding not in `Go/.golangci-baseline.txt` | `go-lint` (Linux), in the `go` check |
 | `go:lint` | govulncheck | a known vulnerability that the code calls and that `Go/.govulncheck-excluded.txt` does not name | `go-lint` (Linux), in the `go` check |
 | `go:lint` | deadcode (`golang.org/x/tools/cmd/deadcode`, whole program) | a function that no main package and no test reaches, in all Go code, and that `Go/.deadcode-allowed.txt` does not name; no baseline | `go-lint` (Linux), in the `go` check |
 | `web:lint` | tsc, `Web/test/lint.mjs`, the licence list | an error | `go` (Linux) |
-| `web:lint` | Biome, the rules in `Web/biome.json` | an error or a warning | `go` (Linux) |
+| `web:lint` | Biome, including recommended performance rules in `Web/biome.json` | an error or a warning | `go` (Linux) |
 | `web:lint` | Knip (`Web/knip.config.js`: the bundles of `Web/build.mjs`, the tests and the walks) | an unused file, export, type or dependency of the web app that `Web/knip.config.js` does not allow; no baseline | `go` (Linux) |
 | `repo-lint:lint` | shellcheck (`-S warning`, `.shellcheckrc`) | a finding | `go` (Linux) |
 | `repo-lint:lint` | `zsh -n` | a syntax error | `go` (Linux) |
 | `repo-lint:lint` | our text checks (`scripts/check-*.py` and the other self-tests) | a failure | `go` (Linux) |
 | `repo-lint:lint` | design token use (`scripts/check-design-tokens.py`) | a new finding or an obsolete entry in `design/usage-baseline.txt` | `go` (Linux) |
 | `repo-lint:lint` | jscpd (`.jscpd.json`) | a clone not in `.jscpd-baseline.txt` | `go` (Linux) |
-| `swift-lint:lint` | SwiftLint (`.swiftlint.yml`) | a finding not in `.swiftlint-baseline.json` | `test-swift` (macOS) |
+| `swift-lint:lint` | SwiftLint, bug and performance rules (`.swiftlint.yml`) | a finding not in `.swiftlint-baseline.json` | `test-swift` (macOS) |
 
 `repo-lint` and `swift-lint` are projects with no code of their own (`lint/`). `repo-lint` reads
 every tracked file, so every change runs it; a change to docs only runs only it. CI's `test-swift` job
@@ -49,6 +49,19 @@ findings main had when they were made to fail. A finding that only moves stays i
 as no baseline holds a line number. jscpd's key is the pair of files of a clone, one line per
 clone, so a second clone between the same two files is new. Fix an old finding, then run
 `scripts/lint.sh --baseline` to drop it from the list. Never add a new finding to a baseline.
+
+## Performance
+
+SwiftLint checks for unnecessary collection scans, sorts and allocations. Use
+`first(where:)`, `last(where:)`, `contains` or `isEmpty` when the code only needs a match or
+an emptiness check. Use `min()` or `max()` when the code only needs one end of a sort.
+These rules run without a Swift build.
+
+Biome runs the recommended rules in its `performance` group. It has no baseline.
+
+Go also checks HTTP response body closure (`bodyclose`), wrapping and matching errors
+(`errorlint`), nil returns after an error (`nilerr`), and calls that should use a context
+(`noctx`). Existing findings that need to stay are in the Go and Swift baselines (#6313).
 
 ## Design token use
 

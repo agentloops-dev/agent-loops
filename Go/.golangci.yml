@@ -1,10 +1,11 @@
 # scripts/lint.sh runs golangci-lint for bugs and security (#1224), and gocognit for
 # readability (#6182): a function too hard to read is too hard to review. A finding not in
-# Go/.golangci-baseline.txt fails the run (#5645).
+# Go/.golangci-baseline.txt fails the run (#5645). The correctness rules in #6313 check
+# HTTP body closure, request contexts, wrapped errors and nil returns after errors.
 version: "2"
 linters:
   default: none
-  enable: [govet, staticcheck, errcheck, ineffassign, unused, gosec, forbidigo, gocognit]
+  enable: [govet, staticcheck, errcheck, ineffassign, unused, gosec, forbidigo, gocognit, bodyclose, errorlint, nilerr, noctx]
   settings:
     # gocognit: a function's cognitive complexity (how hard it is to read, not its big-O)
     # is at most 30, gocognit's default (#6182). Split a function that is over it into

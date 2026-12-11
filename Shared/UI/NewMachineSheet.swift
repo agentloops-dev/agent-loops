@@ -259,7 +259,7 @@ struct NewMachineSheet: View {
                 ProgressView().controlSize(.small)
             } else {
                 ForEach(shownFields) { field in fieldView(field) }
-                if choices != nil, !pools.filter({ $0.provider == provider }).isEmpty {
+                if choices != nil, pools.contains(where: { $0.provider == provider }) {
                     Text("A pool has one size: choosing another size starts a new machine.")
                         .appText(.fine).foregroundStyle(.secondary)
                 }

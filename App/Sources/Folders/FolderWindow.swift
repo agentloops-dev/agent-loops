@@ -1013,7 +1013,7 @@ private struct FolderWindowToolbar: ToolbarContent {
             // A project's window counts only its project (#8731): no other project's sessions.
             let elsewhere = window.project == nil ? model.needingYou(besides: Set(([summary] + others).map(\.key)))
                 : (count: 0, first: nil)
-            if elsewhere.count > 0 {
+            if !elsewhere.isEmpty {
                 Button {
                     guard let agent = elsewhere.first else { return }
                     // In its own folder's window when that is open, else the main window.

@@ -254,7 +254,7 @@ private struct ElsewhereRow: View {
 
     var body: some View {
         let elsewhere = model.needingYou(besides: key)
-        if elsewhere.count > 0, let first = elsewhere.first {
+        if let first = elsewhere.first {
             Section {
                 Button {
                     back?()

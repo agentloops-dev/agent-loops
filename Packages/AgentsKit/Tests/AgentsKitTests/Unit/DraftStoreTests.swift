@@ -66,7 +66,7 @@ struct DraftStoreTests {
         store.save(draft(), for: .agent(id))
         store.save(draft(""), for: .agent(id))
         #expect(store.draft(for: .agent(id)) == nil)
-        #expect(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(DraftStore.prefix) }.isEmpty,
+        #expect(!defaults.dictionaryRepresentation().keys.contains { $0.hasPrefix(DraftStore.prefix) },
                 "nothing left behind under the draft prefix")
     }
 

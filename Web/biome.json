@@ -8,7 +8,8 @@
       "recommended": false,
       "correctness": { "recommended": true },
       "suspicious": { "recommended": true, "noAssignInExpressions": "off" },
-      "security": { "recommended": true }
+      "security": { "recommended": true },
+      "performance": { "recommended": true }
     }
   }
 }
