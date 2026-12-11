@@ -730,6 +730,8 @@ private struct SectionListEmpty: View {
         Text(words)
             .appText(.fine)
             .foregroundStyle(Paper.secondary)
+            // A sidebar list's rows are one line; this one wraps, never cut (#9333).
+            .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             .listRowSeparator(.hidden)
     }
