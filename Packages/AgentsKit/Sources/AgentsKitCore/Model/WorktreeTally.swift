@@ -70,18 +70,14 @@ public struct WorktreeTally: Hashable, Sendable {
 }
 
 /// Worktrees on the machine page of a project's window (#8756):
-/// only this project's folders are listed; other projects' worktrees are a count, because
-/// they show in their own windows (#8589, section 8).
+/// only this project's folders are listed. Other projects' worktrees are not counted: they
+/// show in their own windows and on Welcome (Alex, 2026-12-10, #8771).
 public struct ProjectWorktrees: Hashable, Sendable {
     /// This project's folders with worktrees, in the order of the machine's list.
     public var groups: [DaemonAPI.FolderWorktrees]
-    /// How many worktrees other projects have on the machine.
-    public var othersCount: Int
-
-    /// Splits a machine's list into this project's folders and a count of the rest.
+    /// This project's folders of a machine's list.
     public init(_ all: [DaemonAPI.FolderWorktrees], holds: (URL) -> Bool) {
         groups = all.filter { holds($0.folder) && !$0.worktrees.isEmpty }
-        othersCount = all.filter { !holds($0.folder) }.reduce(0) { $0 + $1.worktrees.count }
     }
 
     /// The line beside the title: "shop's folders on build-01 · 3.1 GB, 1.2 GB of it idle".
@@ -99,13 +95,6 @@ public struct ProjectWorktrees: Hashable, Sendable {
         let count = tally.count == 1 ? "1 worktree" : "\(tally.count) worktrees"
         guard tally.count > 0, tally.unmeasured < tally.count else { return count }
         return "\(count) · \(tally.partial ? "over " : "")\(DiskSpace.words(tally.bytes))"
-    }
-
-    /// Under the list: "Other projects have 6 worktrees on build-01. They show in their own windows."
-    public static func othersLine(_ count: Int, machine: String) -> String? {
-        guard count > 0 else { return nil }
-        let worktrees = count == 1 ? "1 worktree" : "\(count) worktrees"
-        return "Other projects have \(worktrees) on \(machine). They show in their own windows."
     }
 
     public static let emptyTitle = "No worktrees"

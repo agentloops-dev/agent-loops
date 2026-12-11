@@ -219,16 +219,22 @@ public struct AllowanceMeterWords: Sendable, Equatable {
     /// What is left, in words: "$38 left of $50", "Resets at 4:00 PM".
     public let left: String
 
-    public init(title: String, used: Double, left: String) {
+    /// The level its owner set, for an allowance whose own lines are not 80 % and 100 %: a
+    /// disk is low or almost full by its folder's lines (#8771). Nil: from `used`.
+    public let setLevel: Level?
+
+    public init(title: String, used: Double, left: String, level: Level? = nil) {
         self.title = title
         self.used = used
         self.left = left
+        setLevel = level
     }
 
     /// The share of the meter that is filled, 0 to 1.
     public var fill: Double { min(max(used, 0), 1) }
 
     public var level: Level {
+        if let setLevel { return setLevel }
         if used >= 1 { return .out }
         if used >= 0.8 { return .nearlyOut }
         return .normal

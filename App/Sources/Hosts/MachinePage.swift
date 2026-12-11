@@ -20,6 +20,12 @@ struct MachinePage: View {
     @State private var rootSheet: RootSheet?
     /// Why root.sh or setup.sh did not open from its step (#7929).
     @State private var scriptProblem: String?
+    /// The need card's answer while its fix runs or after it failed (#8771).
+    @State private var cardAnswer = AskCardAnswer.loaded
+    /// The card whose need went: its settled line shows for 4 s (#8581).
+    @State private var settledCard: MachineNeedCard?
+    /// A runtime of This Mac whose sign-in sheet the need card opened.
+    @State private var signingIn: String?
 
     private var name: String { model.hosts.label(host) }
     private var offline: Bool { model.hostUnreachable(host) }
@@ -66,37 +72,14 @@ struct MachinePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name).appText(.reading)
-                    let status = model.machineShownStatus(host)
-                    Text(status.text)
-                        .appText(.supporting)
-                        .foregroundStyle(status.isFailure
-                                         ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
-                }
-                Spacer(minLength: 0)
-                if host == .mac {
-                    Button("Settings…") {
-                        model.settingsPaneAsked = .machines
-                        openSettings()
-                    }
-                    .help("\(name)’s sleep, backups and desktop control, in Settings ▸ Machines ▸ This Mac")
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 24)
-
-            if offline {
-                statusNotice("\(name) is offline, so it cannot say how it is doing now.")
-            } else if !answersUsage {
+            head
+            if !offline, !answersUsage {
                 statusNotice("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
-            } else if row?.state == "needsUpdate" {
-                statusNotice("Update Dragon Rider on \(name).")
             }
 
             ScrollViewReader { proxy in
                 Form {
+                    figures(proxy)
                     ForEach(MachinePageLayout.groups) { group in
                         pageGroup(group)
                     }
@@ -116,6 +99,14 @@ struct MachinePage: View {
             case .log: RootLogSheet(host: host, name: name).paperSheet()
             }
         }
+        .sheet(isPresented: Binding(get: { signingIn != nil }, set: { if !$0 { signingIn = nil } })) {
+            if let signingIn { RuntimeAccountView(runtimeID: signingIn).paperSheet() }
+        }
+        .onChange(of: card) { was, now in
+            // The need went while the machine is here: its settled line, then nothing (#8581).
+            if now == nil, let was, !offline { settledCard = was }
+            if now != was { cardAnswer = .loaded }
+        }
         .task(id: offline ? nil : host) {
             guard !offline else { return }
             await refreshRuntimes()
@@ -133,6 +124,175 @@ struct MachinePage: View {
                 if !offline { await read() }
                 try? await Task.sleep(for: .seconds(3))
             }
+        }
+    }
+
+    /// The name in `title`, "Online · Agent Loops 0.31" and Last update (#8584).
+    private var head: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).appText(.title).fontWeight(.semibold).foregroundStyle(Paper.ink)
+                let status = model.machineShownStatus(host)
+                HStack(spacing: Paper.Space.s) {
+                    Text(MachinePageWords.headLine(status: status.text, version: row?.version ?? model.controlRecord(host)?.version))
+                        .foregroundStyle(status.isFailure ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
+                    if let readAt { LastUpdateText(read: readAt) }
+                }
+                .appText(.supporting)
+            }
+            Spacer(minLength: 0)
+            if host == .mac {
+                Button("Settings…") {
+                    model.settingsPaneAsked = .machines
+                    openSettings()
+                }
+                .help("\(name)’s sleep, backups and desktop control, in Settings ▸ Machines ▸ This Mac")
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 24)
+    }
+
+    /// The need card's need now: nil while offline (the banner says it) or with none.
+    private var card: MachineNeedCard? { MachineNeedCard.of(model.need(of: host)) }
+
+    /// The page's top (#8771): the need card, the offline banner, the four tiles, the
+    /// project's folders here and Runtimes.
+    @ViewBuilder
+    private func figures(_ proxy: ScrollViewProxy) -> some View {
+        if let card {
+            Section { needCard(card, proxy: proxy) }
+        } else if let settledCard {
+            Section {
+                AskCard(icon: settledCard.icon, title: MachineNeedWords.line(settledCard.need, name: name, row: row),
+                        asker: name) {
+                    EmptyView()
+                } decline: {
+                    EmptyView()
+                } buttons: {
+                    EmptyView()
+                }
+                .askAnswer(.answeredElsewhere(settledCard.settled(name: name))) { self.settledCard = nil }
+            }
+        }
+        if offline {
+            // Offline is not a card: a banner, and the tiles keep the last values with their age.
+            Section {
+                LastUpdateTimeline(read: readAt ?? .distantPast) { now in
+                    PaneBanner(tone: .warning, symbol: "icloud.slash",
+                               MachinePageWords.offlineBanner(name: name, read: readAt, now: now))
+                }
+            }
+        } else if row?.state == "needsUpdate", card == nil {
+            statusNotice("Update Dragon Rider on \(name).")
+        }
+        if answersUsage, usage != nil || !offline {
+            Section {
+                StatTileGrid {
+                    StatTile(MachinePageWords.cpuTile(usage?.machine))
+                    StatTile(MachinePageWords.memoryTile(usage?.machine))
+                    StatTile(MachinePageWords.diskTile(headline), meter: headline.map(MachinePageWords.diskMeter))
+                    StatTile(MachinePageWords.workingTile(model.work.sessionCounts(on: host)))
+                }
+                if let failure, !offline {
+                    LastUpdateTimeline(read: readAt ?? .distantPast) { now in
+                        Text(LastUpdate.banner(failure, read: readAt, now: now)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        if let project = windowProject {
+            projectFolders(project)
+        }
+        if !offline { MachineRuntimesSection(host: host) }
+    }
+
+    /// The Ask card on top (#8584): what the machine needs, and its one fix. Working while the
+    /// fix runs, failed with why, settled for 4 s once the need goes.
+    private func needCard(_ card: MachineNeedCard, proxy: ScrollViewProxy) -> some View {
+        AskCard(icon: card.icon, title: MachineNeedWords.line(card.need, name: name, row: row), asker: name) {
+            EmptyView()
+        } decline: {
+            EmptyView()
+        } buttons: {
+            Button(card.fixTitle) { Task { await fix(card, proxy: proxy) } }
+                .buttonStyle(.paperProminent)
+                .disabled(cardAnswer != .loaded && !isFailed)
+        }
+        .askAnswer(cardAnswer)
+        .askVoiceOverActions([AskCardAction(card.fixTitle) { Task { await fix(card, proxy: proxy) } }])
+    }
+
+    private var isFailed: Bool {
+        if case .failed = cardAnswer { return true }
+        return false
+    }
+
+    /// The card's one fix: run the set-up again, sign in, or show the part of the page that
+    /// says what to do.
+    private func fix(_ card: MachineNeedCard, proxy: ScrollViewProxy) async {
+        switch card.fix {
+        case .tryAgain:
+            cardAnswer = .answering(verb: card.working)
+            let before = model.problem
+            if let setup = row?.setup {
+                await retry(setup)
+            } else {
+                await model.checkAgain(host)
+            }
+            // The card stays until the control plane says the set-up runs; a refusal says why.
+            if let problem = model.problem, problem != before {
+                cardAnswer = .failed("Could not set up \(name) again: \(problem) Try again.")
+            } else {
+                cardAnswer = .loaded
+            }
+        case .signIn(let runtime):
+            guard let status = model.runtimes(on: host).first(where: { $0.runtime.name == runtime }) else { return }
+            if host == .mac {
+                signingIn = status.id
+            } else {
+                openWindow(id: ServerSignInScene.id, value: ServerSignInKey(host: host, runtime: status.runtime))
+            }
+        case .showDisks:
+            withAnimation(ResponseMotion.response) { proxy.scrollTo(Self.disksID, anchor: .top) }
+        case .showProcesses:
+            withAnimation(ResponseMotion.response) { proxy.scrollTo(Self.processesID, anchor: .top) }
+        case .showUpdate:
+            softwareExpanded = true
+            await Task.yield()
+            withAnimation(ResponseMotion.response) { proxy.scrollTo(Self.agentsID, anchor: .top) }
+        }
+    }
+
+    static let disksID = "machine.disks"
+    static let processesID = "machine.processes"
+    static let agentsID = "machine.agents"
+
+    /// "Folders of shop on this machine", chip "shop only" (#8584): only the window's project's
+    /// folders here. Other projects' folders are not counted: they are Welcome's (#9218).
+    private func projectFolders(_ project: (group: SidebarProjects.Group, name: String)) -> some View {
+        let folders = project.group.folders.filter { $0.host == host }
+        return Section {
+            if folders.isEmpty {
+                Text(MachinePageWords.noFolders(project: project.name, name: name)).foregroundStyle(.secondary)
+            }
+            ForEach(folders, id: \.key) { folder in
+                PaperRow(folder.name, detail: folder.folder.folder.path(percentEncoded: false),
+                         availability: folder.exists ? .available : .folderMissing) {
+                    PaperRowIcon(icon: "folder")
+                } trailing: {
+                    EmptyView()
+                } footer: {
+                    EmptyView()
+                }
+            }
+        } header: {
+            HStack(spacing: Paper.Space.s) {
+                Text(MachinePageWords.foldersTitle(project: project.name, isThisMac: host == .mac))
+                ProjectOnlyChip(project: project.name)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -219,18 +379,22 @@ struct MachinePage: View {
         case .sessions:
             MachineSessionsSection(host: host)
         case .summary:
-            if showsUsage { summarySection }
+            // CPU, memory, disk and working are the tiles on top (#8771): here, what waits.
+            if showsUsage { waitsSection }
         case .disks:
-            if showsUsage { disksSection }
+            if showsUsage { disksSection.id(Self.disksID) }
         case .processes:
             if showsProcesses {
                 MachineProcessesSection(client: model.client(for: host), hostName: name, showsTotals: false, folds: true)
+                    .id(Self.processesID)
             }
         case .agents:
             MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges,
                                   name: name, readUpdate: model.selfUpdateReader(host))
+                .id(Self.agentsID)
         case .runtimes:
-            if !offline { MachineRuntimesSection(host: host) }
+            // On top, with "Same in every window" (#8771).
+            EmptyView()
         case .worktrees:
             if !offline {
                 // In a project's window, only this project's folders (#8756).
@@ -326,55 +490,24 @@ struct MachinePage: View {
         model.work.agents.filter { $0.host == host && $0.state == .queued }.count
     }
 
-    /// "Is this machine OK?" in one line (#3743): CPU, the load and the level (#4582), memory and
-    /// the worst disk, each in its tint. Above it at near and full, why, in the level's tint; under
-    /// it, the starts that wait.
+    /// The starts that wait for a place here, and the leases that wait for the machine (#4748),
+    /// with the capacity warning above them (#3743).
     @ViewBuilder
-    private var summarySection: some View {
-        Section {
-            if let usage {
-                if let warning = CapacityWords.warning(usage.machine, name: name) {
+    private var waitsSection: some View {
+        let warning = usage.flatMap { CapacityWords.warning($0.machine, name: name) }
+        let waits = [CapacityWords.queued(queuedStarts),
+                     CapacityWords.leasesInLine(CapacityWords.leasesInLine(model.leases(on: host)?.resources ?? []))]
+            .compactMap { $0 }
+        if warning != nil || !waits.isEmpty {
+            Section {
+                if let warning, let usage {
                     Text(warning)
                         .foregroundStyle(Self.tint(usage.machine.capacity).style(or: .primary))
                         .monospacedDigit()
                 }
-                HStack(spacing: 0) {
-                    Text("CPU \(ProcessWords.cpu(usage.machine.cpuPercent))")
-                    if let load = usage.machine.loadPerCore {
-                        Text(" · \(CapacityWords.load(load))")
-                            .help(CapacityWords.detail(usage.machine) ?? "")
-                    }
-                    if let level = CapacityWords.level(usage.machine.capacity) {
-                        Text(" · ")
-                        Text(level).foregroundStyle(Self.tint(usage.machine.capacity).style(or: .primary))
-                    }
-                    Text(" · Memory \(ProcessWords.machineMemory(usage.machine))")
-                    if let disk = headline {
-                        Text(" · ")
-                        Text(DiskSpace.summaryWords(disk))
-                            .foregroundStyle(Self.tint(disk.level).style(or: .primary))
-                            .help(disk.level == .ok ? disk.reading.volume : disk.line)
-                    }
-                }
-                .monospacedDigit()
-                .help(ProcessWords.machineCPU(usage.machine))
-                // The starts that wait, and the leases that wait for the machine (#4748).
-                let waits = [CapacityWords.queued(queuedStarts),
-                             CapacityWords.leasesInLine(CapacityWords.leasesInLine(model.leases(on: host)?.resources ?? []))]
-                    .compactMap { $0 }
                 if !waits.isEmpty {
                     Text(waits.joined(separator: " · ")).foregroundStyle(.secondary)
                 }
-                // A read every 3 s says no age while it works; one that fails says how old this is (#5146).
-                if let failure {
-                    LastUpdateTimeline(read: readAt ?? .distantPast) { now in
-                        Text(LastUpdate.banner(failure, read: readAt, now: now)).foregroundStyle(.secondary)
-                    }
-                }
-            } else if let failure {
-                Text(failure).foregroundStyle(.secondary)
-            } else {
-                ProgressView()
             }
         }
     }
@@ -558,37 +691,31 @@ struct MachineRow: View {
         let row = model.hosts.controlRows[host]
         let need = model.need(of: host)
         let state = need.map { MachineNeedWords.line($0, name: name, row: row) }
-        // Under an online machine with no state line: how many sessions run, or wait, there (#5489, #8205).
         let actions = MachineRowActions.of(row, isThisMac: host == .mac)
         let status = model.machineShownStatus(host)
         let dot = status.dot(online: MachineDot.of(row, online: true, starting: model.hostsBeingStarted.contains(host)))
-        let online = dot == .online && !model.diskWarns(host)
-        // It runs the control plane too, and that is near or at capacity (#6591).
-        let words = status.kind == .online
-            ? state ?? controlLine ?? (online ? model.work.sessionCounts(on: host).runningLine : nil)
-            : status.text
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        // A second line only when it needs you, is being made, or failed (#8771, #8584). It runs
+        // the control plane too, and that is near or at capacity (#6591): that needs you too.
+        let line = MachinePageWords.rowHasSecondLine(need: need, status: status.kind)
+            ? (status.kind == .online ? state : status.text) : (status.kind == .online ? controlLine : nil)
+        // Offline is one line: `cloud-off` and "<name> offline", in tertiary (#8583).
+        let offline = need == .offline
+        let needsYou = line != nil && status.kind == .online && MachineNeedCard.of(need) != nil
+        PaperRow(name, place: MachinePageWords.rowPlace(os: row?.os, platform: row?.platform),
+                 detail: line, availability: offline ? .offline(machine: name) : .available,
+                 state: needsYou ? WaitingForYouLabel.words : nil, startsWithState: needsYou,
+                 trailingWords: offline ? nil : MachinePageWords.rowTrailing(model.work.sessionCounts(on: host))) {
             // A laptop, a cloud or a rack, in its state's colour (#4113): the row has no dot.
             MachineIconView(symbol: MachineIcon.symbol(isThisMac: host == .mac, row: row),
                             icon: MachineIcon.of(dot, diskLow: model.diskWarns(host), capacity: model.capacityLevel(host)))
-                .frame(width: 16)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).foregroundStyle(.primary).lineLimit(1)
-                if let words {
-                    Text(words)
-                        .appText(.fine)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 4)
+        } trailing: {
+            PaperRowTime(text: MachinePageWords.rowTrailing(model.work.sessionCounts(on: host)))
+        } footer: {
+            EmptyView()
         }
         .help(state.map { "\(name): \($0)" } ?? (model.diskWarns(host)
             ? "\(name): a disk is low. Its CPU, memory, disks, worktrees, runtimes and resources"
             : "\(name): its CPU, memory, disks, worktrees, runtimes and resources"))
-        .accessibilityElement(children: .contain)
-        .accessibilityValue(words ?? status.text)
         .swipeActions(edge: .leading) {
             if actions.start {
                 SwipeAction("Start", systemImage: "play") { await model.startHost(host) }.tint(Paper.accent)

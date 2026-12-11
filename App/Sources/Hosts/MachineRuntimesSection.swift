@@ -41,8 +41,13 @@ struct MachineRuntimesSection: View {
                 .paperLink()
                 .appText(.supporting)
         } header: {
-            Text("Runtimes")
-                .help("What agents can start on here")
+            // The runtimes are the machine's, so the same in every window (#8584): read once, here.
+            HStack(spacing: Paper.Space.s) {
+                Text("Runtimes")
+                Text(MachinePageWords.sameInEveryWindow).appText(.fine).foregroundStyle(Paper.tertiary)
+            }
+            .help("What agents can start on here")
+            .accessibilityElement(children: .combine)
         }
         .sheet(isPresented: Binding(get: { signingIn != nil }, set: { if !$0 { signingIn = nil } })) {
             if let signingIn {

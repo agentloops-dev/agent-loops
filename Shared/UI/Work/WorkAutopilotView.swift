@@ -72,17 +72,14 @@ struct WorkAutopilotPage: View {
     @State private var fixProblem: String?
     @Environment(\.openURL) private var openURL
 
+    /// The window's project (#8764, epic #8761): in a project's window, only its Autopilot, with no Project menu.
+    private var projects: [WorkList.Project] { model.workLists.project.map { [$0] } ?? model.workProjects }
+
     var body: some View {
-        let projects = model.workProjects
+        let projects = self.projects
         let entries = held?.log?.entries ?? []
         let shown = WorkNext.filtered(entries, kind: kind, epic: epic)
         VStack(spacing: 0) {
-            Text(WorkNext.activityPageLine)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
             bar(projects, epics: WorkNext.activityEpics(entries))
             if let fixProblem {
                 PaneBanner(tone: .failure, fixProblem) {
@@ -132,6 +129,12 @@ struct WorkAutopilotPage: View {
                                words: { WorkNext.number($0) }, any: "")
             }
             Spacer(minLength: 0)
+            // Which runs, newest first (#8764): the approved bar's trailing words.
+            Text(WorkNext.activityBarWords)
+                .appText(.fine)
+                .foregroundStyle(Paper.tertiary)
+                .lineLimit(1)
+                .help(WorkNext.activityPageLine)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -174,6 +177,10 @@ struct WorkAutopilotPage: View {
                     if let ref = item.entry.ref, words != "main", !words.isEmpty {
                         Button(words) { model.showWork(WorkPlace(kind: .issue, ref: ref)) }
                             .paperLink()
+                    } else if words.isEmpty {
+                        // A run that names no epic (#8764): a dash, as the approved rows draw it.
+                        Text(WorkNext.activityNoEpic).foregroundStyle(Paper.tertiary)
+                            .accessibilityLabel(WorkNext.activityNoEpicSpoken)
                     } else {
                         Text(words)
                     }
@@ -232,7 +239,7 @@ struct WorkAutopilotPage: View {
     }
 
     private func load() async {
-        let projects = model.workProjects
+        let projects = self.projects
         guard let picked = projects.first(where: { $0.id == project }) ?? projects.first else { return }
         if project != picked.id { project = picked.id }
         reading = true

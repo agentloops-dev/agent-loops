@@ -1,0 +1,30 @@
+name = "verify"
+defaultTargets = ["Verify"]
+
+[leanOptions]
+autoImplicit = false
+# Std.WP, vcgen and the loop invariant syntax are experimental in Lean 4.36.
+experimental.vcgen = true
+experimental.intrinsic = true
+
+[[require]]
+name = "go2lean"
+git = "https://github.com/kitproj/go2lean"
+rev = "v0.6.0"
+subDir = "lean"
+
+[[lean_lib]]
+name = "Verify"
+
+roots = [
+  "internal.sizewords.sizewords_gen",
+  "internal.sizewords.sizewords_proofs",
+  "internal.verified.artifacts.artifacts_gen",
+  "internal.verified.artifacts.artifacts_proofs",
+  "internal.verified.controlplane.controlplane_gen",
+  "internal.verified.controlplane.controlplane_proofs",
+  "internal.verified.machinestate.machinestate_gen",
+  "internal.verified.machinestate.machinestate_proofs",
+  "internal.verified.paging.paging_gen",
+  "internal.verified.paging.paging_proofs",
+]

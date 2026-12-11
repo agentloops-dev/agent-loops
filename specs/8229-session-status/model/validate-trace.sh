@@ -49,8 +49,7 @@ check "$scratch" Card SessionStatus 12 'Invariant ShapeMatchesGroup is violated'
 check "$scratch" Count SessionStatus 12 'Invariant OneGroup is violated'
 check "$scratch" Broken SessionStatus 13 'Temporal properties were violated'
 
-# Each recorded run: the model as the daemon is admits it (the last row is reached), and
-# the model with the daemon's Group fixed stops at the row where the daemon differs.
+# The model with the #8323 fix must reach the last row of each recorded run.
 for name in lifecycle allowance restart; do
     dir="$scratch/$name"
     mkdir "$dir"
@@ -62,15 +61,14 @@ for name in lifecycle allowance restart; do
         printf '%s\n' '>>' '===='
     } >"$dir/RecordedSessionTrace.tla"
     rows=$(grep -c '^    \[action' "$dir/RecordedSessionTrace.tla")
-    sed "s/Reach = 0/Reach = $rows/" "$model/Trace.cfg" >"$dir/Trace.cfg"
-    check "$dir" Trace SessionTrace 12 'Invariant NotReached is violated'
-    grep -Fxq "/\\ step = $rows" "$dir/Trace.log"
+    sed "s/Reach = 0/Reach = $rows/" "$model/TraceFixed.cfg" >"$dir/TraceFixed.cfg"
+    check "$dir" TraceFixed SessionTrace 12 'Invariant NotReached is violated'
+    grep -Fxq "/\\ step = $rows" "$dir/TraceFixed.log"
 done
 
-# The allowance run: the daemon's Group says stopped for a chat that spent its allowance,
-# the app's says Needs you (#8323). With the daemon's Group fixed the second row is out of reach.
+# The model before #8323 must admit the first row and reject the spent-allowance row.
 dir="$scratch/allowance"
-sed "s/Reach = 0/Reach = 1/" "$model/TraceFixed.cfg" >"$dir/TraceFixed.cfg"
-check "$dir" TraceFixed SessionTrace 12 'Invariant NotReached is violated'
-sed "s/Reach = 0/Reach = 2/" "$model/TraceFixed.cfg" >"$dir/TraceFixed.cfg"
-check "$dir" TraceFixed SessionTrace 0 'Model checking completed. No error has been found.'
+sed "s/Reach = 0/Reach = 1/" "$model/Trace.cfg" >"$dir/Trace.cfg"
+check "$dir" Trace SessionTrace 12 'Invariant NotReached is violated'
+sed "s/Reach = 0/Reach = 2/" "$model/Trace.cfg" >"$dir/Trace.cfg"
+check "$dir" Trace SessionTrace 0 'Model checking completed. No error has been found.'

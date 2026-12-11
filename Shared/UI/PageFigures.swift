@@ -10,9 +10,12 @@ import SwiftUI
 /// reads it as one sentence. Put tiles in a `StatTileGrid`.
 struct StatTile: View {
     let words: StatTileWords
+    /// A meter under the value, only for a value with a limit (#8584): a machine's disk.
+    var meter: AllowanceMeterWords?
 
-    init(_ words: StatTileWords) {
+    init(_ words: StatTileWords, meter: AllowanceMeterWords? = nil) {
         self.words = words
+        self.meter = meter
     }
 
     init(key: String, value: String, detail: String? = nil) {
@@ -32,13 +35,16 @@ struct StatTile: View {
             if let detail = words.detail {
                 Text(detail).appText(.fine).foregroundStyle(Paper.tertiary).lineLimit(2)
             }
+            if let meter {
+                MeterTrack(words: meter, width: nil)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Paper.Space.m)
         .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(words.spoken)
+        .accessibilityLabel(meter.map { "\(words.spoken), \($0.left)" } ?? words.spoken)
     }
 }
 
@@ -419,6 +425,24 @@ struct AllowanceMeter: View {
         self.width = width
     }
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
+            MeterTrack(words: words, width: width)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.title)
+        .accessibilityValue(words.spoken)
+    }
+}
+
+/// The meter's track, its fill and its icon and words: in an `AllowanceMeter`, and in a
+/// `StatTile` with a limit. The accent, `tint.warning` from 80 % (or the level set),
+/// `tint.failure` when out.
+struct MeterTrack: View {
+    let words: AllowanceMeterWords
+    var width: CGFloat?
+
     private var tint: Color {
         switch words.level {
         case .normal: Paper.accent
@@ -429,7 +453,6 @@ struct AllowanceMeter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
-            Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
             Capsule()
                 .fill(Paper.well)
                 .overlay(alignment: .leading) {
@@ -439,14 +462,12 @@ struct AllowanceMeter: View {
                 }
                 .overlay(Capsule().strokeBorder(Paper.rule, lineWidth: 0.5))
                 .frame(width: width, height: 6)
+                .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
             HStack(spacing: Paper.Space.xs) {
                 Image(icon: words.icon).glyph(size: 12).foregroundStyle(words.level == .normal ? Paper.secondary : tint)
                 Text(words.left).appText(.fine).monospacedDigit()
                     .foregroundStyle(words.level == .normal ? Paper.secondary : tint)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(words.title)
-        .accessibilityValue(words.spoken)
     }
 }

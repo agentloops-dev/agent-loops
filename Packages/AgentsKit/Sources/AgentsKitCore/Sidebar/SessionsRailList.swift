@@ -3,7 +3,8 @@ import Foundation
 /// The rail's Sessions list (#9131, epic #8559): one flat list with no groups. The sessions
 /// that need you first (#9214), newest last activity first, pinned or not; then the pinned
 /// sessions, each folder's in their pin order; then every other live session of the project's
-/// folders by last activity, newest first. While searching, the
+/// folders by creation time, newest first (#9217), so a row does not move when its session
+/// writes a line. While searching, the
 /// archived sessions that match come last, newest first. No smart groups, no folder groups and
 /// no page rows: the Needs you cards over it are the window's, not this list's.
 ///
@@ -21,7 +22,7 @@ public struct SessionsRailList: Equatable {
     public private(set) var waiting: [UUID] = []
     /// The pinned sessions, folder by folder in the project's order, as the search leaves them.
     public private(set) var pinned: [Pins] = []
-    /// Every other live session, newest last activity first.
+    /// Every other live session, newest created first (#9217): a line it writes does not move it.
     public private(set) var recent: [UUID] = []
     /// While searching: the archived sessions that match, newest first. Empty with no search.
     public private(set) var archived: [UUID] = []
@@ -61,7 +62,7 @@ public struct SessionsRailList: Equatable {
             live += (fold.sessions + found.filter { $0.state != .archived })
             gone += (fold.archived + found.filter { $0.state == .archived })
         }
-        recent = Self.newestFirst(live, by: \.lastActivityAt).filter { seen.insert($0).inserted }
+        recent = Self.newestFirst(live, by: \.createdAt).filter { seen.insert($0).inserted }
         if isSearching {
             archived = Self.newestFirst(gone, by: \.archivedOrder).filter { seen.insert($0).inserted }
         }

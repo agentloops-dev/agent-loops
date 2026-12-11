@@ -989,6 +989,52 @@ public enum WorkTimeline {
     public static let couldNotRead = "Could not read the timeline"
     public static let noProjectLine = "Timeline shows a project’s epics. Add a folder to a project to see them."
     public static let noMachine = "No machine draws the timeline yet. Update Agents on a machine to see it."
+
+    // MARK: - The key and the table (#8764)
+
+    /// The key in the filter bar: one hue needs no legend, so three words name the three marks.
+    public static let keyClosed = "closed"
+    public static let keyOpen = "open"
+    public static let keyForecast = "forecast"
+    /// Show as Table (⌥⌘T), and back.
+    public static let showAsTable = "Show as Table"
+    public static let showAsPlot = "Show as Timeline"
+
+    /// A row of Show as Table (#8764): the plot's figures in words, one row per epic in its group.
+    public struct TableRow: Sendable, Hashable, Identifiable {
+        public var id: String
+        public var line: Line
+        /// "#812 Checkout v2".
+        public var epic: String
+        /// The goal or lane it is drawn in; "No goal" / "No lane" for none.
+        public var group: String
+        /// "7 of 12".
+        public var closed: String
+        /// When its first child started, or "Not started".
+        public var started: String
+        /// When the forecast says it closes, "On hold", or "No forecast".
+        public var forecast: String
+        /// "1 waits for you", or "".
+        public var waits: String
+    }
+
+    /// Show as Table's rows (#8764): the epics in the window, in the list of epics' order, each with its group.
+    public static func tableRows(_ lines: [Line], window: DateInterval, now: Date, grouping: Grouping,
+                                 calendar: Calendar = .current) -> [TableRow] {
+        epicRows(lines, window: window, now: now, calendar: calendar).map { row in
+            let line = row.line
+            let forecast: String = switch line.how {
+            case .held: WorkPlan.onHoldWords
+            case .forecast: time(line.end, now: now, calendar: calendar)
+            default: "No forecast"
+            }
+            let waits: String = if case .waits(let n) = line.how { waitWords(n) } else { "" }
+            return TableRow(id: line.id, line: line, epic: "\(line.number) \(line.title)",
+                            group: line.planningBand?.title ?? ungrouped(grouping).title, closed: "\(line.done) of \(line.total)",
+                            started: line.work.map { time($0.start, now: now, calendar: calendar) } ?? "Not started",
+                            forecast: forecast, waits: waits)
+        }
+    }
 }
 
 extension DaemonAPI.WorkTimelineSchedule {

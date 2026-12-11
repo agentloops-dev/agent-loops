@@ -385,7 +385,7 @@ private struct EntryRow: View {
     let entry: TranscriptEntry
 
     var body: some View {
-        rows.modifier(FindLit(id: entry.id, lights: sharpened && entry.isMessage))
+        rows.findLit(id: entry.id, lights: sharpened && entry.isMessage)
     }
 
     @ViewBuilder
