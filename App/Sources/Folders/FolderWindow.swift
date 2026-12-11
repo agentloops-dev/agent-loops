@@ -856,7 +856,7 @@ private struct FolderWindowSidebar: View {
                 // Needs you at the top of Sessions (#8566), with no header (#9131).
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft)
+                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
