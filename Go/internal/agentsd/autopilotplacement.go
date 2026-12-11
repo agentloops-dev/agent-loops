@@ -75,7 +75,11 @@ func (d *Daemon) startAutopilotLeadThere(r wire.MachineAutopilotLeadStart) (wire
 	if err := json.Unmarshal(out, &result); err != nil {
 		return "", false, err
 	}
-	return autopilotLeadResult(result, nil)
+	id, fresh, err := autopilotLeadResult(result, nil)
+	if err == nil && fresh {
+		d.invalidateProjectCount(r.Project)
+	}
+	return id, fresh, err
 }
 
 // receiveAutopilotLead makes the reservation on the destination, so its ledger entry

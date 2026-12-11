@@ -16,7 +16,7 @@ struct RemotePhoneSearch: View {
     @State private var asking = false
 
     var body: some View {
-        let project = model.shownProjectName
+        let project = model.shownProjectName ?? "this project"
         List(selection: Binding<SidebarItem?>(get: { nil }, set: { if let item = $0 { open(item) } })) {
             if !searched.isEmpty {
                 switch scope {
