@@ -830,10 +830,10 @@ final class WorkLists {
         #endif
     }
 
-    /// A project window's lists (#8762): Issues, Pull requests and Releases of their own, narrowed to `project`; the
-    /// Timeline and Deploys stay `shared`'s until their pages are the project's own.
+    /// A project window's lists (#8762): Issues, Pull requests, Releases and the Timeline (#8764) of their own,
+    /// narrowed to `project`; Deploys stays `shared`'s until its page is the project's own.
     init(project: WorkList.Project, sharing shared: WorkLists) {
-        timeline = shared.timeline
+        timeline = WorkTimelineState(project: project)
         #if os(macOS)
         deploys = shared.deploys
         #endif
