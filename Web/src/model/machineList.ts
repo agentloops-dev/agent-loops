@@ -113,6 +113,21 @@ export function localList(all: readonly ControlMachine[], c: MachineChoice): Con
   return rows.sort((a, b) => by(a).localeCompare(by(b), undefined, { numeric: true }) || a.name.localeCompare(b.name));
 }
 
+/** The rows with each known machine's state, reach and workspace from `known` (#9494): a state change patches the
+ * rows it touches, so the pages that Show more loaded stay. The same rows when none changed. */
+export function patched(rows: ControlMachine[], known: readonly ControlMachine[]): ControlMachine[] {
+  const byID = new Map(known.map((h) => [h.id, h]));
+  let changed = false;
+  const out = rows.map((row) => {
+    const now = byID.get(row.id);
+    if (!now || (now.state === row.state && now.reach === row.reach && JSON.stringify(now.workspace) === JSON.stringify(row.workspace))) return row;
+    changed = true;
+    const { workspace: _old, ...rest } = row;
+    return now.workspace ? { ...rest, state: now.state, reach: now.reach, workspace: now.workspace } : { ...rest, state: now.state, reach: now.reach };
+  });
+  return changed ? out : rows;
+}
+
 /** Which of the ticked machines each action reaches, and the words for the bar over the table. */
 export interface BulkActions { start: ControlMachine[]; stop: ControlMachine[]; delete: ControlMachine[] }
 
