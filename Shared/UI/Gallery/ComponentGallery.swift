@@ -36,19 +36,19 @@ struct GalleryEntry: Identifiable {
     /// False for a state the system draws: the gallery shows only why there is no picture.
     var hasView = true
     var view: AnyView
-    /// The entry on the sharpened Paper look (epic #8718), the only look the Mac draws (#8727);
-    /// nil for an entry that look does not change. The Remote draws `view` until the port epic.
-    /// A state the system draws on the Remote can have one: the sharpened look draws hover itself.
+    /// The entry on the sharpened Paper look (epic #8718), the only look the Mac (#8727) and the
+    /// Remote (#9232) draw; nil for an entry that look does not change. A state the system draws
+    /// can have one: the sharpened look draws hover itself.
     var sharpened: GallerySharpened?
 
-    /// The sharpened picture on the Mac; nil on the Remote.
-    var macSharpened: GallerySharpened? { PaperSharpened.isOn ? sharpened : nil }
+    /// The sharpened picture, while that look is on (`PaperSharpened.isOn`).
+    var drawnSharpened: GallerySharpened? { PaperSharpened.isOn ? sharpened : nil }
 
     /// Whether this client draws a picture of the state.
-    var isDrawn: Bool { macSharpened != nil || notDrawn == nil }
+    var isDrawn: Bool { drawnSharpened != nil || notDrawn == nil }
 
     /// The name of the picture this client draws, without the look and the extension.
-    var pictureName: String { macSharpened != nil ? sharpenedFileName : fileName }
+    var pictureName: String { drawnSharpened != nil ? sharpenedFileName : fileName }
 
     var id: String { "\(component)/\(state)" }
 

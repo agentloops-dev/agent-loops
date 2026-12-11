@@ -433,12 +433,11 @@ struct SectionPagesList: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            model.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
-            if window.pick != .work(kind) { window.pick = .work(kind) }
+            window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
         }
         .listRowInsets(EdgeInsets())
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true)) }
+        .accessibilityAction { window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true)) }
     }
 
     private func workRow(_ row: WorkSectionList.Row) -> some View {
@@ -732,6 +731,7 @@ struct SectionPageDetail: View {
         .paperGround()
         // The page reads the app's page state: the pick sets it, as the main window's sidebar does.
         .onChange(of: pick, initial: true) { _, pick in
+            if window != nil, case .work = pick { return }
             if model.sidebarItem != pick { model.sidebarItem = pick }
         }
     }
@@ -745,7 +745,7 @@ private struct ProjectWorkPage: View {
 
     var body: some View {
         let lists = model.workLists(for: window)
-        WorkView(model: ProjectWorkModel(base: model, lists: lists))
+        WorkView(model: ProjectWorkModel(base: model, window: window, lists: lists), showsHistory: true)
             .webPlaceLinks()
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if lists.project != project { lists.project = project }

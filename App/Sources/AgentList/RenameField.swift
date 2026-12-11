@@ -75,6 +75,30 @@ struct PinButton: View {
     }
 }
 
+/// A chat toolbar's Archive or Unarchive button (#9230): a project window's and a session's
+/// own window's, the same action and Undo archive as Session ▸ Archive. Archived, the chat
+/// stays open, saying so: the window is closed by the person, not from under them.
+struct ArchiveButton: View {
+    @Environment(AppModel.self) private var model
+    let agent: Agent
+
+    var body: some View {
+        let action = ArchiveToolbarAction(state: agent.state)
+        Button {
+            Task {
+                switch action {
+                case .archive: await model.archive(agent.id, andLeave: true)
+                case .unarchive: await model.unarchive(agent.id)
+                }
+            }
+        } label: {
+            Label(action.title, toolbarIcon: action.icon)
+        }
+        .help(action.help)
+        .paperToolbarButton()
+    }
+}
+
 /// A toolbar's Rename button, with the title's field in a popover under it (#751): the
 /// main window's, a folder's own window's and a session's own window's, each with its
 /// own place, so Session ▸ Rename… opens it in the window in front (#1452).

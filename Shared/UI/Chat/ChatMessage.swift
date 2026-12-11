@@ -3,12 +3,23 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// The chat on the approved design (#8742, epic #8741; the chat spec #8582): the Mac sets
-    /// it in its chat and inspector. The Remote draws the chat as before until its redesign
-    /// (#9120).
-    @Entry var chatSharpened = false
+    /// it in its chat and inspector. The Remote draws it everywhere (#9232, "iPhone and iPad
+    /// (Approved, #9120)"), so every scene and sheet of the Remote has it without a modifier.
+    @Entry var chatSharpened = ChatLook.sharpenedByDefault
     /// The meta line under the person's message that heads a turn: "#3 · 10:58" (#8742). Nil
     /// for a message that heads no turn.
     @Entry var turnHeadMeta: String? = nil
+}
+
+/// Where the chat draws the approved design without being told (#9232).
+enum ChatLook {
+    /// On for the Remote, whose every view is on the approved design. Off on the Mac, which
+    /// sets `chatSharpened` where it draws the chat, so its gallery keeps both looks.
+    #if os(iOS)
+    static let sharpenedByDefault = true
+    #else
+    static let sharpenedByDefault = false
+    #endif
 }
 
 /// Your message's state on the approved design (#8742).

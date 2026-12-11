@@ -5,8 +5,8 @@ import SwiftUI
 // the sheet. Split from Paper.swift, which the Remote's widget compiles for its colours alone.
 
 /// A small control on paper: raised capsule, hairline edge, a wash while pressed.
-/// Replaces `.buttonStyle(.glass)`. On the Mac it draws the sharpened look instead
-/// (`PaperSharpenedButton`, #8720).
+/// Replaces `.buttonStyle(.glass)`. It draws the sharpened look (`PaperSharpenedButton`,
+/// #8720) on the Mac and, since #9232, on the Remote.
 struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     /// The sharpened look's corners: `radius.control`, or `radius.card` for a card button.
@@ -36,14 +36,11 @@ struct PaperButtonStyle<Outline: InsettableShape>: ButtonStyle {
     }
 }
 
-/// Whether the sharpened Paper look (epic #8718) draws: always on the Mac (#8727). The Remote
-/// keeps today's look until the port epic of #8718; then this and today's look go.
+/// Whether the sharpened Paper look (epic #8718) draws: always, on the Mac (#8727) and on the
+/// Remote (#9232, "iPhone and iPad (Approved, #9120)": one Paper, switched on for iOS). Today's
+/// look goes in a later child of the Remote port epic #9231.
 enum PaperSharpened {
-    #if os(macOS)
     static let isOn = true
-    #else
-    static let isOn = false
-    #endif
 }
 
 extension EnvironmentValues {
@@ -117,6 +114,8 @@ struct PaperSharpenedButton<Shape: InsettableShape>: View {
                 if kind == .standard { shape.paperButtonEdge(Paper.edge, lineWidth: 1) }
             }
             .contentShape(shape)
+            // The 44 pt tap where a row asks for it on iOS (#2897), as today's look has (#9232).
+            .paperTapTarget()
             .onHover { hovering = $0 }
             .animation(Paper.Motion.quick, value: isHovered)
             .opacity(isEnabled || isBusy ? 1 : 0.4)
@@ -225,7 +224,8 @@ extension ButtonStyle where Self == PaperButtonStyle<RoundedRectangle> {
 /// card: raised paper, the accent in its text and a 1.5 pt edge, bold (Paper v2, #4977).
 /// Colour never fills it: the old accent fill under the ground's colour read as white on
 /// a light blue in the dark. Replaces `.buttonStyle(.glassProminent)`.
-/// On the Mac it is the `accent` fill with `on-accent` words instead (#8720).
+/// The sharpened look (the Mac, #8720, and the Remote, #9232) is the `accent` fill with
+/// `on-accent` words instead.
 struct PaperProminentButtonStyle<Outline: InsettableShape>: ButtonStyle {
     let outline: Outline
     /// The sharpened look's corners: `radius.control`, or `radius.card` for a card button.

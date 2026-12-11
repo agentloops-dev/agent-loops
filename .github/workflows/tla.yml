@@ -1,8 +1,6 @@
-# The TLA+ models in tla/ (#8912): tla/check.sh runs TLC on every config, and fails when a
-# config that must pass finds an error, or a bug's config stops finding its bug. Runs only
-# when the models, this workflow or the Go code they model change; not for docs, *.md or
-# dependency bumps. It is not a required status, so a paths filter cannot leave a pull
-# request waiting on it.
+# Run the TLA+ models in tla/ and specs/*/model/. TLC must pass the fixed
+# configs and find the expected violations in the bug configs. The spec
+# checks also replay traces from Go tests. This is a path-filtered check.
 name: tla
 
 on:
@@ -11,17 +9,67 @@ on:
     paths:
       - "tla/**"
       - "!tla/**/*.md"
+      - "specs/*/model/**"
+      - "!specs/*/model/**/*.md"
       - ".github/workflows/tla.yml"
       - "Go/internal/agentsd/keepawake.go"
       - "Go/internal/agentsd/runningtool.go"
+      # Lease handoff, lease queue and event waits
+      - "Go/internal/agentsd/lease*.go"
+      - "Go/internal/agentsd/event*.go"
+      - "Go/internal/agentsd/daemon.go"
+      - "Go/internal/agentsd/recovery.go"
+      - "Go/internal/agentsd/turns.go"
+      # Session move and store handover
+      - "Go/internal/agentsd/movesession.go"
+      - "Go/internal/agentsd/movingthere.go"
+      - "Go/internal/agentsd/sessionmovetrace_test.go"
+      - "Go/internal/controlplane/controlmove*.go"
+      - "Go/internal/controlplane/handing.go"
+      - "Go/internal/controlplane/handover.go"
+      - "Go/internal/controlplane/providers/sessionon.go"
+      - "Go/internal/controlplane/service.go"
+      # Autopilot and session status
+      - "Go/internal/agentsd/autopilot*.go"
+      - "Go/internal/agentsd/helperstart.go"
+      - "Go/internal/agentsd/blocks.go"
+      - "Go/internal/agentsd/continuewhenback.go"
+      - "Go/internal/agentsd/elicitations.go"
+      - "Go/internal/agentsd/group.go"
+      - "Go/internal/agentsd/sessionstatustrace_test.go"
   pull_request:
     branches: [ "main" ]
     paths:
       - "tla/**"
       - "!tla/**/*.md"
+      - "specs/*/model/**"
+      - "!specs/*/model/**/*.md"
       - ".github/workflows/tla.yml"
       - "Go/internal/agentsd/keepawake.go"
       - "Go/internal/agentsd/runningtool.go"
+      # Lease handoff, lease queue and event waits
+      - "Go/internal/agentsd/lease*.go"
+      - "Go/internal/agentsd/event*.go"
+      - "Go/internal/agentsd/daemon.go"
+      - "Go/internal/agentsd/recovery.go"
+      - "Go/internal/agentsd/turns.go"
+      # Session move and store handover
+      - "Go/internal/agentsd/movesession.go"
+      - "Go/internal/agentsd/movingthere.go"
+      - "Go/internal/agentsd/sessionmovetrace_test.go"
+      - "Go/internal/controlplane/controlmove*.go"
+      - "Go/internal/controlplane/handing.go"
+      - "Go/internal/controlplane/handover.go"
+      - "Go/internal/controlplane/providers/sessionon.go"
+      - "Go/internal/controlplane/service.go"
+      # Autopilot and session status
+      - "Go/internal/agentsd/autopilot*.go"
+      - "Go/internal/agentsd/helperstart.go"
+      - "Go/internal/agentsd/blocks.go"
+      - "Go/internal/agentsd/continuewhenback.go"
+      - "Go/internal/agentsd/elicitations.go"
+      - "Go/internal/agentsd/group.go"
+      - "Go/internal/agentsd/sessionstatustrace_test.go"
 
 permissions:
   contents: read
@@ -32,6 +80,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: Go/go.mod
+          cache-dependency-path: Go/go.sum
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

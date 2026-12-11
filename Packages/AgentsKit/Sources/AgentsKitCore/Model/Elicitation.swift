@@ -375,12 +375,16 @@ public struct ElicitationSchema: Codable, Hashable, Sendable {
             return true
         }
 
+        /// What the card's foot says while a required question has no answer (#9206). The
+        /// question is on the page above, so the foot does not say it again.
+        public static let answerNeeded = "Answer needed"
+
         /// Why this value will not do, or nil if it will.
         public func problem(with value: JSONValue?) -> String? {
             let missing = value == nil || value?.isNull == true
                 || (value?.stringValue?.isEmpty ?? false)
                 || (value?.arrayValue?.isEmpty ?? false)
-            if missing { return isRequired ? "\(title ?? name) is needed" : nil }
+            if missing { return isRequired ? Self.answerNeeded : nil }
             guard let value else { return nil }
             switch kind {
             case .string(let format, let minLength, let maxLength, let choices):

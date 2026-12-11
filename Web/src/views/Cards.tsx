@@ -284,9 +284,12 @@ function pagesOf(schema: ElicitationSchema): ElicitationSchemaProperty[][] {
   return pages;
 }
 
+/** The foot's words while a required question has no answer (#9206): the question is on the page above. */
+const answerNeeded = "Answer needed";
+
 function problem(property: ElicitationSchemaProperty, value: JSONValue | undefined): string | null {
   const missing = value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
-  if (missing) return property.isRequired ? `${property.title ?? property.name} is needed` : null;
+  if (missing) return property.isRequired ? answerNeeded : null;
   const kind = property.kind;
   if ("string" in kind) {
     if (typeof value !== "string") return `${property.name} must be text`;
@@ -348,7 +351,7 @@ function ElicitationCard({ request, asker, hold, answer, openBrowser }: {
   /** Dismiss (#5295; was No, because…, #4039): the card goes with no answer (the wire's cancel),
    * and the prompt takes the keyboard for the person's reply. */
   const dismiss = (attrs: Record<string, string> = {}) => (
-    <button class={`link ${dismissed.class ?? ""}`.trim()} aria-disabled={dismissed.disabled} {...attrs} onClick={() => {
+    <button class={`link ${dismissed.class ?? ""}`.trim()} aria-disabled={dismissed.disabled} title={dismissHelp} {...attrs} onClick={() => {
       if (inert) return;
       go("dismiss", "cancel");
       document.querySelector<HTMLTextAreaElement>(".prompt-field textarea")?.focus();
@@ -410,7 +413,7 @@ function ElicitationCard({ request, asker, hold, answer, openBrowser }: {
             <span class="ask-decline">
               <button class={`link ${decline.class ?? ""}`.trim()} aria-disabled={decline.disabled}
                 {...numbered(single.choices.length + (single.property.isRequired ? 0 : 1))}
-                onClick={() => go("decline", "decline")}>No thanks{decline.telling}</button>
+                title={noThanksHelp} onClick={() => go("decline", "decline")}>No thanks{decline.telling}</button>
               {" · "}{dismiss(numbered(single.choices.length + (single.property.isRequired ? 1 : 2)))}
             </span>
             <span class="spacer" />
@@ -439,7 +442,7 @@ function ElicitationCard({ request, asker, hold, answer, openBrowser }: {
           </div>
           <div class="form-row ask-foot">
             <span class="ask-decline">
-              <button class={`link ${decline.class ?? ""}`.trim()} aria-disabled={decline.disabled} onClick={() => go("decline", "decline")}>No thanks{decline.telling}</button>
+              <button class={`link ${decline.class ?? ""}`.trim()} aria-disabled={decline.disabled} title={noThanksHelp} onClick={() => go("decline", "decline")}>No thanks{decline.telling}</button>
               {" · "}{dismiss()}
             </span>
             <span class="spacer" />
@@ -488,6 +491,9 @@ function secretMoreWords(secret: ElicitationSecret): string {
 
 /** Dismiss (#5295), as the window's and the Remote's AskDecline.dismiss. */
 const dismissWord = "Dismiss";
+/** What No thanks and Dismiss each do, as the window's AskDecline help (#9206). */
+const noThanksHelp = "Tell the agent no. It gets your answer and goes on without one.";
+const dismissHelp = "Close this card with no answer. Reply to the agent in the prompt.";
 
 /**
  * An agent's hand_to_person (#3529): the step, why, Open the page, Done, and Can't do it with a
@@ -600,7 +606,7 @@ function SecretField({ secret, reason, recipient, inert, save, decline, dismiss,
       </details>
       <div class="form-row ask-foot">
         <span class="ask-decline">
-          <button class={`link ${decline.class ?? ""}`.trim()} aria-disabled={decline.disabled} onClick={() => send(null, false, null, "")}>No thanks{decline.telling}</button>
+          <button class={`link ${decline.class ?? ""}`.trim()} aria-disabled={decline.disabled} title={noThanksHelp} onClick={() => send(null, false, null, "")}>No thanks{decline.telling}</button>
           {" · "}{dismiss}
         </span>
         <span class="spacer" />

@@ -30,7 +30,9 @@ struct RecordLine<More: View>: View {
     var isFocused = false
     /// A spinner of 12 after the words, while what the line says still runs (#8743).
     var busy = false
-    let more: More
+    /// What opens under the words, built only while open (#9201): a folded edit was diffed,
+    /// and a folded output laid out, each time the line was built.
+    private let more: () -> More
     @State private var isExpanded = false
     @State private var isHovering = false
     /// The approved design (#8743): a fold opens with no animation (#5189, #8582).
@@ -39,7 +41,7 @@ struct RecordLine<More: View>: View {
     init(lead: String? = nil, head: String? = nil, detail: String? = nil, tone: Tone = .plain,
          oneLine: Bool = false, action: StripButton? = nil, onClick: (() -> Void)? = nil, clickHelp: String? = nil,
          openHelp: (show: String, hide: String) = ("Show more", "Show less"), isFocused: Bool = false,
-         busy: Bool = false, @ViewBuilder more: () -> More) {
+         busy: Bool = false, @ViewBuilder more: @escaping () -> More) {
         self.lead = lead
         self.head = head
         self.detail = detail
@@ -51,7 +53,7 @@ struct RecordLine<More: View>: View {
         self.openHelp = openHelp
         self.isFocused = isFocused
         self.busy = busy
-        self.more = more()
+        self.more = more
     }
 
     private var opens: Bool { More.self != EmptyView.self }
@@ -71,7 +73,7 @@ struct RecordLine<More: View>: View {
                 }
             }
             if isExpanded, opens {
-                more
+                more()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
