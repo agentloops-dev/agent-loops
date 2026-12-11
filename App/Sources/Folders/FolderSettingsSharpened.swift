@@ -35,6 +35,8 @@ struct FolderSettingsSharpened: View {
     @State private var archiving = false
     /// Why the last write in a pane failed (#9170), shown above the foot.
     @State private var writes = SettingsWriteNote()
+    /// Not Committed's reading, kept while the sheet is open (finding 22 of #8750).
+    @State private var notCommitted: FolderNotCommittedRead?
 
     private var chosen: FolderSettingsPane { ask?.pane ?? .general }
 
@@ -51,7 +53,7 @@ struct FolderSettingsSharpened: View {
                             switch chosen {
                             case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving)
                             case .diskSpace: FolderDiskSpacePane(summary: summary)
-                            case .notCommitted: FolderNotCommittedPane(summary: summary)
+                            case .notCommitted: FolderNotCommittedPane(summary: summary, kept: $notCommitted)
                             }
                         } else {
                             Text("This folder is not here any more.").foregroundStyle(Paper.secondary)
@@ -295,7 +297,8 @@ struct FolderMoveSheet: View {
                     .appText(.supporting)
                     .foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ProjectPicker(control: model.controlRequests, summary: summary, busy: $moving) { id in
+                ProjectPicker(control: model.controlRequests, summary: summary, busy: $moving,
+                              names: model.projectNames) { id in
                     let why = await model.setProject(id, for: summary.key)
                     if why == nil { close(true) }
                     return why

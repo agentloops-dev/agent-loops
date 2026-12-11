@@ -117,13 +117,14 @@ struct ProjectSettingsSheet: View {
     /// The folder the settings are kept in: the window's own, else the main window's selected
     /// one (#9142), so a project's window never shows or changes another project's settings.
     private var key: FolderKey? { ProjectSettingsFolder.key(window: windowFolder, selected: model.selectedFolderKey) }
-    private var summary: DaemonAPI.FolderSummary? { model.work.folder(key) }
+    /// Kept on the model by key (finding 23 of #8750): another folder's change does not draw
+    /// the sheet again, as a search of every folder did.
+    private var summary: DaemonAPI.FolderSummary? { model.observedFolder(key) }
     private var folder: URL? { key?.folder }
     private var isOnMac: Bool { key?.host == .mac }
 
-    /// What the folder's `.agents` holds, for the Agent Configuration lines' counts and
-    /// pages (#754). Read when the sheet opens, when a page is chosen, and when the app
-    /// comes back to the front.
+    /// What the folder's `.agents` holds, for the Agent Configuration pages (#754). Read once
+    /// as a page opens (by the page, #9179) and when the app comes back to the front.
     @State private var snapshot: DaemonAPI.SharedSnapshot?
     /// A Skills, Personas or Workflows file has edits not saved: the rail and Done ask first (#2745).
     @State private var unsaved = false
@@ -173,7 +174,6 @@ struct ProjectSettingsSheet: View {
         .task(id: folder) {
             guard let folder else { return }
             await model.refreshPlugins(in: folder)
-            await refreshSnapshot()
             // Only over the main window: its prompt is the one that reads the draft.
             if windowFolder == nil, isOnMac, model.draftCwd != folder {
                 model.draftCwd = folder
@@ -181,10 +181,8 @@ struct ProjectSettingsSheet: View {
             }
         }
         .task(id: summary?.project) { await loadProject() }
-        .onChange(of: chosen) { _, now in
-            writes.clear()
-            if now.page != nil { Task { await refreshSnapshot() } }
-        }
+        // A page's snapshot is read by Agent Configuration as the page opens (#9179).
+        .onChange(of: chosen) { writes.clear() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshSnapshot() }
         }
@@ -242,16 +240,17 @@ struct ProjectSettingsSheet: View {
 
     /// The project the folder is in, from `projects/list`; nil with no control plane, or one
     /// that could not be read, when General shows the folder's own name.
-    private func loadProject() async {
+    /// `force` (a folder left the project) reads even while the cache is fresh.
+    private func loadProject(force: Bool = false) async {
         guard let control = model.controlRequests, let id = summary?.project else {
             project = nil
             projectsRead = false
             return
         }
-        let listed = try? await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.ProjectList.self).projects
-        projectsRead = listed != nil
-        project = listed?.first { $0.id == id }
+        // Through the window's one cache (#9179), not a `projects/list` of its own.
+        await model.projectNames.load([id], from: control, force: force)
+        projectsRead = model.projectNames.ids != nil
+        project = model.projectNames.project(id)
         let people = try? await control.call(DaemonAPI.Method.peopleList, DaemonAPI.Empty(),
                                              returning: DaemonAPI.PeopleList.self).people
         owner = project.flatMap { project in people?.first { $0.id == project.owner }?.name }
@@ -300,7 +299,7 @@ struct ProjectSettingsSheet: View {
                     default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
                                                 nameNote: FolderSettingsWords.nameNote(
                                                     named: project != nil, reachable: projectsRead),
-                                                reload: { await loadProject() })
+                                                reload: { await loadProject(force: true) })
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -417,10 +416,11 @@ private struct ProjectGeneralPane: View {
     }
 
     /// The window's own folders of the project first, then what the control plane says of
-    /// the others. Without a control plane, the folders here that name the project.
-    private var lines: [FolderLine] {
-        let mine = summary.project.map { id in model.liveFolders.filter { $0.project == id } }
-            ?? [summary]
+    /// the others. Without a control plane, the folders here that name the project. Made once
+    /// for each draw (finding 23 of #8750): the project's group is kept on the model by key, so
+    /// another project's folder change does not draw it again.
+    private func makeLines() -> [FolderLine] {
+        let mine = model.projectGroup(ProjectWindowKey(summary))?.folders ?? [summary]
         var lines = mine.map { FolderLine(machine: $0.host, path: $0.folder.folder, local: $0) }
         for folder in project?.folders ?? [] {
             let path = folder.folder.standardizedFileURL
@@ -435,7 +435,7 @@ private struct ProjectGeneralPane: View {
 
     /// The machines Add on Another Machine… offers: this Mac and the servers that answer,
     /// without those that have a folder of the project already.
-    private var otherMachines: [MachineRef] {
+    private func otherMachines(_ lines: [FolderLine]) -> [MachineRef] {
         let have = Set(lines.map(\.machine))
         return ([MachineRef.mac] + model.hosts.servers)
             .filter { !have.contains($0) && !model.hostUnreachable($0) && !($0 != .mac && model.isOnThisMac($0)) }
@@ -461,7 +461,7 @@ private struct ProjectGeneralPane: View {
                 if let owner {
                     settingsRow("Owner") { Text(owner).textSelection(.enabled) }
                 }
-                settingsRow("Folders") { folders }
+                settingsRow("Folders") { folders(makeLines()) }
                 // What a merged pull request says it cost (#2352); an older host has no such setting.
                 if model.host(summary.host, has: Capability.lineageComment1) {
                     settingsRow("Cost on pull requests") {
@@ -501,7 +501,7 @@ private struct ProjectGeneralPane: View {
     }
 
     /// Folder Settings…, and Remove from Project when the project has more than one folder.
-    @ViewBuilder private func folderButtons(_ line: FolderLine) -> some View {
+    @ViewBuilder private func folderButtons(_ line: FolderLine, of count: Int) -> some View {
         if let local = line.local {
             Button(ProjectSettingsWords.folderMenuItem) {
                 requests.folderSettings = FolderSettingsAsk(folder: local.key)
@@ -511,7 +511,7 @@ private struct ProjectGeneralPane: View {
             .appText(.fine)
             .fixedSize()
             // A project of one folder has nothing to remove it from.
-            if lines.count > 1 {
+            if count > 1 {
                 Button(ProjectSettingsWords.removeFromProject) { removing = local }
                     .buttonStyle(.paper)
                     .appText(.fine)
@@ -522,8 +522,9 @@ private struct ProjectGeneralPane: View {
         }
     }
 
-    private var folders: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func folders(_ lines: [FolderLine]) -> some View {
+        let others = otherMachines(lines)
+        return VStack(alignment: .leading, spacing: 8) {
             ForEach(lines) { line in
                 // The buttons go under the folder when the pane has no room for them
                 // beside it, so the row never clips the sheet at its least width (#8920).
@@ -531,11 +532,11 @@ private struct ProjectGeneralPane: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         folderPlace(line)
                         Spacer(minLength: 8)
-                        folderButtons(line)
+                        folderButtons(line, of: lines.count)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) { folderPlace(line) }
-                        HStack(spacing: 10) { folderButtons(line) }
+                        HStack(spacing: 10) { folderButtons(line, of: lines.count) }
                     }
                 }
             }
@@ -543,15 +544,15 @@ private struct ProjectGeneralPane: View {
                 SheetNote(text: removeProblem, reservesSpace: false)
             }
             // The one machine picker (#5621).
-            let others = Set(otherMachines)
+            let offered = Set(others)
             MachinePicker(label: ProjectSettingsWords.addOnAnotherMachine, value: nil,
-                          placeholder: ProjectSettingsWords.addOnAnotherMachine, keep: { others.contains($0.id) }) { machine in
+                          placeholder: ProjectSettingsWords.addOnAnotherMachine, keep: { offered.contains($0.id) }) { machine in
                 if let machine { addFolder(on: machine) }
             }
             // No `.fixedSize()`: it truncates when the pane is narrow, so it never clips
             // the sheet at its least width (#8920).
-            .disabled(otherMachines.isEmpty)
-            .help(otherMachines.isEmpty ? ProjectSettingsWords.noOtherMachine
+            .disabled(others.isEmpty)
+            .help(others.isEmpty ? ProjectSettingsWords.noOtherMachine
                   : "Choose a folder of this project on another machine")
             if model.controlRequests == nil {
                 settingsNote(ProjectSettingsWords.noControlPlane)

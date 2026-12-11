@@ -71,8 +71,8 @@ func (s repoSet) has(repo string) bool {
 	return s == nil || s[lineage.FullRepoText(repo)]
 }
 
-// projectRepos is the forge repos of project's folders on this host (#8773): Velocity, Cycle
-// time and the Multiplier in a project's window count only these. "" is nil, every repo. It
+// projectRepos is the forge repos of project's folders on this host (#8773, #9326): Velocity,
+// Cycle time, the Multiplier and Work ▸ Deploys (#8766) in a project's window keep only these. "" is nil, every repo. It
 // reads each folder's origin, so it is called with no lock held.
 func (d *Daemon) projectRepos(project string) repoSet {
 	if project == "" {
@@ -81,8 +81,13 @@ func (d *Daemon) projectRepos(project string) repoSet {
 	out := repoSet{}
 	for f := range d.projectFolders(project) {
 		if r := d.folderRepo(f); r.forge != "" && r.path != "" {
-			out[lineage.FullRepoText(lineage.RepoNode(wire.Ref{Provider: r.forge, Topic: r.path}).Ref)] = true
+			out[r.text()] = true
 		}
 	}
 	return out
+}
+
+// text is r in the full form a repoSet keeps.
+func (r forgeRepo) text() string {
+	return lineage.FullRepoText(lineage.RepoNode(wire.Ref{Provider: r.forge, Topic: r.path}).Ref)
 }
