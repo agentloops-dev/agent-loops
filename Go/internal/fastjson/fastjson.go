@@ -22,7 +22,6 @@ const Large = 64 << 10
 var options = jsontext.AllowDuplicateNames(true)
 
 // Valid says b is one JSON value, as json.Valid does.
-// The options permit the same input as encoding/json.
 func Valid(b []byte) bool {
 	return jsontext.Value(b).IsValid(options, jsontext.AllowInvalidUTF8(true))
 }

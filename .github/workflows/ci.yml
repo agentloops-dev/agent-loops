@@ -1044,26 +1044,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO_ID: ${{ github.repository_id }}
-          CACHE_PROOF: ${{ github.event.pull_request.number == 9519 }}
-          PR_BRANCH: ${{ github.head_ref }}
         run: |
           name="go-race-macos-$RUNNER_ARCH"
-          branch=main
-          if [[ "$CACHE_PROOF" == true ]]; then branch="$PR_BRANCH"; fi
-          # Only use artifacts from this repository's main branch. A fork can use the
-          # same artifact name and branch name, but it has a different repository ID.
+          # A pull request can publish an artifact with this name. Require a push
+          # to this repository's main branch in this workflow before using it.
           if ! snapshot=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
             -f name="$name" -F per_page=100 \
-            --jq ".artifacts[] | select(.expired == false and .workflow_run.head_repository_id == $REPO_ID) | [.workflow_run.head_branch, .workflow_run.id, .created_at] | @tsv" \
-            | awk -F '\t' -v branch="$branch" '$1 == branch && !found++ {print $2, $3}'); then
+            --jq ".artifacts | map(select(.expired == false and .workflow_run.head_repository_id == $REPO_ID and .workflow_run.head_branch == \"main\")) | max_by(.created_at) | select(. != null) | [.workflow_run.id, .created_at] | @tsv"); then
             echo "::warning::Could not list Go cache snapshots."
             exit 0
           fi
           if [[ -z "$snapshot" ]]; then
-            echo "No Go build cache snapshot for $branch."
+            echo "No Go build cache snapshot from main."
             exit 0
           fi
           read -r run created <<< "$snapshot"
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" \
+            --jq '[.event, .path] | join(" ")') != "push .github/workflows/ci.yml" ]]; then
+            echo "::warning::Go cache snapshot run $run is not a push in this workflow."
+            exit 0
+          fi
           scratch=$(mktemp -d "$RUNNER_TEMP/go-race-cache.XXXXXX")
           trap 'rm -rf "$scratch"' EXIT
           if gh run download "$run" --name "$name" --dir "$scratch" --repo "$GITHUB_REPOSITORY" \
@@ -1076,7 +1076,7 @@ jobs:
             echo "::warning::Could not restore the Go build cache from run $run."
           fi
       - name: Go build cache size
-        if: env.GO != 'skip' && (env.MAIN_CACHE == 'true' || github.event.pull_request.number == 9519)
+        if: env.GO != 'skip' && env.MAIN_CACHE == 'true'
         run: bash scripts/ci-cache-grew.sh mark go ~/Library/Caches/go-build ~/go/pkg/mod
       - name: Time left for Go
         id: go-budget
@@ -1093,17 +1093,6 @@ jobs:
         if: env.GO != 'skip'
         run: python3 scripts/ci-mtimes.py
       # The Go tasks on a Mac, one task at a time (#5632).
-      - name: Trace the Go cache for one package
-        if: env.GO != 'skip'
-        run: |
-          export TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)
-          export GODEBUG="gocachetest=1,gocachehash=1,agentsgotestinputs=$(python3 Go/scripts/go-test-inputs.py)"
-          echo "GOCACHE=$(Go/scripts/go.sh env GOCACHE) TMPDIR=$TMPDIR"
-          mkdir -p "$GO_TEST_LOG_DIR"
-          Go/scripts/go.sh test -race ./internal/flaky > "$GO_TEST_LOG_DIR/cache-hash.txt" 2>&1
-          Go/scripts/go.sh list -race -test -f '{{.ImportPath}} {{join .Deps " "}}' ./... \
-            | awk '$1 ~ /[.]test$/ {for (i=2; i<=NF; i++) if ($i ~ /\/Go\/internal\/fastjson$/) {print $1; break}}' \
-            > "$GO_TEST_LOG_DIR/fastjson-dependents.txt"
       - name: Nx affected, Go on a Mac
         id: go-nx
         if: env.GO != 'skip'
@@ -1111,8 +1100,6 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          GODEBUG: gocachetest=1
-          NX_SKIP_NX_CACHE: "true"
         run: |
           export TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)
           # No lint: go:lint and repo-lint:lint are the Linux job's, which reads Go as Linux.
@@ -1150,7 +1137,7 @@ jobs:
         run: bash scripts/prune-ci-caches.sh "nx-gomac-" "nx-gomac-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
       - name: Did the Go build cache grow
         id: go-grew
-        if: steps.go-nx.outcome == 'success' && (env.MAIN_CACHE == 'true' || github.event.pull_request.number == 9519) && steps.go-cache.outputs.recent != 'true'
+        if: steps.go-nx.outcome == 'success' && env.MAIN_CACHE == 'true' && steps.go-cache.outputs.recent != 'true'
         run: bash scripts/ci-cache-grew.sh check go ~/Library/Caches/go-build ~/go/pkg/mod
       # Keep the existing trim and size cap. Save at most every four hours, after a
       # successful Go run that added entries. The artifact expires after two days.

@@ -26,7 +26,6 @@
 # also prints summary.txt and uploads the logs in a step of its own.
 #
 # Through Go/scripts/go.sh, so a Mac gets its clean environment and caches. Lease "build" first.
-# The Mac CI cache trace goes into the shard logs.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
