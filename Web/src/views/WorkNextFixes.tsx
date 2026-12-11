@@ -8,16 +8,13 @@ import { useEffect, useRef } from "preact/hooks";
 import type { AutopilotRoom, AutopilotStatus, ForgeProgress, URLString, AutopilotBudget } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { sessionHost } from "../model/lineage";
-import { folderKey } from "../model/groups";
 import {
   epicNode, fixHelp, fixTitle, noPlaces, placesHead, placesTitle, raiseLine, raiseNow, raiseResumes, raiseSpent, raiseSuggested,
   raiseTitle, raiseVerdict, raiseWords, autopilotRowOf, type ActivityLog, type Fix,
 } from "../model/workNext";
-import type { ProjectPane } from "../model/projectSettings";
-import { go, routeHash } from "../route";
+import { go, route, routeHash } from "../route";
 import { policyItem } from "../model/policyLayers";
 import { Modal } from "./Modal";
-import { ProjectSettingsModal } from "./ProjectSettings";
 
 /** Autopilot's answer for a project's folder, as Next and Autopilot activity hold it. */
 export type Held = { status: AutopilotStatus; host: string; folder: string } & ActivityLog;
@@ -134,14 +131,13 @@ export async function raiseEstimate(store: Store, held: Held, ask: RaiseAsk, dol
 }
 
 /** A fix that only opens a place: a session, a page of Work, a run on the forge, Project Settings or a machine's page.
- * Project Settings is asked of the page through settings. The ones that write are the page's. */
-export function openFix(store: Store, f: Fix, held: Held | null, settings: (pane: ProjectPane) => void) {
+ * The fixes that write are the page's. */
+export function openFix(store: Store, f: Fix, held: Held | null) {
   switch (f.kind) {
     case "goTo": go({ nav: "work", section: "issue", item: f.ref }); return;
-    case "showPullRequests": go({ nav: "work", section: "pr" }); return;
     // The session limit is the policy's (#8907): the folder's layer in Agents ▸ Policy.
     case "limits": if (held) go({ nav: "settings", section: "settings", item: policyItem(held.folder) }); return;
-    case "turnOn": settings("autopilot"); return;
+    case "turnOn": go({ nav: "work", section: "next", query: route.peek().query }); return;
     case "machineUse": if (held) go({ nav: "machines", section: `machine-${held.host}` }); return;
     case "openFixMain": case "lastLead": case "openLead": {
       const chat = chatOf(store, f.session);
@@ -151,15 +147,4 @@ export function openFix(store: Store, f: Fix, held: Held | null, settings: (pane
     case "openRun": window.open(f.url, "_blank", "noopener"); return;
     default: return;
   }
-}
-
-/** Project Settings of the folder Autopilot's status came from, at a pane: Limits… and Turn Autopilot on…. */
-export function SettingsAt({ store, held, pane, close }: { store: Store; held: Held; pane: ProjectPane; close: () => void }) {
-  const path = (f: string) => folderKey(f.replace(/^file:\/\//, ""));
-  const summary = (store.folders.value[held.host] ?? []).find((s) => path(s.folder.folder) === path(held.folder));
-  if (!summary) return null;
-  return (
-    <ProjectSettingsModal store={store} host={held.host} folder={summary.folder.folder} summary={summary} down={false} close={close}
-      startPane={pane} openFolder={close} />
-  );
 }

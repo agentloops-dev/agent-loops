@@ -16,7 +16,7 @@ import (
 // Autopilot's loop for leads (#5899, epic #5897). While a folder's mode is on or high, the daemon
 // reads forge/next with level epic and starts a lead for the top epic with no lead, as Start lead
 // does (suggestionOf's form: the lead prompt, the labels #<n> and lead, no worktree), within the
-// folder's helper limits, its open-PR limit and the machine's capacity. At most one lead starts a
+// folder's helper limits and the machine's capacity. At most one lead starts a
 // run. Each epic that waits says why in autopilot/status (autopilotNote).
 
 var (
@@ -33,7 +33,6 @@ var autopilotWakes = map[string]bool{
 // These are the Reason of a row that waits, in the words of AutopilotRow.reason.
 const (
 	autopilotLimitRunning = "limit running"
-	autopilotLimitPRs     = "limit open-prs"
 	autopilotOnHold       = "on hold"
 	autopilotModeHigh     = "mode high"
 	autopilotLeadStopping = "lead keeps stopping"
@@ -143,10 +142,6 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 	if !d.canPlaceAutopilotLead(folder, cut) {
 		room.capacity = d.capacityLevel()
 	}
-	// The open-PR count is read only when an epic could start.
-	if !red && autopilotCanStart(epics, mode) {
-		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
-	}
 	plan := autopilotLeadPlan(epics, mode, room)
 	started := false
 	failed := ""
@@ -180,7 +175,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
 		}
 	}
-	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed, room))
+	d.autopilotSetQuiet(folder, false, autopilotLeadQuiet(plan, started, failed))
 }
 
 // The outcomes of autopilotStartRow.
@@ -349,24 +344,6 @@ func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) 
 	return r
 }
 
-// autopilotOpenPRs is the folder's open pull requests and its limit: the folder's most sessions
-// not archived (helpers.mostNotArchived), which the open PRs of its lanes follow. -1 for a count
-// that could not be read, which holds nothing back: the helper limits still hold.
-func (d *Daemon) autopilotOpenPRs(ctx context.Context, folder string) (open, limit int) {
-	limit64 := d.helperTotalIn(folder)
-	limit = int(limit64)
-	list, err := d.forgeList(ctx, true, wire.ForgeListRequest{Folder: &folder, State: new("open"), Limit: new(int64(forgeListMost))})
-	if err != nil {
-		return -1, limit
-	}
-	for _, i := range list.Items {
-		if i.Draft == nil || !*i.Draft {
-			open++
-		}
-	}
-	return open, limit
-}
-
 // autopilotEpic is an open epic of forge/next with what the plan needs of it.
 type autopilotEpic struct {
 	row  wire.ForgeNextRow
@@ -383,22 +360,17 @@ type autopilotEpic struct {
 // autopilotRoom is what the folder and the machine allow.
 type autopilotRoom struct {
 	limit    bool // the helper limits have no place for a lane
-	openPRs  int
-	prLimit  int
 	capacity wire.CapacityLevel
 	mainRed  bool // main has been red for too long (#5902)
 }
 
-// wait is why the room has no place for a start: main's pause, the helper limits, the open-PR
-// limit or the machine's capacity; "" when it has one.
+// wait is why the room has no place for a start: main's pause, the helper limits or the machine's capacity; "" when it has one.
 func (r autopilotRoom) wait() string {
 	switch {
 	case r.mainRed:
 		return autopilotMainRedWait
 	case r.limit:
 		return autopilotLimitRunning
-	case r.prLimit > 0 && r.openPRs >= r.prLimit:
-		return autopilotLimitPRs
 	case r.capacity == wire.CapacityLevelNear:
 		return "capacity near"
 	case r.capacity == wire.CapacityLevelFull:
@@ -423,16 +395,6 @@ type autopilotOutcome struct {
 
 func isHigh(i wire.ForgeItem) bool {
 	return strings.EqualFold(strings.TrimSpace(deref(i.Priority)), "high")
-}
-
-// autopilotCanStart is whether some epic could start before the limits are looked at.
-func autopilotCanStart(epics []autopilotEpic, mode wire.AutopilotMode) bool {
-	for _, e := range epics {
-		if !e.led && e.over == "" && !e.row.OnHold && (mode != wire.AutopilotModeHigh || isHigh(e.row.Item)) {
-			return true
-		}
-	}
-	return false
 }
 
 // autopilotLeadPlan is one run's outcome for each epic with no lead, in
