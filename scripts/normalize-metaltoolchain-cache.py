@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import sqlite3
@@ -20,7 +19,6 @@ OLD_ROOT = re.compile(
 )
 XCODE_APP = re.compile(rb"/Applications/(Xcode[^/]*)\.app")
 MACOSX_SDK = re.compile(rb"/SDKs/(MacOSX[^/]*)\.sdk")
-SOURCE_EPOCH = 946684800  # 2000-01-01 UTC; exact-content cache key guards freshness.
 
 
 def current_metal_root() -> bytes:
@@ -35,18 +33,6 @@ def current_xcode_app() -> set[bytes]:
 def current_macosx_sdk() -> set[bytes]:
     sdk = Path(subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip())
     return {path.name.removesuffix(".sdk").encode() for path in sdk.parents[0].glob("MacOSX*.sdk")}
-
-
-def normalize_source_timestamps(package: Path) -> None:
-    paths = [package / "Package.swift", package / "Package.resolved"]
-    for name in ("Sources", "Tests", "Plugins"):
-        paths.extend((package / name).rglob("*"))
-    for path in paths:
-        if path.is_file():
-            try:
-                os.utime(path, (SOURCE_EPOCH, SOURCE_EPOCH))
-            except OSError:
-                pass
 
 
 def drop_cached_outputs(reason: str) -> None:
@@ -135,7 +121,6 @@ def main() -> None:
             rewritten = rewritten.replace(old, new)
         if rewritten != data:
             path.write_bytes(rewritten)
-    normalize_source_timestamps(BUILD.parent)
     print("Prepared the restored AgentsKit build graph for this runner")
 
 

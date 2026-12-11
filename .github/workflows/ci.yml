@@ -767,12 +767,14 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: Packages/AgentsKit/.build
-          key: macos-xcode-27-agentskit-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.agentskit }}
-          restore-keys: macos-xcode-27-agentskit-${{ steps.toolchain.outputs.fingerprint }}-
-      # The stale graph of #684 in SwiftPM's build: when the recorded AgentsKit sources differ,
-      # only the package's own targets go, and swift-nio, swift-nio-ssl and SwiftTerm stay warm.
-      - name: Drop a stale AgentsKit from the AgentsKit build cache
-        if: ${{ env.SWIFT != 'skip' && (steps.agentskit-cache.outputs.cache-matched-key != '' && steps.agentskit-cache.outputs.cache-hit != 'true') }}
+          key: macos-xcode-27-agentskit-content-times-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.agentskit }}
+          restore-keys: |
+            macos-xcode-27-agentskit-content-times-${{ steps.toolchain.outputs.fingerprint }}-
+            macos-xcode-27-agentskit-${{ steps.toolchain.outputs.fingerprint }}-
+      # Older graphs lack content times. Keep the #684 guard for their own targets while
+      # reusing their dependencies. Graphs with content times can rebuild only what changed.
+      - name: Drop stale AgentsKit targets from a legacy cache
+        if: ${{ startsWith(steps.agentskit-cache.outputs.cache-matched-key, format('macos-xcode-27-agentskit-{0}-', steps.toolchain.outputs.fingerprint)) }}
         run: bash scripts/drop-stale-agentskit.sh Packages/AgentsKit/.build "${{ steps.keys.outputs.agentskit-sources }}"
       - name: Tools
         if: env.SWIFT != 'skip'
@@ -786,6 +788,10 @@ jobs:
       - name: Normalize AgentsKit build cache
         if: env.SWIFT != 'skip'
         run: python3 scripts/normalize-metaltoolchain-cache.py Packages/AgentsKit/.build
+      # A changed input needs a distinct time even when it has the same size (#9503).
+      - name: Set AgentsKit source times from content
+        if: env.SWIFT != 'skip'
+        run: python3 scripts/ci-mtimes.py Packages/AgentsKit
       # How long the runner's login shell takes to say its PATH. The app reads it once per
       # process, synchronously, the first time anything looks a runtime up.
       - name: Time the login shell
@@ -855,8 +861,9 @@ jobs:
       # One target at a time: they share each package's .build, and at most three tests at a
       # time, one per core (#1320; each target's command). Nx's log says which target failed and
       # how long each took, and a failing one does not stop the rest (--nx-bail is off). A run
-      # that fails on a restored .build gets one more go from clean; the targets that passed are
-      # in the Nx cache, so only the failed ones run again. A run whose failed targets all built
+      # that fails on a restored .build gets one retry. For the undefined AgentsKitCore symbols
+      # of #684 and #9503, drop AgentsKit's targets and keep the dependencies. Other build failures
+      # still get the clean retry. Nx keeps the targets that passed. A run whose failed targets all built
       # gets no second go: their tests failed, and a clean build of AgentsKit does not fit in
       # the time left (#8357, scripts/ci-failed-after-build.sh).
       - name: Nx affected, Swift
@@ -866,6 +873,7 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AGENTSKIT_RESTORED: ${{ steps.agentskit-cache.outputs.cache-matched-key }}
           RESTORED: ${{ steps.agentskit-cache.outputs.cache-matched-key }}${{ steps.codetext-cache.outputs.cache-matched-key }}
         run: |
           source scripts/ci-clean-retry.sh
@@ -878,7 +886,19 @@ jobs:
             fi
             return "${PIPESTATUS[0]}"
           }
-          clean_retry "$RESTORED" --keep-if 'scripts/ci-failed-after-build.sh "$log"' Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
+          drop_unlinked_agentskit() {
+            [[ -n "$AGENTSKIT_RESTORED" ]] || return 1
+            sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g' "$log" | awk '
+              /^agentskit(-repo)?:.*Undefined symbols for architecture/ { symbols = 1; next }
+              /^agentskit(-repo)?:.*symbol\(s\) not found/ { symbols = 0 }
+              symbols && /^agentskit(-repo)?:.*AgentsKitCore/ { found = 1 }
+              END { exit !found }
+            ' || return 1
+            bash scripts/drop-stale-agentskit.sh Packages/AgentsKit/.build --force
+          }
+          touch "$RUNNER_TEMP/agentskit-build-start"
+          clean_retry "$RESTORED" --keep-if 'scripts/ci-failed-after-build.sh "$log"' \
+            --clear-with drop_unlinked_agentskit Packages/AgentsKit/.build Packages/CodeText/.build -- nx_swift
       # swift-lint:lint: SwiftLint over every Swift file (#6336), with this Xcode's SourceKit. It
       # had a macOS job of its own for Periphery's index builds; with Periphery gone (#6526) that
       # job ran about a minute of SwiftLint and waited up to 19 minutes for a macOS runner, and
@@ -899,27 +919,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-ci-caches.sh "nx-macos-" "nx-macos-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
-      # Only a .build that this run built. Never on a failure: a cancelled or failed run must not
-      # persist a partial cache that poisons a later restore.
+      # Save only successful builds that wrote this graph. An Nx cache hit can leave the
+      # restored SwiftPM graph unchanged even when the package key differs.
       - name: Did AgentsKit build here
         id: agentskit-built
-        if: ${{ always() && !cancelled() && env.MAIN_CACHE == 'true' && steps.nx.outcome == 'success' && steps.agentskit-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.nx.outcome == 'success' }}
         run: |
-          if [[ -d Packages/AgentsKit/.build ]]; then
-            echo "${{ steps.keys.outputs.agentskit-sources }}" > Packages/AgentsKit/.build/agentskit-sources
+          graph=Packages/AgentsKit/.build/out/Intermediates.noindex
+          if [[ -d "$graph/AgentsKit.build" ]]; then
+            objects=$(find "$graph/AgentsKit.build" -name '*.o' -newercm "$RUNNER_TEMP/agentskit-build-start" | wc -l)
+            echo "AgentsKit object files written: $objects"
+          fi
+          if [[ "$graph/XCBuildData/build.db" -nt "$RUNNER_TEMP/agentskit-build-start" ]]; then
             echo "save=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Save AgentsKit build cache
-        if: ${{ (always() && steps.agentskit-built.outputs.save == 'true') && !inputs.sha }}
+        if: ${{ steps.agentskit-built.outputs.save == 'true' && steps.agentskit-cache.outputs.cache-hit != 'true' && env.MAIN_CACHE == 'true' && !inputs.sha }}
         uses: actions/cache/save@v5
         with:
           path: Packages/AgentsKit/.build
-          key: macos-xcode-27-agentskit-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.agentskit }}
+          key: macos-xcode-27-agentskit-content-times-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.agentskit }}
       - name: Prune old AgentsKit caches for this ref
-        if: ${{ (always() && steps.agentskit-built.outputs.save == 'true') && !inputs.sha }}
+        if: ${{ steps.agentskit-built.outputs.save == 'true' && steps.agentskit-cache.outputs.cache-hit != 'true' && env.MAIN_CACHE == 'true' && !inputs.sha }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/prune-ci-caches.sh macos-xcode-27-agentskit- 'macos-xcode-27-agentskit-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.agentskit }}' "$GITHUB_REF"
+        run: bash scripts/prune-ci-caches.sh macos-xcode-27-agentskit- 'macos-xcode-27-agentskit-content-times-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.agentskit }}' "$GITHUB_REF"
       - name: Did CodeText build here
         id: codetext-built
         if: ${{ always() && !cancelled() && env.MAIN_CACHE == 'true' && steps.nx.outcome == 'success' && steps.codetext-cache.outputs.cache-hit != 'true' }}
