@@ -127,6 +127,14 @@ public enum SectionRail {
          folders == 1 ? "1 folder" : "\(folders) folders",
          sessions == 1 ? "1 session" : "\(sessions) sessions"].joined(separator: " · ")
     }
+
+    /// The foot's sessions (#9330): the folders' own counts, archived left out, so a search that
+    /// holds more archived sessions does not change it. O(folders).
+    public static func sessionCount(_ folders: [DaemonAPI.FolderSummary]) -> Int {
+        folders.reduce(0) { total, folder in
+            total + folder.counts.reduce(0) { $0 + ($1.key == .archived ? 0 : $1.value) }
+        }
+    }
 }
 
 /// Work's list in the rail (#8558): three groups, each a row per page.

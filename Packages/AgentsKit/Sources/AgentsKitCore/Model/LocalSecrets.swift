@@ -16,12 +16,15 @@ public struct LocalSecret: Codable, Sendable, Hashable, Identifiable {
     public var needsApproval: Bool?
     /// What it is for (#4167).
     public var description: String?
+    /// The ids of the projects whose sessions read it on that machine (#9290); nil for none.
+    public var usedIn: [String]?
 
     public var id: String { name }
     public var asksBeforeUse: Bool { needsApproval == true }
 
     public init(name: String, setAt: Date, lastOp: DaemonAPI.SecretLastOp? = nil, backedUp: Bool? = nil,
-                needsApproval: Bool? = nil, description: String? = nil) {
+                needsApproval: Bool? = nil, description: String? = nil, usedIn: [String]? = nil) {
+        self.usedIn = usedIn
         self.name = name
         self.setAt = setAt
         self.lastOp = lastOp

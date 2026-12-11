@@ -288,7 +288,8 @@ struct SectionListFoot: View {
             HStack(spacing: Paper.Space.s) {
                 Image(icon: "desktopcomputer")
                     .foregroundStyle(Paper.tertiary)
-                Text(SectionRail.foot(project: project, folders: folders.count, sessions: sessions))
+                Text(SectionRail.foot(project: project, folders: folders.count,
+                                      sessions: SectionRail.sessionCount(folders)))
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -306,12 +307,6 @@ struct SectionListFoot: View {
 
     private var project: String {
         folders.first.flatMap { model.projectNames.name(of: $0.project) } ?? folders.first?.name ?? ""
-    }
-
-    private var sessions: Int {
-        folders.reduce(0) { total, folder in
-            total + AgentGroup.allCases.reduce(0) { $0 + model.work.agents(in: folder.key, group: $1).count }
-        }
     }
 }
 

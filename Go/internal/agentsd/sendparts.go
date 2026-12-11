@@ -28,7 +28,17 @@ type partsBook struct {
 	partsSlots chan struct{}
 	// partsQuick is quickPart when 0.
 	partsQuick time.Duration
+	// partsSize is the most of a file one part carries: sendPartSize for a read and
+	// sendThereParts for an upload when 0. A test sets it small, so that a file of many
+	// parts is not many megabytes of base64 for the race detector (#9317).
+	partsSize int
 }
+
+// readPartSize is the most of a file one folders/sendRead gives.
+func (d *Daemon) readPartSize() int { return cmp.Or(d.partsSize, sendPartSize) }
+
+// uploadPartSize is the most of a file one machines/sendFolder carries.
+func (d *Daemon) uploadPartSize() int64 { return int64(cmp.Or(d.partsSize, sendThereParts)) }
 
 // partSlots holds one place for each part in flight.
 func (d *Daemon) partSlots() chan struct{} {

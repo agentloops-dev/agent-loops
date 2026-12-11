@@ -67,6 +67,19 @@ struct SectionRailTests {
         #expect(SectionRail.foot(project: "shop", folders: 1, sessions: 1) == "shop · 1 folder · 1 session")
     }
 
+    /// #9330: the foot counts the folders' own counts, archived left out, so the archived
+    /// sessions a search holds do not make it grow.
+    @Test func theFootCountsTheFoldersLiveSessions() {
+        func folder(_ path: String, _ counts: [AgentGroup: Int]) -> DaemonAPI.FolderSummary {
+            DaemonAPI.FolderSummary(folder: Folder(folder: URL(filePath: path)), name: path, exists: true,
+                                    lastActivityAt: Date(timeIntervalSince1970: 0), counts: counts)
+        }
+        let folders = [folder("/a", [.running: 2, .finished: 30, .archived: 400]),
+                       folder("/b", [.needsAttention: 1, .stopped: 7, .archived: 19])]
+        #expect(SectionRail.sessionCount(folders) == 40)
+        #expect(SectionRail.sessionCount([]) == 0)
+    }
+
     @Test func workIsPlanForgeAndTeam() {
         #expect(WorkSectionList.Group.allCases == [.plan, .forge, .team])
         #expect(WorkSectionList.rows(.plan)

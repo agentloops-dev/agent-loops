@@ -25,6 +25,8 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
     var agentTitle: (UUID) -> String? = { _ in nil }
     /// Opens an account of Used by on its page.
     var openAccount: (DaemonAPI.OutsideAccount) -> Void = { _ in }
+    /// A project's name by its id, for which projects used a secret (#9290).
+    var projectName: (String) -> String? = { _ in nil }
 
     @State private var search = ""
     @State private var chip: SecretsPage.Chip = .all
@@ -49,7 +51,7 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
     private var items: [SecretsPage.Item] {
         SecretsPage.items(yours: state.secrets?.secrets ?? [], sessions: sessions?.secrets ?? [], local: local?.secrets ?? [],
                           accounts: state.accounts, machineNames: machineNames, hostName: hostName,
-                          noCopy: show?.noCopy ?? [], clientName: hostName)
+                          noCopy: show?.noCopy ?? [], clientName: hostName, projectName: projectName)
     }
 
     var body: some View {
@@ -244,6 +246,9 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                     .foregroundStyle(item.needs == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .tinted(item.needs == nil ? .none : .warning)
                     .lineLimit(1)
+                if let used = SecretsPage.usedLine(item) {
+                    Text(used).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             .padding(.vertical, 3)
         }
@@ -573,6 +578,9 @@ private struct SecretDetail: View {
             }
             if !item.projects.isEmpty {
                 GridRow { label("Projects"); Text(item.projects.joined(separator: ", ")) }
+            }
+            if let used = SecretsPage.usedLine(item) {
+                GridRow { label(SecretsPage.usedInLabel); Text(used).fixedSize(horizontal: false, vertical: true) }
             }
             if !accounts.isEmpty {
                 GridRow {
