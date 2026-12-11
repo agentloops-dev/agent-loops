@@ -57,6 +57,8 @@ final class MessagesListState {
     var rows: [MessagesList.Row] { MessagesList.merged(lists ?? [], source: source) }
     /// Where the next page of messages/conversationsAll starts (#5571); none at the end.
     var nextCursor: String?
+    /// The pages the list keeps (#9470): at most `MessagesList.Pages.mostKept`; one more drops the oldest.
+    private var pages = MessagesList.Pages()
     var hasMore: Bool { lists != nil && nextCursor != nil }
 
     func load(model: AppModel) async {
@@ -76,6 +78,7 @@ final class MessagesListState {
             lists = (lists ?? []).filter { !$0.host.rawValue.isEmpty } + read
         } else {
             lists = read
+            pages.first(read)
             nextCursor = cursor
             readAt = .now
         }
@@ -135,7 +138,7 @@ final class MessagesListState {
         guard unread == unreadOnly, asked == self.asked else { return }
         moreProblem = read.last(where: { $0.host.rawValue.isEmpty })?.problem
         if moreProblem == nil {
-            self.lists = read
+            self.lists = pages.added(read, to: previous)
             nextCursor = next
         }
     }
