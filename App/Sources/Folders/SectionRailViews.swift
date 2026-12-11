@@ -883,13 +883,24 @@ struct SectionSearchFinds {
 
     // MARK: Sessions
 
-    /// Each folder's fold, as the search leaves it.
-    private var folds: [SidebarFolderFold] {
-        folders.map { summary in
+    /// Each folder's fold, as the search leaves it: made once, on first ask (#9327), and
+    /// handed to the Sessions list, which would make them again.
+    var folds: [SidebarFolderFold] {
+        if let made = made.folds { return made }
+        let folds = folders.map { summary in
             SidebarFolderFold(summary.key, label: SidebarOrder.label(summary) { model.hosts.label($0) },
                               in: model.work, query: words, isOpen: true)
         }
+        made.folds = folds
+        return folds
     }
+
+    /// What a value of these finds made once: a view makes it again on every draw.
+    final class Made {
+        var folds: [SidebarFolderFold]?
+    }
+
+    let made = Made()
 
     /// How many sessions match, live and archived, each once.
     var sessions: Int {
