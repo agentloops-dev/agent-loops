@@ -395,9 +395,10 @@ public enum WorkLook {
 
     /// The line under it: "Issues on alexec/Agents show here." with one repo read, else
     /// "Issues from your folders’ repos show here."
-    public static func emptyLine(_ kind: WorkList.Kind, repos: [String]) -> String {
+    /// In a project's window, "this project's repos" (#9472).
+    public static func emptyLine(_ kind: WorkList.Kind, repos: [String], project: Bool = false) -> String {
         if repos.count == 1, let repo = repos.first { return "\(kind.title) on \(WorkList.repoName(repo)) show here." }
-        return "\(kind.title) from your folders’ repos show here."
+        return "\(kind.title) from \(project ? "this project’s" : "your folders’") repos show here."
     }
 
     public static let clearFilters = "Clear filters"

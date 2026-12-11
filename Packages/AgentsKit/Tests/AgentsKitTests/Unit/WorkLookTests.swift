@@ -286,6 +286,7 @@ struct WorkLookTests {
         #expect(WorkLook.emptyTitle(.release, state: .open, filtered: false) == "No releases yet")
         #expect(WorkLook.emptyLine(.issue, repos: ["github:alexec/Agents"]) == "Issues on alexec/Agents show here.")
         #expect(WorkLook.emptyLine(.pr, repos: []) == "Pull requests from your folders’ repos show here.")
+        #expect(WorkLook.emptyLine(.issue, repos: [], project: true) == "Issues from this project’s repos show here.")
     }
 
     @Test func aDraftSaysSoAfterItsNumber() {

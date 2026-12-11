@@ -23,6 +23,8 @@ protocol WorkModel: AnyObject, Sendable {
     var workLists: WorkLists { get }
     /// The model of a Work page in a window of its own (#5475), not of the main window.
     var isOwnWindow: Bool { get }
+    /// The model of a project's window (#8762): its words say "this project", not "your folders" (#9472).
+    var isProjectWindow: Bool { get }
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace)
     /// The machines that read their forges, the home one first.
@@ -110,6 +112,7 @@ protocol WorkModel: AnyObject, Sendable {
 
 extension WorkModel {
     var isOwnWindow: Bool { false }
+    var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
     var timelineProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }

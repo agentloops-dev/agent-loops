@@ -16,6 +16,13 @@ struct WorkPlanningStartTests {
         #expect(WorkPlanningStart.title(.lanes) == "New lane")
     }
 
+    @Test func theEmptyPageSaysWhatItShowsAndHowToStart() {
+        #expect(WorkPlanningStart.emptyTitle(.goals) == "No goals")
+        #expect(WorkPlanningStart.emptyTitle(.lanes) == "No lanes")
+        #expect(WorkPlanningStart.emptyLine(.goals).contains("this project’s work"))
+        #expect(WorkPlanningStart.emptyLine(.lanes).contains("this project’s issues"))
+    }
+
     @Test func aGoalPromptHasTheFormatAnAgentWrites() {
         let prompt = WorkPlanningStart.prompt(.goals)
         #expect(prompt.contains("docs/goals/"))

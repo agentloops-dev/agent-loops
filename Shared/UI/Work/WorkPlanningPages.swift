@@ -11,7 +11,7 @@ struct WorkGoalsPage: View {
     var body: some View {
         WorkPlanningPage(projects: planningProjects(model), selection: selection,
                          machines: model.goalStripMachines, kind: .goals, title: \.title,
-                         empty: "No goals", unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
+                         unavailable: "Goals unavailable", problem: "Some machines could not read goals.",
                          read: { try await readWorkGoals(model: model, project: $0, host: $1) },
                          startNew: { project, hosts in
                              guard let folder = WorkPlanningStart.folder(in: project, hosts: hosts) else {
@@ -50,7 +50,7 @@ struct WorkLanesPage: View {
     var body: some View {
         WorkPlanningPage(projects: planningProjects(model), selection: selection,
                          machines: model.laneBoardMachines, kind: .lanes, title: \.title,
-                         empty: "No lanes", unavailable: "Lanes unavailable", problem: "Some machines could not read lanes.",
+                         unavailable: "Lanes unavailable", problem: "Some machines could not read lanes.",
                          read: { try await readWorkLanes(model: model, project: $0, host: $1) },
                          startNew: { project, hosts in
                              guard let folder = WorkPlanningStart.folder(in: project, hosts: hosts) else {
