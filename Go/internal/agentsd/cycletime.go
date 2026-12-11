@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"slices"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -31,24 +32,62 @@ func (d *Daemon) cycletimeHistory(now time.Time, project string) wire.CycleTimeH
 
 	d.workMu.Lock()
 	defer d.workMu.Unlock()
-	nodes := ledgerNodes(d.costLedgerLocked())
+	nodes, noStart := cycleNodes(d.costLedgerLocked().Nodes, repos, wire.DateOf(now.AddDate(0, 0, -usageDaysKept)))
 	index := cycleFixerIndexFrom(nodes)
 	covered := map[string]bool{}
 	for _, l := range lineage.Landings(nodes) {
-		if l.Cycle == nil || !repos.has(l.Repo) {
+		if l.Cycle == nil {
 			continue
 		}
 		covered[l.Ref] = true
 		bounds.addSample(&h, l.At, index.sample(l))
 	}
 
-	for _, n := range nodes {
-		if !cycleNoStart(n) || cycleCovered(n.Fixes, covered) || !repos.has(deref(n.Repo)) {
-			continue
+	for _, n := range noStart {
+		if !cycleCovered(n.Fixes, covered) {
+			bounds.addNoStart(&h, n.EndedAt.Time())
 		}
-		bounds.addNoStart(&h, n.EndedAt.Time())
 	}
 	return h
+}
+
+// cycleNodes is what cycletime/history reads of the ledger (#9493), in three passes and with
+// no sort, so the work after it is O(k log k) in this project's last usageDaysKept days, not
+// the ledger: the issues in repos that a PR merged or reverted since since fixes (none of
+// them an epic by parent), and all the PRs that fix them; and the merged or reverted PRs in
+// repos that ended since since. An issue lands when its last fixer merged, so one that lands
+// in the days has a fixer here; one whose last fixer was reverted in the days is here too,
+// so that revert is still covered by its landing.
+func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wire.Date) (nodes, noStart []wire.LineageCostNode) {
+	issues := map[string]bool{}
+	parents := map[string]bool{}
+	for _, n := range ledger {
+		if n.Parent != nil {
+			parents[*n.Parent] = true
+		}
+		if !cycleNoStart(n) || *n.EndedAt < since {
+			continue
+		}
+		for _, f := range n.Fixes {
+			issues[f] = true
+		}
+		if repos.has(deref(n.Repo)) {
+			noStart = append(noStart, n)
+		}
+	}
+	kept := map[string]bool{}
+	for _, n := range ledger {
+		if n.Node.Kind == lineage.KindIssue && issues[n.Node.Ref] && !parents[n.Node.Ref] && repos.has(deref(n.Repo)) {
+			kept[n.Node.Ref] = true
+			nodes = append(nodes, n)
+		}
+	}
+	for _, n := range ledger {
+		if n.Node.Kind == lineage.KindPR && slices.ContainsFunc(n.Fixes, func(f string) bool { return kept[f] }) {
+			nodes = append(nodes, n)
+		}
+	}
+	return nodes, noStart
 }
 
 func cycleFixerIndexFrom(nodes []wire.LineageCostNode) cycleFixerIndex {

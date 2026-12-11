@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -109,5 +110,64 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 	}
 	if samples != 2 || noStart != 2 {
 		t.Fatalf("hours: %d samples, %d no start", samples, noStart)
+	}
+}
+
+// #9493: cycletime/history reads only the window's repos and days of the ledger: an issue
+// in another repo, one that landed before the days, and an epic by parent are not read; a
+// fixer outside the days still is, for the start; a revert in the days keeps its old landing.
+func TestCycleNodesKeepOnlyTheWindowsRecentWork(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.Local)
+	since := wire.DateOf(now.AddDate(0, 0, -usageDaysKept))
+	str := func(s string) *string { return &s }
+	date := func(at time.Time) *wire.Date { v := wire.DateOf(at); return &v }
+	issue := func(repo string, n int, parent *string) wire.LineageCostNode {
+		return wire.LineageCostNode{Node: wire.LineageNode{Kind: lineage.KindIssue,
+			Ref: "github:issue:" + repo + "#" + strconv.Itoa(n)}, Repo: str("github:" + repo), Parent: parent}
+	}
+	pr := func(repo string, n int, fixes string, outcome string, ended time.Time) wire.LineageCostNode {
+		return wire.LineageCostNode{Node: wire.LineageNode{Kind: lineage.KindPR,
+			Ref: "github:pull:" + repo + "#" + strconv.Itoa(n)}, Repo: str("github:" + repo),
+			Fixes: []string{fixes}, Outcome: str(outcome), EndedAt: date(ended)}
+	}
+	recent, old := now.Add(-time.Hour), now.AddDate(0, 0, -100)
+	epic := issue("a/ours", 9, nil)
+	nodes := []wire.LineageCostNode{
+		issue("a/ours", 1, str(epic.Node.Ref)),
+		pr("a/ours", 11, "github:issue:a/ours#1", lineage.OutcomeMerged, recent),
+		pr("a/ours", 21, "github:issue:a/ours#1", lineage.OutcomeClosed, old),
+		issue("a/ours", 2, nil),
+		pr("a/ours", 12, "github:issue:a/ours#2", lineage.OutcomeMerged, old),
+		issue("a/ours", 3, nil),
+		pr("a/ours", 13, "github:issue:a/ours#3", lineage.OutcomeMerged, old),
+		pr("a/ours", 23, "github:issue:a/ours#3", lineage.OutcomeReverted, recent),
+		epic,
+		pr("a/ours", 19, epic.Node.Ref, lineage.OutcomeMerged, recent),
+		issue("b/theirs", 4, nil),
+		pr("b/theirs", 14, "github:issue:b/theirs#4", lineage.OutcomeMerged, recent),
+	}
+	ledger := map[string]wire.LineageCostNode{}
+	for _, n := range nodes {
+		ledger[costKey(n.Node)] = n
+	}
+	repos := repoSet{lineage.FullRepoText("github:a/ours"): true}
+	got, noStart := cycleNodes(ledger, repos, since)
+	refs := func(ns []wire.LineageCostNode) []string {
+		var out []string
+		for _, n := range ns {
+			out = append(out, n.Node.Ref)
+		}
+		slices.Sort(out)
+		return out
+	}
+	want := []string{"github:issue:a/ours#1", "github:issue:a/ours#3",
+		"github:pull:a/ours#11", "github:pull:a/ours#13", "github:pull:a/ours#21", "github:pull:a/ours#23"}
+	if !slices.Equal(refs(got), want) {
+		t.Fatalf("nodes %v, want %v", refs(got), want)
+	}
+	if want := []string{"github:pull:a/ours#11", "github:pull:a/ours#19", "github:pull:a/ours#23"}; !slices.Equal(refs(noStart), want) {
+		t.Fatalf("no start %v, want %v", refs(noStart), want)
 	}
 }
