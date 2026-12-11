@@ -155,39 +155,22 @@ struct NewMachineSheet: View {
     }
 
     var body: some View {
-        Group {
-            #if os(macOS)
-            PaperSheet(title: title, note: .failure(ifAny: problem), busy: working) {
-                machineForm
-                notes
-                if !cost.isEmpty {
-                    Text(cost).appText(.supporting).foregroundStyle(.secondary)
-                }
-            } actions: {
-                Button("Cancel") { dismiss() }
-                    .buttonStyle(.paper)
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(working)
-                // Failed: the choices stay and the primary says Try Again (#8755).
-                Button(problem == nil ? "Create machine" : "Try Again") { press() }
-                    .buttonStyle(.paperProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!ready)
-                    .paperBusy(working, verb: "Creating…")
-            }
-            .frame(width: Paper.SheetWidth.regular)
-            #else
+        // One sheet on all three sizes (#9234): Cancel and Create machine at the Mac's foot, in
+        // the bar on iPhone and iPad; a failure says Try Again; busy takes no second press (#9143).
+        PaperSheet(title: title, note: .failure(ifAny: problem), busy: working, size: .form,
+                   primary: PaperSheetPrimary(title: "Create machine", busyVerb: "Creating…",
+                                              isEnabled: ready, action: press)) {
             machineForm
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        if working { ProgressView() } else { Button("Create machine") { press() }.disabled(!ready) }
-                    }
-                }
-                #endif
+            #if os(macOS)
+            notes
+            if !cost.isEmpty {
+                Text(cost).appText(.supporting).foregroundStyle(.secondary)
+            }
+            #endif
         }
+        #if os(macOS)
+        .frame(width: Paper.SheetWidth.regular)
+        #endif
         .task { await reload(keeping: again) }
         // Read when the section first shows, which may be after the sheet opened (the flag
         // reaches the window), and again for another provider, which may have another sender.
@@ -327,16 +310,11 @@ struct NewMachineSheet: View {
         #endif
     }
 
-    /// The provider's refusal, what happens once it is made, and on iOS what it costs.
+    /// What happens once it is made, and on iOS what it costs. The provider's refusal is the
+    /// sheet's note at its foot (#8755, #9234).
     @ViewBuilder
     private var notes: some View {
         VStack(alignment: .leading, spacing: 8) {
-            #if os(iOS)
-            // On the Mac the sheet note above the foot says it (#8755).
-            if let problem {
-                Text(problem).appText(.supporting).tinted(.failure).fixedSize(horizontal: false, vertical: true)
-            }
-            #endif
             Text(showsClones
                  ? "It joins as a machine by itself once it has started, and is linked to it. Then it clones the folders you list, one a line. A private repository needs git access on that machine."
                  : "It joins as a machine by itself once it has started. The provider charges for it from when it is made.")

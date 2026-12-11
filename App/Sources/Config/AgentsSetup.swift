@@ -5,7 +5,7 @@ import SwiftUI
 /// Where a set of instructions, skills, MCP servers and plugins lives.
 /// Yours is `~/.agents`. A folder's is `<folder>/.agents`, except instructions,
 /// which are the folder's `AGENTS.md` (the file agents read first).
-enum AgentsPlace: Equatable {
+enum AgentsPlace: Hashable {
     case you
     case folder(URL)
 

@@ -28,4 +28,23 @@ struct SettingsReadsTests {
         #expect(!SettingsReads.poolProjectNamesNeeded([pool(["a"])], known: ["a": "Agents"]))
         #expect(SettingsReads.poolProjectNamesNeeded([pool(["a"]), pool(["b"])], known: ["a": "Agents"]))
     }
+
+    /// A `control/*` notice reads only the part it names (finding 24 of #8750).
+    @Test func aNoticeReadsOnlyThePartItNames() {
+        typealias Note = DaemonAPI.Notification
+        #expect(SettingsReads.controlParts(for: Note.controlHostChanged) == [.hosts])
+        #expect(SettingsReads.controlParts(for: Note.controlClientChanged) == [.clients])
+        #expect(SettingsReads.controlParts(for: Note.controlProvidersChanged) == [.providers])
+        #expect(SettingsReads.controlParts(for: Note.controlGroupsChanged) == [.groups])
+        #expect(SettingsReads.controlParts(for: Note.controlThisMacHostChanged) == [.status, .hosts])
+        #expect(SettingsReads.controlParts(for: "control/webChanged") == [.status])
+        // What the page does not show reads nothing (#2055).
+        for quiet in [Note.controlJoinRequested, Note.controlUserSettingsChanged, Note.controlKeptChanged,
+                      Note.controlProjectsChanged, Note.controlCapacityChanged] {
+            #expect(SettingsReads.controlParts(for: quiet).isEmpty)
+        }
+        // A notice it does not know reads every part, as before.
+        #expect(SettingsReads.controlParts(for: "control/somethingNew") == Set(SettingsReads.ControlPart.allCases))
+    }
 }
+

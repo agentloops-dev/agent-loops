@@ -47,7 +47,7 @@ struct ArchivedSessionsPage: View {
                     ArchivedStaleStrip(read: ArchivedPage.readAt(liveUntil: model.hostReadAt(folder.host),
                                                                  answeredAt: answeredAt))
                 }
-                list(shown, held: held.count).opacity(stale ? 0.55 : 1)
+                list(shown, held: held.count)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -154,7 +154,6 @@ struct ArchivedWorkflowsPage: View {
                 }
                 .scrollContentBackground(.hidden)
                 .refreshable { await model.catchUp() }
-                .opacity(stale ? 0.55 : 1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

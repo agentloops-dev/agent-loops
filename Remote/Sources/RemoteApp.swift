@@ -312,21 +312,20 @@ struct RemoteView: View {
         }
         // New Machine (#4634): the defaults chosen, Make to confirm; a refused make opens it again.
         .sheet(item: Binding(get: { model.newMachineAsk }, set: { model.newMachineAsk = $0 })) { ask in
-            NavigationStack {
-                NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
-                                problem: ask.problem, load: { await model.newMachineForm($0) }) { draft in
-                    model.makeMachine(draft)
-                    return nil
-                }
+            // A PaperSheet with its own bar (#9234): Cancel top left, Create machine top right.
+            NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
+                            problem: ask.problem, load: { await model.newMachineForm($0) }) { draft in
+                model.makeMachine(draft)
+                return nil
             }
             // A refused make's ask is new: a sheet of its own, with its reason and choices.
             .id(ask.id)
         }
         // Delete from a session's menu (#398), asked here: the menu is gone by now.
-        .confirmationDialog(DeletionWords.confirmTitle(model.askingToDelete?.title),
-                            isPresented: Binding(get: { model.askingToDelete != nil },
-                                                 set: { if !$0 { model.askingToDelete = nil } }),
-                            titleVisibility: .visible, presenting: model.askingToDelete) { agent in
+        .heldAlert(DeletionWords.confirmTitle(model.askingToDelete?.title),
+                   isPresented: Binding(get: { model.askingToDelete != nil },
+                                        set: { if !$0 { model.askingToDelete = nil } }),
+                   presenting: model.askingToDelete) { agent in
             Button("Delete", role: .destructive) { Task { await model.delete(agent.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { agent in

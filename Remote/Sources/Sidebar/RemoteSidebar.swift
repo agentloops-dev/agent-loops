@@ -629,7 +629,7 @@ private struct RemoteReviewPullRow: View {
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Dismiss", icon: "xmark") { dismissNow() }
-                .tint(.gray)
+                .tint(Paper.edge)
         }
         .contextMenu {
             Button("Open Pull Request", icon: "arrow.up.right.square", action: open)
@@ -690,7 +690,7 @@ private struct RemoteRequestRow: View {
                         .tint(StateTint.failure.color)
                 }
                 Button("Later", icon: "clock") { asksWhen = true }
-                    .tint(.indigo)
+                    .tint(Paper.edge)
             }
             .contextMenu {
                 if let use = request.secretUse {
@@ -704,8 +704,9 @@ private struct RemoteRequestRow: View {
                 }
                 Menu("Later", icon: "clock") { laterButtons }
             }
-            .confirmationDialog("Later", isPresented: $asksWhen, titleVisibility: .visible) {
+            .heldAlert("Later", isPresented: $asksWhen) {
                 laterButtons
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text(request.deferred?.back() ?? "Out of Needs you until then. It still waits for your answer.")
             }
@@ -782,7 +783,7 @@ private struct RemoteFailedWorkflowRow: View {
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 if approval.actions.contains(.dismiss) {
                     Button(approval.word(for: .dismiss), icon: "xmark") { dismissNow() }
-                        .tint(.gray)
+                        .tint(Paper.edge)
                 }
             }
             .contextMenu {
@@ -1143,7 +1144,7 @@ private struct ForgetThisDeviceRow: View {
     var body: some View {
         Button("Forget This \(device)…") { confirming = true }
             .appText(.supporting)
-            .confirmationDialog("Forget this \(device)?", isPresented: $confirming, titleVisibility: .visible) {
+            .heldAlert("Forget this \(device)?", isPresented: $confirming) {
                 // Not forgotten: the scene's failure toast (#4737).
                 Button("Forget", role: .destructive) {
                     Task { if let why = await model.forgetThisDevice() { model.report(why) } }
