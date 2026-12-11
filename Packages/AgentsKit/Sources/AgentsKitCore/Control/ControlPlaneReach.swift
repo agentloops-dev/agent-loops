@@ -1,10 +1,11 @@
 import Foundation
 
-/// What the Remote says when it can't reach its control plane (#4916).
+/// What the Remote says when it cannot reach its control plane (#4916).
 ///
 /// The phone and the iPad always connect to the control plane, never to the Mac itself.
-/// When the control plane runs in Agents on the Mac (the default), "your Mac" is the right
-/// name for it, and waking the Mac is the useful hint. When it runs in the cloud or on
+/// When the control plane runs in Agents on the Mac (the default), the Mac's own name
+/// ("Alex's MacBook Pro", #9237; "the Mac" before it is known) is the right name for it,
+/// and waking the Mac is the useful hint. When it runs in the cloud or on
 /// hosting of the person's own, the Mac can be awake while the control plane can't be
 /// reached, so the words name the control plane and its address instead, as the Mac
 /// window's strip does (`HostProblem.controlPlaneUnreachable`).
@@ -14,11 +15,21 @@ public struct ControlPlaneReach: Sendable, Hashable {
     public var onHomeMac: Bool
     /// Where the device dials it, such as `control.example.com`.
     public var address: String?
+    /// The home Mac's name, as the control plane lists it (#9237): the words say the
+    /// machine, not "your Mac". Nil before the list is read once.
+    public var homeName: String?
 
-    public init(onHomeMac: Bool = true, address: String? = nil) {
+    public init(onHomeMac: Bool = true, address: String? = nil, homeName: String? = nil) {
         self.onHomeMac = onHomeMac
         self.address = address
+        self.homeName = homeName.flatMap { $0.isEmpty ? nil : $0 }
     }
+
+    /// The home Mac in a sentence: its name, or "the Mac" before it is known.
+    public var macName: String { homeName ?? "the Mac" }
+
+    /// The home Mac at the start of a sentence: its name, or "The Mac".
+    public var macNameAtStart: String { homeName ?? "The Mac" }
 
     /// The control plane runs on the home host's machine: the home host is listed, and
     /// its machine is the control plane's. A host with no machine id, or no home host,
@@ -38,7 +49,7 @@ public struct ControlPlaneReach: Sendable, Hashable {
 
     /// The page's title while nothing has answered yet.
     public var title: String {
-        onHomeMac ? "Can't reach your Mac" : "Can't reach the control plane"
+        onHomeMac ? "Cannot reach \(macName)" : "Cannot reach the control plane"
     }
 
     /// What to do about it, under the title.
@@ -51,16 +62,16 @@ public struct ControlPlaneReach: Sendable, Hashable {
             + "This screen fills in as soon as it answers."
     }
 
-    /// The banner on every screen: that it can't be reached and how old what is shown is
+    /// The banner on every screen: that it cannot be reached and how old what is shown is
     /// (#5141), or that it has not been reached yet and nothing was read.
     public func banner(read: Date?, now: Date = Date()) -> String {
-        let name = onHomeMac ? "your Mac" : "the control plane"
+        let name = onHomeMac ? macName : "the control plane"
         guard read != nil else { return "Not connected to \(name) yet" }
-        return LastUpdate.banner("Can't reach \(name).", read: read, now: now)
+        return LastUpdate.banner("Cannot reach \(name).", read: read, now: now)
     }
 
     /// A save that did not go because nothing answers.
     public var notAnswering: String {
-        "\(onHomeMac ? "Your Mac" : "The control plane") is not answering. What you typed is kept here."
+        "\(onHomeMac ? macNameAtStart : "The control plane") is not answering. What you typed is kept here."
     }
 }

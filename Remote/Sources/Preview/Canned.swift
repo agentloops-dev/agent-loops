@@ -342,7 +342,7 @@ enum Canned {
                 content: [.content(.text("git push origin 005-mobile-remotes"))]),
             options: [PermissionOption(optionID: "allow", name: "Allow", kind: .allowOnce),
                       PermissionOption(optionID: "always", name: "Always allow", kind: .allowAlways),
-                      PermissionOption(optionID: "no", name: "Don't allow", kind: .rejectOnce)],
+                      PermissionOption(optionID: "no", name: "Do not allow", kind: .rejectOnce)],
             askedAt: ago(2))
     }
 

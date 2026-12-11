@@ -1554,7 +1554,7 @@ public final class AgentsModel {
         var shownEvents = events.filter(filter.matches)
         // The bus's events this machine's log does not have (#4732): another machine's. They
         // have no folder here, so a folder's page leaves them out.
-        if filter.scope == nil, !bus.isEmpty {
+        if filter.scope == nil, filter.folders == nil, !bus.isEmpty {
             let here = Set(events.compactMap(\.ref))
             let others = bus.filter { !($0.ref.map(here.contains) ?? false) && filter.matches($0) }
             if !others.isEmpty {

@@ -19,17 +19,17 @@ struct PairingView: View {
     private var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Paper.Space.m) {
             // The mark of a team (#1007), above the words; it hides itself from VoiceOver.
             Huddle(promptFocused: false, pointer: nil, height: 64)
-                .padding(.bottom, 4)
+                .padding(.bottom, Paper.Space.xs)
             Text("Connect to your agents")
                 .appText(.reading).fontWeight(.semibold)
                 .multilineTextAlignment(.center)
             if usingCode { code } else { signIn }
             outcome
         }
-        .padding(32)
+        .padding(Paper.Space.xxxl)
         .frame(maxWidth: 420)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $scanning) {
@@ -58,18 +58,18 @@ struct PairingView: View {
             }
             return words ?? PairingAttempt.sentence(for: error, device: "this \(device)")
         }, done: {})
-        .padding(.top, 8)
+        .padding(.top, Paper.Space.s)
         Button(SignInWords.useCode) {
             noneOn = false
             usingCode = true
         }
         .disabled(model.pairing == .pairing)
-        .padding(.top, 4)
+        .padding(.top, Paper.Space.xs)
     }
 
     @ViewBuilder private var code: some View {
         Text(noneOn ? SignInWords.noneOn
-             : "On your Mac, choose Pair a phone or iPad… in the Dragon Rider menu bar item, or Pair a client… in "
+             : "On the Mac, choose Pair a phone or iPad… in the Dragon Rider menu bar item, or Pair a client… in "
                + "Dragon Rider ▸ Settings ▸ Clients. Then scan the code it shows.")
             .appText(.fine)
             .foregroundStyle(Paper.secondary)
@@ -83,7 +83,7 @@ struct PairingView: View {
         }
         .buttonStyle(.paperProminent)
         .disabled(model.pairing == .pairing)
-        .padding(.top, 8)
+        .padding(.top, Paper.Space.s)
         // A code sent as text, as App Review is given one (058, T092).
         PasteButton(payloadType: String.self) { strings in
             guard let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
@@ -93,7 +93,7 @@ struct PairingView: View {
         .disabled(model.pairing == .pairing)
         Button(SignInWords.useSignIn) { usingCode = false }
             .disabled(model.pairing == .pairing)
-            .padding(.top, 4)
+            .padding(.top, Paper.Space.xs)
     }
 
     @ViewBuilder private var outcome: some View {
@@ -107,8 +107,9 @@ struct PairingView: View {
             Label("Paired", icon: "checkmark.circle")
                 .appText(.fine)
         case .failed(let why):
-            // The pairing's note (#4737), in place of its spinner.
-            SheetNote(text: why, reservesSpace: false)
+            // The pairing's failure (#4737, #9237), in place of its spinner: the Remote's
+            // one banner, as the stale and pair banners at the top of a page.
+            PaneBanner(tone: .failure, why)
         }
     }
 }
@@ -125,7 +126,7 @@ private struct ScanSheet: View {
                     Scanner(found: found)
                         .ignoresSafeArea()
                 } else {
-                    ContentUnavailableView("Can't use the camera",
+                    ContentUnavailableView("Cannot use the camera",
                                            icon: "camera",
                                            description: Text("Allow Dragon Rider to use the camera in Settings, "
                                                              + "then try again."))

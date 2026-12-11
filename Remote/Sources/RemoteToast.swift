@@ -71,8 +71,8 @@ struct RemoteToasts: ViewModifier {
             .overlay(alignment: .bottom) {
                 if let toast {
                     view(of: toast)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, lift.height + 12)
+                        .padding(.horizontal, Paper.Space.page)
+                        .padding(.bottom, lift.height + Paper.Space.m)
                         .id(toast.id)
                 }
             }

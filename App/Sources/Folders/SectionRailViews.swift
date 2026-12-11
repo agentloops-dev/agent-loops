@@ -328,6 +328,8 @@ struct SectionPagesList: View {
     var words = ""
     @AppStorage("sectionRail.folded", store: WindowDefaults.store) private var foldedWords = ""
     @FocusState private var listFocused: Bool
+    /// The project's Autopilot, once Status has read it (#8774).
+    @State private var autopilot: DaemonAPI.AutopilotMode?
 
     private var pick: Binding<SidebarItem?> {
         Binding(get: { window.pick }, set: { if let item = $0, window.pick != item { window.pick = item } })
@@ -619,8 +621,8 @@ struct SectionPagesList: View {
         let finds = finds
         let cost = (model.costTab ?? .spend).item
         if finds.shows(page: "Cost") {
-            CostRow().activityIcon("dollarsign.circle",
-                                   warns: model.costState?.daySpendIsCloseToFull == true || model.costState?.dayTokensAreCloseToFull == true)
+            // No warning here: the daily limit is for all projects, so its warning is Welcome's Status dot (#8774).
+            CostRow().activityIcon("dollarsign.circle")
                 .appText(.supporting).sidebarInk(cost).tag(cost)
         }
         if finds.shows(page: "Velocity") {
@@ -639,18 +641,61 @@ struct SectionPagesList: View {
 
     // MARK: Status
 
-    /// The project's group: Events (its connectors have a section of their own, #8909). The
-    /// App-wide pages (Runtimes, Secrets, Accounts, Environment) are on Welcome's Status (#9218).
+    /// The project's group, under its name (#8774): Autopilot (opens Work ▸ Next, with the
+    /// Autopilot card), Connectors (opens the project's connectors, red when one does not
+    /// answer) and Events. The App-wide pages (Runtimes and allowances, Secrets, Accounts,
+    /// Environment, Your connectors) and the daily limit are on Welcome's Status (#9218).
     @ViewBuilder
     private var status: some View {
-        if finds.shows(page: "Events") {
+        let finds = finds
+        let pages = StatusSection.projectPages.filter(finds.shows(page:))
+        if !pages.isEmpty {
             Section {
-                EventsRow().activityIcon("list.bullet.rectangle")
-                    .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
+                if pages.contains(StatusSection.autopilot) {
+                    statusRow(StatusSection.autopilot, detail: StatusSection.autopilotWords(autopilot) ?? "Not read yet",
+                              icon: "paperplane", item: .work(.next),
+                              help: "Whether Autopilot starts this project’s ready work. Opens Next, with its card")
+                }
+                if pages.contains(StatusSection.connectors), let place = connectorsPlace {
+                    let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
+                    statusRow(StatusSection.connectors, detail: StatusSection.connectorWords(tally?.words),
+                              icon: "bolt.horizontal.circle", item: .folderMCPServers(place),
+                              warns: tally?.failing == true, help: "This project’s connectors and their health")
+                }
+                if pages.contains(StatusSection.events) {
+                    EventsRow().activityIcon("list.bullet.rectangle")
+                        .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
+                }
             } header: {
-                Text("This project").appText(.label).foregroundStyle(Paper.secondary)
+                Text(model.workProject(of: window).name).appText(.label).foregroundStyle(Paper.secondary)
+            }
+            // The project's Autopilot, read once Status is on show and again when its main folder changes.
+            .task(id: autopilotPlace) {
+                guard let autopilotPlace else { return }
+                autopilot = try? await model.autopilotStatus(in: autopilotPlace).mode
             }
         }
+    }
+
+    /// Where the project's connectors are read: this Mac's folder first, then one on a machine
+    /// that answers, as the Connectors section reads them.
+    private var connectorsPlace: FolderKey? {
+        (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
+    }
+
+    /// Where the project's Autopilot is read: its first folder that answers.
+    private var autopilotPlace: FolderKey? {
+        (folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
+    }
+
+    /// A row of the project's Status group: its name, a grey line, and its icon (red when it warns).
+    private func statusRow(_ title: String, detail: String, icon: String, item: SidebarItem, warns: Bool = false,
+                           help: String) -> some View {
+        PaperRow(title, detail: detail, icon: icon, tint: warns ? StateTint.failure.color : nil, time: nil)
+            .paperRowSelected(window.pick == item)
+            .help(help)
+            .listRowInsets(EdgeInsets())
+            .tag(item)
     }
 
     // MARK: Folds
@@ -702,7 +747,8 @@ struct SectionPageDetail: View {
     var body: some View {
         Group {
             switch pick {
-            case .events: EventsView()
+            // A project's window shows its folders' events and what its sessions wait for (#8774).
+            case .events: EventsView(folders: window.map { Set(($0.project.map(model.folders(of:)) ?? [$0.key]).map(\.folder)) })
             case .runtimes: RuntimesView()
             case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
@@ -860,8 +906,8 @@ struct SectionSearchFinds {
         let groups = WorkflowsSectionList.groups(folders.map { ($0.key, $0.name) }) { model.work.workflows(in: $0.folder) }
         return groups.reduce(0) { $0 + $1.rows.count(where: shows) }
     }
-    /// Status's pages in a project's window: the App-wide ones are on Welcome (#9218).
-    static let statusPages = ["Events"]
+    /// Status's pages in a project's window (#8774): the App-wide ones are on Welcome (#9218).
+    static let statusPages = StatusSection.projectPages
 
     // MARK: Every section
 

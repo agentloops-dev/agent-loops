@@ -104,7 +104,7 @@ struct RemoteChangeFileView: View {
     private func fetchWhole() async {
         do {
             whole = try await model.changeDetail(for: agent.id, path: path, whole: true).whole
-            wholeProblem = whole == nil ? "The whole file can't be shown." : nil
+            wholeProblem = whole == nil ? "The whole file cannot be shown." : nil
             wholeRows = whole.map { WholeRows($0, path: path) }
         } catch {
             if whole == nil { wholeProblem = "The whole file could not be read." }
@@ -199,7 +199,7 @@ struct RemoteChangeFileView: View {
     /// The reported edits are not the whole story, and the file says so.
     private var beyondReported: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("This file has changed since the agent's last edit, in ways it didn't report.")
+            Text("This file has changed since the agent's last edit, in ways it did not report.")
                 .appText(.fine)
                 .foregroundStyle(Paper.secondary)
                 .fixedSize(horizontal: false, vertical: true)

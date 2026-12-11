@@ -144,10 +144,10 @@ extension RemoteModel {
         // The strip over the chat says why; this, what is shown, in the window's words (#963).
         case is HostAway: OfflineWords.lastHeard
         case let error as JSONRPCError where error.code == DaemonAPI.Failure.hostOffline: OfflineWords.lastHeard
-        case is MacAway: "your Mac can't be reached right now."
-        case is DaemonClient.NoAnswer: "no answer from your Mac in time."
+        case is MacAway: "\(keptMacName) cannot be reached right now."
+        case is DaemonClient.NoAnswer: "no answer from \(keptMacName) in time."
         case let error as JSONRPCError: error.message
-        default: "the connection to your Mac was lost."
+        default: "the connection to \(keptMacName) was lost."
         }
     }
 
@@ -219,8 +219,8 @@ extension RemoteModel {
     /// A browser call that failed, in words, under the page.
     static func describeBrowserFailure(_ error: any Error) -> String {
         switch error {
-        case is HostAway: "The machine can't be reached right now."
-        case is MacAway: "Your Mac can't be reached right now."
+        case is HostAway: "The machine cannot be reached right now."
+        case is MacAway: "\(keptMacNameAtStart) cannot be reached right now."
         case is DaemonClient.NoAnswer: "No answer from the machine in time."
         case let error as JSONRPCError: error.message
         default: "The connection to the machine was lost."
@@ -441,7 +441,7 @@ extension RemoteModel {
         // A stopped workspace that starts when used: kept by the control plane (#691 US3).
         if host != .mac, isStale(on: host), startsWhenUsed(host) {
             guard attachments.isEmpty else {
-                problem = "Attachments can’t wait for \(hostName(host)) to start. Send the words alone, or start it first."
+                problem = "Attachments cannot wait for \(hostName(host)) to start. Send the words alone, or start it first."
                 return false
             }
             guard await keepThroughControl(host, DaemonAPI.Method.agentsPrompt,
@@ -487,7 +487,7 @@ extension RemoteModel {
             problem = DaemonAPI.PolicyRefusal(error: error)!.line + " What you typed is still there."
             return false
         } catch {
-            problem = (away(error, "that was not sent.") ?? "That did not reach your Mac.") + " What you typed is still there."
+            problem = (away(error, "that was not sent.") ?? "That did not reach \(macName).") + " What you typed is still there."
             return false
         }
     }
