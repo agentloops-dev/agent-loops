@@ -10,9 +10,9 @@ final class MessagesListState {
     var project: WorkList.Project? {
         didSet { if project != oldValue { asked += 1 } }
     }
-    var lists: [MessagesList.HostConversations]?
+    var lists: [MessagesList.HostConversations]? { didSet { merge() } }
     /// A service's word (slack, email), or "" for All.
-    var source = ""
+    var source = "" { didSet { if source != oldValue { merge() } } }
     var unreadOnly = false
     /// The conversation open over the list.
     var open: MessagesList.Row?
@@ -54,7 +54,14 @@ final class MessagesListState {
     }
 
     var ask: [String] { [String(asked), String(unreadOnly)] }
-    var rows: [MessagesList.Row] { MessagesList.merged(lists ?? [], source: source) }
+    /// The rows the list shows (#9469): merged once when the lists or the source change, not in `body` on each redraw.
+    private(set) var rows: [MessagesList.Row] = []
+
+    private func merge() {
+        let merged = MessagesList.merged(lists ?? [], source: source)
+        // The same rows again (a Refresh that read alike) change nothing the list draws.
+        if merged != rows { rows = merged }
+    }
     /// Where the next page of messages/conversationsAll starts (#5571); none at the end.
     var nextCursor: String?
     /// The pages the list keeps (#9470): at most `MessagesList.Pages.mostKept`; one more drops the oldest.

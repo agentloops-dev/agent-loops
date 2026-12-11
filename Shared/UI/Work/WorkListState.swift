@@ -436,6 +436,20 @@ final class WorkListState {
     private(set) var choices: (repos: [String], labels: [String], assignees: [String]) = ([], [], [])
     /// The repos of every row read: a row names its repo when there are several.
     private(set) var repos: Set<String> = []
+    /// The refs of each repo's latest release (#9469): a release row says Latest. Empty for issues and PRs.
+    private(set) var latest: Set<String> = []
+    /// This app's sessions, as the model last said them (#5453), for the rows' Working marks; none for releases.
+    @ObservationIgnored var agents: [Agent] = [] {
+        didSet { if kind != .release, agents != oldValue { readWorking() } }
+    }
+    /// The session that works on each item now, by its label (#9469): a row finds its own by `itemLabel`, so the list
+    /// does not read every session a row, and a change to a session no row shows changes nothing the list draws.
+    private(set) var working: [String: Agent] = [:]
+
+    private func readWorking() {
+        let read = WorkSessions.working(agents)
+        if read != working { working = read }
+    }
     /// The rows in the server's order (#6538), for the cache's Priority and Last updated; empty with the cache off.
     @ObservationIgnored private var ordered: [WorkList.Row] = []
     /// Each ref's repo, read from the ref once (#6633): a new page or a Refresh reads only the new refs.
@@ -469,7 +483,13 @@ final class WorkListState {
         let made = kind.fromForge ? WorkList.merge(items, lineage: lineage, repo: repo) : lineage.map(WorkList.Row.init)
         // The same rows again (a Refresh the forge answered alike) change nothing the list draws: SwiftUI's list
         // diffs every row it holds on each change (#6633).
-        if made != all { all = made }
+        if made != all {
+            all = made
+            if kind == .release {
+                let read = WorkReleaseLook.latest(all)
+                if read != latest { latest = read }
+            }
+        }
         ordered = kind.fromForge && cacheOn ? WorkList.ordered(items, lineage: lineage, repo: repo) : []
         readRepos(items)
     }

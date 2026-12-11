@@ -9,7 +9,7 @@ final class DocsListState {
     /// The window's project (#8766): only its folders' docs and their connectors', each folder a source of its own
     /// with its machine on the header, and no Project menu. Nil for the app's own Docs, which has every project's.
     var project: WorkList.Project? {
-        didSet { if project != oldValue { asked += 1 } }
+        didSet { if project != oldValue { asked += 1; regroup() } }
     }
     /// The app's list, which a doc's page asks where a doc was listed: a project window's list tells it too.
     @ObservationIgnored weak var app: DocsListState?
@@ -17,14 +17,32 @@ final class DocsListState {
     var hostReadAt: [MachineRef: Date] = [:]
     /// The sources folded or opened by hand: an offline machine's start folded, the others open (#8766).
     var flipped: Set<String> = []
-    var lists: [DocsList.HostDocs]?
-    var sort = DocsList.Sort.updated
+    var lists: [DocsList.HostDocs]? { didSet { regroup() } }
+    var sort = DocsList.Sort.updated { didSet { if sort != oldValue { regroup() } } }
     /// A source's key, or "" for All.
-    var only = ""
+    var only = "" { didSet { if only != oldValue { regroup() } } }
     /// A project's id, or "" for All projects (#3408).
-    var inProject = ""
+    var inProject = "" { didSet { if inProject != oldValue { regroup() } } }
     /// The organisation's projects' names, by id; none without a control plane.
-    var projectNames: [String: String] = [:]
+    var projectNames: [String: String] = [:] { didSet { if projectNames != oldValue { regroup() } } }
+    /// The folders, as the model last said them (#9469): a source's project is its folder's.
+    var folders: [DaemonAPI.FolderSummary] = [] { didSet { if folders != oldValue { regroup() } } }
+
+    // `body` draws again on each change: made there, the sources and the groups cost a pass over every doc a redraw.
+    // They are made here when the lists, the sort, the filters, the project names or the folders change (#9469).
+
+    /// The sources the list shows, each project's once.
+    private(set) var sources: [DocsList.SourceRow] = []
+    /// The sources and their docs as the list shows them: sorted, with the one source and project asked for.
+    private(set) var groups: [DocsList.Group] = []
+
+    private func regroup() {
+        let of = projectOf(folders: folders)
+        let read = DocsList.sources(lists ?? [], projectOf: of)
+        if read != sources { sources = read }
+        let made = lists.map { DocsList.groups($0, sort: sort, only: only, projectOf: of, project: inProject) } ?? []
+        if made != groups { groups = made }
+    }
     var query = ""
     var results: [DocsList.Result]?
     var searching = false
@@ -120,10 +138,11 @@ final class DocsListState {
 
     /// The project of a machine's folder, by the folder's path, as its summary names it; a project
     /// not on the list is said by the folder's own name.
-    func projectOf(model: AppModel) -> DocsList.ProjectOf {
+    func projectOf(model: AppModel) -> DocsList.ProjectOf { projectOf(folders: model.folders) }
+
+    private func projectOf(folders: [DaemonAPI.FolderSummary]) -> DocsList.ProjectOf {
         // A project window's sources are each folder's own (#8766).
         if project != nil { return { _, _ in nil } }
-        let folders = model.folders
         let names = projectNames
         return { host, folder in
             guard let folder else { return nil }
@@ -132,11 +151,6 @@ final class DocsListState {
                   let id = summary.project else { return nil }
             return DocsList.Project(id: id, name: names[id] ?? summary.name)
         }
-    }
-
-    /// The sources the list shows, each project's once.
-    func rows(model: AppModel) -> [DocsList.SourceRow] {
-        DocsList.sources(lists ?? [], projectOf: projectOf(model: model))
     }
 
     func search(model: AppModel) async {
@@ -148,7 +162,7 @@ final class DocsListState {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         // One source is asked of each machine that has a folder of it; a connector of every machine.
-        let rows = rows(model: model)
+        let rows = sources
         let row = rows.first { $0.key == only }
         let shown = rows.filter { (only.isEmpty || $0.key == only) && (inProject.isEmpty || $0.project?.id == inProject) }
         var got: [(host: MachineRef, results: [DaemonAPI.DocsSearchResult])] = []
@@ -220,6 +234,7 @@ struct DocsListPane: View {
             }
         }
         .task(id: list.ask) { await list.load(model: model) }
+        .onChange(of: model.folders, initial: true) { _, folders in list.folders = folders }
         .task(id: [list.query, list.only, list.inProject, String(list.searchAttempts)]) { await list.search(model: model) }
         // Refresh (⌘R) in the toolbar, as every Work page has it (#9471).
         .toolbar {
@@ -233,7 +248,7 @@ struct DocsListPane: View {
             TextField("Search docs", text: $list.query)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Search docs")
-            let rows = list.rows(model: model)
+            let rows = list.sources
             let projects = list.project == nil ? DocsList.projects(rows) : []
             if !projects.isEmpty {
                 Picker("Project", selection: $list.inProject) {
@@ -267,8 +282,7 @@ struct DocsListPane: View {
         } else if !words.isEmpty {
             results
         } else if let lists = list.lists {
-            let groups = DocsList.groups(lists, sort: list.sort, only: list.only, projectOf: list.projectOf(model: model),
-                                         project: list.inProject)
+            let groups = list.groups
             List {
                 // A machine whose last list is kept says so on its sources' headers instead (#8766).
                 ForEach(lists.filter { $0.sources.isEmpty }.compactMap { l in l.problem.map { "\(l.name): \($0)" } },

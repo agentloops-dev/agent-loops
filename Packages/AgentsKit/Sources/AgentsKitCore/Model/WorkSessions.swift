@@ -26,11 +26,26 @@ public enum WorkSessions {
     /// first, then the newest; nil with none.
     public static func workingSession(on node: DaemonAPI.LineageNode, in agents: [Agent]) -> Agent? {
         let label = itemLabel(node)
-        return agents.filter { a in a.state.holdsRuntime && a.labels.contains { $0.value == label } }
-            .max { a, b in
-                let asks = (a.state == .waitingOnUser, b.state == .waitingOnUser)
-                return asks.0 != asks.1 ? asks.1 : a.createdAt < b.createdAt
+        return agents.filter { a in a.state.holdsRuntime && a.labels.contains { $0.value == label } }.max(by: before)
+    }
+
+    /// The session that works on each item now, by the item's label (#9469): one pass over the sessions, so a list
+    /// finds each row's by `itemLabel` and does not read every session a row. The same session `workingSession` finds.
+    public static func working(_ agents: [Agent]) -> [String: Agent] {
+        var out: [String: Agent] = [:]
+        for a in agents where a.state.holdsRuntime {
+            for label in Set(a.labels.map(\.value)) {
+                if let had = out[label], !before(had, a) { continue }
+                out[label] = a
             }
+        }
+        return out
+    }
+
+    /// Whether `a` comes before `b`: one that needs you last, then the newest last.
+    private static func before(_ a: Agent, _ b: Agent) -> Bool {
+        let asks = (a.state == .waitingOnUser, b.state == .waitingOnUser)
+        return asks.0 != asks.1 ? asks.1 : a.createdAt < b.createdAt
     }
 
     /// A row's session in words (#5453): "Working", or "Needs you" when it waits on a person.
