@@ -286,14 +286,31 @@ struct AllowanceMeter: View {
         self.width = width
     }
 
+    /// In a wide window (#8775) the name is beside its meter; under 860 pt, or in a window that
+    /// does not say, it is above.
+    @Environment(\.windowIsNarrow) private var windowIsNarrow
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Paper.Space.xs) {
-            Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
-            MeterTrack(words: words, width: width)
+        Group {
+            if windowIsNarrow == false {
+                HStack(alignment: .center, spacing: Paper.Space.m) {
+                    name.frame(maxWidth: .infinity, alignment: .leading)
+                    MeterTrack(words: words, width: width)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                    name
+                    MeterTrack(words: words, width: width)
+                }
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words.title)
         .accessibilityValue(words.spoken)
+    }
+
+    private var name: some View {
+        Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
     }
 }
 
@@ -312,34 +329,7 @@ struct MeterTrack: View {
         }
     }
 
-    /// In a wide window (#8775) the name is beside its meter; under 860 pt, or in a window that
-    /// does not say, it is above.
-    @Environment(\.windowIsNarrow) private var windowIsNarrow
-
     var body: some View {
-        Group {
-            if windowIsNarrow == false {
-                HStack(alignment: .center, spacing: Paper.Space.m) {
-                    name.frame(maxWidth: .infinity, alignment: .leading)
-                    meter
-                }
-            } else {
-                VStack(alignment: .leading, spacing: Paper.Space.xs) {
-                    name
-                    meter
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(words.title)
-        .accessibilityValue(words.spoken)
-    }
-
-    private var name: some View {
-        Text(words.title).appText(.supporting).foregroundStyle(Paper.ink)
-    }
-
-    private var meter: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
             Capsule()
                 .fill(Paper.well)
