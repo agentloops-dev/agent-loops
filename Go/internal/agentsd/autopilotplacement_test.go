@@ -172,9 +172,10 @@ func leadPlacementControl(host string, ledger leadtargets.Ledger, remote *Daemon
 		switch call.Method {
 		case projectSessionsMethod:
 			var sessions []wire.ProjectSession
-			for _, a := range remote.Store.Agents() {
-				if !sessionEnded(&a) {
-					sessions = append(sessions, wire.ProjectSession{Machine: "remote", MachineName: "remote", Session: a})
+			agents := remote.Store.Agents()
+			for i := range agents {
+				if !sessionEnded(&agents[i]) {
+					sessions = append(sessions, wire.ProjectSession{Machine: "remote", MachineName: "remote", Session: agents[i]})
 				}
 			}
 			return json.Marshal(wire.ProjectSessions{Sessions: sessions})
