@@ -45,15 +45,29 @@ struct NotifiedLine: View {
     }
 }
 
+extension View {
+    /// Lights this row while Find in Chat shows it (#8747). Only a row that can light reads
+    /// the highlight (#9207): with the modifier on every row, each highlight change ran
+    /// every drawn row, also with the approved design off.
+    @ViewBuilder
+    func findLit(id: UUID, lights: Bool) -> some View {
+        if lights {
+            modifier(FindLit(id: id))
+        } else {
+            self
+        }
+    }
+}
+
 /// A message gone to by Find in Chat, on the approved design (#8747, #8582): on `well`
 /// with the 2 pt accent line at its leading edge, while it is the match on show.
+/// Put it on with `findLit(id:lights:)`, only on a row that can light (#9207).
 struct FindLit: ViewModifier {
     let id: UUID
-    let lights: Bool
     @Environment(\.highlightedEntry) private var highlighted
 
     func body(content: Content) -> some View {
-        let lit = lights && highlighted == id
+        let lit = highlighted == id
         content
             .background {
                 if lit {

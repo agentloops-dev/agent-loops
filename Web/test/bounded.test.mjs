@@ -5,7 +5,7 @@ import { eventually } from "./eventually.mjs";
 import { load } from "./load.mjs";
 
 const {
-  Work, Store, archivedPage, searchShown, keepingTurns, effect,
+  Work, Store, archivedPage, searchShown, keepingTurns, queryMatches, effect,
   turnPage, openTurnsHeld, historyEntriesCap, historyTurnsCap, eventsKept, eventsPagedMost, rememberOpen, quietSettle,
   CallFailed, Failure,
 } = await load("test/bounded.ts");
@@ -414,6 +414,52 @@ test("a search asks each host for a capped page of matches and holds one search'
   assert.deepEqual(store.agents.value.box, []);
 });
 
+test("plain search keeps every project match across pages with only 100 transcript lines (#9216)", async () => {
+  const project = "zoo";
+  const spoken = Array.from({ length: searchShown + 3 }, (_, i) => ({
+    session: agent(`match-${i}`, "p", 1000 - i, {
+      state: i % 2 === 0 ? "archived" : "finished",
+      labels: [{ value: "bug" }, { value: "#12" }],
+    }),
+    line: "I saw zebra3.",
+  }));
+  const matches = spoken.map(({ session }) => session);
+  const byID = (sessions) => sessions.map(({ id }) => id).sort();
+  const saidRequests = [];
+  const link = fakeLink((method, params) => {
+    if (method === "agents/said") {
+      saidRequests.push(params);
+      return { matches: spoken.filter(({ line }) => line.includes(params.text)).slice(0, 100)
+        .map(({ session, line }) => ({ agentID: session.id, line })) };
+    }
+    if (method === "agents/list") {
+      const start = params.after ? matches.findIndex(({ id }) => id === params.after.id) + 1 : 0;
+      return params.query === "other" ? [] : matches.slice(start, start + params.limit);
+    }
+  });
+  const store = new Store(link);
+  store.hosts.value = [{ id: "mac", state: "online" }];
+  store.folders.value = { mac: [{ folder: { folder: "file:///w/p/" }, name: "p", project }] };
+  store.replaceAgents([...matches.filter(({ state }) => state !== "archived"), agent("unrelated", "p", 1001)], "mac");
+  const shown = (words) => {
+    const query = store.sidebarQuery(words);
+    return byID(store.folderAgents("mac", "file:///w/p/").filter((session) => queryMatches(query, session)));
+  };
+
+  await store.searchSessions("zebra3");
+  assert.deepEqual(saidRequests, [{ text: "zebra3", project }]);
+  assert.equal(Object.keys(store.saidLines.value).length, 100);
+  assert.deepEqual(shown("zebra3"), byID(matches.slice(0, searchShown)));
+  await store.searchMore();
+  assert.deepEqual(shown("zebra3"), byID(matches));
+  assert.deepEqual(store.searchNext.value, {});
+
+  for (const words of ["label:bug zebra3", "#12 zebra3", "other"]) {
+    await store.searchSessions(words);
+    assert.deepEqual(shown(words), []);
+  }
+});
+
 test("a search's reply for words no longer asked is dropped (#193)", async () => {
   const link = heldLink((_method, params) => [agent(`for-${params.query}`, "p", 1, { state: "archived" })]);
   const store = new Store(link);
@@ -427,6 +473,7 @@ test("a search's reply for words no longer asked is dropped (#193)", async () =>
   await link.answer("agents/said");
   await Promise.all([first, second]);
   assert.deepEqual((store.agents.value.mac ?? []).map((a) => a.id), ["for-abc"]);
+  assert.deepEqual([...store.searchFound.value], ["for-abc"]);
 });
 
 test("a search asks every host at once and shows each host's matches as they come (#5572)", async () => {

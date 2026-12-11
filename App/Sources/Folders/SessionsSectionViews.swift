@@ -12,7 +12,8 @@ extension EnvironmentValues {
 }
 
 /// The rail's Sessions list under the Needs you cards (#9131): the sessions that need you first
-/// (#9214), newest first; then pinned, each folder's in its pin order, dragged to reorder; then every other session by last activity, newest first;
+/// (#9214), newest first; then pinned, each folder's in its pin order, dragged to reorder; then
+/// every other session by creation time, newest first (#9217);
 /// while searching, the archived sessions that match. A row names its folder when the project
 /// has more than one. While a session is dragged, a line at the top pins it on a drop.
 struct RailSessionRows: View {

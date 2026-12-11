@@ -36,6 +36,8 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
+    /// At the accessibility text sizes the asker wraps, so nothing is cut off (#9232).
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(icon: String, title: String, asker: String? = nil, accessory: AnyView? = nil, hasFoot: Bool = true,
          size: Size = .chat,
@@ -59,7 +61,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
         }
     }
 
-    /// Today's look, on the Remote until the port epic of #8718.
+    /// Today's look, drawn nowhere since #9232; it goes in a later child of epic #9231.
     private var today: some View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             // The question has the card's whole width (#5670): the asker goes on a line of its
@@ -215,7 +217,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                     Text(asker)
                         .appText(.fine)
                         .foregroundStyle(Paper.secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -447,6 +449,22 @@ struct AskDecline: View {
     /// Dismiss (#5295; was No, because…, #4039): the card goes with no answer (the wire's
     /// cancel), and the person replies in the prompt. The same word on every client.
     static let dismiss = "Dismiss"
+    /// No thanks: an answer that says no, which the agent reads (#4039).
+    static let noThanks = "No thanks"
+
+    /// What each way out does, as help (#9206): the foot can offer both, and the words alone
+    /// do not say how they differ.
+    static let noThanksHelp = "Tell the agent no. It gets your answer and goes on without one."
+    static let dismissHelp = "Close this card with no answer. Reply to the agent in the prompt."
+
+    /// The help for one of the foot's words, or nil for a word with none.
+    static func help(for title: String) -> String? {
+        switch title {
+        case noThanks: noThanksHelp
+        case dismiss: dismissHelp
+        default: nil
+        }
+    }
 
     let title: String
     let action: () -> Void
@@ -465,6 +483,7 @@ struct AskDecline: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
+        .help(Self.help(for: title) ?? "")
         .onHover { hovering = $0 }
     }
 }

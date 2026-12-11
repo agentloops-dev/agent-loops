@@ -82,7 +82,7 @@ struct WorktreeTallyTests {
 
     // MARK: A project's window (#8756)
 
-    @Test func aProjectSeesItsOwnFoldersAndOnlyACountOfTheOthers() {
+    @Test func aProjectSeesOnlyItsOwnFolders() {
         let all = [
             DaemonAPI.FolderWorktrees(folder: URL(filePath: "/shop-api"), worktrees: [worktree("a", gb: 2, in: "/shop-api")]),
             DaemonAPI.FolderWorktrees(folder: URL(filePath: "/docs"), worktrees: [worktree("b", gb: 1, in: "/docs"),
@@ -91,12 +91,6 @@ struct WorktreeTallyTests {
         ]
         let split = ProjectWorktrees(all) { $0.path.hasPrefix("/shop") }
         #expect(split.groups.map(\.folder.path) == ["/shop-api"])
-        #expect(split.othersCount == 2)
-        #expect(ProjectWorktrees.othersLine(2, machine: "build-01")
-                == "Other projects have 2 worktrees on build-01. They show in their own windows.")
-        #expect(ProjectWorktrees.othersLine(1, machine: "build-01")
-                == "Other projects have 1 worktree on build-01. They show in their own windows.")
-        #expect(ProjectWorktrees.othersLine(0, machine: "build-01") == nil)
     }
 
     @Test func theHeadAndEachFolderSayHowMuchTheyHold() {

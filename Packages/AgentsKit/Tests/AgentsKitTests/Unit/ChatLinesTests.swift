@@ -64,6 +64,23 @@ struct ChatLinesTests {
         #expect(ChatLines.diffRest(401, inChanges: true) == "1 more line is in Changes")
     }
 
+    /// #9201: a well laid out its whole output, 5,000 lines in a 260 pt box. It is given 200
+    /// lines folded and 400 open; the lines are counted in the same pass.
+    @Test func aWellIsGivenOnlyTheLinesItShows() {
+        let output = (1...5000).map { "line \($0)" }.joined(separator: "\n")
+        let folded = ChatLines.head(output, lines: ChatLines.wellFoldedLines)
+        #expect(folded.lines == 5000)
+        #expect(folded.head.split(separator: "\n").count == 200)
+        #expect(folded.head.hasSuffix("line 200"))
+        #expect(ChatLines.head("a\nb", lines: 400) == ("a\nb", 2))
+        #expect(ChatLines.head("", lines: 400).lines == 0)
+        #expect(ChatLines.head("a\n", lines: 1) == ("a", 2))
+        #expect(ChatLines.showAll(lines: 5000) == "Show all 5000 lines")
+        #expect(ChatLines.wellRest(lines: 400) == nil)
+        #expect(ChatLines.wellRest(lines: 401) == "1 more line is not shown")
+        #expect(ChatLines.wellRest(lines: 5000) == "4600 more lines are not shown")
+    }
+
     @Test func aPlanSaysHowManyStepsAreDone() {
         let plan = Plan(entries: [PlanEntry(content: "a", status: .completed), PlanEntry(content: "b", status: .completed),
                                   PlanEntry(content: "c", status: .inProgress), PlanEntry(content: "d")])

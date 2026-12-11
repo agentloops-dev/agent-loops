@@ -18,6 +18,16 @@ struct ElicitationSchemaTests {
         #expect(property.problem(with: .string("not an email")) != nil)
     }
 
+    /// The foot says "Answer needed", not the whole question again (#9206).
+    @Test func aMissingAnswerSaysAnswerNeeded() throws {
+        let schema = try #require(schema(["note": ["type": "string", "title": "Any other words for the release note?"]],
+                                         required: ["note"]))
+        let property = try #require(schema.properties.first)
+        #expect(property.problem(with: nil) == "Answer needed")
+        #expect(property.problem(with: .string("")) == "Answer needed")
+        #expect(schema.problems(with: [:]) == ["Answer needed"])
+    }
+
     @Test func lengthsAreChecked() throws {
         let schema = try #require(schema(["name": ["type": "string", "minLength": 2, "maxLength": 4]]))
         let property = try #require(schema.properties.first)
@@ -98,7 +108,7 @@ struct ElicitationSchemaTests {
     @Test func somethingRequiredIsMissedWhenItIsMissing() throws {
         let schema = try #require(schema(["name": ["type": "string", "title": "Your name"]],
                                          required: ["name"]))
-        #expect(schema.problems(with: [:]) == ["Your name is needed"])
+        #expect(schema.problems(with: [:]) == ["Answer needed"])
         #expect(schema.problems(with: ["name": .string("Alex")]).isEmpty)
     }
 

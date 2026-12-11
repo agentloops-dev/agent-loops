@@ -3,12 +3,13 @@ import CodeText
 import SwiftUI
 
 // The chat's tool calls, results, diffs and plans on the approved design (#8743, epic #8741;
-// the chat spec #8582), drawn where `chatSharpened` is set (the Mac). The words and sizes are
+// the chat spec #8582), drawn where `chatSharpened` is set (the Mac's chat, and the Remote's everywhere, #9232). The words and sizes are
 // `ChatLines`'s. Nothing here moves but a spinner, and a fold opens with no animation (#5189).
 
 /// A result well (#8582): a label in `fine` `tertiary` ("Input", "Output · exit 0"), then the
 /// text in `code` on a `well` of one height, 260, that scrolls inside. "Show all N lines" lifts
-/// the height; Open in Terminal goes to the inspector's Terminal, where there is one.
+/// the height; Open in Terminal goes to the inspector's Terminal, where there is one. It is given
+/// 200 lines folded and 400 open, and past that says how many are not shown, with Copy all (#9201).
 struct ResultWell: View {
     let label: String
     let text: String
@@ -18,6 +19,29 @@ struct ResultWell: View {
     var openTerminal: (@MainActor () -> Void)?
 
     @State private var showsAll = false
+
+    init(label: String, text: String, structured: Bool = false,
+         openTerminal: (@MainActor () -> Void)? = nil) {
+        self.label = label
+        self.text = text
+        self.structured = structured
+        self.openTerminal = openTerminal
+        // Counted once, with the lines it shows (#9201): the well is given what it can show,
+        // not a 5,000-line output to lay out in a 260 pt box.
+        let folded = ChatLines.head(text, lines: ChatLines.wellFoldedLines)
+        self.lines = folded.lines
+        self.folded = String(folded.head)
+    }
+
+    private let lines: Int
+    private let folded: String
+
+    /// The text the well is given: 200 lines folded, at most 400 open.
+    private var shown: String {
+        guard showsAll else { return folded }
+        return lines > ChatLines.wellFoldedLines
+            ? String(ChatLines.head(text, lines: ChatLines.wellMostLines).head) : text
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
@@ -31,7 +55,7 @@ struct ResultWell: View {
                     .foregroundStyle(Paper.secondary)
             } else {
                 ScrollView(showsAll ? .horizontal : [.horizontal, .vertical], showsIndicators: false) {
-                    CodeBlockText(text: text, language: structured ? .yaml : nil)
+                    CodeBlockText(text: shown, language: structured ? .yaml : nil)
                         .appText(.code)
                         .textSelection(.enabled)
                         .padding(.vertical, 10)
@@ -45,7 +69,8 @@ struct ResultWell: View {
                 // combined: a label over selectable Text overflows the stack (#1724).
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
-                .accessibilityValue(text)
+                // What it shows, not the whole output (#9201).
+                .accessibilityValue(shown)
                 links
             }
         }
@@ -53,13 +78,24 @@ struct ResultWell: View {
     }
 
     @ViewBuilder private var links: some View {
-        let all = showsAll ? nil : ChatLines.showAll(text)
-        if all != nil || openTerminal != nil {
+        let all = showsAll ? nil : ChatLines.showAll(lines: lines)
+        let rest = showsAll ? ChatLines.wellRest(lines: lines) : nil
+        if all != nil || rest != nil || openTerminal != nil {
             HStack(spacing: Paper.Space.m) {
                 if let all {
                     Button(all) { showsAll = true }
                         .paperLink()
                         .appText(.fine)
+                }
+                if let rest {
+                    Text(rest)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                        .monospacedDigit()
+                    Button("Copy all") { Clipboard.copy(text) }
+                        .paperLink()
+                        .appText(.fine)
+                        .help("Copy all \(lines) lines")
                 }
                 if let openTerminal {
                     Button("Open in Terminal", action: openTerminal)
@@ -81,19 +117,24 @@ struct ChatDiff: View {
     let diff: ToolCallContent.Diff
     var openInChanges: (@MainActor () -> Void)?
 
-    private let rows: [DiffRow]
     private let language: CodeLanguage?
+    /// The rows, from the cache or worked out here; nil for a large edit not worked out yet.
+    private let worked: ChatDiffWork?
+    /// A large edit's rows, worked out off the main thread (#9201), with the edit they are for.
+    @State private var late: (diff: ToolCallContent.Diff, worked: ChatDiffWork)?
     @State private var showsAll = false
 
     init(diff: ToolCallContent.Diff, openInChanges: (@MainActor () -> Void)? = nil) {
         self.diff = diff
         self.openInChanges = openInChanges
-        self.rows = LineDiff.rows(old: diff.oldText, new: diff.newText)
+        self.worked = ChatDiffRows.shared.now(diff)
         self.language = CodeLanguage.detect(path: diff.path, firstLine: nil)
     }
 
-    private var added: Int { rows.filter { $0.kind == .added }.count }
-    private var removed: Int { rows.filter { $0.kind == .removed }.count }
+    private var current: ChatDiffWork? { worked ?? (late?.diff == diff ? late?.worked : nil) }
+    private var rows: [DiffRow] { current?.rows ?? [] }
+    private var added: Int { current?.added ?? 0 }
+    private var removed: Int { current?.removed ?? 0 }
     private var isNew: Bool { (diff.oldText ?? "").isEmpty && !diff.newText.isEmpty }
     private var isDeleted: Bool { diff.newText.isEmpty && !(diff.oldText ?? "").isEmpty }
 
@@ -101,7 +142,17 @@ struct ChatDiff: View {
         VStack(alignment: .leading, spacing: 0) {
             head
             Paper.rule.frame(height: 1).accessibilityHidden(true)
-            if rows.isEmpty {
+            if current == nil {
+                Text("Working out the changes\u{2026}")
+                    .appText(.fine)
+                    .foregroundStyle(Paper.secondary)
+                    .padding(.horizontal, Paper.Space.m)
+                    .padding(.vertical, Paper.Space.s)
+                    .task(id: diff) {
+                        let diff = diff
+                        late = (diff, await ChatDiffRows.shared.aside(diff))
+                    }
+            } else if rows.isEmpty {
                 Text("Only the mode changed")
                     .appText(.fine)
                     .foregroundStyle(Paper.secondary)
@@ -152,16 +203,19 @@ struct ChatDiff: View {
             } else if isDeleted {
                 Text("deleted").appText(.fine).foregroundStyle(Paper.secondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
-                Text(counts.added)
-                    .foregroundStyle(StateTint.vouched.style(or: Paper.secondary))
-                Text(counts.removed)
-                    .foregroundStyle(StateTint.failure.style(or: Paper.secondary))
+            // No counts until the rows are worked out: not "+0 −0" for a large edit.
+            if current != nil {
+                HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+                    Text(counts.added)
+                        .foregroundStyle(StateTint.vouched.style(or: Paper.secondary))
+                    Text(counts.removed)
+                        .foregroundStyle(StateTint.failure.style(or: Paper.secondary))
+                }
+                .appText(.fine)
+                // Read as words, not signs (#1724: children ignored before the label).
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(added) added, \(removed) removed")
             }
-            .appText(.fine)
-            // Read as words, not signs (#1724: children ignored before the label).
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(added) added, \(removed) removed")
             Spacer(minLength: Paper.Space.s)
             if let openInChanges {
                 Button("Open in Changes", action: openInChanges)
@@ -174,6 +228,68 @@ struct ChatDiff: View {
         .monospacedDigit()
         .padding(.horizontal, Paper.Space.m)
         .padding(.vertical, Paper.Space.s)
+    }
+}
+
+/// An edit's rows, worked out once for each edit (#9201): a row is built again on each pass
+/// of the transcript, and a 3,000-line edit took the main thread for seconds each time. A small
+/// edit is worked out on the spot; one past `ChatLines.diffAsideLines` off the main thread.
+/// It keeps the last 32 edits.
+@MainActor
+final class ChatDiffRows {
+    static let shared = ChatDiffRows()
+    private static let most = 32
+
+    private var kept: [ToolCallContent.Diff: ChatDiffWork] = [:]
+    private var order: [ToolCallContent.Diff] = []
+
+    /// The edit's rows when they are kept or the edit is small; nil for a large edit not
+    /// worked out yet.
+    func now(_ diff: ToolCallContent.Diff) -> ChatDiffWork? {
+        if let worked = kept[diff] { return worked }
+        guard Self.lines(diff) <= ChatLines.diffAsideLines else { return nil }
+        let worked = ChatDiffWork(diff)
+        keep(worked, for: diff)
+        return worked
+    }
+
+    /// A large edit's rows, worked out off the main thread and kept.
+    func aside(_ diff: ToolCallContent.Diff) async -> ChatDiffWork {
+        if let worked = kept[diff] { return worked }
+        let worked = await Task.detached(priority: .userInitiated) { ChatDiffWork(diff) }.value
+        keep(worked, for: diff)
+        return worked
+    }
+
+    private func keep(_ worked: ChatDiffWork, for diff: ToolCallContent.Diff) {
+        if kept.updateValue(worked, forKey: diff) == nil { order.append(diff) }
+        while order.count > Self.most { kept[order.removeFirst()] = nil }
+    }
+
+    private static func lines(_ diff: ToolCallContent.Diff) -> Int {
+        func count(_ text: String) -> Int { text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 } }
+        return count(diff.oldText ?? "") + count(diff.newText)
+    }
+}
+
+/// An edit's rows and its counts, worked out on any thread (#9201).
+struct ChatDiffWork: Sendable {
+    let rows: [DiffRow]
+    let added: Int
+    let removed: Int
+
+    init(_ diff: ToolCallContent.Diff) {
+        rows = LineDiff.rows(old: diff.oldText, new: diff.newText)
+        var added = 0, removed = 0
+        for row in rows {
+            switch row.kind {
+            case .added: added += 1
+            case .removed: removed += 1
+            case .context: break
+            }
+        }
+        self.added = added
+        self.removed = removed
     }
 }
 
