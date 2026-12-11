@@ -19,6 +19,7 @@ struct ElicitationSheet: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.inTakeOver) private var inTakeOver
     let request: ElicitationRequest
+    var optionKeys = false
 
     /// What was tapped, while the answer is in flight — the same guard against a second
     /// tap that `PermissionSheet` makes, and for the same reason.
@@ -107,7 +108,7 @@ struct ElicitationSheet: View {
             } else {
                 FormPages(schema: schema, send: { what, action, content in
                     send(what, action: action, content: content)
-                }, dismiss: dismiss)
+                }, dismiss: dismiss, optionKeys: optionKeys && !isStale)
                 .disabled(isStale)
             }
         case .url(let link):
@@ -156,8 +157,7 @@ struct ElicitationSheet: View {
             }
             ForEach(single.choices) { choice in
                 Button {
-                    send(choice.title, action: .accept,
-                         content: [single.property.name: .string(choice.value)])
+                    choose(choice, property: single.property)
                 } label: {
                     label(choice.title, note: choice.description)
                 }
@@ -179,6 +179,14 @@ struct ElicitationSheet: View {
             declineButton()
         }
         .disabled(isStale)
+        .modifier(RemotePadOptionKeys(titles: single.choices.map(\.title), enabled: optionKeys && !isStale) {
+            choose(single.choices[$0], property: single.property)
+        })
+    }
+
+    private func choose(_ choice: ElicitationSchema.Property.Choice, property: ElicitationSchema.Property) {
+        guard chosen == nil, !isStale else { return }
+        send(choice.title, action: .accept, content: [property.name: .string(choice.value)])
     }
 
     /// Go and look at something, then say how it went.

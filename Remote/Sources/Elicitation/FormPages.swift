@@ -23,6 +23,7 @@ struct FormPages: View {
                _ content: [String: JSONValue]) -> Void
     /// Dismiss (#5295): the card goes with no answer, and the person replies in the prompt.
     let dismiss: () -> Void
+    var optionKeys = false
 
     @State private var values: [String: JSONValue] = [:]
     @State private var step = 0
@@ -88,16 +89,13 @@ struct FormPages: View {
                 ForEach(choices) { choice in
                     option(choice.title, choice.description,
                            chosen: values[property.name]?.stringValue == choice.value) {
-                        values[property.name] = .string(choice.value)
-                        // On the last page there is nowhere to turn to, so it selects
-                        // and waits for Submit. The question tool puts an "Other" box
-                        // on every page; waiting for it would make every page two taps
-                        // for the sake of a box most answers leave empty, and Back is
-                        // how to reach it.
-                        if page < last { step = page + 1 }
+                        choose(choice.value, for: property)
                     }
                 }
             }
+            .modifier(RemotePadOptionKeys(titles: choices.map(\.title), enabled: keysApply(to: property)) {
+                choose(choices[$0].value, for: property)
+            })
         case .multiSelect(let items, _, _):
             asked(property)
             VStack(spacing: 8) {
@@ -107,16 +105,13 @@ struct FormPages: View {
                     option(item.title, item.description,
                            chosen: chosen(property.name).contains(item.value),
                            ticks: true) {
-                        var picked = chosen(property.name)
-                        if let at = picked.firstIndex(of: item.value) {
-                            picked.remove(at: at)
-                        } else {
-                            picked.append(item.value)
-                        }
-                        values[property.name] = .array(picked.map(JSONValue.string))
+                        toggle(item.value, for: property)
                     }
                 }
             }
+            .modifier(RemotePadOptionKeys(titles: items.map(\.title), enabled: keysApply(to: property)) {
+                toggle(items[$0].value, for: property)
+            })
         case .boolean:
             Toggle(isOn: Binding(get: { values[property.name]?.boolValue ?? false },
                                  set: { values[property.name] = .bool($0) })) {
@@ -136,6 +131,33 @@ struct FormPages: View {
         }
         // The field's note (#4737), on a line that is kept, so nothing moves as it comes.
         FieldNote(text: values[property.name] == nil ? nil : property.problem(with: values[property.name]))
+    }
+
+    /// Give the keys to one set of options if a page contains several fields.
+    private func keysApply(to property: ElicitationSchema.Property) -> Bool {
+        guard optionKeys else { return false }
+        return pages[page].first {
+            switch $0.kind {
+            case .string(_, _, _, let choices?): choices.count >= AskOptionKeys.least
+            case .multiSelect(let items, _, _): items.count >= AskOptionKeys.least
+            default: false
+            }
+        }?.name == property.name
+    }
+
+    private func choose(_ value: String, for property: ElicitationSchema.Property) {
+        values[property.name] = .string(value)
+        if page < last { step = page + 1 }
+    }
+
+    private func toggle(_ value: String, for property: ElicitationSchema.Property) {
+        var picked = chosen(property.name)
+        if let at = picked.firstIndex(of: value) {
+            picked.remove(at: at)
+        } else {
+            picked.append(value)
+        }
+        values[property.name] = .array(picked.map(JSONValue.string))
     }
 
     /// The question in its own words, above its answers.

@@ -104,6 +104,17 @@ public enum PadColumns {
         Section.allCases.filter(has)
     }
 
+    /// The next or previous section the iPad can open. The numbered keys keep
+    /// their places in the Mac's rail even before all its sections have pages here.
+    public static func stepSection(from section: Section, forward: Bool) -> Section {
+        let offset = forward ? 1 : -1
+        for distance in 1...Section.allCases.count {
+            let next = SectionRail.section(from: section, by: distance * offset)
+            if remoteHas(next) { return next }
+        }
+        return section
+    }
+
     /// The sections the Remote draws today.
     public static func remoteHas(_ section: Section) -> Bool {
         section != .artifacts && section != .connectors

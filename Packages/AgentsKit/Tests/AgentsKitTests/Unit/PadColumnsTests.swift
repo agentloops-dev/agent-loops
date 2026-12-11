@@ -46,6 +46,14 @@ struct PadColumnsTests {
         #expect(PadColumns.railSections { _ in true } == ProjectWindowTitle.Section.allCases)
     }
 
+    @Test func keyboardStepsThroughAvailableSectionsAndWraps() {
+        #expect(PadColumns.stepSection(from: .workflows, forward: true) == .machines)
+        #expect(PadColumns.stepSection(from: .machines, forward: false) == .workflows)
+        #expect(PadColumns.stepSection(from: .status, forward: true) == .sessions)
+        #expect(PadColumns.stepSection(from: .sessions, forward: false) == .status)
+        #expect(SectionRail.keyNumber(of: .machines) == 6)
+    }
+
     @Test func aPressWithTheListAColumnShowsTheSection() {
         let press = PadColumns.press(.work, chosen: .sessions, showsList: true, listOver: false)
         #expect(press == .init(section: .work, listOver: false))
