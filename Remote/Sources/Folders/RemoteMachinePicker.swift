@@ -82,8 +82,8 @@ struct RemoteMachinePickerSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
-        .paperSheet()
+        // One question (#9234): the medium detent, pulled up to large; 520 on iPad.
+        .paperSheet(.question)
     }
 }
 

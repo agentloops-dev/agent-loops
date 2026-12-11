@@ -18,8 +18,17 @@ struct RemoteMoveToMachineSheet: View {
     private var targets: [MachineRef] { model.moveTargets(for: agent) ?? [] }
     private var allowed: Set<MachineRef> { Set(targets) }
 
+    /// The sheet's note (#4737): it failed, or it is moving.
+    private var note: PaperSheetNote? {
+        if let problem { return .failure(problem) }
+        return moving ? PaperSheetNote(tone: .neutral, text: MoveToMachineWords.moving) : nil
+    }
+
     var body: some View {
-        NavigationStack {
+        // A PaperSheet (#9234): Cancel top left, Move top right, the note at the foot.
+        PaperSheet(title: MoveToMachineWords.barTitle, note: note, busy: moving, size: .form,
+                   primary: PaperSheetPrimary(title: "Move", busyVerb: MoveToMachineWords.moving,
+                                              isEnabled: machine != nil, action: { Task { await move() } })) {
             Form {
                 if targets.isEmpty {
                     Section {
@@ -39,39 +48,19 @@ struct RemoteMoveToMachineSheet: View {
                         TextField(MoveToMachineWords.folderPlaceholder, text: $folder)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .disabled(moving)
                             .accessibilityLabel(MoveToMachineWords.folderLabel)
                     } header: {
                         Text(MoveToMachineWords.folderLabel)
                     } footer: {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: Paper.Space.s) {
                             Text(MoveToMachineWords.folderHelp)
                             Text(MoveToMachineWords.whatGoes(stops: model.canStop(agent)))
-                            // The sheet's note (#4737): it failed, or it is moving.
-                            SheetNote(tone: problem == nil ? .neutral : .failure,
-                                      text: problem ?? (moving ? MoveToMachineWords.moving : nil))
                         }
                     }
                 }
             }
-            .navigationTitle(MoveToMachineWords.barTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                        .disabled(moving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if moving {
-                        ProgressView()
-                    } else {
-                        Button("Move") { Task { await move() } }
-                            .disabled(machine == nil)
-                    }
-                }
-            }
+            .paperForm()
         }
-        .interactiveDismissDisabled(moving)
         .onAppear { machine = machine ?? targets.first }
     }
 

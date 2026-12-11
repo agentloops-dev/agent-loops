@@ -29,18 +29,6 @@ func (d *Daemon) registerDeployTargets() {
 	})
 }
 
-// projectRepos is the repos the project's folders on this host read; none for a project with
-// no folder here, or whose folders read no forge.
-func (d *Daemon) projectRepos(project string) map[forgeRepo]bool {
-	out := map[forgeRepo]bool{}
-	for _, f := range d.foldersInProject(project) {
-		if r := d.folderRepo(f); r.path != "" {
-			out[r] = true
-		}
-	}
-	return out
-}
-
 // deployRepo is the repo a kept deploy's ref names: <system>:deploy:<repo>#<id>.
 func deployRepo(ref string) (forgeRepo, bool) {
 	r, err := wire.ParseRef(ref)
@@ -51,11 +39,8 @@ func deployRepo(ref string) (forgeRepo, bool) {
 }
 
 func (d *Daemon) deployTargets(project string) wire.DeployTargets {
-	var repos map[forgeRepo]bool
-	if project != "" {
-		// Read before the deploys' lock: a folder's repo may ask git.
-		repos = d.projectRepos(project)
-	}
+	// Read before the deploys' lock: a folder's repo may ask git. "" is nil, every repo.
+	repos := d.projectRepos(project)
 	d.deployBookMu.Lock()
 	defer d.deployBookMu.Unlock()
 	f := d.deploysFileLocked()
@@ -69,7 +54,7 @@ func (d *Daemon) deployTargets(project string) wire.DeployTargets {
 	for _, env := range slices.Sorted(maps.Keys(envs)) {
 		for _, refs := range targetDeploysLocked(f, env) {
 			if repos != nil {
-				if r, ok := deployRepo(refs[0]); !ok || !repos[r] {
+				if r, ok := deployRepo(refs[0]); !ok || !repos.has(r.text()) {
 					continue
 				}
 			}
