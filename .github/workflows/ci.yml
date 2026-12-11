@@ -1101,6 +1101,9 @@ jobs:
           echo "GOCACHE=$(Go/scripts/go.sh env GOCACHE) TMPDIR=$TMPDIR"
           mkdir -p "$GO_TEST_LOG_DIR"
           Go/scripts/go.sh test -race ./internal/flaky > "$GO_TEST_LOG_DIR/cache-hash.txt" 2>&1
+          Go/scripts/go.sh list -race -test -f '{{.ImportPath}} {{join .Deps " "}}' ./... \
+            | awk '$1 ~ /[.]test$/ {for (i=2; i<=NF; i++) if ($i ~ /\/Go\/internal\/fastjson$/) {print $1; break}}' \
+            > "$GO_TEST_LOG_DIR/fastjson-dependents.txt"
       - name: Nx affected, Go on a Mac
         id: go-nx
         if: env.GO != 'skip'
