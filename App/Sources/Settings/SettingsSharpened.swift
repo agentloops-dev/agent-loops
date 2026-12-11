@@ -40,7 +40,7 @@ extension SettingsPane {
         case .voice: ["speech", "sound", "dictate"]
         case .earlyFeatures: ["flags", "beta"]
         case .machines: ["wake", "update", "backup", "recovery key", "archive"]
-        case .yourMachines: ["add machine", "servers", "remove", "auto machine"]
+        case .autoMachine: ["auto machine"]
         case .providers: ["DigitalOcean", "Docker", "Codespaces", "cloud"]
         case .warmPools: ["ready", "spare", "pool"]
         case .runtimes: ["Claude", "Codex", "models"]
@@ -181,9 +181,6 @@ enum SettingsRailWords {
 struct SettingsPaneHead: View {
     let title: String
     let onEveryMachine: Bool?
-    /// The pane's one primary, on the right of its head (Machines' Add Machine…, #8752).
-    var primary: SettingsPanePrimary?
-
     var body: some View {
         VStack(alignment: .leading, spacing: Paper.Space.xs) {
             HStack(spacing: Paper.Space.s) {
@@ -198,12 +195,6 @@ struct SettingsPaneHead: View {
                     .padding(.vertical, 2)
                     .paperPill()
                 Spacer(minLength: 0)
-                if let primary {
-                    Button(primary.title, action: primary.action)
-                        .buttonStyle(.paperProminent)
-                        .disabled(!primary.enabled)
-                        .help(primary.help ?? primary.title)
-                }
             }
             if let onEveryMachine {
                 Text(onEveryMachine ? UserScopeWords.yoursOnEveryMachine : UserScopeWords.thisMacOnly)
@@ -214,16 +205,8 @@ struct SettingsPaneHead: View {
         .frame(maxWidth: SettingsWindow.sharpenedColumn, alignment: .leading)
         .padding(.horizontal, Paper.Space.xl)
         .padding(.vertical, Paper.Space.m)
-        .accessibilityElement(children: primary == nil ? .combine : .contain)
+        .accessibilityElement(children: .combine)
     }
-}
-
-/// A pane head's primary: its words, whether it can be pressed now, and why not.
-struct SettingsPanePrimary {
-    let title: String
-    var enabled = true
-    var help: String?
-    let action: () -> Void
 }
 
 /// A search with no match in the rail: what was looked for, and the other places that have

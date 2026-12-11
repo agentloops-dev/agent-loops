@@ -30,7 +30,6 @@ struct SettingsWindow: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
     /// Settings ▸ Machines ▸ Add Machine… (#8752): the sheet over this window.
-    @State private var addingMachine = false
 
     /// The size it opens at, and the smallest it will go. A larger window gives the extra
     /// room to the detail on Agent Configuration, and to the empty space beside a form pane, which
@@ -102,9 +101,6 @@ struct SettingsWindow: View {
         .navigationTitle(title)
         .task { await model.refreshRuntimes() }
         .task { await control?.start() }
-        .sheet(isPresented: $addingMachine) {
-            if let control { AddMachineSheet(control: control).paperSheet() }
-        }
         .onDisappear { control?.stop() }
         // Forget This Mac (#344) leaves no control plane to show; a new pairing brings one.
         .onChange(of: model.needsFirstRun) { _, unpaired in remakeControl(unpaired: unpaired) }
@@ -153,7 +149,7 @@ struct SettingsWindow: View {
                 if groups.isEmpty {
                     SettingsNoMatch(words: query) { query = "" }
                 } else {
-                    SettingsPaneHead(title: title, onEveryMachine: scopeOnEveryMachine, primary: primary)
+                    SettingsPaneHead(title: title, onEveryMachine: scopeOnEveryMachine)
                     Divider()
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -166,16 +162,6 @@ struct SettingsWindow: View {
                 .keyboardShortcut("f", modifiers: .command)
                 .hidden()
                 .accessibilityHidden(true)
-        }
-    }
-
-    /// The pane head's one primary: Machines' Add Machine… (#8752), which needs a control plane
-    /// to add the machine to.
-    private var primary: SettingsPanePrimary? {
-        guard pane.wrappedValue == .yourMachines else { return nil }
-        return SettingsPanePrimary(title: ProjectMenus.addMachine, enabled: control != nil,
-                                   help: control == nil ? AddMachine.Words.needsControlPlane : nil) {
-            addingMachine = true
         }
     }
 
@@ -312,7 +298,7 @@ struct SettingsWindow: View {
             if let control { ControlSettingsView(control: control, page: .overview) }
         case .providers:
             if let control { ControlSettingsView(control: control, page: .providers) }
-        case .yourMachines: YourMachinesPane()
+        case .autoMachine: AutoMachinePane()
         case .warmPools:
             if let control { WarmPoolsPane(control: control) }
         case .clients:
@@ -363,7 +349,7 @@ extension SettingsScope {
         case .agents: [.agentsPolicy, .spending, .resources]
         // This Mac, Machines (yours, and Add Machine…), Providers (from Control plane), Warm
         // pools (from each provider's card) and Runtimes, then the rest under More (#8752).
-        case .machines: [.machines, .yourMachines, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
+        case .machines: [.machines, .autoMachine, .providers, .warmPools, .runtimes] + SettingsPane.moreMachines
         // Overview first (#7267), as on the web page.
         case .controlPlane: [.controlPlane, .people, .bots, .groups, .channels, .signIn, .policy, .clients]
         }
@@ -427,9 +413,8 @@ enum SettingsPane: String, Hashable, CaseIterable {
     case connectors
     /// The person's secrets (#8751): Settings ▸ You.
     case secrets
-    /// The person's machines, with Add Machine… and how Auto picks one (#8752): Settings ▸
-    /// Machines ▸ Machines.
-    case yourMachines
+    /// How Auto picks a machine. Keep the saved pane value from the old machine list.
+    case autoMachine = "yourMachines"
     /// Every provider's warm pools (#8752): were on each provider's card.
     case warmPools
 
@@ -469,7 +454,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .signIns: SignInWords.signInsTitle
         case .connectors: "Connectors"
         case .secrets: SecretsPage.title
-        case .yourMachines: "Machines"
+        case .autoMachine: "Auto machine"
         case .warmPools: "Warm pools"
         }
     }
@@ -503,7 +488,7 @@ enum SettingsPane: String, Hashable, CaseIterable {
         case .signIns: "person.badge.key"
         case .connectors: "server.rack"
         case .secrets: StatusSecretsKind.secrets.systemImage
-        case .yourMachines: "display"
+        case .autoMachine: "display"
         case .warmPools: "square.stack.3d.up"
         }
     }

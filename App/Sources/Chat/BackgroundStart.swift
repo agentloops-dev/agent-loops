@@ -99,7 +99,7 @@ struct BackgroundStartWindow: View {
         }
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
             if let control = addingMachine {
-                AddMachineSheet(control: control)
+                AddMachineSheet(control: control, start: .newMachine)
                     .task { await control.start() }
                     .onDisappear { control.stop() }
                     .paperSheet()

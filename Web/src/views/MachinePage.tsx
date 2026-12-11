@@ -70,6 +70,8 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
 
   if (!machine) return <p class="hint">No machine by that name here now.</p>;
   const setup = machine.setup;
+  const needsProject = (!machine.roles?.length || machine.roles.includes("agents"))
+    && !store.folders.value[host]?.some((folder) => !!folder.project);
   // The disk the summary names and Disks shows open: the worst, or the folders' own; the others fold (#3743).
   const disks = usage?.disks ?? [];
   const top = headline(disks, (store.worktreeLists.value[host] ?? []).map((g) => decodeURIComponent(new URL(g.folder, "file:///").pathname)));
@@ -115,6 +117,9 @@ export function MachinePage({ store, host }: { store: Store; host: string }) {
       </div>
       {/* One notice, once, under the header (#8547): offline, or a Dragon Rider too old to say how it is doing. */}
       {notice && <p class="hint machine-notice" role="status">{notice}</p>}
+      {needsProject && <p class="hint machine-notice" role="status">
+        Project setup pending. Add an existing folder to a project or pull a project on this machine.
+      </p>}
       <MachineGroup id="now">
         {setup && <MachineSetupSection store={store} row={machine} setup={setup} />}
         <MachineSessionsSection store={store} host={host} name={name} online={online} />

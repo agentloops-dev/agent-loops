@@ -304,6 +304,11 @@ func (d *Daemon) makeMachine(agent wire.UUID, args map[string]json.RawMessage) (
 			return "Nothing was made: the person said no, or didn’t answer.", nil
 		}
 		params := map[string]any{"id": found.ID}
+		if a := d.Store.Agent(agent); a != nil {
+			if project := projectOfFolder(folderPath(a)); project != "" {
+				params["projects"] = []string{project}
+			}
+		}
 		if name != "" {
 			params["name"] = name
 		}

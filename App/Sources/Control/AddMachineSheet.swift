@@ -2,17 +2,20 @@ import AgentsKitCore
 import SwiftUI
 
 /// Add a Machine… (#2131): one sheet with three ways in, a provider first. It is reached from
-/// Settings ▸ Machines, Connectors set-up ▸ Where agents run, and a provider's New Machine…
+/// Machines, Connectors set-up ▸ Where agents run, and a provider's New Machine…
 /// (which opens it at that provider). Each way goes on in the same sheet, as the sheet it was
 /// before: New Machine, Add Provider, Add a Machine, or the code.
 struct AddMachineSheet: View {
     typealias Words = AddMachine.Words
 
+    @Environment(AppModel.self) private var model
+    @Environment(\.windowFolder) private var windowFolder
     @Environment(\.dismiss) private var dismiss
     let control: ControlSettingsModel
 
     enum Step {
         case choose
+        case newMachine
         case provider(ProviderID)
         case addProvider
         case server(ControlAddServerSheet.Prefill?)
@@ -34,25 +37,15 @@ struct AddMachineSheet: View {
         switch step {
         case .choose:
             choose
+        case .newMachine:
+            if let provider = makers.first(where: { $0.default == true }) ?? makers.first {
+                machineForm(provider.id)
+            } else {
+                choose
+            }
         case .provider(let id):
-            if let provider = control.providers.first(where: { $0.id == id }) {
-                NewMachineSheet(providers: [provider], provider: provider.id, showsClones: true,
-                                load: { await control.workspaceOptions($0).mapError { NewMachineRefusal($0.message) } }) { draft in
-                    switch await control.makeMachine(draft.provider, name: draft.name, options: .object(draft.values),
-                                                     clones: draft.clones) {
-                    case .success(let made):
-                        // A workspace that can't install on its first boot is added over ssh,
-                        // as Add as Host… does.
-                        if !made.joining {
-                            step = .server(.init(destination: made.workspace.ssh ?? "", name: made.workspace.name,
-                                                 tunnel: made.workspace.tunnel ?? false, provider: provider.id,
-                                                 workspace: made.workspace.id))
-                        }
-                        return nil
-                    case .failure(let refusal):
-                        return refusal.message
-                    }
-                }
+            if makers.contains(where: { $0.id == id }) {
+                machineForm(id)
             } else {
                 choose
             }
@@ -65,6 +58,14 @@ struct AddMachineSheet: View {
             ControlAddServerSheet(control: control, prefill: prefill)
         case .code:
             CodeSheet(control: control)
+        }
+    }
+
+    private func machineForm(_ provider: ProviderID) -> some View {
+        NewMachineSheet(providers: makers, provider: provider, choices: model.newMachineChoices,
+                        defaultProject: windowFolder.flatMap { model.work.folder($0)?.project },
+                        load: { await control.workspaceOptions($0).mapError { NewMachineRefusal($0.message) } }) { draft in
+            await model.submitNewMachine(draft)
         }
     }
 

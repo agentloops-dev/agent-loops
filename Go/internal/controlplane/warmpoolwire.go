@@ -331,7 +331,7 @@ func (m *Methods) poolMethod(ctx context.Context, method string, params json.Raw
 			stop = &minutes
 		}
 		got, err := m.s.pools.claim(ctx, from.Person, claim{Provider: request.Provider, Size: deref(request.Size),
-			Region: deref(request.Region), StopWhenIdle: stop})
+			Region: deref(request.Region), StopWhenIdle: stop, Pool: deref(request.Pool)})
 		if err != nil {
 			return nil, err
 		}

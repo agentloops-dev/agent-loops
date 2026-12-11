@@ -10,10 +10,9 @@ import { describe } from "../model/errors";
 import { makers } from "../model/machineFromRepository";
 import { addMachineWays, addMachineWords as words, type AddMachineWay } from "../model/addMachine";
 import { AddProviderDialog } from "./Providers";
-import { MachineDialog } from "./MachineDialog";
 import { Modal } from "./Modal";
 
-type Step = { kind: "choose" } | { kind: "provider"; picked?: string | undefined } | { kind: "addProvider" } | { kind: "code"; command: boolean };
+type Step = { kind: "choose" } | { kind: "addProvider" } | { kind: "code"; command: boolean };
 
 export function AddMachineDialog({ store, close, start = { kind: "choose" } }: { store: Store; close: () => void; start?: Step }) {
   const [step, setStep] = useState<Step>(start);
@@ -25,15 +24,16 @@ export function AddMachineDialog({ store, close, start = { kind: "choose" } }: {
   const admin = store.person.value?.role !== "member";
   const choices = makers(providers ?? []);
 
-  if (step.kind === "provider") return <MachineDialog store={store} close={close} picked={step.picked} />;
   if (step.kind === "addProvider") {
     return <AddProviderDialog store={store} close={close} added={(id) => { setPicked(id); setStep({ kind: "choose" }); }} />;
   }
   if (step.kind === "code") return <EnrollCode store={store} command={step.command} close={close} />;
 
   const next = () => {
-    if (way === "provider") setStep({ kind: "provider", picked: picked ?? choices[0]?.id });
-    else setStep({ kind: "code", command: way === "server" });
+    if (way === "provider") {
+      close();
+      store.newMachine(picked ?? choices[0]?.id);
+    } else setStep({ kind: "code", command: way === "server" });
   };
   const ready = way !== "provider" || (!off && choices.length > 0);
   return (
