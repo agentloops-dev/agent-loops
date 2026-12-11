@@ -193,8 +193,9 @@ func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRoll
 	debit.Adjustment = new(true)
 	credit := assignedCharge(debit, a)
 	workflow, route := deref(row.Workflow), deref(row.Route)
-	debitKey := chargeReportKey(row.Folder, row.Runtime, workflow, route, &debit)
-	creditKey := chargeReportKey(row.Folder, row.Runtime, workflow, route, &credit)
+	project := deref(row.Project)
+	debitKey := projectReportKey(chargeReportKey(row.Folder, row.Runtime, workflow, route, &debit), project)
+	creditKey := projectReportKey(chargeReportKey(row.Folder, row.Runtime, workflow, route, &credit), project)
 	missing := 0
 	for _, key := range []string{debitKey, creditKey} {
 		if len(key) > reportKeyBytes {
@@ -214,10 +215,12 @@ func addChargeCorrection(rows map[string]wire.UsageRollupRow, row wire.UsageRoll
 	}
 	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
 		Charge: &debit, Cost: cost, EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, -1),
+		Project: row.Project,
 	}, regular, most)
 	addReportPeriodRow(rows, row.Folder, row.Runtime, workflow, route, wire.UsageRollupRow{
 		Charge: &credit, Cost: remainingCharge(row.Cost, previous.Cost, 1),
 		EstimatedCost: remainingCharge(row.EstimatedCost, previous.EstimatedCost, 1),
+		Project:       row.Project,
 	}, regular, most)
 	return true
 }

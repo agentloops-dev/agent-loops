@@ -20117,6 +20117,12 @@ export interface UsageRollupRow {
   route?: string;
   /** The folder name, so the same repository on two machines adds up. */
   folder: string;
+  /**
+   * The project id of the row's folder when the machine added the row (#9460), so two folders with
+   * one name in two projects stay apart. Absent for a folder in no project and on rows from before
+   * #9460.
+   */
+  project?: string;
 }
 
 /**
@@ -24417,7 +24423,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD", "budgets"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route", "project"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },

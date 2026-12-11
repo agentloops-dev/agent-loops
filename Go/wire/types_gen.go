@@ -20569,6 +20569,9 @@ type UsageRollupRow struct {
 
 	// The folder name, so the same repository on two machines adds up.
 	Folder string `json:"folder"`
+
+	// The project id of the row's folder when the machine added the row (#9460), so two folders with one name in two projects stay apart. Absent for a folder in no project and on rows from before #9460.
+	Project *string `json:"project,omitzero"`
 }
 
 // Legacy agentConfig snapshot (#1760); new agent configuration uses per-file state in AgentConfigFiles (#2129).
