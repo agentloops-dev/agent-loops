@@ -92,6 +92,35 @@ public enum SectionRail {
         }
     }
 
+    /// What the + at the top of a section's list adds (#9329): that section's own thing. ⌘N
+    /// stays New session in every section (the File menu has it).
+    public enum Add: Hashable, Sendable, CaseIterable {
+        case session, workflow, connector, machine
+
+        /// The + button's help tag and VoiceOver label.
+        public var title: String {
+            switch self {
+            case .session: "New session"
+            case .workflow: "New Workflow\u{2026}"
+            case .connector: "Add Connector\u{2026}"
+            case .machine: "Add a machine"
+            }
+        }
+    }
+
+    /// The + of `section`, or nil where there is nothing to add: Work, Artifacts, Reports and
+    /// Status (#9329). `canAddConnector` is false when the project's connectors are read on
+    /// another machine: the catalogue writes this Mac's files only (#1336).
+    public static func add(in section: Section, canAddConnector: Bool = true) -> Add? {
+        switch section {
+        case .sessions: .session
+        case .workflows: .workflow
+        case .connectors: canAddConnector ? .connector : nil
+        case .machines: .machine
+        case .work, .artifacts, .reports, .status: nil
+        }
+    }
+
     /// What VoiceOver says for an item: "Sessions, 2 need you", or its name alone.
     public static func label(of section: Section, badge: Badge?) -> String {
         badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue

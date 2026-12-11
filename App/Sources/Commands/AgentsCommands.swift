@@ -45,6 +45,10 @@ final class WindowRequests {
     /// its Prompts list.
     var wantsPrompts = false
 
+    /// Set by the Connectors section's + (#9329), taken (and cleared) by the project's
+    /// connectors page, which opens Add Connector…'s catalogue.
+    var wantsAddConnector = false
+
     /// New Meeting's sheet is up (#7585), with the flag `meeting-mode` on.
     var newMeeting = false
 

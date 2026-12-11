@@ -853,9 +853,9 @@ private struct FolderWindowSidebar: View {
         Group {
             if hasRail {
                 // The top line, the section's list (a cross-fade when the section changes, no
-                // slide) and the foot line (#8564). New Session is the top line's +.
+                // slide) and the foot line (#8564). The top line's + adds the section's own thing (#9329).
                 VStack(spacing: 0) {
-                    SectionListTop(window: window)
+                    SectionListTop(window: window, folders: folders)
                     // Search under the top line (#8564), of the section on show only (#8739).
                     SectionSearchField(query: Bindable(window).search, section: window.section)
                     Group {
