@@ -1451,10 +1451,11 @@ public final class AgentsModel {
                 return worktree
             }.sorted(by: DaemonAPI.WorktreeSummary.cleanupOrder))
         }
-        return sized.enumerated().sorted { a, b in
-            let (x, y) = (WorktreeTally(a.element.worktrees).idleBytes, WorktreeTally(b.element.worktrees).idleBytes)
-            return x != y ? x > y : a.offset < b.offset
-        }.map(\.element)
+        // Each folder's tally is made once, not in the comparator (finding 23 of #8750).
+        let idle = sized.map { WorktreeTally($0.worktrees).idleBytes }
+        return sized.indices.sorted { a, b in
+            idle[a] != idle[b] ? idle[a] > idle[b] : a < b
+        }.map { sized[$0] }
     }
 
     /// One folder's MCP servers (#753), from its host's snapshot.

@@ -28,7 +28,7 @@ struct RuntimesView: View {
                         .swipeActions {
                             if row.state.isOut {
                                 Button("Mark available") { Task { await model.markRuntimeAvailable(row.credentialKey) } }
-                                    .tint(.gray)
+                                    .tint(Paper.edge)
                             }
                             if let account = account(of: row) {
                                 Button("Remove", role: .destructive) { removing = account }
@@ -80,16 +80,8 @@ struct RuntimesView: View {
         } message: { _ in
             Text("You choose it when you start a session. \(AccountWords.signInOnTheMac)")
         }
-        .confirmationDialog("Remove \(removing?.name ?? "this account")?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                guard let account = removing else { return }
-                Task { await model.removeAccount(account) }
-            }
-        } message: {
-            Text(AccountWords.removeMessage(stopping: removing.map(model.agentsHolding(account:))?.count ?? 0,
-                                            from: "the Mac"))
+        .removeAccountAlert($removing, stopping: { model.agentsHolding(account: $0).count }, from: "the Mac") { account in
+            Task { await model.removeAccount(account) }
         }
         .navigationTitle("Runtimes")
         .navigationBarTitleDisplayMode(.inline)

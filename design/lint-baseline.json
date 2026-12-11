@@ -23,9 +23,6 @@
   "Remote/Sources/Folders/RemoteMachineSessionsSection.swift": {
     "button-style": 1
   },
-  "Remote/Sources/Folders/RuntimesView.swift": {
-    "confirmation-dialog": 1
-  },
   "Remote/Sources/Panes/AgentBrowserPane.swift": {
     "button-style": 1
   },
@@ -43,25 +40,14 @@
   "Remote/Sources/Panes/RemoteChangeFileView.swift": {
     "button-style": 4
   },
-  "Remote/Sources/RemoteApp.swift": {
-    "confirmation-dialog": 1
-  },
-  "Remote/Sources/Sidebar/MachinesGroup.swift": {
-    "confirmation-dialog": 5
-  },
   "Remote/Sources/Sidebar/RemoteSidebar.swift": {
-    "button-style": 4,
-    "confirmation-dialog": 2
+    "button-style": 4
   },
   "Remote/Sources/Sidebar/SidebarRows.swift": {
     "button-style": 1
   },
   "Remote/Sources/StartAgent/ChoiceChips.swift": {
-    "button-style": 1,
-    "confirmation-dialog": 1
-  },
-  "Remote/Sources/StartAgent/MoreSheet.swift": {
-    "confirmation-dialog": 1
+    "button-style": 1
   },
   "Remote/Sources/StartAgent/PhoneAttachments.swift": {
     "button-style": 1
