@@ -22092,7 +22092,7 @@ export interface Methods {
   "control/setWeb": { params: WebServe; result: WebRemoteStatus };
   "control/status": { params: Empty; result: ControlStatus };
   "cost/state": { params: Empty; result: CostState };
-  "cycletime/history": { params: Empty; result: CycleTimeHistory };
+  "cycletime/history": { params: ProjectScope; result: CycleTimeHistory };
   "daemon/policyState": { params: Empty; result: PolicyState };
   "deploys/delivery": { params: DeploysDeliveryRequest; result: DeploysDelivery };
   "deploys/deliveryAll": { params: DeploysDeliveryRequest; result: DeploysDelivery };
@@ -22268,7 +22268,7 @@ export interface Methods {
   "messages/read": { params: MessagesReadRequest; result: MessagesRead };
   "messages/reply": { params: MessagesReplyRequest; result: MessagesReplied };
   "modes/remembered": { params: Empty; result: Record<string, JSONValue> };
-  "multiplier/state": { params: Empty; result: Multiplier };
+  "multiplier/state": { params: ProjectScope; result: Multiplier };
   "options/remembered": { params: RememberedOptionsRequest; result: ConfigOption[] };
   "orgRoutes/check": { params: OrgRouteRequest; result: OrgRouteCheck };
   "orgRoutes/list": { params: Empty; result: OrgRouteList };
@@ -22453,7 +22453,7 @@ export interface Methods {
   "user/setSecret": { params: UserSecretSet; result: Empty };
   "user/setSettings": { params: UserSettingsPart; result: UserSettingsPartSaved };
   "user/settings": { params: Empty; result: UserSettings };
-  "velocity/history": { params: Empty; result: VelocityHistory };
+  "velocity/history": { params: ProjectScope; result: VelocityHistory };
   "views/call": { params: ViewCallRequest; result: JSONValue };
   "views/context": { params: ViewContextRequest; result: Empty };
   "views/log": { params: ViewLogRequest; result: Empty };
