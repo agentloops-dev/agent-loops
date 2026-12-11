@@ -152,6 +152,11 @@ export function lowWords(tally: RuntimeTally | undefined, now: Date = new Date()
   return one.left === undefined ? `${runtimeName(one.runtimeID)}: nearly used up` : `${runtimeName(one.runtimeID)}: ${Math.round(one.left * 100)}% left`;
 }
 
+/** `3 available` (#8546), RuntimeTally.availableWords: the grey line when nothing warns. Undefined until runtimes are listed. */
+export function availableWords(tally: RuntimeTally | undefined): string | undefined {
+  return tally ? `${tally.working} available` : undefined;
+}
+
 /**
  * The title's and a screen reader's words (#5000), RuntimeTally.lowDetail: for one on course to run out, with the
  * reset, `Claude runs out Fri at this pace; it resets Sun 09:00. 55% left.`; else the grey line.

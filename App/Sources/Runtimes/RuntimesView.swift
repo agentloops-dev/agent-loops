@@ -425,7 +425,7 @@ private struct RuntimeStatusRow<Actions: View>: View {
 /// Mac can start a turn, out of how many are installed (#379), and a red dot only when
 /// none can: one being out does not matter, the work goes on on the others. One nearly
 /// used up, or on course to run out before its week resets (#5000), gets the warning tint
-/// and a grey line (#3956).
+/// and a grey line (#3956); with no warning the grey line is `3 available` (#8546).
 struct RuntimesRow: View {
     @Environment(AppModel.self) private var model
     /// "Runtimes", or on Welcome's Status "Runtimes and allowances" (#8774).
@@ -450,8 +450,9 @@ struct RuntimesRow: View {
                 Spacer()
             }
             // None working says so too (#8565): the red icon and the Status dot are never alone.
-            if let reason {
-                Text(reason).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+            // With no warning, how many are available (#8546): one grey line, the warning first.
+            if let line = reason ?? tally?.availableWords {
+                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         // The detail ends in a full stop of its own (#5000): the join adds one.

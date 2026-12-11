@@ -1239,8 +1239,9 @@ struct RuntimesRow: View {
             }
             // An allowance nearly used up (#3956): the runtime, in grey under the title.
             // On course to run out before the week resets (#5000) says so in the same place.
-            if let low = tally?.lowWords {
-                Text(low).appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1)
+            // Else how many are available (#8546), as the window's row.
+            if let line = tally.map({ $0.lowWords ?? $0.availableWords }) {
+                Text(line).appText(.fine).foregroundStyle(Paper.secondary).lineLimit(1)
                     .accessibilityHidden(true)
             }
         }
