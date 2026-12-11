@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replays the Go test's lane runs against the model (#8039). Set TLA2TOOLS_JAR to a local
+# Checks the lane model and replays the Go test's lane runs (#8039). Set TLA2TOOLS_JAR to a local
 # copy of the pinned TLC release to skip the download; the checksum is checked either way.
 set -eu
 model=$(cd "$(dirname "$0")" && pwd)
@@ -48,10 +48,20 @@ check() {
     fi
 }
 
+ok='Model checking completed. No error has been found.'
+check Fixed AutopilotLane 0 "$ok"
+check Progress AutopilotLane 0 "$ok"
+check Current AutopilotLane 0 "$ok"
+check OwnLanes AutopilotLane 12 'Invariant LimitHolds is violated'
+check Race AutopilotLane 12 'Invariant LimitHolds is violated'
+check Pause AutopilotLane 13 'Temporal properties were violated'
+check Status AutopilotLane 13 'Temporal properties were violated'
+check Broken AutopilotLane 12 'Invariant NoDoubleStart is violated'
+
 # The Go that counts Autopilot's own lanes (#8110) is a run of the model with the limit counted:
 # the three runs that started a lane are admitted, and the fourth, which started none, is refused
 # (it is no row). The same model rejects a fourth lane, as the old Go started one.
-check Trace LaneTrace 0 'Model checking completed. No error has been found.'
+check Trace LaneTrace 0 "$ok"
 rows=$(grep -c '^    \[run' "$scratch/RecordedLaneTrace.tla")
 sed '$d' "$scratch/RecordedLaneTrace.tla" | sed '$d' >"$scratch/Extra.tmp"
 { cat "$scratch/Extra.tmp"; printf '    ,[run |-> 4, lanes |-> 4, counted |-> 4, limit |-> 3]\n>>\n====\n'; } >"$scratch/RecordedLaneTrace.tla"
