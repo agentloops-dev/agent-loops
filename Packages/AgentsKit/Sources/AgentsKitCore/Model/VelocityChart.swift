@@ -104,10 +104,13 @@ public struct VelocityChart: Sendable, Hashable {
         }
     }
 
-    /// A repository key without its forge prefix: `github:alexec/agents` is `alexec/agents`.
+    /// A repository key without its forge prefix: `github:repo:#alexec/agents` (a lineage ref, #4800)
+    /// and the old `github:alexec/agents` are both `alexec/agents`, as the web's `repoTitle` reads them.
     public static func repoName(_ repo: String) -> String {
+        if let hash = repo.firstIndex(of: "#") { return String(repo[repo.index(after: hash)...]) }
         guard let colon = repo.firstIndex(of: ":") else { return repo }
-        return String(repo[repo.index(after: colon)...])
+        let rest = repo[repo.index(after: colon)...]
+        return String(rest.hasPrefix("repo:") ? rest.dropFirst("repo:".count) : rest)
     }
 
     public static func repositories(in history: VelocityHistory) -> [String] {

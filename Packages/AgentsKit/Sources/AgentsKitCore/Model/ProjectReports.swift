@@ -173,6 +173,13 @@ public enum ProjectReports {
         ]
     }
 
+    /// The Reports rail's Velocity line in a project's window (#9496), from the project's
+    /// Multiplier as Achievements reads it: "66 PRs in the last 7 days".
+    public static func railVelocityWords(_ multiplier: DaemonAPI.Multiplier?) -> String? {
+        guard let multiplier else { return nil }
+        return "\(prs(multiplier.prsMerged)) in the last 7 days"
+    }
+
     /// "5 of 7 earned".
     public static func earnedWords(_ achievements: Achievements?) -> String {
         let earned = Achievement.allCases.filter { achievements?.has($0) ?? false }.count

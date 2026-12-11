@@ -339,6 +339,9 @@ struct SectionPagesList: View {
     @FocusState private var listFocused: Bool
     /// The project's Autopilot, once Status has read it (#8774).
     @State private var autopilot: DaemonAPI.AutopilotMode?
+    /// The Reports rail's Cost and Velocity lines from the project's own answers (#9496).
+    @State private var railCost: String?
+    @State private var railVelocity: String?
 
     private var pick: Binding<SidebarItem?> {
         Binding(get: { window.pick }, set: { if let item = $0, window.pick != item { window.pick = item } })
@@ -406,6 +409,15 @@ struct SectionPagesList: View {
         .environment(\.sidebarRowSize, .small)
         .paperRowMatch(words)
         .scrollContentBackground(.hidden)
+        // Reports' lines read the project's answers, as Cost and Achievements do, never the app's
+        // day (#9496): while Reports shows, and again when a merge moves the Multiplier or the day's
+        // tokens move.
+        .task(id: window.section == .reports ? RailRead(project: model.workProject(of: window).id,
+                                                        multiplier: model.work.multiplier,
+                                                        tokens: model.costState?.tokensToday) : nil) {
+            guard window.section == .reports else { return }
+            await readRail()
+        }
     }
 
     // MARK: Work
@@ -646,11 +658,11 @@ struct SectionPagesList: View {
         let cost = (model.costTab ?? .spend).item
         if finds.shows(page: "Cost") {
             // No warning here: the daily limit is for all projects, so its warning is Welcome's Status dot (#8774).
-            CostRow().activityIcon("dollarsign.circle")
+            CostRow(source: .project(railCost)).activityIcon("dollarsign.circle")
                 .appText(.supporting).sidebarInk(cost).tag(cost)
         }
         if finds.shows(page: "Velocity") {
-            VelocityRow().activityIcon("arrow.triangle.merge")
+            VelocityRow(source: .project(railVelocity)).activityIcon("arrow.triangle.merge")
                 .appText(.supporting).sidebarInk(.velocity).tag(SidebarItem.velocity)
         }
         if finds.shows(page: "Cycle time") {
@@ -660,6 +672,30 @@ struct SectionPagesList: View {
         if finds.shows(page: "Achievements") {
             AchievementsRow().activityIcon("multiply.circle")
                 .appText(.supporting).sidebarInk(.achievements).tag(SidebarItem.achievements)
+        }
+    }
+
+    private struct RailRead: Equatable {
+        let project: String
+        let multiplier: DaemonAPI.Multiplier?
+        let tokens: Int?
+    }
+
+    private func readRail() async {
+        let project = model.workProject(of: window)
+        let keys = window.project.map(model.folders(of:)) ?? [window.key]
+        if let answers = await model.projectUsage(project, keys: keys, range: .day) {
+            guard !Task.isCancelled else { return }
+            railCost = ProjectCost(range: .day, machines: answers).railWords
+        }
+        guard !Task.isCancelled else { return }
+        if case .project(let id)? = window.project {
+            if let multiplier = await model.projectMultiplier(project: id), !Task.isCancelled {
+                railVelocity = ProjectReports.railVelocityWords(multiplier)
+            }
+        } else {
+            // A folder's own window: the Mac's figures, as its Achievements page shows them.
+            railVelocity = ProjectReports.railVelocityWords(model.work.multiplier)
         }
     }
 

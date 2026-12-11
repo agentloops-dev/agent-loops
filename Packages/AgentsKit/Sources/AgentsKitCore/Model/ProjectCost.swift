@@ -321,6 +321,12 @@ public struct ProjectCost: Sendable, Equatable {
         }
     }
 
+    /// The Reports rail's Cost line in a project's window (#9496), from the same answers as the
+    /// page's Today tiles: "$62.00 today. 1,204,000 tokens today".
+    public var railWords: String {
+        "\(money(today).money(in: currency)) today. \(Self.drawnTokens(today).formatted()) tokens today"
+    }
+
     /// The Today tile's words for every project (#8588): "all projects: $34 of the $40 daily limit, on Status".
     public static func allProjectsWords(today: [String: Decimal], daily: Cost?) -> String? {
         guard let daily else { return nil }
