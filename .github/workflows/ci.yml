@@ -867,6 +867,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           RESTORED: ${{ steps.agentskit-cache.outputs.cache-matched-key }}${{ steps.codetext-cache.outputs.cache-matched-key }}
+          NX_SKIP_NX_CACHE: "true"
         run: |
           source scripts/ci-clean-retry.sh
           log="$RUNNER_TEMP/nx-swift.log"
