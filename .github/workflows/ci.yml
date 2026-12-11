@@ -1074,6 +1074,14 @@ jobs:
         if: env.GO != 'skip'
         run: python3 scripts/ci-mtimes.py
       # The Go tasks on a Mac, one task at a time (#5632).
+      - name: Trace the Go cache for one package
+        if: env.GO != 'skip'
+        run: |
+          export TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)
+          export GODEBUG="gocachetest=1,gocachehash=1,agentsgotestinputs=$(python3 Go/scripts/go-test-inputs.py)"
+          echo "GOCACHE=$(Go/scripts/go.sh env GOCACHE) TMPDIR=$TMPDIR"
+          mkdir -p "$GO_TEST_LOG_DIR"
+          Go/scripts/go.sh test -race ./internal/boundmap > "$GO_TEST_LOG_DIR/cache-hash.txt" 2>&1
       - name: Nx affected, Go on a Mac
         id: go-nx
         if: env.GO != 'skip'
@@ -1081,6 +1089,8 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GODEBUG: gocachetest=1
+          NX_SKIP_NX_CACHE: "true"
         run: |
           export TMPDIR=$(cd "$RUNNER_TEMP" && pwd -P)
           # No lint: go:lint and repo-lint:lint are the Linux job's, which reads Go as Linux.
