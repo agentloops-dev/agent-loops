@@ -26,7 +26,8 @@ struct RailSessionRows: View {
     let query: String
     /// The window's search (#9213), for More matches… (#9212).
     let searchID: UUID
-    /// The folder a new session is drafted in (#8736): its row is at the top until it is sent.
+    /// The folder a new session is drafted in (#8736): its row is at the top, once its prompt has words,
+    /// until it is sent (#9331).
     var draft: DaemonAPI.FolderSummary?
     /// The window's folds: which leads show the sessions under them.
     let folds: SidebarFolds

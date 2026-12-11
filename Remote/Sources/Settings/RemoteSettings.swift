@@ -95,7 +95,8 @@ struct RemoteStatusSecretsPage: View {
                             selection: $model.secretsSelection, agentTitle: { model.work.agent($0)?.title },
                             openAccount: { account in
                                 model.openStatusPage(.accountsStatus, from: \.secretsSelection, select: \.accountsSelection, account.id)
-                            })
+                            },
+                            projectName: { model.projectNames.name(of: $0) })
                 .navigationTitle(SecretsPage.title)
                 .navigationBarTitleDisplayMode(.inline)
         } else {

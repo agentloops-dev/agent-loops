@@ -6,13 +6,11 @@
 import { createContext, type ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { useSignal } from "@preact/signals";
-import type { Agent, LeadTarget, Plan } from "../protocol/generated";
+import type { Agent, LeadTarget } from "../protocol/generated";
 import { goalBudgetFraction, goalIsStopped, goalProgress, goalStatusWord, goalSummary } from "../model/goal";
-import { planDone, planInForce, planStep, planSummary } from "../model/currentPlan";
 import { leadTargetHref, leadTargetName, leadsFlag } from "../model/leadTargets";
 import { flagOn } from "../model/featureFlags";
 import { nowShowLess, nowShowMore } from "../model/nowWords";
-import { PlanView } from "./chat/Rows";
 import { Icon } from "./Icon";
 
 /** Whether the Now card around a part is open, and the way to open it. Null outside one. */
@@ -55,20 +53,19 @@ export function NowBar({ fraction, label }: { fraction: number; label?: string }
 }
 
 /**
- * What the agent works towards, at the head of the chat: the goal (#2742) and the plan in force
- * (#341) as one card with two rows, each opening on its own. It was two strips of the same shape.
+ * What the agent works towards, at the head of the chat: the goal (#2742). The plan in force
+ * (#341) moved to the files pane's Tasks tab (#9095, the window's #9094); the transcript keeps
+ * its one-line records.
  */
 export function NowTop({ agent }: { agent: Agent | undefined }) {
   const goal = agent?.goal;
-  const plan = agent && planInForce(agent);
   const lead = agent && flagOn(leadsFlag) ? agent.leadTarget : undefined;
-  if (!goal && !plan && !lead) return null;
+  if (!goal && !lead) return null;
   return (
     <div class="now-top">
       <div class="now-card">
         {lead && <LeadRow target={lead} />}
         {goal && <GoalRow agent={agent!} />}
-        {plan && <PlanRow plan={plan} />}
       </div>
     </div>
   );
@@ -107,26 +104,6 @@ function GoalRow({ agent }: { agent: Agent }) {
   );
 }
 
-function PlanRow({ plan }: { plan: Plan }) {
-  const open = useSignal(false);
-  const done = planDone(plan);
-  const total = plan.entries.length;
-  return (
-    <div class="plan-row">
-      <button class="now-row" aria-expanded={open.value} aria-label={planSummary(plan)}
-        onClick={() => (open.value = !open.value)}>
-        <span class="now-line">
-          <Icon name="square-check" class="now-mark" />
-          <span class="now-step">{planStep(plan)}</span>
-          <span class="now-meta">{done} of {total}</span>
-          <Icon name={open.value ? "chevron-down" : "chevron-right"} class="chevron" />
-        </span>
-        <NowBar fraction={total ? done / total : 0} />
-      </button>
-      {open.value && <PlanView plan={plan} />}
-    </div>
-  );
-}
 
 /**
  * What the agent does or waits on now, the last thing before the prompt bar: the parts (the live

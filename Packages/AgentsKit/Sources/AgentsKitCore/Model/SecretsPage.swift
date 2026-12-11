@@ -60,13 +60,18 @@ public enum SecretsPage {
         public var services: [String]
         /// The projects of those accounts: a secret has none of its own.
         public var projects: [String]
+        /// The names of the projects whose sessions read it (#9290), the first first. Nil for a secret for one session,
+        /// which is its session's.
+        public var usedIn: [String]?
+        /// How many more projects read it that this client cannot name.
+        public var usedInUnnamed: Int
         /// Why it needs the person, or nil. The first that applies.
         public var needs: String?
 
         public init(id: String, name: String, place: Place, description: String? = nil, hint: String? = nil, isCard: Bool = false,
                     asksBeforeUse: Bool = false, added: Date? = nil, updated: Date? = nil, lastOp: DaemonAPI.SecretLastOp? = nil,
                     agentID: UUID? = nil, sessionTitle: String? = nil, machines: [String] = [], services: [String] = [],
-                    projects: [String] = [], needs: String? = nil) {
+                    projects: [String] = [], usedIn: [String]? = nil, usedInUnnamed: Int = 0, needs: String? = nil) {
             self.id = id
             self.name = name
             self.place = place
@@ -82,6 +87,8 @@ public enum SecretsPage {
             self.machines = machines
             self.services = services
             self.projects = projects
+            self.usedIn = usedIn
+            self.usedInUnnamed = usedInUnnamed
             self.needs = needs
         }
 
@@ -120,6 +127,9 @@ public enum SecretsPage {
     public static let remove = "Remove…"
     public static let recentUse = "Recent use"
     public static let usedBy = "Used by"
+    /// The detail's label for the projects whose sessions read it (#9290).
+    public static let usedInLabel = "Used in"
+    public static let notUsedBySession = "Not used by a session"
     public static let noUse = "Not used yet."
     public static let editNote = "Ask before use and the description are sealed with the value, so type the value again to change them."
     public static let none = "No secrets yet. Agents ask you for one when they need it, or add one here."
@@ -201,15 +211,51 @@ public enum SecretsPage {
         return "\(SecretInfoWords.age(last.at, now: now)): \(verb)\(who)"
     }
 
+    /// Which projects used it (#9290), under the row's name and in the detail: "Used by shop and ops", "Used by shop,
+    /// ops, web and 2 more", "Not used by a session". Nil for a secret for one session: its session is its project.
+    public static func usedLine(_ item: Item) -> String? {
+        guard let names = item.usedIn else { return nil }
+        let most = 3
+        var parts = Array(names.prefix(most))
+        let more = names.count - parts.count + item.usedInUnnamed
+        if more > 0 {
+            parts.append(parts.isEmpty ? (more == 1 ? "1 project" : "\(more) projects") : "\(more) more")
+        }
+        guard !parts.isEmpty else { return notUsedBySession }
+        return "Used by " + joined(parts)
+    }
+
+    /// "a", "a and b", "a, b and c".
+    static func joined(_ parts: [String]) -> String {
+        guard parts.count > 1 else { return parts.first ?? "" }
+        return parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
+    }
+
+    /// The names of the projects `ids` names, in their order, and how many have no name here.
+    static func usedIn(_ ids: [String]?, name: (String) -> String?) -> (names: [String], unnamed: Int) {
+        var names: [String] = []
+        var unnamed = 0
+        for id in ids ?? [] {
+            if let n = name(id) {
+                if !names.contains(n) { names.append(n) }
+            } else {
+                unnamed += 1
+            }
+        }
+        return (names, unnamed)
+    }
+
     // MARK: Items
 
     /// The items from what the client read: the person's secrets, the secrets for one session and those on one machine
     /// of the host it reaches (`hostName`), and the accounts, for Used by and the projects. `noCopy` names the person's
-    /// secrets this client has no copy of yet (#5115), `didNotOpen` those whose copy did not open.
+    /// secrets this client has no copy of yet (#5115), `didNotOpen` those whose copy did not open. `projectName` names a
+    /// project by its id, for Used by (#9290).
     public static func items(yours: [DaemonAPI.UserSecretRow], sessions: [SessionSecret] = [], local: [LocalSecret] = [],
                              accounts: [DaemonAPI.OutsideAccount] = [], machineNames: [String: String] = [:],
                              hostName: String = "this Mac", noCopy: Set<String> = [], didNotOpen: Set<String> = [],
-                             clientName: String = "this Mac", now: Date = Date()) -> [Item] {
+                             clientName: String = "this Mac", projectName: (String) -> String? = { _ in nil },
+                             now: Date = Date()) -> [Item] {
         func uses(_ name: String) -> [DaemonAPI.OutsideAccount] {
             accounts.filter { $0.secret == name || $0.card == name }
         }
@@ -219,10 +265,12 @@ public enum SecretsPage {
         let oneMachine = SecretInfoWords.onlyMachine(yours) != nil
         var items: [Item] = yours.map { row in
             let machines = row.machines.map { machineNames[$0] ?? $0 }
+            let used = usedIn(row.usedIn, name: projectName)
             var item = Item(id: "yours/\(row.name)", name: row.name, place: .yours, description: row.description, hint: row.hint,
                             isCard: row.isCard, asksBeforeUse: row.asksBeforeUse, added: SecretInfoWords.date(row.created),
                             updated: SecretInfoWords.date(row.updated), lastOp: row.lastOp, machines: machines,
-                            services: uses(row.name).map(\.service), projects: projects(row.name))
+                            services: uses(row.name).map(\.service), projects: projects(row.name), usedIn: used.names,
+                            usedInUnnamed: used.unnamed)
             item.needs = needs(row, item: item, names: machineNames, oneMachine: oneMachine, noCopy: noCopy.contains(row.name),
                                didNotOpen: didNotOpen.contains(row.name), clientName: clientName, now: now)
             return item
@@ -237,9 +285,11 @@ public enum SecretsPage {
             return item
         }
         items += local.map { secret in
+            let used = usedIn(secret.usedIn, name: projectName)
             var item = Item(id: "machine/\(secret.name)", name: secret.name, place: .machine, description: secret.description,
                             asksBeforeUse: secret.asksBeforeUse, added: secret.setAt, updated: secret.setAt, lastOp: secret.lastOp,
-                            machines: [hostName], services: uses(secret.name).map(\.service), projects: projects(secret.name))
+                            machines: [hostName], services: uses(secret.name).map(\.service), projects: projects(secret.name),
+                            usedIn: used.names, usedInUnnamed: used.unnamed)
             item.needs = unused(item, now: now)
             return item
         }
@@ -276,7 +326,8 @@ public enum SecretsPage {
     public static func matches(_ item: Item, search: String) -> Bool {
         let words = search.lowercased().split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return true }
-        let fields = ([item.name, item.description ?? "", item.sessionTitle ?? ""] + item.machines + item.projects + item.services)
+        let fields = ([item.name, item.description ?? "", item.sessionTitle ?? ""] + item.machines + item.projects + (item.usedIn ?? [])
+            + item.services)
             .map { $0.lowercased() }
         return words.allSatisfy { word in fields.contains { $0.contains(word) } }
     }
@@ -293,12 +344,12 @@ public enum SecretsPage {
 
     public static func inProject(_ item: Item, _ project: String?) -> Bool {
         guard let project else { return true }
-        return item.projects.contains(project)
+        return item.projects.contains(project) || item.usedIn?.contains(project) == true
     }
 
     /// Every project an item has, for the menu.
     public static func projects(_ items: [Item]) -> [String] {
-        Array(Set(items.flatMap(\.projects))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        Array(Set(items.flatMap { $0.projects + ($0.usedIn ?? []) })).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     /// Each chip's count, after the search and the project (a chip and the search add together).
