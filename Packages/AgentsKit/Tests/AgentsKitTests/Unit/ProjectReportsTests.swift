@@ -94,6 +94,18 @@ struct ProjectReportsTests {
         #expect(picked[0].detail == "picked · median of 2 PRs")
     }
 
+    @Test("With nothing landed, Median and P85 say — and not 0s (#9497)")
+    func cycleTilesEmpty() throws {
+        let history = CycleTimeHistory(hours: [:], days: [:], now: "2026-11-09T20", timeZone: "America/Los_Angeles")
+        let chart = CycleTimeChart(history, range: .month, breakdown: .level, calendar: pacific)
+        let tiles = ProjectReports.cycleTiles(chart, picked: nil)
+        try #require(tiles.map(\.key) == ["Median", "P85", "Coding", "No start"])
+        #expect(tiles[0].value == "—")
+        #expect(tiles[1].value == "—")
+        #expect(tiles[1].detail == "nothing landed")
+        #expect(chart.medianWords == "—")
+    }
+
     @Test("Achievements count the earned ones; the project's tiles say the last 7 days")
     func achievements() {
         var achievements = Achievements()
@@ -101,6 +113,10 @@ struct ProjectReportsTests {
         #expect(ProjectReports.earnedWords(achievements) == "1 of \(Achievement.allCases.count) earned")
         #expect(ProjectReports.earnedWords(nil) == "0 of \(Achievement.allCases.count) earned")
         #expect(ProjectReports.achievementTiles(nil).isEmpty)
+        let baseline = DaemonAPI.MultiplierBaseline(prsPerWeek: 2, hoursPerWeek: 40, source: "DX 2025")
+        #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 66, since: Date(), baseline: baseline)) == "66 PRs in the last 7 days")
+        #expect(ProjectReports.railVelocityWords(DaemonAPI.Multiplier(prsMerged: 1, since: Date(), baseline: baseline)) == "1 PR in the last 7 days")
+        #expect(ProjectReports.railVelocityWords(nil) == nil)
     }
 
     @Test("The project scope sends the project, and nothing for every project")

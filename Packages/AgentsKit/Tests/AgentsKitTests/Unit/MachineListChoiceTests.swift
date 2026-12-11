@@ -105,4 +105,16 @@ struct MachineListChoiceTests {
         #expect(MachineListChoice.stateWords(made("a", "needsUpdate")) == "Needs an update")
         #expect(MachineListChoice.stateWords(made("a", "online")) == "Online")
     }
+
+    @Test func aStateChangePatchesOnlyItsRowAndKeepsEveryPage() throws {
+        let rows = (0..<120).map { made("m\($0)", "online") }
+        var now = made("m100", "stopped")
+        now.workspace?.phase = "backing up"
+        let patched = try #require(MachineListChoice.patched(rows, from: [now.id: now, MachineRef(rawValue: "gone"): made("gone", "stopped")]))
+        #expect(patched.count == 120)
+        #expect(patched[100].state == "stopped")
+        #expect(patched[100].workspace?.phase == "backing up")
+        #expect(patched[99] == rows[99])
+        #expect(MachineListChoice.patched(rows, from: [rows[3].id: rows[3]]) == nil)
+    }
 }

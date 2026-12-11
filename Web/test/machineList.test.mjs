@@ -61,3 +61,15 @@ test("Delete asks, names the machines and lists the work not pushed", () => {
   assert.match(q, /7 machines \(a, b, c, d, e and 2 more\)/);
   assert.match(q, /Work not pushed on it: a: \/w\./);
 });
+
+test("a state change patches only its row and keeps every page (#9494)", () => {
+  const rows = Array.from({ length: 120 }, (_, i) => made(`m${i}`, "online", true, true));
+  const now = { ...made("m100", "stopped", true, false), reach: "relay" };
+  const out = m.patched(rows, [now, made("gone", "stopped", true, true)]);
+  assert.equal(out.length, 120);
+  assert.equal(out[100].state, "stopped");
+  assert.equal(out[100].reach, "relay");
+  assert.equal(out[100].workspace.canStop, false);
+  assert.equal(out[99], rows[99]);
+  assert.equal(m.patched(rows, [rows[3]]), rows);
+});

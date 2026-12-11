@@ -11,6 +11,10 @@ public struct WindowHistory: Hashable, Sendable {
     public private(set) var work = LineageHistory<WorkPlace>()
     /// What the window's list has picked now. Its pages are noted with Work's place.
     public private(set) var pick: SidebarItem?
+    /// Docs' place in this window (#9471): its list, or a doc's page.
+    public private(set) var docs = DocsPlace()
+    /// The conversation Messages has open in this window (#9471); nil for its list.
+    public private(set) var conversation: String?
 
     public init() {}
 
@@ -37,6 +41,21 @@ public struct WindowHistory: Hashable, Sendable {
             note()
         }
         work.go(place)
+        note()
+    }
+
+    /// Docs went to a place (#9471): its list, or a doc's page. Back goes from a doc to the list,
+    /// as from an issue to Issues.
+    public mutating func showDocs(_ place: DocsPlace) {
+        guard place != docs else { return }
+        docs = place
+        note()
+    }
+
+    /// Messages opened a conversation, or went back to its list (nil) (#9471).
+    public mutating func showConversation(_ id: String?) {
+        guard id != conversation else { return }
+        conversation = id
         note()
     }
 
@@ -74,6 +93,8 @@ public struct WindowHistory: Hashable, Sendable {
     private mutating func reopen(_ place: PagePlace) -> SidebarItem {
         pick = place.item
         if let place = place.work { work.go(place) }
+        if let place = place.docs { docs = place }
+        if place.item == .messages { conversation = place.conversation }
         return place.item
     }
 
@@ -81,7 +102,7 @@ public struct WindowHistory: Hashable, Sendable {
     private mutating func note() {
         guard let pick else { return }
         if case .card = pick { return }
-        pages.note(PagePlace(item: pick, work: work.current))
+        pages.note(PagePlace(item: pick, work: work.current, docs: docs, conversation: conversation))
     }
 
     /// The words of a place Back or Forward goes to: an item by its number (*#4536*), a Work

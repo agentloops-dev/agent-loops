@@ -1,7 +1,7 @@
 import { useSignal } from "@preact/signals";
 import type { CycleTimeHistory } from "../protocol/generated";
 import { type UsageRange, usageRanges, usageRangeWords } from "../model/usage";
-import { type CycleTimeBreakdown, cycleTimeChart, cycleTimeHeadline, cycleTimeRepositories, durationWords, noStartWords, splitWords } from "../model/cycletime";
+import { type CycleTimeBreakdown, cycleTimeChart, cycleTimeHeadline, cycleTimeRepositories, durationWords, headlineWords, noStartWords, splitWords } from "../model/cycletime";
 import { allRepositories, repoWords } from "../model/velocity";
 import { Choice } from "./Choice";
 import { Icon } from "./Icon";
@@ -55,7 +55,7 @@ export function CycleTimeCharts({ history, failed = false, retry }: {
         onPick={(keyRepo) => { repo.value = keyRepo; picked.value = null; }} />
       <div class="usage-headline">
         <p class="quiet small strong">{(bar ? "PICKED BAR" : cycleTimeHeadline).toUpperCase()}</p>
-        <p class="usage-figure">{durationWords(bar?.value ?? chart.median)}</p>
+        <p class="usage-figure">{headlineWords(chart, bar)}</p>
         <p class="quiet">{when(chart.range, chart.bars, bar)}</p>
       </div>
       {chart.count === 0 ? (

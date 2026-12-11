@@ -36,7 +36,7 @@ func starterTemplate(t *testing.T, repo string, files map[string]string) {
 		{"init", "-q", "--bare", "--initial-branch=main", bare},
 		{"-C", work, "push", "-q", bare, "main"},
 	} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+		if out, err := exec.CommandContext(t.Context(), "git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}

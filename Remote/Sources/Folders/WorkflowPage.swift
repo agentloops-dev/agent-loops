@@ -9,6 +9,10 @@ import SwiftUI
 struct WorkflowPage: View {
     @Environment(RemoteModel.self) private var model
     let workflowID: Workflow.ID
+    /// The workflow's folder when it is not the one selected: More ▸ Workflows on an iPhone
+    /// opens it in its own tab (#9239), and leaves the Sessions tab's folder as it was.
+    var folder: FolderKey? = nil
+    @Environment(\.dismiss) private var dismiss
 
     @State private var rawWorkflowText: String?
     @State private var shownRuns = Self.runsAtFirst
@@ -20,7 +24,8 @@ struct WorkflowPage: View {
     private static let runsPerMore = 6
 
     private var summary: WorkflowSummary? {
-        model.workflows.first { $0.id == workflowID }
+        let shown = folder.map { model.work.workflows(in: $0.folder) } ?? model.workflows
+        return shown.first { $0.id == workflowID }
     }
 
     var body: some View {
@@ -241,7 +246,8 @@ struct WorkflowPage: View {
             Button {
                 Task {
                     await model.setWorkflowArchived(summary, true)
-                    model.openWorkflow = nil
+                    // Opened in More (#9239): back to its list, as the tab's stack pops.
+                    if folder != nil { dismiss() } else { model.openWorkflow = nil }
                 }
             } label: {
                 Label("Archive", icon: "archivebox")

@@ -80,7 +80,7 @@ public enum SectionRail {
 
     /// The badge of `section`, or nil for none. `sessions`: the project's Needs you rows and
     /// its Ask cards, with the machine and account cards that every window counts (#8731).
-    /// `machines`: this project's machines that need something. `status`: the Status dot.
+    /// `machines`: this project's machines whose row says "Waiting for you" (#9498). `status`: the Status dot.
     public static func badge(of section: Section, sessions: Int, machines: Int, status: Badge.Dot?) -> Badge? {
         switch section {
         case .sessions: sessions > 0 ? .count(sessions) : nil
