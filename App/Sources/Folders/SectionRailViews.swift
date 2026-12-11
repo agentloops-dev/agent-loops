@@ -867,6 +867,10 @@ private struct ProjectDocsPage: View {
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if list.project != project { list.project = project }
             }
+            // A doc opened or the list again goes on the window's Back and Forward (#9471).
+            .onChange(of: model.docsHistory.current, initial: true) { _, place in
+                window.showDocs(place ?? DocsPlace())
+            }
     }
 }
 
@@ -877,10 +881,12 @@ private struct ProjectMessagesPage: View {
 
     var body: some View {
         let list = model.messagesList(for: window)
-        MessagesView(list: list)
+        // The window's Back goes from a conversation to the list (#9471): Messages draws none of its own.
+        MessagesView(list: list, windowBack: true)
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if list.project != project { list.project = project }
             }
+            .onChange(of: list.open?.id, initial: true) { _, id in window.showConversation(id) }
     }
 }
 

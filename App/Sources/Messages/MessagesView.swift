@@ -172,6 +172,8 @@ final class MessagesListState {
 /// web page's is `Web/src/views/Messages.tsx`.
 struct MessagesView: View {
     @Bindable var list: MessagesListState
+    /// A project window's Back and Forward go along its conversations (#9471): no Back of its own here.
+    var windowBack = false
 
     private var next: MessagesList.Row? {
         list.open.flatMap { MessagesList.next(after: $0.id, in: list.rows) }
@@ -188,11 +190,13 @@ struct MessagesView: View {
         .navigationTitle(list.open?.conversation.title ?? MessagesList.title)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
-                Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
-                    .disabled(list.open == nil)
-                    .help("Back to Messages")
-                    .accessibilityLabel("Back")
-                    .paperToolbarButton()
+                if !windowBack {
+                    Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
+                        .disabled(list.open == nil)
+                        .help("Back to Messages")
+                        .accessibilityLabel("Back")
+                        .paperToolbarButton()
+                }
                 // Next (#5137): the next conversation in the list as it is filtered and sorted now.
                 Button { list.open = next } label: { Image(toolbarIcon: "chevron.down") }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
@@ -312,6 +316,11 @@ private struct MessagesListPane: View {
             }
         }
         .task(id: list.ask) { await list.load(model: model) }
+        // Refresh (⌘R) in the toolbar, as every Work page has it (#9471).
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
+                .paperToolbarBackground()
+        }
     }
 
     /// The conversation here, or with ⌘ held in a window of its own (#5482).
@@ -342,8 +351,6 @@ private struct MessagesListPane: View {
                 .disabled(list.markingAll || !(MessagesList.hasUnread(list.lists ?? []) || list.hasMore))
                 .help(MessagesList.markAllHelp)
             }
-            Button("Refresh") { list.asked += 1 }
-                .linkStyle()
         }
     }
 
