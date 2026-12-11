@@ -96,15 +96,16 @@ func cycleFixerIndexFrom(nodes []wire.LineageCostNode) cycleFixerIndex {
 		allFixers:    map[string][]wire.LineageCostNode{},
 		mergedFixers: map[string][]wire.LineageCostNode{},
 	}
-	for _, n := range nodes {
-		index.byRef[n.Node.Ref] = n
+	for i := range nodes {
+		n := &nodes[i]
+		index.byRef[n.Node.Ref] = *n
 		if n.Node.Kind != lineage.KindPR {
 			continue
 		}
 		for _, f := range n.Fixes {
-			index.allFixers[f] = append(index.allFixers[f], n)
+			index.allFixers[f] = append(index.allFixers[f], *n)
 			if n.Outcome != nil && *n.Outcome == lineage.OutcomeMerged && n.EndedAt != nil {
-				index.mergedFixers[f] = append(index.mergedFixers[f], n)
+				index.mergedFixers[f] = append(index.mergedFixers[f], *n)
 			}
 		}
 	}
@@ -116,9 +117,11 @@ func (index cycleFixerIndex) sample(l lineage.Landing) wire.CycleTimeSample {
 	if s.Repo == "" {
 		s.Repo = lineage.RepoOf(index.byRef[l.Ref].Node)
 	}
-	starts := []*wire.Date{index.byRef[l.Ref].StartedAt}
-	for _, pr := range index.allFixers[l.Ref] {
-		starts = append(starts, pr.StartedAt)
+	fixers := index.allFixers[l.Ref]
+	starts := make([]*wire.Date, 0, 1+len(fixers))
+	starts = append(starts, index.byRef[l.Ref].StartedAt)
+	for i := range fixers {
+		starts = append(starts, fixers[i].StartedAt)
 	}
 	if start := earliestDate(starts...); start != nil {
 		opened := index.opened(l.Ref)
@@ -132,8 +135,9 @@ func (index cycleFixerIndex) sample(l lineage.Landing) wire.CycleTimeSample {
 
 func (index cycleFixerIndex) opened(ref string) *wire.Date {
 	var opened *wire.Date
-	for _, pr := range index.mergedFixers[ref] {
-		opened = earliestDate(opened, pr.OpenedAt)
+	merged := index.mergedFixers[ref]
+	for i := range merged {
+		opened = earliestDate(opened, merged[i].OpenedAt)
 	}
 	return opened
 }

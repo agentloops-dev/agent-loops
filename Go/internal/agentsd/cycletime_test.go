@@ -155,9 +155,9 @@ func TestCycleNodesKeepOnlyTheWindowsRecentWork(t *testing.T) {
 	repos := repoSet{lineage.FullRepoText("github:a/ours"): true}
 	got, noStart := cycleNodes(ledger, repos, since)
 	refs := func(ns []wire.LineageCostNode) []string {
-		var out []string
-		for _, n := range ns {
-			out = append(out, n.Node.Ref)
+		out := make([]string, 0, len(ns))
+		for i := range ns {
+			out = append(out, ns[i].Node.Ref)
 		}
 		slices.Sort(out)
 		return out
