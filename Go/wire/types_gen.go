@@ -5695,10 +5695,13 @@ type DeployTargets struct {
 	At Date `json:"at"`
 }
 
-// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with none, every target, as before.
+// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with folder (#9434), only those of that folder's repo; with neither, every target, as before.
 type DeployTargetsRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
+
+	// A folder on this machine (#9434): a folder in no project names its window's scope by its path. Only the targets of the components of its repo.
+	Folder *string `json:"folder,omitzero"`
 }
 
 // The set of artifacts that go out together (#5262); one artifact is the simple case. name is set for a Release (v0.18.0), a Kargo alias, an Octopus release; system and id are set when the version is a thing of its own there (Kargo's Freight, Octopus's Release). ref is a Release's ref when it has a name, else its one artifact's.
@@ -12751,12 +12754,15 @@ type MessagesError struct {
 	Message string `json:"message"`
 }
 
-// messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, or of every folder's when folder is absent.
+// messages/markAllRead (#5137): mark every conversation of folder's messaging connectors read, of project's folders' (#8766), or of every folder's when all is true. With none of the three the call is refused (#9434): a missing scope never marks the whole machine read.
 type MessagesMarkAllReadRequest struct {
 	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
 	Project *string `json:"project,omitzero"`
 
 	Folder *string `json:"folder,omitzero"`
+
+	// Every folder's connectors (#9434): asked for by name, as a page with no project does.
+	All *bool `json:"all,omitzero"`
 }
 
 // One connector that messages/markAllRead marked read (#5137): its name in mcp.json, a folder that reaches it, and how many messages it marked.

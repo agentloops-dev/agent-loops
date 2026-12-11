@@ -42,7 +42,7 @@ const messagesHosts = (store: Store) => store.hosts.value.filter((h) => hostAnsw
 const markHosts = (store: Store) => messagesHosts(store).filter((h) => store.has(h.id, Capability.messagesMarkRead1));
 
 /** Mark all as read (#5137): every machine that can marks every conversation of its connectors read; then the list is
- * read again, as the services now say. */
+ * read again, as the services now say. Every folder is asked for by name (#9434): a host refuses a mark with no scope. */
 async function markAll(store: Store) {
   if (markingAll.value) return;
   markingAll.value = true;
@@ -50,7 +50,7 @@ async function markAll(store: Store) {
   const answers = await Promise.all(markHosts(store).map(async (h) => {
     const name = h.name || h.id;
     try {
-      return { name, marked: await store.link.call("messages/markAllRead", {}, h.id) };
+      return { name, marked: await store.link.call("messages/markAllRead", { all: true }, h.id) };
     } catch (e) {
       return { name, problem: describe(e) };
     }
