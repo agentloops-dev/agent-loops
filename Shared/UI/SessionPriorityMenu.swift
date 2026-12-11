@@ -9,12 +9,14 @@ struct SessionPriorityMenu: View {
     let checked: SessionPriorityWords.Choice
     /// "From issue", "From issue (High)" or "None".
     let followTitle: String
+    let icon: String?
     /// Sends `agents/setPriority`: a level, or nil to follow the issue again.
     let set: (SessionPriority?) -> Void
 
-    init(checked: SessionPriorityWords.Choice, followTitle: String, set: @escaping (SessionPriority?) -> Void) {
+    init(checked: SessionPriorityWords.Choice, followTitle: String, icon: String? = nil, set: @escaping (SessionPriority?) -> Void) {
         self.checked = checked
         self.followTitle = followTitle
+        self.icon = icon
         self.set = set
     }
 
@@ -24,7 +26,7 @@ struct SessionPriorityMenu: View {
     }
 
     var body: some View {
-        Menu(SessionPriorityWords.menu) {
+        Menu {
             Picker(SessionPriorityWords.menu, selection: Binding(
                 get: { checked },
                 set: { choice in
@@ -38,6 +40,12 @@ struct SessionPriorityMenu: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
+        } label: {
+            if let icon {
+                Label(SessionPriorityWords.menu, icon: icon)
+            } else {
+                Text(SessionPriorityWords.menu)
+            }
         }
     }
 }

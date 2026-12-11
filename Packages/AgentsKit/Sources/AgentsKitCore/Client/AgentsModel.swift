@@ -248,7 +248,8 @@ public final class AgentsModel {
     /// How many entries the open chat's host had when it last gave a page of it (#4794):
     /// every entry from here on was written after, so a reconnect asks `from` here. Nil
     /// when no page of the open chat is held.
-    @ObservationIgnored public private(set) var transcriptEnd: Int?
+    public private(set) var transcriptEnd: Int?
+    public private(set) var transcriptReadAt: Date?
     /// Whether the open chat is this device's copy, until its host's page lands (#4791).
     public private(set) var transcriptFromCopy = false
     /// A host listed a machine's agents or folders (#4791): the local copy writes them.
@@ -587,6 +588,7 @@ public final class AgentsModel {
     public struct SendingPrompt: Identifiable, Equatable, Sendable {
         public let id: UUID
         public let text: String
+        public var attachments: [Attachment] = []
         /// The host took it. The next entry it sends is the prompt, whatever its words.
         var answered = false
         /// Why it did not go, when the chat keeps it as **Not sent** with Try Again and Edit
@@ -1908,11 +1910,12 @@ public final class AgentsModel {
     /// Draw a prompt in the chat now, as the person's bubble, before its host has it. Only
     /// for an agent between turns: one that will queue it shows it in its queue, from the
     /// host's record. Nil when nothing was drawn.
-    public func beginSending(_ text: String, to agentID: UUID) -> UUID? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let agent = byID[agentID], !Self.willQueue(agent) else { return nil }
+    public func beginSending(_ text: String, to agentID: UUID, attachments: [Attachment] = [],
+                             keepIfQueued: Bool = false) -> UUID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let agent = byID[agentID], keepIfQueued || !Self.willQueue(agent) else { return nil }
         let id = UUID()
-        sendingPrompts[agentID, default: []].append(SendingPrompt(id: id, text: text))
+        sendingPrompts[agentID, default: []].append(SendingPrompt(id: id, text: keepIfQueued ? text : trimmed, attachments: attachments))
         return id
     }
 
@@ -1934,6 +1937,14 @@ public final class AgentsModel {
     /// The prompts on their way to an agent, for its chat to draw.
     public func sending(to agentID: UUID) -> [SendingPrompt] { sendingPrompts[agentID] ?? [] }
 
+    /// Claim a failed row before retrying it, so a second tap cannot send it again.
+    public func beginRetrying(_ id: UUID, to agentID: UUID) -> Bool {
+        guard let at = sendingPrompts[agentID]?.firstIndex(where: { $0.id == id && $0.failure != nil })
+        else { return false }
+        sendingPrompts[agentID]?[at].failure = nil
+        return true
+    }
+
     /// A prompt that was not sent, taken out of the chat: by Try Again, which sends its words
     /// again, or by Edit, which puts them in the prompt bar (#8742).
     public func dropSending(_ id: UUID, from agentID: UUID) {
@@ -1946,7 +1957,7 @@ public final class AgentsModel {
     /// does not take them back as well.
     public func holdsNotSent(_ text: String, to agentID: UUID) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return sending(to: agentID).contains { $0.failure != nil && $0.text == text }
+        return sending(to: agentID).contains { $0.failure != nil && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == text }
     }
 
     /// Whether what is sent now waits for the turn to end rather than go: the prompt bar's rule.
@@ -1977,7 +1988,7 @@ public final class AgentsModel {
     private func landed(_ entry: TranscriptEntry, on agentID: UUID) {
         guard var sending = sendingPrompts[agentID], !sending.isEmpty else { return }
         if case .userMessage(let text, _, .person) = entry.kind,
-           let at = sending.firstIndex(where: { $0.failure == nil && $0.text == text.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+           let at = sending.firstIndex(where: { $0.failure == nil && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines) }) {
             sending.remove(at: at)
         } else if let at = sending.firstIndex(where: \.answered) {
             sending.remove(at: at)
@@ -2068,6 +2079,7 @@ public final class AgentsModel {
         replaceTranscript(with: copy.page, ask: copy.ask)
         heardSincePage = heard
         transcriptFromCopy = true
+        transcriptReadAt = nil
         return true
     }
 
@@ -2103,6 +2115,7 @@ public final class AgentsModel {
         heardSincePage = nil
         transcriptFromCopy = false
         transcriptEnd = page.total
+        transcriptReadAt = Date()
         firstEntryIndex = page.firstIndex
         hasMoreBefore = page.firstIndex > openTurnStart
         leadAsk = page.firstIndex > openTurnStart ? ask.flatMap { TranscriptItem.entry($0).isPersonsAsk ? $0 : nil } : nil
@@ -2137,6 +2150,7 @@ public final class AgentsModel {
         heardSincePage = nil
         transcriptFromCopy = false
         transcriptEnd = page.total
+        transcriptReadAt = Date()
         transcriptLoadFailure = nil
         refold()
         return true
@@ -2172,6 +2186,7 @@ public final class AgentsModel {
         entries = []
         transcriptFromCopy = false
         transcriptEnd = nil
+        transcriptReadAt = nil
         // A chat chosen is a page on its way.
         heardSincePage = []
         transcriptLoadFailure = nil

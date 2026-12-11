@@ -43,6 +43,10 @@ struct RemoteChatView: View {
     /// This chat's page of the transcript: its scene's own, or the main scene's.
     private var page: AgentsModel { model.page(popped) }
 
+    private var updateFailed: Bool {
+        page.transcriptEnd != nil && page.transcriptLoadFailure?.nothingLoaded == true
+    }
+
     /// Open on a live tile (#4141): a scene of its own on an iPad, a cover on an iPhone.
     private var openTakeOver: OpenTakeOver {
         OpenTakeOver(supportsMultipleWindows: supportsMultipleWindows, openWindow: openWindow, model: model)
@@ -141,7 +145,9 @@ struct RemoteChatView: View {
                                promptsBefore: page.promptsBefore,
                                entryCount: page.entries.count + page.turns.count,
                                isComingBack: model.isComingBack(agent),
-                               loadFailure: page.transcriptLoadFailure,
+                               loadFailure: updateFailed ? nil : page.transcriptLoadFailure,
+                               showsInitialState: true,
+                               hasLoaded: page.transcriptEnd != nil,
                                removedStart: page.removedStartLine,
                                settleKey: model.chatID(popped),
                                loadEarlier: { [popped] in
@@ -149,6 +155,7 @@ struct RemoteChatView: View {
                                },
                                bottomInset: formHeight,
                                cards: cards,
+                               showsTaskCount: true,
                                scrollToEndToken: popped?.scrollToEndToken ?? model.scrollToEndToken,
                                focusedEntry: popped == nil ? model.focusedEntry : nil,
                                focusedIndex: popped == nil ? model.focusedIndex : nil,
@@ -228,7 +235,29 @@ struct RemoteChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                StaleBanner()
+                StaleBanner(chatHost: agent?.host, chatReadAt: page.transcriptReadAt)
+                if let agent, !model.needsPairing, !model.isStale(agent) {
+                    if updateFailed {
+                        let read = page.transcriptReadAt ?? model.lastReadAt
+                        LastUpdateTimeline(read: read ?? .distantPast) { now in
+                            PaneBanner(tone: .failure, symbol: "exclamationmark.triangle",
+                                       line: LastUpdate.banner("Could not update chat from \(model.recipient(on: agent.host)).",
+                                                               read: read, now: now),
+                                       primary: StripButton(title: "Try Again") {
+                                           Task { await actions.reloadTranscript() }
+                                       })
+                        }
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                    } else if page.transcriptFromCopy {
+                        let read = model.lastReadAt
+                        LastUpdateTimeline(read: read ?? .distantPast) { now in
+                            PaneBanner(tone: .neutral, line: LastUpdate.banner("Updating chat…", read: read, now: now))
+                        }
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                    }
+                }
                 // What is wrong with the session's place, one strip at a time (#5034).
                 if let agent { strips(for: agent) }
                 // An archived session, found by search (#9243, #9132): read-only, with Unarchive.
@@ -603,6 +632,8 @@ struct RemoteChatView: View {
             dropKept: { [model] in await model.dropKept($0) },
             retryKept: { [model] in await model.retryKept($0) },
             sending: { [model] agentID in model.work.sending(to: agentID) },
+            retrySending: { [model] prompt, agentID in await model.retrySending(prompt, to: agentID) },
+            editSending: { [model] prompt, agentID in model.editSending(prompt, to: agentID) },
             hostName: { [model] in model.hostName($0) },
             // A card in the chat opens its file in Files, as the agent's call did (#836).
             showFile: { [model] file in model.openShownFile(file) },
@@ -812,7 +843,7 @@ private struct ChatMenu: View, Equatable {
             }
             if !state.isArchived {
                 if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
-                    Button("Charge to…") { charging = true }.disabled(state.isStale)
+                    Button("Charge to…", icon: "creditcard") { charging = true }.disabled(state.isStale)
                 }
                 // As the Mac's Session menu has them (#342, #751).
                 Button("Rename…", icon: "pencil") {
@@ -820,7 +851,7 @@ private struct ChatMenu: View, Equatable {
                 }
                 .disabled(state.isStale)
                 // High, Medium, Low or From issue (#5849), as the Mac's Session menu has it.
-                SessionPriorityMenu(checked: state.priorityChecked, followTitle: state.priorityFollow) { priority in
+                SessionPriorityMenu(checked: state.priorityChecked, followTitle: state.priorityFollow, icon: "flag") { priority in
                     Task { await model.setPriority(id, priority) }
                 }
                 .disabled(state.isStale)
@@ -952,7 +983,9 @@ extension RemoteChatView {
         let reason = RemoteMissingFolderStrip.isShown(agent, model: model) ? nil : model.accountMoveReason(agent)
         let kinds = SessionStripKind.allCases.filter { kind in
             switch kind {
-            case .host: HostOfflineStrip.isShown(agent.host, model: model)
+            case .host:
+                HostOfflineStrip.isShown(agent.host, model: model)
+                    && (!model.isStale || model.controlHost(agent.host)?.workspace != nil)
             case .folder: RemoteMissingFolderStrip.isShown(agent, model: model)
             case .account: reason != nil
             case .allowance: RemoteContinueWhenBackStrip.isShown(agent, model: model)
@@ -962,7 +995,7 @@ extension RemoteChatView {
         }
         StripStack(kinds: kinds) { kind in
             switch kind {
-            case .host: HostOfflineStrip(host: agent.host)
+            case .host: HostOfflineStrip(host: agent.host, showsChatReconnect: true)
             case .folder: RemoteMissingFolderStrip(agent: agent)
             case .account: RemoteAccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: RemoteContinueWhenBackStrip(agent: agent)

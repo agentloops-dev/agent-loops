@@ -27,6 +27,40 @@ struct AgentsModelTests {
         try JSONValue.encoding(value)
     }
 
+    @Test func failedRemotePromptKeepsItsWordsAndRetriesInPlace() throws {
+        let model = AgentsModel()
+        let session = agent()
+        model.takeListed([session])
+        let words = "  Try this next"
+        let file = Attachment.file(folder.appending(path: "notes.md"))
+        let id = try #require(model.beginSending(words, to: session.id, attachments: [file], keepIfQueued: true))
+
+        model.endSending(id, to: session.id, sent: false, failure: "Could not reach the machine.")
+        let failed = try #require(model.sending(to: session.id).first)
+        #expect(failed.text == words)
+        #expect(failed.attachments == [file])
+        #expect(model.holdsNotSent(words, to: session.id))
+
+        #expect(model.beginRetrying(id, to: session.id))
+        #expect(!model.beginRetrying(id, to: session.id))
+        #expect(model.sending(to: session.id).map(\.id) == [id])
+        #expect(model.sending(to: session.id).first?.failure == nil)
+
+        model.endSending(id, to: session.id, sent: false, failure: "The connection dropped.")
+        #expect(model.sending(to: session.id).first?.failure == "The connection dropped.")
+        model.dropSending(id, from: session.id)
+        #expect(model.sending(to: session.id).isEmpty)
+    }
+
+    @Test func nowCardCountsOnlyCompletedPlanSteps() {
+        let plan = Plan(entries: [
+            PlanEntry(content: "Read the issue", status: .completed),
+            PlanEntry(content: "Make the change", status: .inProgress),
+            PlanEntry(content: "Run the tests")
+        ])
+        #expect(plan.taskCount == "Tasks 1 of 3")
+    }
+
     @Test func anAgentThatChangesIsFiledOnceAndNotTwice() throws {
         let model = AgentsModel()
         let id = UUID()
