@@ -157,4 +157,38 @@ struct DocsListTests {
         #expect(DocsPlace(line: 4).line == nil)
         #expect(DocsPlace(ref: "notion:1", line: 4).line == 4)
     }
+
+    /// #8766: a project window has only its folders' sources and the connectors they add; a machine that did not
+    /// answer keeps its last list, and its header says so.
+    @Test func aProjectWindowHasItsFoldersAndKeepsAnOfflineMachinesLastList() throws {
+        let box = MachineRef(rawValue: "box")
+        let other = Source(id: "/Users/a/Other", kind: .folder, name: "Other", folder: "/Users/a/Other")
+        var mac = Self.mac
+        mac.sources.append(other)
+        mac.docs.append(Doc(ref: "folder:doc:other#README.md", title: "Other", source: other.id, folder: other.id, path: "README.md"))
+        let api = Source(id: "/srv/api", kind: .folder, name: "api", folder: "/srv/api")
+        let boxDocs = DocsList.HostDocs(host: box, name: "box", docs: [Doc(ref: "folder:doc:api#README.md", title: "API",
+                                                                          source: api.id, folder: api.id, path: "README.md")],
+                                        sources: [api])
+        let shop = WorkList.Project(id: "shop", name: "shop", folders: [WorkList.folderKey(host: .mac, path: Self.agents.id),
+                                                                     WorkList.folderKey(host: box, path: api.id)])
+        let mine = DocsList.inProject([mac, boxDocs], shop)
+        try #require(mine.map { $0.sources.map(\.id) } == [[Self.agents.id, "mcp:confluence", "mcp:notion"], [api.id]])
+        #expect(!mine[0].docs.contains { $0.source == other.id })
+        #expect(mine[0].docs.count == Self.mac.docs.count)
+
+        let offline = DocsList.HostDocs(host: box, name: "box", problem: DocsList.didNotAnswer)
+        let kept = DocsList.keepingLast([mine[0], offline], last: mine)
+        try #require(kept.count == 2)
+        #expect(kept[1].sources == [api])
+        #expect(kept[1].problem == DocsList.didNotAnswer)
+        #expect(DocsList.keepingLast([offline], last: []) == [offline])
+
+        let row = try #require(DocsList.sources(kept).first { $0.source.id == api.id })
+        #expect(DocsList.headerDetail(row, machine: "box", offline: true, readAt: Self.ago(3), now: Self.now)
+            == "box offline · last read 3h ago")
+        #expect(DocsList.headerDetail(row, machine: "box", offline: false, readAt: nil) == "on box")
+        let connector = try #require(DocsList.sources(kept).first { $0.source.kind == .connector })
+        #expect(DocsList.headerDetail(connector, machine: "This Mac", offline: false, readAt: nil) == "connector")
+    }
 }

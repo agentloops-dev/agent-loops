@@ -266,6 +266,20 @@ public enum WorkList {
             self.name = name
             self.folders = folders
         }
+
+        /// The machines the project has a folder on (#8766): its folder keys' hosts.
+        public var hosts: Set<MachineRef> {
+            Set(folders.compactMap { key in key.split(separator: "|", maxSplits: 1).first.map { MachineRef(rawValue: String($0)) } })
+        }
+
+        /// The id a project-scoped call names (#8952, #8766): the project's own; nil for a folder in no project
+        /// (`folder:…`), which no call can name.
+        public var scope: String? { id.hasPrefix("folder:") ? nil : id }
+
+        /// Whether a machine's folder is one of the project's.
+        public func has(folder: String, on host: MachineRef) -> Bool {
+            folders.contains(WorkList.folderKey(host: host, path: folder))
+        }
     }
 
     /// A folder as Work matches it to a forge item's (#3283): `host|path`, with no slash at the end.

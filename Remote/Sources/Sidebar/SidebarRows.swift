@@ -198,7 +198,7 @@ struct SidebarSessionRow: View {
                     }
                     .appText(.fine)
                     .foregroundStyle(Paper.secondary)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, Paper.Space.s)
                     .frame(minHeight: 28)
                     .contentShape(Rectangle())
                 }

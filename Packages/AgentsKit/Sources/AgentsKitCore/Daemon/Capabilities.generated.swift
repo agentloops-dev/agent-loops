@@ -80,6 +80,7 @@ public enum Capability {
     public static let deploysCopy1 = "deploys.copy/1"
     public static let deploysDelivery1 = "deploys.delivery/1"
     public static let deploysRead1 = "deploys.read/1"
+    public static let deploysRerun1 = "deploys.rerun/1"
     public static let deploysTargets1 = "deploys.targets/1"
     public static let device1 = "device/1"
     public static let devices1 = "devices/1"
@@ -444,6 +445,7 @@ public enum Capability {
         "daemon/quit": "daemon/1",
         "daemon/status": "daemon/1",
         "deploys/delivery": "deploys.delivery/1",
+        "deploys/rerun": "deploys.rerun/1",
         "deploys/targets": "deploys.targets/1",
         "desktopControl/resume": "host.desktop-control/1",
         "desktopControl/set": "host.desktop-control/1",
@@ -1293,8 +1295,10 @@ public enum Capability {
         "connectors/codespaces",
         "connectors/setup",
         "connectors/setup/skip",
+        "cycletime/history",
         "deploys/delivery",
         "deploys/deliveryAll",
+        "deploys/targets",
         "desktopControl/resume",
         "desktopControl/takeOver",
         "docs/list",
@@ -1414,6 +1418,7 @@ public enum Capability {
         "messages/markAllRead",
         "messages/read",
         "messages/reply",
+        "multiplier/state",
         "options/remembered",
         "permissions/answer",
         "permissions/pending",
@@ -1475,6 +1480,7 @@ public enum Capability {
         "skills/list",
         "skills/remove",
         "skills/update-preview",
+        "velocity/history",
         "views/call",
         "views/context",
         "views/log",

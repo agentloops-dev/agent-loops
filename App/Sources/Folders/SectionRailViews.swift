@@ -733,6 +733,14 @@ struct SectionPageDetail: View {
     /// The window it is drawn in: Work shows only its project (#8762). Nil in Welcome, which has no project.
     var window: FolderWindowState?
 
+    /// The project the window's reports count (#8773): nil in Welcome, which has no project.
+    private var reportProject: ReportProject? {
+        guard let window else { return nil }
+        let project = model.workProject(of: window)
+        if case .project(let id)? = window.project { return ReportProject(id: id, name: project.name) }
+        return ReportProject(id: nil, name: project.name)
+    }
+
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
         switch pick {
@@ -755,22 +763,38 @@ struct SectionPageDetail: View {
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
             case .allMachines: MachinesListPage()
             case .spending, .tokens, .time: CostView()
-            case .velocity: VelocityView()
-            case .cycletime: CycleTimeView()
+            case .velocity:
+                if let project = reportProject { ProjectVelocityPage(project: project) } else { VelocityView() }
+            case .cycletime:
+                if let project = reportProject { ProjectCycleTimePage(project: project) } else { CycleTimeView() }
             case .achievements:
-                AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
+                if let project = reportProject {
+                    ProjectAchievementsPage(project: project)
+                } else {
+                    AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
                                  achievements: model.work.achievements,
                                  agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
                                  hints: "⌘N new session · ↑↓ move · ⌘K find",
                                  refresh: { await model.refreshMultiplier() })
+                }
             case .work:
                 if let window {
                     ProjectWorkPage(window: window)
                 } else {
                     WorkView(model: model).webPlaceLinks()
                 }
-            case .docs: DocsView()
-            case .messages: MessagesView(list: model.messagesList)
+            case .docs:
+                if let window {
+                    ProjectDocsPage(window: window)
+                } else {
+                    DocsView()
+                }
+            case .messages:
+                if let window {
+                    ProjectMessagesPage(window: window)
+                } else {
+                    MessagesView(list: model.messagesList)
+                }
             default: EmptyView()
             }
         }
@@ -795,6 +819,35 @@ private struct ProjectWorkPage: View {
             .webPlaceLinks()
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if lists.project != project { lists.project = project }
+            }
+    }
+}
+
+/// Docs in a project's window (#8766): the window's own list, of its project's folders only, which follows the
+/// project's folders as they are added or go.
+private struct ProjectDocsPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let list = model.docsList(for: window)
+        DocsView(list: list)
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if list.project != project { list.project = project }
+            }
+    }
+}
+
+/// Messages in a project's window (#8766): the window's own list, of its project's folders' connectors only.
+private struct ProjectMessagesPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let list = model.messagesList(for: window)
+        MessagesView(list: list)
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if list.project != project { list.project = project }
             }
     }
 }

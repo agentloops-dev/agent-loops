@@ -192,8 +192,8 @@ struct FormPages: View {
                 .textInputAutocapitalization(capitalisation(for: property))
                 .autocorrectionDisabled(isMachineText(property))
                 .focused($focusedField, equals: property.name)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.m)
                 .paperWell(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
         }
     }
@@ -385,7 +385,7 @@ struct AnswerLabel: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .padding(.vertical, Paper.Space.xs)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
     }

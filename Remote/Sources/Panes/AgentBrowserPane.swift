@@ -49,8 +49,8 @@ struct AgentBrowserPane: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.xs)
                 .accessibilityHidden(browser.problem == nil)
         }
         // Inactive is still on screen (a notification over it, the app switcher): only the
@@ -99,8 +99,8 @@ struct AgentBrowserPane: View {
         }
         .appText(.fine)
         .lineLimit(1)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.xs)
     }
 
     private func bar(_ browser: MachineBrowser) -> some View {
@@ -141,8 +141,8 @@ struct AgentBrowserPane: View {
             .accessibilityHint("What you type goes to the page")
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
 
     @ViewBuilder
