@@ -202,7 +202,7 @@ struct ChangeFileView: View {
     @ViewBuilder
     private var changeSteps: some View {
         let steps = ChangeSteps(count: stepCount, current: stepCurrent)
-        if !steps.isEmpty {
+        if steps.count > 0 {
             HStack(spacing: Paper.Space.s) {
                 Button(InspectorWords.previousChange) { step(to: steps.previous) }
                     .disabled(!steps.hasPrevious)
