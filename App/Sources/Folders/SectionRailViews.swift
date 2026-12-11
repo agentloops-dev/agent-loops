@@ -733,6 +733,14 @@ struct SectionPageDetail: View {
     /// The window it is drawn in: Work shows only its project (#8762). Nil in Welcome, which has no project.
     var window: FolderWindowState?
 
+    /// The project the window's reports count (#8773): nil in Welcome, which has no project.
+    private var reportProject: ReportProject? {
+        guard let window else { return nil }
+        let project = model.workProject(of: window)
+        if case .project(let id)? = window.project { return ReportProject(id: id, name: project.name) }
+        return ReportProject(id: nil, name: project.name)
+    }
+
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
         switch pick {
@@ -757,14 +765,20 @@ struct SectionPageDetail: View {
             case .spending, .tokens, .time:
                 // A project's window shows only its project (#8772); Welcome the app-wide Cost.
                 if let window { ProjectCostView(window: window) } else { CostView() }
-            case .velocity: VelocityView()
-            case .cycletime: CycleTimeView()
+            case .velocity:
+                if let project = reportProject { ProjectVelocityPage(project: project) } else { VelocityView() }
+            case .cycletime:
+                if let project = reportProject { ProjectCycleTimePage(project: project) } else { CycleTimeView() }
             case .achievements:
-                AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
+                if let project = reportProject {
+                    ProjectAchievementsPage(project: project)
+                } else {
+                    AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
                                  achievements: model.work.achievements,
                                  agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
                                  hints: "⌘N new session · ↑↓ move · ⌘K find",
                                  refresh: { await model.refreshMultiplier() })
+                }
             case .work:
                 if let window {
                     ProjectWorkPage(window: window)

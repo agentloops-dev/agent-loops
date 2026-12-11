@@ -119,18 +119,13 @@ struct ProjectCostView: View {
         let machines = Set(keys.map(\.host)).count
         let folders = keys.count == 1 ? "1 folder" : "\(keys.count) folders"
         let on = machines == 1 ? "1 machine" : "\(machines) machines"
-        return HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
-            Text((model.costTab ?? .spend).title).appText(.title).fontWeight(.semibold).foregroundStyle(Paper.ink)
-            Text("\(project.name) · \(folders) · \(on)").appText(.fine).foregroundStyle(Paper.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        return ReportHead(title: (model.costTab ?? .spend).title, scope: "\(project.name) · \(folders) · \(on)")
     }
 
     /// The project, locked; Folder and Runtime (in More when narrow); the range.
     private var filterBar: some View {
         HStack(spacing: Paper.Space.s) {
-            projectChip
+            ReportProjectChip(name: project.name)
             if narrow {
                 Menu {
                     folderItems
@@ -155,22 +150,6 @@ struct ProjectCostView: View {
             .labelsHidden()
             .fixedSize()
         }
-    }
-
-    private var projectChip: some View {
-        HStack(spacing: Paper.Space.xs) {
-            Image(icon: "folder").glyph(size: 12)
-            Text(project.name)
-            Image(icon: "lock").glyph(size: 11)
-        }
-        .appText(.fine)
-        .foregroundStyle(Paper.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .paperPill()
-        .helpTag("Only \(project.name). Another project’s reports are in its own window.")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Project \(project.name), locked. Another project’s reports are in its own window.")
     }
 
     private var folderTitle: String {

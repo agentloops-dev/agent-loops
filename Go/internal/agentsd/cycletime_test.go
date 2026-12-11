@@ -62,7 +62,7 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 		t.Fatalf("served: %+v", served)
 	}
 
-	h := d.cycletimeHistory(now)
+	h := d.cycletimeHistory(now, "")
 	answer, err := json.Marshal(h)
 	if err != nil {
 		t.Fatal(err)

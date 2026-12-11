@@ -106,16 +106,28 @@ struct BarChart: View {
     /// Show as Table: the chart's own, so each chart on a page keeps its choice.
     @State private var showsTable: Bool
     @State private var hovered: String?
-    @State private var picked: String?
+    @State private var arrowed: String?
     @FocusState private var isFocused: Bool
+    /// The bar a click picked (#8773): drawn with an accent outline, and the page's tiles show it.
+    /// Nil: a click picks nothing, and ← → only move the tip.
+    var selection: Binding<String?>?
 
     init(_ series: BarSeries, height: CGFloat = 180, showsTable: Bool = false, picked: String? = nil,
-         format: @escaping (Double) -> String) {
+         selection: Binding<String?>? = nil, format: @escaping (Double) -> String) {
         self.series = series
         self.height = height
         self.format = format
+        self.selection = selection
         _showsTable = State(initialValue: showsTable)
-        _picked = State(initialValue: picked)
+        _arrowed = State(initialValue: picked)
+    }
+
+    /// The bar picked by a click or the arrows.
+    private var picked: String? {
+        get { selection?.wrappedValue ?? arrowed }
+        nonmutating set {
+            if let selection { selection.wrappedValue = newValue } else { arrowed = newValue }
+        }
     }
 
     static let tableShortcut = KeyboardShortcut("t", modifiers: [.option, .command])
@@ -179,7 +191,37 @@ struct BarChart: View {
         .chartXAxis {
             AxisMarks { _ in AxisValueLabel().foregroundStyle(Paper.tertiary) }
         }
-        .chartOverlay { ChartHover(proxy: $0, hovered: $hovered) }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                if selection != nil, let picked, let plot = proxy.plotFrame, let x = proxy.position(forX: picked) {
+                    // The picked bar's column, outlined in the accent (#8588).
+                    let frame = geometry[plot]
+                    let width = frame.width / CGFloat(max(series.bars.count, 1))
+                    RoundedRectangle(cornerRadius: Paper.Radius.bar)
+                        .strokeBorder(Paper.accent, lineWidth: 1.5)
+                        .frame(width: width, height: frame.height)
+                        .position(x: frame.minX + x, y: frame.midY)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onTapGesture { point in
+                        guard let selection, let plot = proxy.plotFrame,
+                              let bar = proxy.value(atX: point.x - geometry[plot].origin.x, as: String.self) else { return }
+                        // A second click on the picked bar puts it down.
+                        selection.wrappedValue = selection.wrappedValue == bar ? nil : bar
+                    }
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            guard let plot = proxy.plotFrame else { return }
+                            hovered = proxy.value(atX: point.x - geometry[plot].origin.x, as: String.self)
+                        case .ended:
+                            hovered = nil
+                        }
+                    }
+            }
+        }
         .frame(height: height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(series.summary(format))
@@ -290,14 +332,16 @@ struct StackedBarChart: View {
     let series: StackedBarSeries
     var height: CGFloat = 180
 
-    @State private var showsTable = false
+    @State private var showsTable: Bool
     @State private var hovered: String?
     @State private var picked: String?
     @FocusState private var isFocused: Bool
 
-    init(_ series: StackedBarSeries, height: CGFloat = 180) {
+    init(_ series: StackedBarSeries, height: CGFloat = 180, showsTable: Bool = false, picked: String? = nil) {
         self.series = series
         self.height = height
+        _showsTable = State(initialValue: showsTable)
+        _picked = State(initialValue: picked)
     }
 
     static let colours = [Paper.chart1, Paper.chart2, Paper.chart3]

@@ -782,7 +782,8 @@ extension ComponentGallery {
         ]
     }
 
-    /// The pages' figures (#8770): the stat tile, the bar chart and the allowance meter.
+    /// The pages' figures (#8770): the stat tile, the bar chart and the allowance meter; and a
+    /// report's locked project chip (#8773).
     @MainActor private static var pageFigures: [GalleryEntry] {
         let tiles = [
             StatTileWords(key: "This month", value: "$612", detail: "30 days · Nov 6 to Dec 5"),
@@ -805,6 +806,17 @@ extension ComponentGallery {
                    format: @escaping (Double) -> String) -> some View {
             BarChart(series, showsTable: table, picked: picked, format: format).padding(Paper.Space.m)
         }
+        let tokens = StackedBarSeries(title: "Tokens a day", barName: "Day", parts: ["Input", "Output", "Cache writes"],
+                                      bars: zip(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+                                                [[1.2, 0.3, 0.1], [2.0, 0.5, 0.2], [2.9, 0.9, 0.5], [1.6, 0.4, 0.2],
+                                                 [2.2, 0.6, 0.3], [0.4, 0.1, 0.0], [0.2, 0.1, 0.0]]).map { day, values in
+                                          StackedBarSeries.Bar(day, values: values.map { $0 * 1_000_000 },
+                                                               valueTexts: values.map { "\($0)M" })
+                                      },
+                                      format: { ($0 / 1_000_000).formatted(.number.precision(.fractionLength(1))) + "M" })
+        func stacked(table: Bool = false, picked: String? = nil) -> some View {
+            StackedBarChart(tokens, showsTable: table, picked: picked).padding(Paper.Space.m)
+        }
         func meter(_ used: Double, _ left: String) -> some View {
             AllowanceMeter(AllowanceMeterWords(title: "Claude Max, 5-hour window", used: used, left: left))
                 .padding(Paper.Space.m)
@@ -817,6 +829,15 @@ extension ComponentGallery {
             GalleryEntry("Bar chart", "P85", width: 480, height: 260) { chart(cycle, format: hours) },
             GalleryEntry("Bar chart", "tip", width: 480, height: 260) { chart(spend, picked: "Wed", format: dollars) },
             GalleryEntry("Bar chart", "table", width: 480, height: 320) { chart(spend, table: true, format: dollars) },
+            GalleryEntry("Bar chart", "picked", width: 480, height: 260) {
+                BarChart(cycle, selection: .constant("Nov 17"), format: hours).padding(Paper.Space.m)
+            },
+            GalleryEntry("Report project chip", "locked", width: 240, height: 44) {
+                ReportProjectChip(name: "shop").frame(maxWidth: .infinity, maxHeight: .infinity)
+            },
+            GalleryEntry("Stacked bar chart", "legend", width: 480, height: 280) { stacked() },
+            GalleryEntry("Stacked bar chart", "tip", width: 480, height: 300) { stacked(picked: "Wed") },
+            GalleryEntry("Stacked bar chart", "table", width: 480, height: 340) { stacked(table: true) },
             GalleryEntry("Allowance meter", "normal", width: 300, height: 90) { meter(0.62, "$19 left of $50") },
             GalleryEntry("Allowance meter", "nearly out", width: 300, height: 90) { meter(0.86, "$7 left of $50") },
             GalleryEntry("Allowance meter", "out", width: 300, height: 90) { meter(1, "None left · resets at 4:00 PM") },

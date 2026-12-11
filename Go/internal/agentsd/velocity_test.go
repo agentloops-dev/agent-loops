@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"encoding/json"
+	"strconv"
 	"testing"
 	"time"
 
@@ -73,5 +74,96 @@ func TestVelocityHistoryCountsTheLandedPRs(t *testing.T) {
 	}
 	if got := h.Hours[hourStamp(yesterday)]; got[agents] != (wire.VelocityBucket{Merged: 1}) {
 		t.Fatalf("yesterday's hour: %+v", got)
+	}
+}
+
+// #8773: a project's window reads Velocity, Cycle time and the Multiplier of its own repos
+// only: a PR in another project's repo, or in a repo no folder of the project pushes to,
+// counts nothing there; with no project every repo counts, as before.
+func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
+	t.Parallel()
+
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	ours, theirs := forgeRepo{"github", "alexec/ours"}, forgeRepo{"github", "alexec/theirs"}
+	one := inProjectFolder(t, d, c, 1, "p-one", ours)
+	two := inProjectFolder(t, d, c, 2, "p-two", theirs)
+	setRepos(d, map[string]forgeRepo{one: ours, two: theirs})
+
+	now := time.Now()
+	str := func(s string) *string { return &s }
+	date := func(at time.Time) *wire.Date { v := wire.DateOf(at); return &v }
+	// Each repo's issue n, started 10 h ago, and its PR 10+n, merged an hour ago by a session.
+	work := func(r forgeRepo, n int, repo string) []wire.LineageCostNode {
+		issue := r.issue(n)
+		return []wire.LineageCostNode{
+			{Node: issue, Repo: str(repo), Banked: wire.LineageCost{Cost: map[string]float64{}},
+				StartedAt: date(now.Add(-10 * time.Hour)), Level: str("story"),
+				Resolved: &wire.LineageResolved{Title: "Work", State: str("closed"), Labels: []string{"story"}}},
+			{Node: r.pr(10 + n), Repo: str(repo), Banked: wire.LineageCost{Cost: map[string]float64{}},
+				Fixes: []string{issue.Ref}, Outcome: str(lineage.OutcomeMerged),
+				EndedAt: date(now.Add(-time.Hour)), OpenedAt: date(now.Add(-5 * time.Hour)),
+				Sessions: []string{"s" + strconv.Itoa(n)}},
+		}
+	}
+	d.workMu.Lock()
+	f := d.costLedgerLocked()
+	var nodes []wire.LineageCostNode
+	// The old short form and the full form of a repo are the same repo.
+	for _, w := range [][]wire.LineageCostNode{
+		work(ours, 1, "github:alexec/ours"), work(ours, 2, "github:repo:#alexec/ours"),
+		work(theirs, 3, "github:alexec/theirs"), work(forgeRepo{"github", "alexec/nobody"}, 4, "github:alexec/nobody"),
+	} {
+		for _, n := range w {
+			f.Nodes[costKey(n.Node)] = n
+			nodes = append(nodes, n)
+		}
+	}
+	d.multiplierMerges = lineage.Merges(nodes, lineage.AllMerges)
+	d.workMu.Unlock()
+
+	merged := func(h wire.VelocityHistory) int64 {
+		var total int64
+		for _, byRepo := range h.Days {
+			for _, b := range byRepo {
+				total += b.Merged
+			}
+		}
+		return total
+	}
+	velocity := func(id int, params map[string]any) wire.VelocityHistory {
+		var h wire.VelocityHistory
+		must(t, json.Unmarshal(c.call(t, id, "velocity/history", params), &h))
+		return h
+	}
+	if got := merged(velocity(3, map[string]any{"project": "p-one"})); got != 2 {
+		t.Fatalf("p-one's velocity: %d PRs, want its 2", got)
+	}
+	if got := merged(velocity(4, map[string]any{"project": "p-two"})); got != 1 {
+		t.Fatalf("p-two's velocity: %d PRs, want its 1", got)
+	}
+	if got := merged(velocity(5, map[string]any{})); got != 4 {
+		t.Fatalf("no project: %d PRs, want all 4", got)
+	}
+
+	var cycle wire.CycleTimeHistory
+	must(t, json.Unmarshal(c.call(t, 6, "cycletime/history", map[string]any{"project": "p-two"}), &cycle))
+	var samples int
+	for _, b := range cycle.Days {
+		for _, s := range b.Samples {
+			if lineage.FullRepoText(s.Repo) != "github:repo:#alexec/theirs" {
+				t.Fatalf("p-two's cycle time has %s", s.Repo)
+			}
+			samples++
+		}
+	}
+	if samples != 1 {
+		t.Fatalf("p-two's cycle time: %d samples, want 1", samples)
+	}
+
+	var m wire.Multiplier
+	must(t, json.Unmarshal(c.call(t, 7, "multiplier/state", map[string]any{"project": "p-one"}), &m))
+	if m.PrsMerged != 2 || m.MostAtOnce != nil {
+		t.Fatalf("p-one's multiplier: %d PRs, most at once %v; want 2 and none", m.PrsMerged, m.MostAtOnce)
 	}
 }
