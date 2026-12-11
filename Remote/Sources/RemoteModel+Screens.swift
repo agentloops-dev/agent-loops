@@ -70,6 +70,13 @@ extension RemoteModel {
             return composing ? .folder(key) : nil
         }
         set {
+            // The iPhone's tabs (#9239): another tab's page opens in that tab's own stack, and
+            // what the Sessions tab has open stays as it is.
+            if phoneTabs, let item = newValue, PhoneTabs.open(item) != nil {
+                if case .work(let kind) = item, workPlace.kind != kind { workHistory.go(WorkPlace(kind: kind)) }
+                phoneOpen = item
+                return
+            }
             defer {
                 if case .folder = newValue { composing = true } else { composing = false }
             }

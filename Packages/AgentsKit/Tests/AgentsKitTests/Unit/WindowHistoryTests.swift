@@ -98,4 +98,47 @@ struct WindowHistoryTests {
         h.show(.events)
         #expect(h.back { $0.item != gone } == .work(.issue))
     }
+
+    // #9471: Docs and Messages go Back and Forward with the window's buttons, not their own.
+
+    @Test func aDocGoesBackToTheDocsList() {
+        var h = WindowHistory()
+        h.show(.events)
+        h.show(.docs)
+        h.showDocs(DocsPlace(ref: "repo:README.md"))
+        #expect(h.back(isThere: there) == .docs)
+        #expect(h.docs == DocsPlace())
+        #expect(h.forward(isThere: there) == .docs)
+        #expect(h.docs == DocsPlace(ref: "repo:README.md"))
+        _ = h.back(isThere: there)
+        #expect(h.back(isThere: there) == .events)
+    }
+
+    @Test func theDocsListNotedAgainIsNoNewPlace() {
+        var h = WindowHistory()
+        h.show(.events)
+        h.show(.docs)
+        h.showDocs(DocsPlace())
+        #expect(h.back(isThere: there) == .events)
+        #expect(!h.canGoBack(isThere: there))
+    }
+
+    @Test func aConversationGoesBackToMessages() {
+        var h = WindowHistory()
+        h.show(.messages)
+        h.showConversation("slack:C1")
+        #expect(h.back(isThere: there) == .messages)
+        #expect(h.conversation == nil)
+        #expect(h.forward(isThere: there) == .messages)
+        #expect(h.conversation == "slack:C1")
+    }
+
+    @Test func anotherPageKeepsTheOpenConversation() {
+        var h = WindowHistory()
+        h.show(.messages)
+        h.showConversation("slack:C1")
+        h.show(.events)
+        #expect(h.back(isThere: there) == .messages)
+        #expect(h.conversation == "slack:C1")
+    }
 }

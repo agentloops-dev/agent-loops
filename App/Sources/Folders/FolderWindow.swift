@@ -52,6 +52,12 @@ final class FolderWindowState {
     /// Work's places as its page changed them (Previous and Next).
     func setWork(_ places: LineageHistory<WorkPlace>) { history.setWork(places) }
 
+    /// Docs' page changed (#9471): Back goes from a doc to the list.
+    func showDocs(_ place: DocsPlace) { history.showDocs(place) }
+
+    /// Messages opened a conversation or went to its list (#9471): Back goes from it to the list.
+    func showConversation(_ id: String?) { history.showConversation(id) }
+
     /// The other project's window Back goes to, while the page it opened is on show.
     var backToOther: CameFrom? {
         guard let cameFrom, history.pages.current == cameFrom.place else { return nil }

@@ -355,6 +355,10 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   rail's order (#8909), then Settings and All Projects. The More tab shows one dot when any
   of them needs the person. Each tab keeps its own navigation stack. There is no tab bar on
   a pushed page.
+  In code (#9239): `RemotePhoneTabs` (the decisions in `PhoneTabs`); Sessions is the split
+  view collapsed to its list, and a pick for another tab (`PhoneTabs.open`) goes to that
+  tab's stack. More draws Artifacts and Connectors once the Remote has their pages (#9269,
+  #9270).
 - **iPad (#9126):** the Mac's project window in four columns: the **rail** (72; never
   hides at a regular width), the section's **list** (320), the **chat**, and the
   **inspector**. The list hides when the chat would be narrower than

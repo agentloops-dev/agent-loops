@@ -26,7 +26,12 @@ final class WorkTimelineState {
     var boards: [DaemonAPI.ProjectBoard] = []
     /// Where the window is: Now, until the plot is scrolled past an edge.
     var anchor = Date.now
-    var timeline: DaemonAPI.WorkTimeline?
+    var timeline: DaemonAPI.WorkTimeline? {
+        didSet {
+            revision &+= 1
+            readWorking()
+        }
+    }
     var problem: String?
     /// A read runs: the toolbar's Refresh spins.
     var reading = false
@@ -41,7 +46,7 @@ final class WorkTimelineState {
     var nowAsked = 0
     /// Every machine's sessions on the epics and their children, from the control plane's merged
     /// copy (#4276): a sleeping machine's sessions still start their children.
-    var sessions: [DaemonAPI.LineageSessionOn] = []
+    var sessions: [DaemonAPI.LineageSessionOn] = [] { didSet { if sessions != oldValue { readWorking() } } }
     private var read: Ask?
     /// The machines' timelines as one, before the sessions start their children.
     private var fromMachines: DaemonAPI.WorkTimeline?
@@ -109,6 +114,59 @@ final class WorkTimelineState {
 
     /// What the plot is kept under: the project, board and range.
     private func copyAsk(_ project: String) -> String { ([project, board, range.rawValue] + (held ? ["held"] : [])).joined(separator: "|") }
+
+    // MARK: The lines, made once per change (#9469)
+
+    // The plot draws 20 times a second while a read runs (the grey blocks shimmer), and once a minute after. Made in
+    // `body`, the working refs and the lines cost a pass over every epic, child and session a frame. They are made
+    // here when the timeline, the sessions or this app's sessions change, and the lines at most once a second.
+
+    /// This app's sessions, as the model last said them (#4265): a running one with an item's label works on it.
+    @ObservationIgnored var agents: [Agent] = [] { didSet { if agents != oldValue { readWorking() } } }
+    /// The epics and children a session is in a turn on now (#4265): their open blocks glow.
+    private(set) var working: Set<String> = []
+    /// Goes up each time the timeline is set, so the kept lines know it changed without comparing it.
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var linesMemo: (key: LinesKey, lines: [WorkTimeline.Line])?
+    @ObservationIgnored private var layoutMemo: (key: LayoutKey, layout: (lines: [WorkTimeline.Line], bands: [WorkTimeline.Band]))?
+
+    private struct LinesKey: Equatable {
+        var revision: Int
+        var working: Set<String>
+        var held: Bool
+        var second: Int
+    }
+
+    private struct LayoutKey: Equatable {
+        var source: [WorkTimeline.Line]
+        var membership: [String: [WorkTimeline.PlanningBand]]
+        var grouping: WorkTimeline.Grouping
+    }
+
+    private func readWorking() {
+        let read = WorkTimeline.workingNow(timeline ?? .init(), sessions: sessions, agents: agents)
+        if read != working { working = read }
+    }
+
+    /// The timeline's lines at `now`, with the working refs: made again when the timeline, what works or On hold
+    /// changed, or a second went by.
+    func lines(now: Date) -> [WorkTimeline.Line] {
+        let key = LinesKey(revision: revision, working: working, held: held, second: Int(now.timeIntervalSinceReferenceDate.rounded(.down)))
+        if let linesMemo, linesMemo.key == key { return linesMemo.lines }
+        let made = WorkTimeline.lines(timeline ?? .init(), now: now, working: working, held: held)
+        linesMemo = (key, made)
+        return made
+    }
+
+    /// The lines packed in their goal's or lane's band (#8020): made again only when the lines or the bands changed.
+    func layout(_ source: [WorkTimeline.Line], membership: [String: [WorkTimeline.PlanningBand]],
+                grouping: WorkTimeline.Grouping) -> (lines: [WorkTimeline.Line], bands: [WorkTimeline.Band]) {
+        let key = LayoutKey(source: source, membership: membership, grouping: grouping)
+        if let layoutMemo, layoutMemo.key == key { return layoutMemo.layout }
+        let made = WorkTimeline.planningLayout(source, membership: membership, grouping: grouping)
+        layoutMemo = (key, made)
+        return made
+    }
 
     /// What the plot holds: the window, and a range's width on each side of it to scroll through.
     var content: DateInterval {
@@ -371,6 +429,8 @@ struct WorkTimelinePane: View {
             ToolbarItemGroup(placement: .topBarTrailing) { navigationMenus }
             #endif
         }
+        // This app's sessions, read apart (#9469): the state makes the working refs when they change.
+        .background(WorkAgentsFeed(model: model) { state.agents = $0 })
         .task(id: goalRequest) { await loadGoals(goalRequest) }
         .task(id: laneRequest) { await loadLanes(laneRequest) }
         .workTask(id: state.ask) { await state.load(model: model) }
@@ -661,12 +721,11 @@ struct WorkTimelinePane: View {
         GeometryReader { geo in
             let content = state.content
             // The epics and children a session is in a turn on now (#4265): their open blocks glow.
-            let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
-            // Packed over the widest range's span, so a block keeps its row when the range changes or the plot
-            // scrolls (#5506).
-            let source = WorkTimeline.overlapping(
-                WorkTimeline.lines(timeline, now: now, working: working, held: state.held), WorkTimeline.packSpan(state.anchor))
-            let (lines, bands) = WorkTimeline.planningLayout(source, membership: membership, grouping: grouping)
+            // The epics and children a session is in a turn on now (#4265) glow; the state keeps them and the lines
+            // (#9469). Packed over the widest range's span, so a block keeps its row when the range changes or the
+            // plot scrolls (#5506).
+            let source = WorkTimeline.overlapping(state.lines(now: now), WorkTimeline.packSpan(state.anchor))
+            let (lines, bands) = state.layout(source, membership: membership, grouping: grouping)
             let gutterWidth = Self.gutterWidth
             let visible = max(geo.size.width - gutterWidth, 1)
             let axis = WorkTimeline.Axis(interval: content, width: visible * content.duration / state.range.span)
@@ -740,8 +799,7 @@ struct WorkTimelinePane: View {
     /// the web page draws them under 700 px (note 36). A tap opens the epic.
     private func epicList(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool,
                           membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
-        let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
-        let lines = WorkTimeline.lines(timeline, now: now, working: working, held: state.held)
+        let lines = state.lines(now: now)
         let window = state.range.window(now: state.anchor)
         let rows = WorkTimeline.epicRows(lines, window: window, now: now)
         let shows = WorkTimeline.shows(drawn: drawn, reading: state.pending, epics: rows.count)
@@ -784,9 +842,7 @@ struct WorkTimelinePane: View {
     /// opens its epic.
     private func epicTable(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool,
                            membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
-        let working = WorkTimeline.workingNow(timeline, sessions: state.sessions, agents: model.workAgents)
-        let source = WorkTimeline.lines(timeline, now: now, working: working, held: state.held)
-        let (lines, _) = WorkTimeline.planningLayout(source, membership: membership, grouping: grouping)
+        let (lines, _) = state.layout(state.lines(now: now), membership: membership, grouping: grouping)
         let rows = WorkTimeline.tableRows(lines, window: state.range.window(now: state.anchor), now: now, grouping: grouping)
         return Group {
             if !drawn {
