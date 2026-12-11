@@ -146,6 +146,18 @@ func TestReportsCountOnlyTheProjectsRepos(t *testing.T) {
 	if got := merged(velocity(5, map[string]any{})); got != 4 {
 		t.Fatalf("no project: %d PRs, want all 4", got)
 	}
+	// #9501: a window of folders in no project sends its folders: their repos alone count, and a
+	// path that is not a folder here counts nothing.
+	if got := merged(velocity(8, map[string]any{"folders": []string{two}})); got != 1 {
+		t.Fatalf("folder two: %d PRs, want its 1", got)
+	}
+	if got := merged(velocity(9, map[string]any{"folders": []string{"/no/such/folder"}})); got != 0 {
+		t.Fatalf("an unknown folder: %d PRs, want none", got)
+	}
+
+	if got := merged(velocity(10, map[string]any{"folders": []string{}})); got != 0 {
+		t.Fatalf("no local folders: %d PRs, want none", got)
+	}
 
 	var cycle wire.CycleTimeHistory
 	must(t, json.Unmarshal(c.call(t, 6, "cycletime/history", map[string]any{"project": "p-two"}), &cycle))

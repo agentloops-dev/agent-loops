@@ -19,7 +19,7 @@ struct AutoSettingsView: View {
     private var canEditSelection: Bool {
         guard model.autoSelectionWritesSupported == true,
               let host = model.thisMacHostID else { return false }
-        return model.controlPlaneHosts?.first { $0.id == host }?.capabilities?.contains(Capability.autoWeights1) == true
+        return model.controlPlaneHost(host)?.capabilities?.contains(Capability.autoWeights1) == true
     }
 
     /// The runtimes in the person's order, as the Mappings list them.

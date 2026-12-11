@@ -1548,7 +1548,14 @@ final class AppModel {
     @ObservationIgnored var controlWatch: Task<Void, Never>?
     /// The first page of hosts the control plane last listed. Nil when the
     /// window is not its client; empty until the first list arrives (058, R11).
-    var controlPlaneHosts: [DaemonAPI.ControlMachine]? = ControlConfig.endpoint == nil ? nil : []
+    var controlPlaneHosts: [DaemonAPI.ControlMachine]? = ControlConfig.endpoint == nil ? nil : [] {
+        didSet { controlPlaneIndex = ControlPlaneIndex(controlPlaneHosts) }
+    }
+    /// `controlPlaneHosts` by id, and this Mac's row, made once per list (#9501): a machine row
+    /// looks its machine up in O(1), not O(M), so the rows are not O(M²).
+    /// The Status dot and what it was worked out from (#9501), so the rail and the list share one.
+    @ObservationIgnored var statusDotMemo: (inputs: StatusDotInputs, dot: SectionRail.Badge.Dot?)?
+    private(set) var controlPlaneIndex = ControlPlaneIndex(ControlConfig.endpoint == nil ? nil : [])
     private(set) var controlPlaneMachineTotal: Int?
     private(set) var controlPlaneMachineOS: Set<String> = []
     /// `control/status.maturity` (#6579): the levels of the control plane's capabilities that are
@@ -1588,7 +1595,7 @@ final class AppModel {
     /// Whether a host can do what `capability` names (#1748): its row's list. True when
     /// the host said no list, or the window is not a control plane's client.
     func host(_ host: MachineRef, has capability: String) -> Bool {
-        controlPlaneHosts?.first { $0.id == host }?.has(capability) ?? true
+        controlPlaneHost(host)?.has(capability) ?? true
     }
 
     /// The online machines that do not follow the commitTrailers rule yet (#6373), by name: their
@@ -1701,7 +1708,7 @@ final class AppModel {
     /// The host on this Mac, when there is one. `.mac` until the window has a control plane.
     var thisMacHostID: MachineRef? {
         if !controlPlaneListed, let kept = keptHost { return kept.id }
-        return ThisMacHost.resolve(controlPlaneHosts) ?? directHost
+        return controlPlaneIndex.thisMac ?? directHost
     }
 
     /// Whether this window may read `host`'s folders off this disk (058, R11).
@@ -1759,7 +1766,7 @@ final class AppModel {
     }
 
     /// This Mac's row in the control plane's last list, `online` or not.
-    private var macHostState: String? { controlPlaneHosts?.first { $0.id == .mac }?.state }
+    private var macHostState: String? { controlPlaneHost(.mac)?.state }
 
     /// The control plane answers and says this Mac's host is up, so a window that cannot
     /// reach it has lost its own way there, not the host (#445).
@@ -1970,7 +1977,7 @@ final class AppModel {
     /// The machine id of the host being looked at, for a workflow pinned to computers
     /// (#317). This Mac's is `MachineID` even before the control plane has listed it.
     func workflowMachineID(on host: MachineRef) -> String? {
-        if let id = controlPlaneHosts?.first(where: { $0.id == host })?.machineID, !id.isEmpty {
+        if let id = controlPlaneHost(host)?.machineID, !id.isEmpty {
             return id
         }
         if host == .mac || controlPlaneHosts == nil { return MachineID.current }
@@ -2535,18 +2542,29 @@ final class AppModel {
     func projectUsage(_ project: WorkList.Project, keys: [FolderKey], range: DaemonAPI.ReportRange,
                       folder: String? = nil, runtime: String? = nil,
                       exportCSV: Bool? = nil) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
-        var answers: [(name: String, usage: DaemonAPI.ProjectUsage)] = []
         var machines = chartHosts
         for key in keys where !machines.contains(key.host) { machines.append(key.host) }
-        for host in machines {
+        // Every machine at once (#9501): each may wait up to 2 s for its lineage, so the page
+        // waits for the slowest, not for the sum. The answers keep the machines' order.
+        let calls = machines.map { host in
             let names = keys.filter { $0.host == host }.map(\.folder.lastPathComponent)
             let request = DaemonAPI.ProjectUsageRequest(project: project.id, folders: names.isEmpty ? nil : names,
                                                         range: range, folder: folder, runtime: runtime, exportCSV: exportCSV)
-            if let usage = try? await client(for: host).call(DaemonAPI.Method.usageProject, request,
-                                                              returning: DaemonAPI.ProjectUsage.self) {
-                answers.append((isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host), usage))
-            }
+            return (client: client(for: host), request: request,
+                    name: isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host))
         }
+        let answered = await withTaskGroup(of: (Int, DaemonAPI.ProjectUsage?).self) { group in
+            for (index, call) in calls.enumerated() {
+                group.addTask {
+                    (index, try? await call.client.call(DaemonAPI.Method.usageProject, call.request,
+                                                        returning: DaemonAPI.ProjectUsage.self))
+                }
+            }
+            var byIndex: [Int: DaemonAPI.ProjectUsage] = [:]
+            for await (index, usage) in group { byIndex[index] = usage }
+            return byIndex
+        }
+        let answers = calls.indices.compactMap { index in answered[index].map { (name: calls[index].name, usage: $0) } }
         return answers.isEmpty ? nil : answers
     }
 
@@ -2567,15 +2585,18 @@ final class AppModel {
     /// Multiplier is (#4595, v1), since two hosts that worked on one PR would count it twice.
     /// Nil when the host does not know the method, and the page keeps its progress wheel.
     /// With a project (#8773), only the PRs in the repos of that project's folders.
-    func velocityHistory(project: String? = nil) async -> VelocityHistory? {
-        guard let history = try? await macClient.call(DaemonAPI.Method.velocityHistory, DaemonAPI.ProjectScope(project: project),
+    /// With no project, `folders` (this Mac's paths, #9501) keep the PRs in their repos alone.
+    func velocityHistory(project: String? = nil, folders: [String]? = nil) async -> VelocityHistory? {
+        guard let history = try? await macClient.call(DaemonAPI.Method.velocityHistory,
+                                                    DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
                                                     returning: VelocityHistory.self) else { return nil }
         return .merged([history])
     }
 
     /// With a project (#8773), only the PRs in the repos of that project's folders.
-    func cycleTimeHistory(project: String? = nil) async -> CycleTimeHistory? {
-        guard let history = try? await macClient.call(DaemonAPI.Method.cycletimeHistory, DaemonAPI.ProjectScope(project: project),
+    func cycleTimeHistory(project: String? = nil, folders: [String]? = nil) async -> CycleTimeHistory? {
+        guard let history = try? await macClient.call(DaemonAPI.Method.cycletimeHistory,
+                                                    DaemonAPI.ProjectScope(project: project, folders: project == nil ? folders : nil),
                                                     returning: CycleTimeHistory.self) else { return nil }
         return .merged([history])
     }
@@ -2845,9 +2866,12 @@ final class AppModel {
     }
 
     /// The machine record a page is of, as the control plane lists it: this Mac's too (#6614).
+    /// The control plane's row of `host` in its last list, by id (#9501).
+    func controlPlaneHost(_ host: MachineRef) -> DaemonAPI.ControlMachine? { controlPlaneIndex.byID[host] }
+
     func controlRecord(_ host: MachineRef) -> DaemonAPI.ControlMachine? {
-        let id = host == .mac ? ThisMacHost.resolve(controlPlaneHosts) : host
-        return controlPlaneHosts?.first { $0.id == id }
+        let id = host == .mac ? controlPlaneIndex.thisMac : host
+        return id.flatMap(controlPlaneHost)
     }
 
     /// The machines with the control role, for matching a copy that names none (#6591).
@@ -2864,7 +2888,7 @@ final class AppModel {
     /// The machine runs the control plane and the person sees it as one (#6591). This Mac too,
     /// which `hosts.controlRows` leaves out.
     func runsControlPlane(_ host: MachineRef) -> Bool {
-        showsControlPlaneMachine && runsControlCopy(controlPlaneHosts?.first { $0.id == host })
+        showsControlPlaneMachine && runsControlCopy(controlPlaneHost(host))
     }
 
     /// The latest look of the control plane on that machine; nil when it runs none, or before the first.
@@ -3516,13 +3540,6 @@ final class AppModel {
         try await client(for: key.host).call(
             DaemonAPI.Method.foldersNotCommitted, DaemonAPI.FolderRequest(folder: key.folder),
             returning: DaemonAPI.NotCommittedResponse.self)
-    }
-
-    /// What Autopilot did in a folder and why each item waits (#5904, #5898), read by its own machine.
-    func autopilotStatus(in key: FolderKey) async throws -> DaemonAPI.AutopilotStatus {
-        try await client(for: key.host).call(
-            DaemonAPI.Method.autopilotStatus, DaemonAPI.AutopilotRequest(folder: key.folder),
-            returning: DaemonAPI.AutopilotStatus.self)
     }
 
     /// The project's working hours (#4821); nil takes them out, back to 09:00-17:00 Mon-Fri.

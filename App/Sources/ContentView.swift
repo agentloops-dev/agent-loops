@@ -211,7 +211,7 @@ struct MachineDestination: View {
 
     var body: some View {
         if model.runsControlPlane(host),
-           ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+           ControlPlaneMachine.controlOnly(model.controlPlaneHost(host)) {
             // A machine that only runs the control plane has its level and figures (#6591).
             ControlPlanePage(host: host).id(host).paperGround()
         } else {
