@@ -1,3 +1,4 @@
+// Temporary CI timing check for a change to the wire package (#9443).
 package wire
 
 import "errors"
