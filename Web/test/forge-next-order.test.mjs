@@ -19,6 +19,15 @@ test("a row with the On hold chip does not draw the on hold label again", () => 
   assert.equal(o.onHoldHelp, "On hold: not picked up next");
 });
 
+test("a row with a priority chip does not draw its priority label again (#9486)", () => {
+  const labels = ["bug", "priority:high", " Priority:High ", "priority:low", "story"].map((name) => ({ name }));
+  assert.deepEqual(o.shownLabels(labels, false, "high").map((l) => l.name), ["bug", "priority:low", "story"]);
+  assert.deepEqual(o.shownLabels(labels, false, "low").map((l) => l.name), ["bug", "priority:high", " Priority:High ", "story"]);
+  assert.equal(o.shownLabels(labels, false, undefined).length, 5);
+  const held = ["on hold", "priority:medium", "story"].map((name) => ({ name }));
+  assert.deepEqual(o.shownLabels(held, true, "medium").map((l) => l.name), ["story"]);
+});
+
 test("the Priority section: its labels, its choices and where it writes (#6092)", () => {
   const labels = ["bug", "Priority:High", "priority:low", "priority:urgent", "on hold", "On-Hold", "story"].map((name) => ({ name }));
   assert.deepEqual(o.sideLabels(labels).map((l) => l.name), ["bug", "priority:urgent", "story"]);
