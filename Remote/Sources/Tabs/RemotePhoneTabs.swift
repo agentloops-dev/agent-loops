@@ -14,16 +14,18 @@ struct RemotePhoneTabs<Sessions: View>: View {
     @Environment(RemoteModel.self) private var model
     @ViewBuilder let sessions: () -> Sessions
     @SceneStorage("remote.phoneTab") private var tab = PhoneTabs.first
+    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     @State private var workPath: [PhoneTabs.Place] = []
     @State private var machinesPath: [PhoneTabs.Place] = []
     @State private var morePath: [PhoneTabs.Place] = []
 
     var body: some View {
+        let badges = model.projectBadges(smartOff: smartOff)
         TabView(selection: $tab) {
             Tab(value: PhoneTabs.Tab.sessions) {
                 sessions()
             } label: {
-                label(.sessions)
+                label(.sessions, badge: badges[.sessions])
             }
             Tab(value: PhoneTabs.Tab.work) {
                 NavigationStack(path: $workPath) {
@@ -41,7 +43,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
                     RemoteMachinesRoot().phonePages()
                 }
             } label: {
-                label(.machines)
+                label(.machines, badge: badges[.machines])
             }
             Tab(value: PhoneTabs.Tab.more) {
                 NavigationStack(path: $morePath) {
@@ -50,8 +52,6 @@ struct RemotePhoneTabs<Sessions: View>: View {
             } label: {
                 label(.more)
             }
-            // One dot when a row of More needs the person (#9124).
-            .badge(moreDot == nil ? nil : Text(""))
             Tab(value: PhoneTabs.Tab.search, role: .search) {
                 NavigationStack {
                     RemotePhoneSearch { item in
@@ -92,13 +92,8 @@ struct RemotePhoneTabs<Sessions: View>: View {
         }
     }
 
-    private var moreDot: SectionRail.Badge.Dot? {
-        PhoneTabs.moreDot([SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))])
-    }
-
-    private func label(_ tab: PhoneTabs.Tab) -> some View {
-        Label(tab.title, icon: tab.icon)
-            .accessibilityLabel(PhoneTabs.label(of: tab, dot: tab == .more ? moreDot : nil))
+    private func label(_ item: PhoneTabs.Tab, badge: SectionRail.Badge? = nil) -> some View {
+        RemoteTabLabel(title: item.title, iconName: item.icon, isSelected: tab == item, badge: badge)
     }
 
     /// A pick from outside the tab: its tab, with its page on the tab's own stack.
@@ -235,13 +230,11 @@ private struct RemoteMoreRoot: View {
     @State private var showsSettings = false
 
     var body: some View {
-        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
         List {
             Section {
                 ForEach(PhoneTabs.moreSections(has: Self.has), id: \.self) { section in
                     NavigationLink(value: PhoneTabs.Place.section(section)) {
-                        PhoneRow(title: section.rawValue, icon: PhoneTabs.icon(of: section),
-                                 warns: section == .status ? status : nil)
+                        PhoneRow(title: section.rawValue, icon: PhoneTabs.icon(of: section))
                     }
                 }
             }
@@ -261,7 +254,6 @@ private struct RemoteMoreRoot: View {
         }
         .phoneRoot(PhoneTabs.Tab.more.title)
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
-        .shows([.runtimes, .allowances])
     }
 
     /// The sections the Remote has a page for.
@@ -356,11 +348,10 @@ struct RemoteWorkflowsList: View {
 
 // MARK: Parts
 
-/// A row of a tab's list: its icon in the accent (red or orange with a dot's reason), its title.
+/// A row of a tab's list, with its icon in the accent.
 struct PhoneRow: View {
     let title: String
     let icon: String
-    var warns: SectionRail.Badge.Dot?
 
     var body: some View {
         HStack {
@@ -368,9 +359,8 @@ struct PhoneRow: View {
             Spacer()
         }
         .contentShape(Rectangle())
-        .activityIcon(icon, warns: warns != nil, tint: warns?.tone == .warning ? .warning : .failure)
+        .activityIcon(icon)
         .appText(.supporting)
-        .accessibilityValue(warns?.words ?? "")
     }
 }
 

@@ -370,6 +370,10 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   In code (#9240): `RemotePadColumns` (the decisions in `PadColumns`); the chat's `PaneHost`
   puts the inspector where `PadColumns` says, and a list's row opens its page in the chat's
   column (`PlaceLink`).
+- **Project badges (#9242):** Sessions and Machines use the cached counts for the project
+  in view. The number is in a Paper attention ring (`SectionRailBadge`), with the count in
+  the VoiceOver label. A failed read adds no badge. The app-wide Status dot is for All
+  Projects, as on the Mac's Welcome rail.
 - **Compact widths on iPad** (Slide Over, a third, half of an 11-inch, a narrow Stage
   Manager window) use the iPhone layout. One layout for each size class.
 - **The project** is the title menu on each section's root. It holds the project picker
