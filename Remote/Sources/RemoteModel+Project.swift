@@ -15,6 +15,13 @@ extension RemoteModel {
     /// The project drawn: the one picked while it has a folder, else the first.
     var shownProject: ProjectWindowKey? { ProjectPick.shown(projectGroups, picked: pickedProject) }
 
+    /// The name of the project in view, as the picker says it; "this project" before one is shown.
+    var shownProjectName: String {
+        guard let shown = shownProject,
+              let group = projectGroups.first(where: { ProjectWindowKey($0.main) == shown }) else { return "this project" }
+        return ProjectPick.wireProject(shown).flatMap { projectNames.name(of: $0) } ?? group.main.name
+    }
+
     func pickProject(_ key: ProjectWindowKey) {
         guard pickedProject != key else { return }
         pickedProject = key

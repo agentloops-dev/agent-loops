@@ -227,6 +227,16 @@ struct RemoteChatView: View {
                 StaleBanner()
                 // What is wrong with the session's place, one strip at a time (#5034).
                 if let agent { strips(for: agent) }
+                // An archived session, found by search (#9243, #9132): read-only, with Unarchive.
+                if let agent, agent.state == .archived {
+                    PaneBanner(tone: .neutral, symbol: ArchivedPage.Sessions.systemImage,
+                               line: ArchivedPage.Sessions.bannerTitle, detail: ArchivedPage.Sessions.bannerLine,
+                               primary: StripButton(title: "Unarchive", disabled: model.isStale(agent)) {
+                                   Task { await model.unarchive(agent.id) }
+                               })
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                }
                 // Under the banner, not over it: when the Mac has gone quiet, what
                 // the agent last said it would do is the less urgent of the two.
                 if let agent {
@@ -467,9 +477,9 @@ struct RemoteChatView: View {
     /// would be typed past it is in view.
     private var form: some View {
         VStack(spacing: 12) {
-            if let agent {
-                // Kept on an archived chat, as on the window and the page (#242): what is
-                // typed there brings it back ("Say what next, and this comes back").
+            // Not on an archived chat (#9243, gate #9124): it is read-only until its banner's
+            // Unarchive.
+            if let agent, agent.state != .archived {
                 PromptBar(agent: agent, isQuestionUp: isQuestionUp)
                     // The conversation scrolls under the bar, as on the Mac (#3196): the
                     // page's own paper across the block, so its words do not read through
