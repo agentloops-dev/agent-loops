@@ -30,11 +30,6 @@ export function wireMillis(date: number): number {
   return (date + 978_307_200) * 1000;
 }
 
-/** The line under the choices: the folder's helper limits, as Work at Once says them (the wire has no open-PR limit). */
-export function limitsLine(helpers: string): string {
-  return `Within this folder's limits: ${helpers}`;
-}
-
 /** "Last run 2 min ago · 1 started, 4 waiting"; with nothing started or waiting, only when it ran. */
 export function lastRunLine(status: AutopilotStatus, now: number = Date.now()): string {
   if (status.lastRunAt === undefined) return autopilotWords.never;

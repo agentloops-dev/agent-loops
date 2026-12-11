@@ -22,7 +22,7 @@ import {
 } from "../model/workNext";
 import { FixButtons, RaiseEstimateModal, chatOf, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
 import { autopilotModes, autopilotWords, needsConfirm } from "../model/autopilotSettings";
-import { ask as confirm, MessageBanner } from "./MessageKinds";
+import { ask as askUser, MessageBanner } from "./MessageKinds";
 import { go, replace, route, routeHash } from "../route";
 import { ForgeTitle } from "../render/ForgeTitle";
 import { workProjects } from "./Work";
@@ -167,7 +167,7 @@ async function setMode(store: Store, mode: AutopilotMode) {
   const project = choice.value.project;
   settingMode.value = mode;
   try {
-    if (needsConfirm(held.status.mode, mode) && !await confirm(`${autopilotWords.askTitle}\n\n${autopilotWords.askDetail}`)) return;
+    if (needsConfirm(held.status.mode, mode) && !await askUser(`${autopilotWords.askTitle}\n\n${autopilotWords.askDetail}`)) return;
     if (choice.value.project !== project || !readFolders.some((f) => f.host === held.host && f.folder === held.folder)) return;
     fixProblem.value = null;
     const status = await store.setAutopilot(held.host, held.folder, mode);
