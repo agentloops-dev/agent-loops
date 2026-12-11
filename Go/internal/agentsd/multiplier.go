@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -189,6 +192,38 @@ func (d *Daemon) multiplierChanged(pr wire.LineageNode) {
 		}
 		m := d.multiplierState(d.ctx)
 		m.ChangedBy = &pr
+		m.Projects = d.projectsOfRepo(lineage.RepoOf(pr))
 		Broadcast(d, wire.NotifyMultiplierChanged, m)
 	})
+}
+
+// projectsOfRepo is the projects whose folders on this host have repo as their forge repo,
+// sorted (#9493): a project's window reads its reports again only for its own merges. It
+// reads each folder's origin, so it is called with no lock held.
+func (d *Daemon) projectsOfRepo(repo string) []string {
+	if repo == "" {
+		return nil
+	}
+	in := map[string]bool{}
+	seen := map[string]bool{}
+	check := func(f string) {
+		if seen[f] {
+			return
+		}
+		seen[f] = true
+		project := projectOfFolder(f)
+		if project == "" || in[project] {
+			return
+		}
+		if r := d.folderRepo(f); r.forge != "" && r.path != "" && lineage.SameRepo(r.text(), repo) {
+			in[project] = true
+		}
+	}
+	for _, p := range d.Store.Folders() {
+		check(store.FolderPath(p.Folder))
+	}
+	for _, f := range d.Store.AgentFolders() {
+		check(f)
+	}
+	return slices.Sorted(maps.Keys(in))
 }

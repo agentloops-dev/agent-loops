@@ -69,6 +69,12 @@ struct PageFiguresTests {
         #expect(series([]).summary(dollars) == "Spend by day, no bars.")
     }
 
+    @Test func eachBarReadsItsDayAndValue() {
+        #expect(series([43]).bars.first?.accessibilityLabel == "Mon, $43")
+        let bar = StackedBarSeries.Bar("Dec 3", values: [2, 1], valueTexts: ["2.9M", "1.1M"])
+        #expect(bar.accessibilityLabel(part: 1, parts: ["Input", "Output"]) == "Dec 3, Output 1.1M")
+    }
+
     @Test func arrowsMoveBetweenBarsAndStopAtTheEnds() {
         let chart = series([1, 2, 3])
         #expect(chart.step(from: nil, by: 1) == "Mon")

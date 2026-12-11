@@ -19,6 +19,19 @@ struct MachinePageWordsTests {
         #expect(MachinePageWords.rowHasSecondLine(need: nil, status: .failed))
     }
 
+    /// What a project window's Machines badge counts (#9498): only rows that say "Waiting for
+    /// you", never a state with no fix in the list.
+    @Test func theRowNeedsYouOnlyWhenOnlineWithAFix() {
+        #expect(MachinePageWords.rowNeedsYou(need: .update, status: .online))
+        #expect(MachinePageWords.rowNeedsYou(need: .signIn(["Claude"]), status: .online))
+        #expect(MachinePageWords.rowNeedsYou(need: .setupFailed, status: .online))
+        #expect(!MachinePageWords.rowNeedsYou(need: nil, status: .online))
+        #expect(!MachinePageWords.rowNeedsYou(need: .offline, status: .online))
+        #expect(!MachinePageWords.rowNeedsYou(need: .stopped, status: .online))
+        #expect(!MachinePageWords.rowNeedsYou(need: .update, status: .settingUp))
+        #expect(!MachinePageWords.rowNeedsYou(need: .update, status: .failed))
+    }
+
     @Test func theRowSaysWhatWorksOnTheRight() {
         #expect(MachinePageWords.rowTrailing(MachineSessionCounts(working: 2, waiting: 1)) == "2 working")
         #expect(MachinePageWords.rowTrailing(MachineSessionCounts(working: 0, waiting: 1)) == "1 waiting")

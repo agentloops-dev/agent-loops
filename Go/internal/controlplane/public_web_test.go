@@ -108,7 +108,7 @@ func TestABrowserThroughThePublicPage(t *testing.T) {
 func assertThePageServesItsFiles(t *testing.T, s *Service, index []byte) {
 	t.Helper()
 	get := func(host, path string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 		r.Host = host
 		w := httptest.NewRecorder()
 		s.serveHTTP(w, r)
@@ -188,7 +188,7 @@ func TestThePublicPagesViewsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	r.Host = "agents.test:8444"
 	w := httptest.NewRecorder()
 	s.serveHTTP(w, r)

@@ -13,10 +13,28 @@ struct ReportProject: Equatable {
     let name: String
 }
 
-/// What starts a read: a change of `refresh` (a merge moves the Multiplier), or Try Again.
-private struct Reading<Refresh: Equatable>: Equatable {
-    let refresh: Refresh
+/// What starts a read: a merge in the window's project (#9493: its count in `MergeCount`, not
+/// every merge on the host nor a baseline change), or Try Again.
+private struct Reading: Equatable {
+    let merges: Int
     let attempt: Int
+
+    @MainActor init(_ model: AppModel, project: ReportProject, attempt: Int) {
+        merges = model.work.merges.of(project: project.id)
+        self.attempt = attempt
+    }
+
+    /// How long a read that a merge started waits for the next one (#9493), so a wave of
+    /// merges is one read, not one a merge.
+    static let settle: Duration = .seconds(2)
+
+    /// Waits `settle` when a merge, not the page's opening or Try Again, started this read
+    /// after `last`. False when a later merge or the page's closing cancelled the wait.
+    func waitForMerges(after last: Reading?) async -> Bool {
+        guard let last, last.attempt == attempt else { return true }
+        try? await Task.sleep(for: Self.settle)
+        return !Task.isCancelled
+    }
 }
 
 /// A raised card with a rule around a page's chart, as the tiles have.
@@ -106,6 +124,7 @@ struct ProjectVelocityPage: View {
     @State private var read: Date?
     @State private var failed = false
     @State private var attempt = 0
+    @State private var lastReading: Reading?
     @State private var range = ProjectReports.defaultRange
     @State private var repo = ""
     @State private var picked: String?
@@ -124,7 +143,10 @@ struct ProjectVelocityPage: View {
         }
         .onChange(of: range) { picked = nil }
         .onChange(of: repo) { picked = nil }
-        .task(id: Reading(refresh: model.work.multiplier, attempt: attempt)) {
+        .task(id: Reading(model, project: project, attempt: attempt)) {
+            let reading = Reading(model, project: project, attempt: attempt)
+            guard await reading.waitForMerges(after: lastReading) else { return }
+            lastReading = reading
             switch await readChart({ await model.velocityHistory(project: project.id) }) {
             case let .read(loaded, at):
                 history = loaded
@@ -168,14 +190,17 @@ struct ProjectCycleTimePage: View {
     let project: ReportProject
 
     @State private var history: CycleTimeHistory?
+    /// The chart and the Repo filter's list, built once a read, range or repo (#9493), not
+    /// in each draw: a bar pick draws again and builds nothing.
+    @State private var chart: CycleTimeChart?
+    @State private var repos: [String] = []
     @State private var read: Date?
     @State private var failed = false
     @State private var attempt = 0
+    @State private var lastReading: Reading?
     @State private var range = ProjectReports.defaultRange
     @State private var repo = ""
     @State private var picked: String?
-
-    private var repos: [String] { history.map(CycleTimeChart.repositories(in:)) ?? [] }
 
     var body: some View {
         ReportPage(title: "Cycle time",
@@ -183,22 +208,38 @@ struct ProjectCycleTimePage: View {
                    read: read, failed: failed, hasHistory: history != nil,
                    couldNotRead: CycleTimeChartsSection<Int>.couldNotRead, retry: { attempt += 1 },
                    filters: AnyView(ReportFilters(project: project, repo: $repo, repos: repos, range: $range))) {
-            if let history {
-                figures(CycleTimeChart(history, range: range, breakdown: .level, repo: repo.isEmpty ? nil : repo))
+            if let chart {
+                figures(chart)
             }
         }
-        .onChange(of: range) { picked = nil }
-        .onChange(of: repo) { picked = nil }
-        .task(id: Reading(refresh: model.work.multiplier, attempt: attempt)) {
+        .onChange(of: range) {
+            picked = nil
+            build()
+        }
+        .onChange(of: repo) {
+            picked = nil
+            build()
+        }
+        .task(id: Reading(model, project: project, attempt: attempt)) {
+            let reading = Reading(model, project: project, attempt: attempt)
+            guard await reading.waitForMerges(after: lastReading) else { return }
+            lastReading = reading
             switch await readChart({ await model.cycleTimeHistory(project: project.id) }) {
             case let .read(loaded, at):
                 history = loaded
+                repos = CycleTimeChart.repositories(in: loaded)
+                build()
                 read = at
                 failed = false
             case .failed: failed = true
             case .cancelled: break
             }
         }
+    }
+
+    /// The chart of the history read, for the range and repo picked.
+    private func build() {
+        chart = history.map { CycleTimeChart($0, range: range, breakdown: .level, repo: repo.isEmpty ? nil : repo) }
     }
 
     @ViewBuilder
@@ -224,17 +265,23 @@ struct ProjectAchievementsPage: View {
     @Environment(AppModel.self) private var model
     let project: ReportProject
 
-    @State private var multiplier: DaemonAPI.Multiplier?
-    @State private var read: Date?
+    @State private var projectMultiplier: DaemonAPI.Multiplier?
+    @State private var projectRead: Date?
     @State private var failed = false
     @State private var attempt = 0
+    @State private var lastReading: Reading?
+
+    /// A folder's own window shows the Mac's figures, as the app-wide page does, as they are
+    /// heard; a project's window its project's, read.
+    private var multiplier: DaemonAPI.Multiplier? { project.id == nil ? model.work.multiplier : projectMultiplier }
+    private var read: Date? { project.id == nil ? model.work.multiplierReadAt : projectRead }
 
     private let columns = [GridItem(.flexible(), spacing: Paper.Space.m), GridItem(.flexible(), spacing: Paper.Space.m)]
 
     var body: some View {
         ReportPage(title: "Achievements",
                    scope: "\(project.name) · \(ProjectReports.earnedWords(model.work.achievements))",
-                   read: read, failed: failed, hasHistory: multiplier != nil,
+                   read: read, failed: project.id == nil ? multiplier == nil : failed, hasHistory: multiplier != nil,
                    couldNotRead: "Could not read this project’s figures", retry: { attempt += 1 }) {
             StatTileGrid {
                 ForEach(ProjectReports.achievementTiles(multiplier), id: \.key) { StatTile($0) }
@@ -248,18 +295,19 @@ struct ProjectAchievementsPage: View {
             Text("Achievements are yours: each is earned once, in any project.")
                 .appText(.fine).foregroundStyle(Paper.secondary)
         }
-        .task(id: Reading(refresh: model.work.multiplier, attempt: attempt)) {
+        .task(id: Reading(model, project: project, attempt: attempt)) {
             guard let id = project.id else {
-                // A folder's own window: the Mac's figures, as the app-wide page shows them.
-                multiplier = model.work.multiplier
-                read = model.work.multiplierReadAt
-                failed = model.work.multiplier == nil
+                // A folder's own window shows the Mac's figures as they are heard; Try Again asks.
+                if attempt > 0 { await model.refreshMultiplier() }
                 return
             }
+            let reading = Reading(model, project: project, attempt: attempt)
+            guard await reading.waitForMerges(after: lastReading) else { return }
+            lastReading = reading
             switch await readChart({ await model.projectMultiplier(project: id) }) {
             case let .read(loaded, at):
-                multiplier = loaded
-                read = at
+                projectMultiplier = loaded
+                projectRead = at
                 failed = false
             case .failed: failed = true
             case .cancelled: break

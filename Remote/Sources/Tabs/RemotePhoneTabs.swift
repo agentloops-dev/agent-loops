@@ -55,7 +55,8 @@ struct RemotePhoneTabs<Sessions: View>: View {
             Tab(value: PhoneTabs.Tab.search, role: .search) {
                 NavigationStack {
                     RemotePhoneSearch { item in
-                        tab = .sessions
+                        // A workflow or a Work page opens in its own tab; a session in Sessions.
+                        if PhoneTabs.open(item) == nil { tab = .sessions }
                         model.sidebarItem = item
                     }
                 }
@@ -159,7 +160,7 @@ private struct RemotePhonePage: View {
 // MARK: Work
 
 /// Work's root (#9124): its pages in the Mac's groups, Plan then Forge, each pushing its list.
-private struct RemoteWorkRoot: View {
+struct RemoteWorkRoot: View {
     @Environment(RemoteModel.self) private var model
     let open: (WorkList.Kind) -> Void
 
@@ -189,7 +190,7 @@ private struct RemoteWorkRoot: View {
 
 /// Machines' root (#9124): the machines of the project in view, each pushing its page, then the
 /// ones being made. Every machine when no project is shown yet.
-private struct RemoteMachinesRoot: View {
+struct RemoteMachinesRoot: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
@@ -197,7 +198,7 @@ private struct RemoteMachinesRoot: View {
         let making = model.machinesBeingMade + model.machinesMaking.count
         List {
             ForEach(hosts, id: \.self) { host in
-                NavigationLink(value: PhoneTabs.Place.page(.machine(host))) {
+                PlaceLink(place: .page(.machine(host))) {
                     RemoteMachineRow(host: host)
                 }
             }
@@ -267,20 +268,22 @@ private struct RemoteMoreRoot: View {
 }
 
 /// Status's or Reports' pages, a row each, as the sidebar drew them.
-private struct RemotePagesList: View {
+struct RemotePagesList: View {
     @Environment(RemoteModel.self) private var model
+    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
+    @Environment(\.onRail) private var onRail
     let section: PhoneTabs.Section
     let items: [SidebarItem]
 
     var body: some View {
         List {
             ForEach(items, id: \.self) { item in
-                NavigationLink(value: PhoneTabs.Place.page(item)) { row(item) }
+                PlaceLink(place: .page(item)) { row(item) }
             }
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
         .shows([.runtimes, .allowances])
     }
 
@@ -309,8 +312,10 @@ private struct RemotePagesList: View {
 
 /// More ▸ Workflows (#9124): the project's live workflows, a group for each folder, each pushing
 /// its page in this tab (`WorkflowsSectionList`, as the Mac's section).
-private struct RemoteWorkflowsList: View {
+struct RemoteWorkflowsList: View {
     @Environment(RemoteModel.self) private var model
+    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
+    @Environment(\.onRail) private var onRail
 
     var body: some View {
         let groups = WorkflowsSectionList.groups(model.shownFolders.map { (key: $0.key, label: $0.name) }) {
@@ -320,7 +325,7 @@ private struct RemoteWorkflowsList: View {
             ForEach(groups, id: \.folder) { group in
                 Section(group.title) {
                     ForEach(group.rows) { flow in
-                        NavigationLink(value: PhoneTabs.Place.page(.workflow(flow.id, in: group.folder))) {
+                        PlaceLink(place: .page(.workflow(flow.id, in: group.folder))) {
                             PhoneRow(title: flow.workflow.name, icon: PhoneTabs.icon(of: .workflows))
                         }
                     }
@@ -335,7 +340,7 @@ private struct RemoteWorkflowsList: View {
         }
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
         .refreshable { await model.catchUp() }
         .shows([.workflows])
     }
@@ -384,62 +389,10 @@ private struct RemoteAllProjectsList: View {
     }
 }
 
-// MARK: Search
-
-/// The search tab (#9124): the sessions of the project in view that match, live then archived,
-/// as the list's search found them (#176). A press opens the session in the Sessions tab.
-/// Its scope bar (Sessions, Work, Workflows) is #9243.
-private struct RemotePhoneSearch: View {
-    @Environment(RemoteModel.self) private var model
-    let open: (SidebarItem) -> Void
-    @State private var folds = SidebarFolds(scope: "search")
-    /// The field's words once typing pauses (#176).
-    @State private var searched = ""
-    @State private var showingAllMatches: Set<FolderKey> = []
-
-    var body: some View {
-        let groups = SidebarProjects.groups(model.shownFolders)
-        List(selection: Binding<SidebarItem?>(get: { nil }, set: { if let item = $0 { open(item) } })) {
-            if !searched.isEmpty {
-                ForEach(groups) { group in
-                    RemoteFolderFold(summary: group.main, folds: folds, query: searched, label: group.main.name,
-                                     showsAllMatches: showingAllMatches.contains(group.id),
-                                     showAllMatches: { showingAllMatches.insert(group.id) },
-                                     others: group.others)
-                }
-                if model.searchHasMore {
-                    Button("More matches…") { Task { await model.searchMore() } }
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                }
-            }
-        }
-        .overlay {
-            if searched.isEmpty {
-                ContentUnavailableView("Search Sessions", icon: "magnifyingglass",
-                                       description: Text("Find a session of this project by its title or labels."))
-            }
-        }
-        .environment(\.sidebarPick, nil)
-        .phoneRoot(PhoneTabs.Tab.search.title)
-        .searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
-        .task(id: model.sidebarSearch) {
-            let words = model.sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-            guard !Task.isCancelled else { return }
-            if words != searched {
-                searched = words
-                showingAllMatches = []
-            }
-            await model.searchSessions(words)
-        }
-    }
-}
-
 // MARK: Parts
 
 /// A row of a tab's list: its icon in the accent (red or orange with a dot's reason), its title.
-private struct PhoneRow: View {
+struct PhoneRow: View {
     let title: String
     let icon: String
     var warns: SectionRail.Badge.Dot?
@@ -458,14 +411,14 @@ private struct PhoneRow: View {
 
 extension View {
     /// A tab's root list: a large title over Paper (#9123), with the stale line when the data is old.
-    fileprivate func phoneRoot(_ title: String) -> some View {
+    func phoneRoot(_ title: String) -> some View {
         phoneList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
     }
 
     /// A tab's list on Paper's ground, not the system's grey.
-    fileprivate func phoneList() -> some View {
+    func phoneList() -> some View {
         listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .staleBanner()

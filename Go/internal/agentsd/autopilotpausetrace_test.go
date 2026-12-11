@@ -1,11 +1,107 @@
 package agentsd
 
 import (
+	"maps"
 	"testing"
+	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/citimings"
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestAutopilotMainCIRecovery(t *testing.T) {
+	t.Parallel()
+	fakeRuntimes(t)
+	d, c, gh, _ := forgeDaemon(t)
+	folder := agentsFolder(t, d)
+	d.SettingsDir = t.TempDir()
+	holdHelperStarts(d, false)
+	epic := planIssue(800, "open", "epic", "priority:high")
+	issue := planIssue(500, "open", "priority:high")
+	gh.mu.Lock()
+	gh.epics = []githubmcp.Item{epic}
+	gh.plan = githubmcp.Plan{Epic: epic}
+	gh.open = append(gh.open, issue)
+	gh.mu.Unlock()
+	must(t, d.editRecord(folder, func(p *wire.Folder) {
+		p.Autopilot = &wire.FolderAutopilot{Mode: wire.AutopilotModeHigh}
+	}))
+
+	params := map[string]any{"folder": store.FolderURL(folder)}
+	status := func(id int) map[string]wire.AutopilotRow {
+		t.Helper()
+		var st wire.AutopilotStatus
+		mustUnmarshal(t, c.call(t, id, "autopilot/status", params), &st)
+		rows := make(map[string]wire.AutopilotRow, len(st.Rows))
+		for _, row := range st.Rows {
+			rows[row.Ref] = row
+		}
+		return rows
+	}
+	// A status file from an older daemon can still contain this row.
+	must(t, d.autopilotNote(folder, wire.AutopilotRow{
+		Ref: autopilotMainRef, Kind: wire.AutopilotRowKindLead, State: wire.AutopilotRowStateWaiting, Reason: "main is green",
+	}))
+	if rows := status(201); len(rows) != 0 {
+		t.Fatalf("status before the pause: %+v", rows)
+	}
+
+	repo := citimings.Repo{Forge: "github", Path: "alexec/agents"}
+	at := nowFunc()
+	must(t, d.ciTimings().Put(repo, ciRun("github:run:alexec/agents#1", at.Add(-2*time.Hour-10*time.Minute).Unix(), "failure", 1)))
+	d.autopilotRun(t.Context())
+	rows := status(202)
+	if rows[autopilotMainRef].State != wire.AutopilotRowStatePaused || len(d.Store.AgentsIn(folder)) != 0 {
+		t.Fatalf("red main must pause starts: %+v", rows)
+	}
+	refs := []string{forgeItemOf(epic, "").Node.Ref, forgeItemOf(issue, "").Node.Ref}
+	for _, ref := range refs {
+		if row := rows[ref]; row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotMainRedWait {
+			t.Fatalf("%s: got %+v, want waiting for main", ref, row)
+		}
+	}
+
+	must(t, d.ciTimings().Put(repo, ciRun("github:run:alexec/agents#2", at.Add(-10*time.Minute).Unix(), "success", 1)))
+	started := func(id int) map[string]wire.UUID {
+		t.Helper()
+		d.autopilotRun(t.Context())
+		rows := status(id)
+		if len(rows) != 2 || len(d.Store.AgentsIn(folder)) != 2 {
+			t.Fatalf("green main must show exactly two starts: %+v", rows)
+		}
+		sessions := make(map[string]wire.UUID, len(refs))
+		for _, ref := range refs {
+			row := rows[ref]
+			if row.State != wire.AutopilotRowStateStarted || row.Session == nil {
+				t.Fatalf("%s: got %+v, want a started session", ref, row)
+			}
+			sessions[ref] = *row.Session
+		}
+		return sessions
+	}
+	if first, second := started(203), started(204); !maps.Equal(first, second) {
+		t.Fatalf("the second pass replaced sessions: %v, then %v", first, second)
+	}
+	if state := d.autopilotRowState(folder, autopilotMainRef); state != "" {
+		t.Fatalf("the main row remains in the store: %s", state)
+	}
+	var activity wire.AutopilotLog
+	mustUnmarshal(t, c.call(t, 205, "autopilot/log", params), &activity)
+	resumes := 0
+	for _, entry := range activity.Entries {
+		if entry.Kind == wire.AutopilotLogKindResumed && entry.Ref != nil && *entry.Ref == autopilotMainRef {
+			if entry.Reason != "main is green" {
+				t.Fatalf("resume reason: %q", entry.Reason)
+			}
+			resumes++
+		}
+	}
+	if resumes != 1 {
+		t.Fatalf("got %d main resume entries, want 1", resumes)
+	}
+}
 
 // TestAutopilotLanesHonourMainPause replays the model's Pause counterexample (#8111,
 // specs/5897-autopilot/model, Pause.cfg): main goes red, Wake writes the paused "main" row,

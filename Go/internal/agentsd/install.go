@@ -584,7 +584,7 @@ func runScript(url, shell, name string) error {
 	out, err := step(installTimeout, home, loginEnvironment(), "/bin/bash", "-c",
 		`set -o pipefail; curl -fsSL "$1" | "$2"`, "install", url, shell)
 	switch {
-	case err == context.DeadlineExceeded:
+	case errors.Is(err, context.DeadlineExceeded):
 		return installFailure(name + "’s installer took more than five minutes, so it was stopped.")
 	case err != nil:
 		if t := tail(out, 3); t != "" {
@@ -768,7 +768,7 @@ func (t *macToolset) installNode(progress func(string)) error {
 		env := npmPathEnvironment(node)
 		args := []string{"ci", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", "--prefix", lib, "--cache", filepath.Join(part, ".npm")}
 		out, err := step(2*installTimeout, part, env, filepath.Join(node, "bin", "npm"), args...)
-		if err == context.DeadlineExceeded {
+		if errors.Is(err, context.DeadlineExceeded) {
 			return installFailure("Installing " + name + " failed: it took more than ten minutes")
 		}
 		if err != nil {

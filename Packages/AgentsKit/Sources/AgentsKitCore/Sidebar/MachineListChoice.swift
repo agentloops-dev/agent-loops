@@ -241,6 +241,26 @@ public struct MachineListChoice: Equatable, Sendable {
     }
 
     public static func showMoreWords(shown: Int, total: Int) -> String { "Show More (\(shown) of \(total))" }
+
+    /// The rows with each known machine's state, reach, set-up and workspace taken from `known` (#9494): a state change
+    /// patches the rows it touches, so the pages that Show More loaded stay. Nil when no row changed.
+    public static func patched(_ rows: [DaemonAPI.ControlMachine],
+                               from known: [MachineRef: DaemonAPI.ControlMachine]) -> [DaemonAPI.ControlMachine]? {
+        var changed = false
+        let out = rows.map { row -> DaemonAPI.ControlMachine in
+            guard let now = known[row.id],
+                  now.state != row.state || now.reach != row.reach || now.setup != row.setup || now.workspace != row.workspace
+            else { return row }
+            changed = true
+            var next = row
+            next.state = now.state
+            next.reach = now.reach
+            next.setup = now.setup
+            next.workspace = now.workspace
+            return next
+        }
+        return changed ? out : nil
+    }
 }
 
 /// Which of the selected machines each action reaches (#5567, the web's `bulkActions`).

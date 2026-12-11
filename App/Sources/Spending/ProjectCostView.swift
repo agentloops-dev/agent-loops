@@ -291,19 +291,23 @@ struct ProjectCostView: View {
             } else {
                 Grid(alignment: .leading, horizontalSpacing: Paper.Space.m, verticalSpacing: Paper.Space.xs) {
                     ForEach(shares) { share in
+                        // A GridRow is no view of its own: a modifier on it goes to each cell, so
+                        // VoiceOver read the line once per cell (#9499). The name cell reads the
+                        // whole line, and the figures are hidden from it.
                         GridRow {
                             Text(share.name).lineLimit(1).foregroundStyle(Paper.ink)
-                            Text(share.part.formatted(.percent.precision(.fractionLength(0))))
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(share.accessibilityLabel(in: cost.currency))
+                            Text(share.partWords)
                                 .monospacedDigit().foregroundStyle(Paper.secondary)
                                 .gridColumnAlignment(.trailing)
+                                .accessibilityHidden(true)
                             Text(share.amount.money(in: cost.currency))
                                 .monospacedDigit().foregroundStyle(Paper.ink)
                                 .gridColumnAlignment(.trailing)
+                                .accessibilityHidden(true)
                         }
                         .appText(.supporting)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(share.name), \(share.amount.money(in: cost.currency)), "
-                            + share.part.formatted(.percent.precision(.fractionLength(0))))
                     }
                 }
                 .textSelection(.enabled)

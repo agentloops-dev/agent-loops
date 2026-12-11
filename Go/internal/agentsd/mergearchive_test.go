@@ -87,7 +87,7 @@ func TestASessionIsArchivedWhenItsPullRequestMerges(t *testing.T) {
 	if err := os.MkdirAll(dirty, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("git", "-C", dirty, "init", "-q").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", dirty, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	if err := os.WriteFile(filepath.Join(dirty, "notes.txt"), []byte("not yet\n"), 0o644); err != nil {

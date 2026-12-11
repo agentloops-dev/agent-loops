@@ -14,6 +14,13 @@ public enum MachinePageWords {
         return need != nil || status != .online
     }
 
+    /// Whether the row says "Waiting for you" (#9498): the machine is online and its need has a
+    /// fix, so its page shows the need card. Offline, stopped and set-up steps are states, not
+    /// asks. A project window's Machines badge counts only these rows, as its list shows them.
+    public static func rowNeedsYou(need: MachineNeed?, status: MachineSetupWords.Status.Kind) -> Bool {
+        status == .online && MachineNeedCard.of(need) != nil
+    }
+
     /// The row's right side (#8584): "2 working", "1 waiting" or "idle".
     public static func rowTrailing(_ counts: MachineSessionCounts) -> String {
         if counts.working > 0 { return "\(counts.working) working" }

@@ -486,7 +486,7 @@ struct MachineRow: View {
             ? (status.kind == .online ? state : status.text) : (status.kind == .online ? controlLine : nil)
         // Offline is one line: `cloud-off` and "<name> offline", in tertiary (#8583).
         let offline = need == .offline
-        let needsYou = line != nil && status.kind == .online && MachineNeedCard.of(need) != nil
+        let needsYou = MachinePageWords.rowNeedsYou(need: need, status: status.kind)
         PaperRow(name, place: MachinePageWords.rowPlace(os: row?.os, platform: row?.platform),
                  detail: line, availability: offline ? .offline(machine: name) : .available,
                  state: needsYou ? WaitingForYouLabel.words : nil, startsWithState: needsYou,

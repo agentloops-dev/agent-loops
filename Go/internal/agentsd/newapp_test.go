@@ -62,7 +62,7 @@ func TestMakeAppRepositoryPushesTheStarterAndAddsTheFolder(t *testing.T) {
 	parent := t.TempDir()
 	t.Setenv("AGENTS_CLONE_PARENT", parent)
 	bare := filepath.Join(t.TempDir(), "tide-log.git")
-	if out, err := exec.Command("git", "init", "-q", "--bare", "--initial-branch=trunk", bare).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "init", "-q", "--bare", "--initial-branch=trunk", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	gh.bare = "file://" + bare
@@ -87,7 +87,7 @@ func TestMakeAppRepositoryPushesTheStarterAndAddsTheFolder(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 	dest := filepath.Join(parent, "tide-log")
-	if log, err := exec.Command("git", "-C", bare, "log", "--format=%an <%ae> %s", "main").CombinedOutput(); err != nil ||
+	if log, err := exec.CommandContext(t.Context(), "git", "-C", bare, "log", "--format=%an <%ae> %s", "main").CombinedOutput(); err != nil ||
 		strings.TrimSpace(string(log)) != "alexec <1142830+alexec@users.noreply.github.com> The starter" {
 		t.Fatalf("pushed: %s %v", log, err)
 	}
@@ -112,7 +112,7 @@ func TestMakeAppRepositoryPushesTheStarterAndAddsTheFolder(t *testing.T) {
 	if err != nil || !strings.Contains(again, "was on GitHub already") || !strings.Contains(again, "was cloned already") {
 		t.Fatalf("again: %q %v", again, err)
 	}
-	if n, _ := exec.Command("git", "-C", bare, "rev-list", "--count", "main").Output(); strings.TrimSpace(string(n)) != "1" {
+	if n, _ := exec.CommandContext(t.Context(), "git", "-C", bare, "rev-list", "--count", "main").Output(); strings.TrimSpace(string(n)) != "1" {
 		t.Errorf("again pushed: %s commits", n)
 	}
 
@@ -169,7 +169,7 @@ func TestMakeAppRepositoryHandsTheRepositoryToThePerson(t *testing.T) {
 		{"-C", work, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "Initial commit"},
 		{"-C", work, "push", "-q", bare, "main"},
 	} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+		if out, err := exec.CommandContext(t.Context(), "git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
@@ -181,7 +181,7 @@ func TestMakeAppRepositoryHandsTheRepositoryToThePerson(t *testing.T) {
 		!strings.Contains(got, "added it as a folder") {
 		t.Fatalf("%q %v", got, err)
 	}
-	if log, err := exec.Command("git", "-C", bare, "log", "--format=%an %s", "main").CombinedOutput(); err != nil ||
+	if log, err := exec.CommandContext(t.Context(), "git", "-C", bare, "log", "--format=%an %s", "main").CombinedOutput(); err != nil ||
 		strings.TrimSpace(string(log)) != "alexec Fill in the starter\nt Initial commit" {
 		t.Fatalf("pushed: %s %v", log, err)
 	}
@@ -208,7 +208,7 @@ func TestMakeAppRepositoryHandsTheRepositoryToThePerson(t *testing.T) {
 	if err != nil || !strings.Contains(kept, "kept what was in it") {
 		t.Fatalf("kept: %q %v", kept, err)
 	}
-	if n, _ := exec.Command("git", "-C", bare, "rev-list", "--count", "main").Output(); strings.TrimSpace(string(n)) != "2" {
+	if n, _ := exec.CommandContext(t.Context(), "git", "-C", bare, "rev-list", "--count", "main").Output(); strings.TrimSpace(string(n)) != "2" {
 		t.Errorf("again pushed: %s commits", n)
 	}
 }
