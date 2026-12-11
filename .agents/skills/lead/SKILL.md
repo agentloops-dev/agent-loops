@@ -46,9 +46,8 @@ that is not archived is the issue lead.
   must change, ask Alex.
 - **Follow AGENTS.md** for "Questions that already have an answer" and "Decide and
   tell". The order of work is `forge/next` ("The order", below). The lead does not
-  count as a lane; its lanes count towards the folder's lane and open-PR limits.
-- **Places:** the folder's limits give places, not another agent. Start no new lane
-  while more than the folder's open-PR limit of pull requests are open: land first.
+  count as a lane. Its lanes count towards the project session limit.
+- **Places:** the project session limit and machine capacity govern starts.
 - **Wait with `wait_for_event`, never by polling.** To wait on lanes themselves, wait on
   `agent.ended` alone, with `agent` their ids and `wake_on: any`.
 - **Name people in questions:** "Claude (the epic's lead) will…", "Alex, do you want…?".

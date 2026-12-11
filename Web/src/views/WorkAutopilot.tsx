@@ -15,8 +15,7 @@ import {
   type ActivityKind, type Fix,
 } from "../model/workNext";
 import { describe } from "../model/errors";
-import type { ProjectPane } from "../model/projectSettings";
-import { FixButtons, RaiseEstimateModal, SettingsAt, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
+import { FixButtons, RaiseEstimateModal, openFix, raiseEstimate, type Held, type RaiseAsk } from "./WorkNextFixes";
 import { MessageBanner } from "./MessageKinds";
 import { pageCount, pageFooterState } from "../model/workFooter";
 import { routeHash } from "../route";
@@ -31,7 +30,6 @@ const epic = signal("");
 const held = signal<Held | null>(null);
 /** The epic Raise estimate… is open for (#8278), the Project Settings pane a fix opened, and why the last raise failed. */
 const raising = signal<RaiseAsk | null>(null);
-const settingsPane = signal<ProjectPane | null>(null);
 const fixProblem = signal<string | null>(null);
 
 /** A line's fix: Raise estimate… opens its sheet; the rest open a place. */
@@ -41,7 +39,7 @@ function act(store: Store, f: Fix) {
     if (budget) raising.value = { ref: f.ref, title: "", budget };
     return;
   }
-  openFix(store, f, held.value, (pane) => { settingsPane.value = pane; });
+  openFix(store, f, held.value);
 }
 
 async function raise(store: Store, ask: RaiseAsk, dollars: number, hours: number) {
@@ -149,7 +147,6 @@ export function WorkAutopilot({ store }: { store: Store }) {
       )}
       {raising.value && <RaiseEstimateModal ask={raising.value} close={() => { raising.value = null; }}
         raise={(d, h) => { const ask = raising.value; if (ask) void raise(store, ask, d, h); }} />}
-      {settingsPane.value && held.value && <SettingsAt store={store} held={held.value} pane={settingsPane.value} close={() => { settingsPane.value = null; }} />}
       {hosts.length === 0 ? <EmptyState kind="issue" title={noMachine} />
         : projects.length === 0 ? <EmptyState kind="issue" title={noProjectTitle} line={noProject} />
         : !log ? !failed ? <PlaceholderRows />

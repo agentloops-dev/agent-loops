@@ -270,9 +270,6 @@ public enum WorkNext {
             return "spent \(times(b.spent / b.estimate)) its estimate"
         case .waits(limitRunning, _):
             return status?.room.map { "\($0.working) of \($0.mostWorking) places" }
-        case .waits(limitPRs, _):
-            guard let room = status?.room, let open = room.openPRs else { return nil }
-            return "\(open) of \(room.mostOpenPRs) open PRs"
         case let .waits(why, _) where why.hasPrefix("blocked by"):
             guard let first = row.waitsFor?.first else { return nil }
             let title = first.title.isEmpty ? number(first.ref) : first.title
@@ -300,7 +297,7 @@ public enum WorkNext {
         public var paused: Bool
         public var starts: String?
         public var lastRun: String?
-        /// "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278); nil from an older machine.
+        /// "5 of 5 places working · capacity OK" (#8278); nil from an older machine.
         public var room: String?
         /// Autopilot is off: the summary offers **Turn on…** (wireframes v2).
         public var off: Bool = false
@@ -322,11 +319,9 @@ public enum WorkNext {
                        room: status.mode == .off ? nil : status.room.map(roomWords), off: status.mode == .off)
     }
 
-    /// "5 of 5 places working · 3 of 7 open PRs · capacity OK" (#8278). The open PRs are left out
-    /// when the forge could not be read.
+    /// "5 of 5 places working · capacity OK" (#8278).
     public static func roomWords(_ room: DaemonAPI.AutopilotRoom) -> String {
         var parts = ["\(room.working) of \(room.mostWorking) \(room.mostWorking == 1 ? "place" : "places") working"]
-        if let open = room.openPRs { parts.append("\(open) of \(room.mostOpenPRs) open PRs") }
         parts.append(capacityWords(room.capacity))
         return parts.joined(separator: " · ")
     }
@@ -537,7 +532,6 @@ public enum WorkNext {
 
     public static let overBudget = "over budget"
     public static let limitRunning = "limit running"
-    public static let limitPRs = "limit open-prs"
     public static let onHold = "on hold"
     public static let modeHigh = "mode high"
     public static let mainRed = "main red"
@@ -555,7 +549,6 @@ public enum WorkNext {
         /// Limit running: the sessions that use the places.
         case showPlaces
         /// Limit open-prs: Work ▸ Pull requests.
-        case showPullRequests
         /// Limit running or open-prs: Project Settings ▸ Policy, where the limits are (#8907).
         case limits
         /// Capacity near or full: the machine's page, with what uses it.
@@ -579,7 +572,6 @@ public enum WorkNext {
             case let .goTo(ref): "Go to \(WorkNext.number(ref))"
             case .takeOffHold: "Take off hold"
             case .showPlaces: "Show places"
-            case .showPullRequests: "Show PRs"
             case .limits: "Limits…"
             case .machineUse: "Show machine use"
             case .openFixMain: "Open Fix main"
@@ -597,12 +589,11 @@ public enum WorkNext {
             case .goTo: "Show the epic it waits for"
             case .takeOffHold: "Let Autopilot start this epic in its turn"
             case .showPlaces: "The sessions that use the places now"
-            case .showPullRequests: "The open pull requests"
             case .limits: "Project Settings ▸ Policy: how many sessions may run and stay"
             case .machineUse: "What uses this machine now"
             case .openFixMain: "The Fix main session, which makes main green again"
             case .openRun: "Main's newest failed run"
-            case .turnOn: "Project Settings ▸ Autopilot: start every epic, not only high priority"
+            case .turnOn: "Set Autopilot to On"
             case .resume: WorkNext.resumeHelp
             case .lastLead: "The last lead Autopilot started for this epic"
             case .openLead: WorkNext.leadHelp
@@ -623,10 +614,8 @@ public enum WorkNext {
             return []
         }
         if why.hasPrefix("capacity") { return [.machineUse] }
-        // A log line's reason may carry a count: "limit open-prs (7 of 7)".
         if why.hasPrefix(onHold) { return ref.map { [.takeOffHold(ref: $0)] } ?? [] }
         if why.hasPrefix(limitRunning) { return [.showPlaces, .limits] }
-        if why.hasPrefix(limitPRs) { return [.showPullRequests, .limits] }
         if why.hasPrefix(modeHigh) { return [.turnOn] }
         if why.hasPrefix(leadStopping) {
             var out: [Fix] = []

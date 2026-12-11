@@ -208,8 +208,8 @@ test("each reason offers its fix", () => {
   assert.deepEqual(fixes(733, { onHold: true }), [{ kind: "takeOffHold", ref: "github:issue:alexec/agents#733" }]);
   assert.deepEqual(fixes(4208), [{ kind: "showPlaces" }, { kind: "limits" }]);
   assert.equal(n.stateDetail({ kind: "waits", why: "limit running" }, row(4208, 1), [], 0, st), "5 of 5 places");
-  assert.deepEqual(fixes(11), [{ kind: "showPullRequests" }, { kind: "limits" }]);
-  assert.equal(n.stateDetail({ kind: "waits", why: "limit open-prs" }, row(11, 1), [], 0, st), "3 of 7 open PRs");
+  assert.deepEqual(fixes(11), []);
+  assert.equal(n.stateDetail({ kind: "waits", why: "limit open-prs" }, row(11, 1), [], 0, st), undefined);
   assert.deepEqual(fixes(12), [{ kind: "machineUse" }]);
   assert.deepEqual(fixes(13), [{ kind: "turnOn" }]);
   assert.deepEqual(fixes(14), [{ kind: "resume", ref: "#14" }, { kind: "lastLead", session: "last" }]);
@@ -239,7 +239,7 @@ test("activity lines offer the same fix (#8278)", () => {
 test("the summary says the room (#8278)", () => {
   const room = { working: 5, mostWorking: 5, places: [], openPRs: 3, mostOpenPRs: 7, capacity: "ok" };
   assert.equal(n.nextSummary({ mode: "on", lastRunAt: 0, rows: [], room }, undefined, null, 0).room,
-    "5 of 5 places working · 3 of 7 open PRs · capacity OK");
+    "5 of 5 places working · capacity OK");
   assert.equal(n.roomWords({ ...room, openPRs: undefined, capacity: "full" }), "5 of 5 places working · capacity full");
   const off = n.nextSummary({ mode: "off", rows: [] }, undefined, null, 0);
   assert.equal(off.off, true);

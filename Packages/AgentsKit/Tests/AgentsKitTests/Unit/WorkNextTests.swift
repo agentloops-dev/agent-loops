@@ -270,8 +270,8 @@ struct WorkNextTests {
         #expect(fixes(733, onHold: true) == [.takeOffHold(ref: "github:issue:alexec/agents#733")])
         #expect(fixes(4208) == [.showPlaces, .limits])
         #expect(WorkNext.stateDetail(.waits("limit running"), row(4208, 1), in: [], status: st) == "5 of 5 places")
-        #expect(fixes(11) == [.showPullRequests, .limits])
-        #expect(WorkNext.stateDetail(.waits("limit open-prs"), row(11, 1), in: [], status: st) == "3 of 7 open PRs")
+        #expect(fixes(11) == [])
+        #expect(WorkNext.stateDetail(.waits("limit open-prs"), row(11, 1), in: [], status: st) == nil)
         #expect(fixes(12) == [.machineUse])
         #expect(fixes(13) == [.turnOn])
         #expect(fixes(14) == [.resume(ref: "#14"), .lastLead(last)])
@@ -314,7 +314,7 @@ struct WorkNextTests {
         let now = Date(timeIntervalSince1970: 1_764_158_400)
         let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, openPRs: 3, mostOpenPRs: 7, capacity: .ok)
         let on = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: now, room: room)
-        #expect(WorkNext.summary(on, starts: nil, log: nil, now: now)?.room == "5 of 5 places working · 3 of 7 open PRs · capacity OK")
+        #expect(WorkNext.summary(on, starts: nil, log: nil, now: now)?.room == "5 of 5 places working · capacity OK")
         var unread = room
         unread.openPRs = nil
         unread.capacity = .full
