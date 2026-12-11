@@ -73,11 +73,23 @@ struct SidebarSessionRow: View {
             .first { $0.workflow.workflowID == id }?.workflow.name ?? id
     }
 
+    /// The machine's name while it does not answer, so the row says it in words and
+    /// `cloud-off` (#9236), never faded or red: what it shows is the last the phone heard.
+    private var offlineMachine: String? {
+        model.isStale(agent) ? model.recipient(on: agent.host) : nil
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             // What it wants, as the window's sidebar says it (#495): the state is the
             // row's mark; unread is the bold title (#1323). Archived keeps its icon.
-            if agent.state == .archived {
+            if offlineMachine != nil {
+                Image(icon: OfflineRowWords.icon)
+                    .glyph(size: 13)
+                    .foregroundStyle(Paper.tertiary)
+                    .frame(width: 20, height: 20)
+                    .accessibilityHidden(true)
+            } else if agent.state == .archived {
                 Image(icon: "archivebox")
                     .glyph(size: 13)
                     .foregroundStyle(Paper.secondary)
@@ -103,6 +115,7 @@ struct SidebarSessionRow: View {
                         Text(agent.title ?? "Untitled")
                             .appText(.supporting)
                             .fontWeight(agent.drawsUnread ? .semibold : .regular)
+                            .foregroundStyle(offlineMachine == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
                             .lineLimit(1)
                         if let place {
                             Text(place)
@@ -205,7 +218,10 @@ struct SidebarSessionRow: View {
                 // Only the count folds; the rest of the row opens the chat.
                 .buttonStyle(.borderless)
             }
-            if showsArchivedTime {
+            if let offlineMachine {
+                // In the time's place, as the Mac's `PaperRow` says it.
+                PaperRowTime(text: OfflineRowWords.time(machine: offlineMachine))
+            } else if showsArchivedTime {
                 ArchivedTime(date: agent.archivedOrder)
             } else {
                 // When it last did anything, as the page's row has it (#341).
@@ -215,8 +231,6 @@ struct SidebarSessionRow: View {
         // A child one indent a level in, under its parent's mark (#835, #3553); in a
         // Sessions fold, one more (#2312).
         .padding(.leading, CGFloat(tree?.indent ?? 0) * 26 + (isNested ? 20 * scale + 10 : 0))
-        // Last known, not current: its host is not answering.
-        .opacity(model.isStale(agent) ? 0.55 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityValue(agent.drawsUnread ? "unread" : "")
         .modifier(FoldAction(tree: tree, toggle: toggleFold))
@@ -243,7 +257,7 @@ struct SidebarSessionRow: View {
                     .tint(StateTint.failure.color)
                     .disabled(model.isStale(agent))
             } else {
-                ArchiveAgentButton(agent: agent).tint(.gray)
+                ArchiveAgentButton(agent: agent).tint(Paper.edge)
                 if agent.state == .finished {
                     MarkReadButton(agent: agent).tint(Paper.accent)
                 }
@@ -415,7 +429,7 @@ struct SidebarWorkflowRow: View {
                 Button("Archive", icon: "archivebox") {
                     Task { await model.setWorkflowArchived(summary, true) }
                 }
-                .tint(.gray)
+                .tint(Paper.edge)
             }
         }
         .contextMenu {

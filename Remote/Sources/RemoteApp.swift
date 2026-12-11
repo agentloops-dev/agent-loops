@@ -323,10 +323,10 @@ struct RemoteView: View {
             .id(ask.id)
         }
         // Delete from a session's menu (#398), asked here: the menu is gone by now.
-        .confirmationDialog(DeletionWords.confirmTitle(model.askingToDelete?.title),
-                            isPresented: Binding(get: { model.askingToDelete != nil },
-                                                 set: { if !$0 { model.askingToDelete = nil } }),
-                            titleVisibility: .visible, presenting: model.askingToDelete) { agent in
+        .heldAlert(DeletionWords.confirmTitle(model.askingToDelete?.title),
+                   isPresented: Binding(get: { model.askingToDelete != nil },
+                                        set: { if !$0 { model.askingToDelete = nil } }),
+                   presenting: model.askingToDelete) { agent in
             Button("Delete", role: .destructive) { Task { await model.delete(agent.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { agent in

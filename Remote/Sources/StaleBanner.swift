@@ -128,12 +128,10 @@ extension View {
     }
 }
 
-/// What a screen looks like while it cannot be trusted: still readable, plainly not
-/// current, and not offering anything.
+/// What a screen looks like while it cannot be trusted: still readable and not offering
+/// anything. Its banner says it is not current, in words (#9236): never faded.
 extension View {
     func markedStale(_ isStale: Bool) -> some View {
         disabled(isStale)
-            .opacity(isStale ? 0.55 : 1)
-            .animation(ResponseMotion.response, value: isStale)
     }
 }
