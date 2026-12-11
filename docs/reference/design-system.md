@@ -381,6 +381,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
   archived session opens read-only, with a banner that has **Unarchive**. There is no
   Archived page (#9132).
+  In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
+  part); ⌘K on an iPad lists only the project in view; the scope bar is the search tab's.
 
 ### Sessions and chat
 
