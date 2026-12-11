@@ -181,7 +181,7 @@ private struct ArchivedFooter: View {
                 if let loadMore {
                     Text("·").accessibilityHidden(true)
                     Button("Load more", action: loadMore)
-                        .buttonStyle(.borderless)
+                        .paperLink()
                         .tint(Paper.accent)
                 }
             }
