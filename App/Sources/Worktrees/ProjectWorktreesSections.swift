@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Worktrees on the machine page of a project's window (#8756, epic #8750, the #8589
 /// wireframes, section 8): only this project's folders, a card
-/// each with Clean Up…, and the other projects' worktrees as a count, because they show in
-/// their own windows (there are no cross-project features, #8556). States: first load,
+/// each with Clean Up…. Other projects' worktrees are not counted: they show in their own
+/// windows and on Welcome (Alex, 2026-12-10, #8771). States: first load,
 /// empty, failed (the list it had stays) and the Remove alert, whose Return is Cancel.
 struct ProjectWorktreesSections: View {
     @Environment(AppModel.self) private var model
@@ -20,7 +20,6 @@ struct ProjectWorktreesSections: View {
         let split = ProjectWorktrees(model.work.worktreesForCleanup(on: host)) {
             group.holds(FolderKey(host: host, folder: $0))
         }
-        let others = ProjectWorktrees.othersLine(split.othersCount, machine: machine)
         let slots = Slot.slots(split.groups)
         // The first section has one identity, empty or not, and only it reads the list, so the
         // list is read once for the page: not again when it fills, nor once per card (#9171).
@@ -30,8 +29,6 @@ struct ProjectWorktreesSections: View {
                 if let folder = slot.folder { ProjectWorktreesFolder(group: folder, host: host, machine: machine) }
             } header: {
                 if slot.isFirst { header(split.groups) }
-            } footer: {
-                if slot.id == slots.last?.id, let others { othersFooter(others) }
             }
             .task(id: host) {
                 guard slot.isFirst else { return }
@@ -90,12 +87,6 @@ struct ProjectWorktreesSections: View {
             ContentUnavailableView(ProjectWorktrees.emptyTitle, icon: "arrow.triangle.branch",
                                    description: Text(ProjectWorktrees.emptyLine))
         }
-    }
-
-    private func othersFooter(_ words: String) -> some View {
-        Text(words)
-            .appText(.supporting)
-            .foregroundStyle(.secondary)
     }
 
     private func load() async {
