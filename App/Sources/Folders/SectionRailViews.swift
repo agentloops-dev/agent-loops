@@ -450,10 +450,21 @@ struct SectionPagesList: View {
             nil
         }
         let trailing = matched ?? count.map { "\($0)" }
-        return PaperRow(title(row), trailingWords: trailing) {
+        let label = PaperRow(title(row), trailingWords: trailing) {
             PaperRowIcon(icon: icon(row))
         } trailing: {
             PaperRowTime(text: trailing)
+        }
+        return Group {
+            // List selection does not change when the selected row is clicked again.
+            if let kind = window.selectedWorkDetailKind, row.item == .work(kind) {
+                Button(action: window.showSelectedWorkList) {
+                    label.contentShape(Rectangle())
+                }
+                .paperRowButton()
+            } else {
+                label
+            }
         }
         .paperRowSelected(window.pick == row.item)
         .help(help(row))

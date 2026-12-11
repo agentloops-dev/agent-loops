@@ -67,6 +67,16 @@ final class FolderWindowState {
         let item = back ? history.back(isThere: isThere) : history.forward(isThere: isThere)
         if let item, item != pick { pick = item }
     }
+
+    var selectedWorkDetailKind: WorkList.Kind? {
+        guard let place = history.workPlace, place.ref != nil, pick == .work(place.kind) else { return nil }
+        return place.kind
+    }
+
+    func showSelectedWorkList() {
+        guard let kind = selectedWorkDetailKind else { return }
+        showWork(WorkPlace(kind: kind))
+    }
     /// A session just started here: its chat opens without the inspector (#358).
     var justStarted: UUID?
     /// The folder last used in a project's window (#8736): of the session last picked, or the
