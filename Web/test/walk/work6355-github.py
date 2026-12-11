@@ -214,7 +214,9 @@ def graphql(q, v):
         words = value(a.get("query", '""'), v) or ""
         first = int(value(a.get("first", "50"), v) or 0)
         after = value(a["after"], v) if "after" in a else None
-        all_ns = select(**parse_search(words))
+        # A search that names repos and not this one finds nothing, as GitHub's (#9433: a project's window).
+        repos = re.findall(r"(?<![-\w])repo:(\S+)", words)
+        all_ns = select(**parse_search(words)) if not repos or REPO in repos else []
         ns = all_ns[:1000]  # GitHub's search: at most 1,000 results.
         data[alias] = connection(ns, first, after, total=len(all_ns))
         conns += 1
@@ -229,7 +231,9 @@ def graphql(q, v):
         state = True if "OPEN" in states else None if not states else False
         any_labels = re.findall(r'"([^"]+)"', a.get("labels", ""))
         assignee = v.get("assignee") if "filterBy" in a and "assignee" in a["filterBy"] else None
-        ns = select(kind, state, (), any_labels, (), assignee)
+        # Another repository holds nothing here (#9433): the fixture has only REPO's items.
+        other = v.get("owner") is not None and f"{v.get('owner')}/{v.get('name')}".lower() != REPO
+        ns = [] if other else select(kind, state, (), any_labels, (), assignee)
         in_repo[alias] = connection(ns, first, after)
         conns += 1
         nodes += first

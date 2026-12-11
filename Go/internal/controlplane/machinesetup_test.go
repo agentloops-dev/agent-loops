@@ -632,3 +632,36 @@ func TestMachineSetupJoinDeadlineSurvivesControlPlaneRestart(t *testing.T) {
 		return err == nil && st != nil && st.step(wire.MachineSetupStepIDJoin).State == wire.MachineSetupStateFailed
 	})
 }
+
+func TestNewMachineRequiresPullableProjects(t *testing.T) {
+	t.Parallel()
+	p := startPlane(t, store.NewMemory(), controllink.NewPrivateKey())
+	mac := p.host("MAC")
+	_, owner := p.client("Alex's Mac")
+	person := p.s.ownerOf(mac.member.Host)
+	joinFolders(t, p, mac.member.Host,
+		wire.JoinedFolder{Folder: "file:///work/one", Name: "One", Project: "p-one",
+			Origin: new("https://github.com/example/one.git")},
+		wire.JoinedFolder{Folder: "file:///work/two", Name: "Two", Project: "p-two",
+			Origin: new("https://github.com/example/two.git")},
+		wire.JoinedFolder{Folder: "file:///work/local", Name: "Local", Project: "p-local"})
+	for _, ids := range [][]string{nil, {"p-local"}, {"p-one", "p-missing"}} {
+		if err := p.s.validateMachineProjects(person, ids); err == nil {
+			t.Fatalf("accepted %v", ids)
+		}
+	}
+	if got := len(listedProjects(t, owner)); got != 3 {
+		t.Fatalf("listed %d projects, want 3", got)
+	}
+	ids := []string{"p-one", "p-two"}
+	if err := p.s.validateMachineProjects(person, ids); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.s.keepProjectPulls("new-machine", person, ids, nil); err != nil {
+		t.Fatal(err)
+	}
+	kept, _, err := p.s.readMachineSetup(context.Background(), "new-machine")
+	if err != nil || kept == nil || strings.Join(kept.ProjectIDs, ",") != "p-one,p-two" {
+		t.Fatalf("kept %+v, %v", kept, err)
+	}
+}

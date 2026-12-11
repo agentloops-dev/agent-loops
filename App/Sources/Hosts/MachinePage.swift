@@ -32,6 +32,14 @@ struct MachinePage: View {
     private var answersUsage: Bool { model.host(host, has: Capability.machineUsage1) }
 
     private var row: DaemonAPI.ControlMachine? { model.hosts.controlRows[host] }
+    private var needsProject: Bool {
+        let record = row ?? model.controlRecord(host)
+        let runsAgents = record?.needsProject ?? (host == .mac || model.isOnThisMac(host))
+        return runsAgents && !model.work.folders.contains {
+            ($0.host == host || $0.host == record?.id) && $0.project?.isEmpty == false
+        }
+    }
+
     private var activeSetup: DaemonAPI.MachineSetup? {
         guard let setup = row?.setup,
               MachineSetupWords.isSettingUp(setup) || MachineSetupWords.failedStep(setup) != nil else { return nil }
@@ -73,6 +81,9 @@ struct MachinePage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             head
+            if needsProject {
+                statusNotice("Project setup pending. Add an existing folder to a project or pull a project on this machine.")
+            }
             if !offline, !answersUsage {
                 statusNotice("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
             }

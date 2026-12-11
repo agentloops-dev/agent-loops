@@ -6,6 +6,30 @@ import Testing
 @MainActor
 @Suite("Project Work navigation")
 struct ProjectWorkNavigationTests {
+    @Test("Opening the selected Work list adds a history entry and Back restores the item")
+    func reopenSelectedList() {
+        let shop = folder("shop")
+        let window = FolderWindowState(key: shop.key, project: ProjectWindowKey(shop))
+        let list = WorkPlace(kind: .issue)
+        let item = WorkPlace(kind: .issue, ref: "github:issue:example/shop#42", fromList: true)
+        window.showWork(item)
+        #expect(window.selectedWorkDetailKind == .issue)
+
+        window.showSelectedWorkList()
+        window.showSelectedWorkList()
+        #expect(window.pick == .work(.issue))
+        #expect(window.history.workPlace == list)
+        #expect(window.history.pages.places.places.map(\.work) == [list, item, list])
+        #expect(window.selectedWorkDetailKind == nil)
+
+        window.step(back: true) { _ in true }
+        #expect(window.history.workPlace == item)
+        #expect(window.pick == .work(.issue))
+
+        window.step(back: false) { _ in true }
+        #expect(window.history.workPlace == list)
+    }
+
     @Test("A Next link and Back and Forward affect only the destination window")
     func navigationIsLocal() throws {
         let app = AppModel(controlLink: nil, windowCopy: nil)

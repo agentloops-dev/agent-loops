@@ -10,7 +10,9 @@ import SwiftUI
 /// the sidebar.
 struct MachinesListPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
+
+    @State private var adding: AddMachineSheet.Step?
+    @State private var control: ControlSettingsModel?
 
     @State private var choice = MachineListChoice()
     @State private var rows: [DaemonAPI.ControlMachine] = []
@@ -44,7 +46,7 @@ struct MachinesListPage: View {
             if !selected.isEmpty { bulkBar }
             if let problem {
                 PaneBanner(tone: .failure, "Could not read machines.", detail: problem) {
-                    Button("Retry") { Task { await read(choice, cursor: failedCursor) } }
+                    Button(WorkLook.tryAgain) { Task { await read(choice, cursor: failedCursor) } }
                         .disabled(loading)
                 }
             }
@@ -64,7 +66,18 @@ struct MachinesListPage: View {
             guard !Task.isCancelled else { return }
             await read(choice)
         }
-        .task { await readGroups() }
+        .task {
+            await readGroups()
+            await model.loadMachineProviders()
+        }
+        .sheet(isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil; control = nil } })) {
+            if let adding, let control {
+                AddMachineSheet(control: control, start: adding)
+                    .task { await control.start() }
+                    .onDisappear { control.stop() }
+                    .paperSheet()
+            }
+        }
         // The control plane's level, read again as the page opens (#6591).
         .task(id: model.showsControlPlaneMachine) {
             if model.showsControlPlaneMachine, let control = model.controlRequests { await model.controlCapacity.read(control) }
@@ -95,10 +108,26 @@ struct MachinesListPage: View {
             Text("Machines").appText(.reading)
             Spacer(minLength: 16)
             if model.showsControlPlaneMachine, model.controlCapacity.refreshing {
-                ProgressView().controlSize(.small).accessibilityLabel("Refreshing capacity")
+                PageUpdating()
             }
             if let readAt { LastUpdateText(read: readAt) }
+            if ControlConfig.endpoint != nil {
+                Menu {
+                    Button("New Machine…") { add(.newMachine) }
+                    Button("Connect a server…") { add(.server(nil)) }
+                    Button("Join by code…") { add(.code) }
+                } label: {
+                    Image(icon: "plus")
+                }
+                .accessibilityLabel("Add machine")
+            }
         }
+    }
+
+    private func add(_ step: AddMachineSheet.Step) {
+        guard let endpoint = ControlConfig.endpoint, let control = ControlSettingsModel(endpoint: endpoint) else { return }
+        self.control = control
+        adding = step
     }
 
     private var sorts: [MachineListChoice.Sort] {
@@ -304,13 +333,12 @@ struct MachinesListPage: View {
     /// VoiceOver reads them and their actions (#8387).
     private var emptyState: some View {
         ContentUnavailableView(choice.narrowed ? "No machines match" : "No machines", icon: "desktopcomputer") {
+            // At most one action (#8775).
             if choice.narrowed {
                 Button("Clear Filters") { choice = choice.cleared }
-            }
-            // Add Machine is in Settings ▸ Machines (#8752).
-            Button(AddMachine.Words.menuItem) {
-                model.settingsPaneAsked = .yourMachines
-                openSettings()
+            } else {
+                Button(AddMachine.Words.menuItem) { add(.newMachine) }
+                    .disabled(ControlConfig.endpoint == nil)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)

@@ -37,6 +37,24 @@ struct WorkCacheTests {
         answer?.hosts.first?.items.map(\.node.ref).map { String($0.split(separator: "#").last ?? "") } ?? []
     }
 
+    /// #9433: two project windows ask the same list, each for its own project: each answer is kept apart, with its own
+    /// total, and the app's own list (no project) keeps its key as before.
+    @Test func eachProjectsAnswerIsKeptApart() async throws {
+        let cache = try makeCache(Clock())
+        var shop = issues
+        shop.project = "shop"
+        var other = issues
+        other.project = "other"
+        await cache.keepPage(shop, host: mac, page: 0, list: page(1 ... 3, total: 5000))
+        await cache.keepPage(other, host: mac, page: 0, list: page(7 ... 8, total: 2))
+        #expect(numbers(await cache.answer(shop)) == ["1", "2", "3"])
+        #expect(await cache.answer(shop)?.hosts.first?.total == 5000)
+        #expect(numbers(await cache.answer(other)) == ["7", "8"])
+        #expect(await cache.answer(other)?.hosts.first?.total == 2)
+        #expect(await cache.answer(issues) == nil)
+        #expect(issues.key == #"{"kind":"issue","sort":"priority","state":"open"}"#)
+    }
+
     @Test func aQueryNeverAnsweredHasNoKeptAnswer() async throws {
         let cache = try makeCache(Clock())
         #expect(await cache.answer(issues) == nil)

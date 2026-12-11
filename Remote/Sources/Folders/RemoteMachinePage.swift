@@ -77,6 +77,10 @@ struct RemoteMachinePage: View {
             Text(status.text)
                 .foregroundStyle(status.isFailure
                                  ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
+            if row?.needsProject == true, !model.work.folders.contains(where: { $0.host == host && $0.project?.isEmpty == false }) {
+                Text("Project setup pending. Add an existing folder to a project or pull a project on this machine.")
+                    .foregroundStyle(Paper.secondary)
+            }
             if offline {
                 Text("\(name) is offline, so it cannot say how it is doing now.").foregroundStyle(Paper.secondary)
             } else if activeSetup == nil && !answersUsage {

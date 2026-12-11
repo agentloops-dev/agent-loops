@@ -157,9 +157,12 @@ public extension DaemonAPI {
     /// With the window's project (#8766), only the targets of the components of its repos.
     struct DeployTargetsRequest: Codable, Sendable, Hashable {
         public var project: String?
+        /// A folder in no project (#9434): only its repo's targets.
+        public var folder: String?
 
-        public init(project: String? = nil) {
+        public init(project: String? = nil, folder: String? = nil) {
             self.project = project
+            self.folder = folder
         }
     }
 

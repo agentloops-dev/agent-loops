@@ -195,11 +195,9 @@ extension SectionRail.Section {
     }
 }
 
-/// The list's top line (#8564): the section's name and +. In Machines, + opens
-/// Settings ▸ Machines; in every other section it is New Session.
+/// The list's top line (#8564): the section's name and +.
 struct SectionListTop: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
     let window: FolderWindowState
 
     var body: some View {
@@ -211,8 +209,7 @@ struct SectionListTop: View {
             Spacer(minLength: 0)
             if window.section == .machines {
                 PaperIconButton("Add a machine", icon: "plus") {
-                    model.settingsPaneAsked = .yourMachines
-                    openSettings()
+                    window.requests.folderSheet = .addMachine
                 }
             } else {
                 PaperIconButton("New session", icon: "plus", shortcut: KeyboardShortcut("n")) {
@@ -348,7 +345,8 @@ struct SectionPagesList: View {
         // under a search too, which looks in what they read.
         .task(id: window.section == .work && model.firstListDrawn ? model.workSource : nil) {
             guard window.section == .work, model.firstListDrawn else { return }
-            await model.prefetchWork()
+            // The window's own lists (#9433): only its project's rows are read, never the whole app's.
+            await ProjectWorkModel(base: model, lists: model.workLists(for: window), window: window).prefetchWork()
         }
     }
 
@@ -449,10 +447,21 @@ struct SectionPagesList: View {
             nil
         }
         let trailing = matched ?? count.map { "\($0)" }
-        return PaperRow(title(row), trailingWords: trailing) {
+        let label = PaperRow(title(row), trailingWords: trailing) {
             PaperRowIcon(icon: icon(row))
         } trailing: {
             PaperRowTime(text: trailing)
+        }
+        return Group {
+            // List selection does not change when the selected row is clicked again.
+            if let kind = window.selectedWorkDetailKind, row.item == .work(kind) {
+                Button(action: window.showSelectedWorkList) {
+                    label.contentShape(Rectangle())
+                }
+                .paperRowButton()
+            } else {
+                label
+            }
         }
         .paperRowSelected(window.pick == row.item)
         .help(help(row))
@@ -718,6 +727,8 @@ private struct SectionListEmpty: View {
         Text(words)
             .appText(.fine)
             .foregroundStyle(Paper.secondary)
+            // A sidebar list's rows are one line; this one wraps, never cut (#9333).
+            .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             .listRowSeparator(.hidden)
     }

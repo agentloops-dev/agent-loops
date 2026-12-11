@@ -1,10 +1,10 @@
-#if os(macOS)
 import SwiftUI
 
 // The settings section and row (#8725, epic #8718; `docs/reference/design-system.md`, "Controls"
 // and "Sheets and settings (Approved, #8585)"). They take the place of `Form` + `Section` on a
 // settings page: the label on the left, a help line under it, the control on the right. The Mac
-// draws them first; the Remote and the web follow in the port epic of #8718.
+// and the Remote (#9235: inset groups in a large-detent sheet, "iPhone and iPad (Approved,
+// #9120)") draw them; the web follows in the port epic of #8718.
 
 /// A group of settings: a sentence-case header in the `label` step, then its rows on one
 /// `raised` card with a rule between them, and an optional note under the card.
@@ -199,7 +199,11 @@ struct PaperSettingsCheckbox: View {
         Toggle(isOn: $isOn) {
             PaperSettingsWords(label: label, help: help, state: state)
         }
+        #if os(macOS)
         .toggleStyle(.checkbox)
+        #else
+        .toggleStyle(PaperTouchCheckbox())
+        #endif
     }
 }
 
@@ -219,7 +223,12 @@ struct PaperSettingsChoice<Value: Hashable>: View {
             }
         }
         switch style {
+        #if os(macOS)
         case .radioGroup: picker.pickerStyle(.radioGroup)
+        #else
+        // iOS has no radio group: the choices are a menu after the words.
+        case .radioGroup: picker.pickerStyle(.menu)
+        #endif
         case .segmented: picker.pickerStyle(.segmented).fixedSize()
         }
     }
@@ -251,4 +260,84 @@ extension PaperSettingsRow {
                   control: PaperSettingsChoice(label: label, style: style, selection: selection, choices: choices))
     }
 }
+
+#if os(iOS)
+/// A checkbox on iPhone and iPad, which have none (#9235): the `square` icon, ticked when it is
+/// on, before the words, with the whole row as the 44 pt target.
+struct PaperTouchCheckbox: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(alignment: .top, spacing: Paper.Space.s) {
+                Image(icon: configuration.isOn ? "checkmark.square" : "square")
+                    .foregroundStyle(configuration.isOn ? Paper.accent : Paper.secondary)
+                    .accessibilityHidden(true)
+                configuration.label
+            }
+            .frame(minHeight: Paper.Size.hit, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
 #endif
+
+/// A settings row that opens a page (#9235): the icon, the words, a short value ("Asks only"),
+/// and a chevron, as one button. A locked row still opens, to show what is set and who set it;
+/// a failed row says why under the words. On the Remote, Settings' groups are these rows.
+struct PaperSettingsLink<Destination: View>: View {
+    let label: String
+    var icon: String?
+    var help: String?
+    var value: String?
+    var state: PaperSettingState = .ready
+    @ViewBuilder var destination: () -> Destination
+
+    init(_ label: String, icon: String? = nil, help: String? = nil, value: String? = nil,
+         state: PaperSettingState = .ready, @ViewBuilder destination: @escaping () -> Destination) {
+        self.label = label
+        self.icon = icon
+        self.help = help
+        self.value = value
+        self.state = state
+        self.destination = destination
+    }
+
+    var body: some View {
+        NavigationLink(destination: destination) {
+            VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                HStack(alignment: .center, spacing: Paper.Space.m) {
+                    if let icon {
+                        Image(icon: icon)
+                            .foregroundStyle(Paper.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    PaperSettingsWords(label: label, help: help, state: state)
+                    Spacer(minLength: 0)
+                    if let value {
+                        Text(value)
+                            .appText(.supporting)
+                            .foregroundStyle(Paper.secondary)
+                            .lineLimit(1)
+                    }
+                    Image(icon: "chevron.right")
+                        .appText(.fine)
+                        .foregroundStyle(Paper.tertiary)
+                        .accessibilityHidden(true)
+                }
+                if case .failed(let why) = state {
+                    FieldNote(tone: .failure, text: why)
+                }
+            }
+            .padding(.horizontal, Paper.Space.m)
+            .padding(.vertical, Paper.Space.s)
+            .frame(minHeight: Paper.SettingsRow.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}

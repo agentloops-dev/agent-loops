@@ -283,15 +283,19 @@ public extension DaemonAPI {
 }
 
 public extension DaemonAPI {
-    /// Mark every conversation of a folder's messaging connectors read, or of every folder's (#5137).
+    /// Mark every conversation of a folder's messaging connectors read, of a project's folders', or of every
+    /// folder's with `all` (#5137). With none, the host refuses it (#9434).
     struct MessagesMarkAllReadRequest: Codable, Sendable, Hashable {
         /// The window's project (#8952, #8766): only its folders' connectors.
         public var project: String?
         public var folder: String?
+        /// Every folder's connectors (#9434): asked for by name, never by a missing scope.
+        public var all: Bool?
 
-        public init(project: String? = nil, folder: String? = nil) {
+        public init(project: String? = nil, folder: String? = nil, all: Bool? = nil) {
             self.project = project
             self.folder = folder
+            self.all = all
         }
     }
 

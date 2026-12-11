@@ -35,11 +35,10 @@ it and no port needs opening. See [Folders, hosts and worktrees](../explanation/
 
 ### Run a command on the server
 
-1. In the window's sidebar, open the **Machines** header's menu and choose
-   **Register a Machine…** (on the web page, **Add a Machine…**). With **Run a command** chosen, the sheet shows one command,
-   which works once.
-3. Click **Copy**.
-4. On the server, as the user your agents should run as, paste the command into a shell
+1. Open **Machines ▸ + ▸ Connect a server…**. On the web, open **Machines ▸ Add a Machine…**
+   and select **Run a command**.
+2. Click **Copy**.
+3. On the server, as the user your agents should run as, paste the command into a shell
    and run it.
 
    It downloads the host into `~/.agents-server`, checks it, starts it, and says
@@ -256,9 +255,20 @@ droplet, a Codespace), find it under **Machines** in the sidebar, grey and **Not
 and click it. Dragon Rider installs over the ssh address the provider gives. Once the server
 joins, it is linked to its workspace, so it can be started and stopped from Dragon Rider. See [Start workspaces from Dragon Rider](start-machines-from-agents.md).
 
-**New Machine…** on a provider's card has **Clone these folders**: git URLs, one a line.
-Once the new workspace joins, it clones each one, and they appear under its heading. A
-private repository needs git access on the workspace itself.
+To make a machine, select **Machines ▸ + ▸ New Machine…** or **New Machine…** on a
+provider's card. Under **Projects to pull**, select at least one project with a Git
+address. The form selects the current project if it can be pulled. The machine pulls
+only the selected projects. If there are no projects to pull, add a project and set
+its Git address before you make the machine.
+
+If you select a warm pool, the form shows its saved projects. The pool needs at least
+one project it can pull.
+
+A machine that runs agents needs a project. This includes a machine that also runs
+the control plane. A machine that runs only the control plane can have no projects.
+After a server or Mac joins, its page shows **Project setup pending** until it has a
+project. Add an existing folder to a project, or open the project's settings and
+select **General ▸ Add on Another Machine…** to pull the project there.
 
 ## When the server is offline
 

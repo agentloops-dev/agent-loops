@@ -90,7 +90,7 @@ final class MessagesListState {
     }
 
     /// Mark All as Read (#5137): every machine that can marks every conversation of its connectors read; then the
-    /// list is read again, as the services now say.
+    /// list is read again, as the services now say. A window of its own marks only its project's or folder's (#9434).
     func markAllRead(model: AppModel) async {
         guard !markingAll else { return }
         markingAll = true
@@ -98,10 +98,13 @@ final class MessagesListState {
         defer { markingAll = false }
         let hosts = project?.hosts
         let machines = model.messagesMarkMachines.filter { hosts?.contains($0.id) ?? true }
-        let request = DaemonAPI.MessagesMarkAllReadRequest(project: project?.scope)
+        let project = project
         var answers: [(name: String, marked: DaemonAPI.MessagesMarkedAllRead?, problem: String?)] = []
         await withTaskGroup(of: (String, DaemonAPI.MessagesMarkedAllRead?, String?).self) { group in
             for machine in machines {
+                // A folder window names its folder (#9434); only the main window asks for every folder.
+                let request = DaemonAPI.MessagesMarkAllReadRequest(project: project?.scope, folder: project?.folder(on: machine.id),
+                                                                   all: project == nil ? true : nil)
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let got = await Result.catching {

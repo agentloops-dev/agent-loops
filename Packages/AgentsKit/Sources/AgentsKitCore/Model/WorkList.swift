@@ -26,7 +26,7 @@ public enum WorkList {
             case .timeline: "Timeline"
             case .goals: "Goals"
             case .lanes: "Lanes"
-            case .next: "Next"
+            case .next: "Autopilot"
             case .autopilot: "Autopilot activity"
             }
         }
@@ -275,6 +275,15 @@ public enum WorkList {
         /// The id a project-scoped call names (#8952, #8766): the project's own; nil for a folder in no project
         /// (`folder:…`), which no call can name.
         public var scope: String? { id.hasPrefix("folder:") ? nil : id }
+
+        /// The folder a call names on `host` when the project has no scope (#9434): a folder window's folder
+        /// there, so its calls never go unscoped and act on the whole machine; nil for a project, or a host
+        /// it has no folder on.
+        public func folder(on host: MachineRef) -> String? {
+            guard scope == nil else { return nil }
+            let prefix = "\(host.rawValue)|"
+            return folders.sorted().first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+        }
 
         /// Whether a machine's folder is one of the project's.
         public func has(folder: String, on host: MachineRef) -> Bool {

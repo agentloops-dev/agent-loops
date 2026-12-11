@@ -13,6 +13,7 @@ import SwiftUI
 struct FolderListView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.windowFolder) private var windowFolder
     @Environment(WindowRequests.self) private var requests
     @Binding var selection: SidebarItem?
 
@@ -418,6 +419,7 @@ struct FolderListView: View {
         .sheet(item: Binding(get: { model.newMachineAsk }, set: { model.newMachineAsk = $0 })) { ask in
             NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
                             problem: ask.problem, choices: model.newMachineChoices,
+                            defaultProject: windowFolder.flatMap { model.work.folder($0)?.project } ?? model.selectedFolderSummary?.project,
                             load: { await model.newMachineForm($0) }) { draft in
                 model.makeMachine(draft)
                 return nil
@@ -429,7 +431,7 @@ struct FolderListView: View {
         // The sheet Register a Machine… shows (#503, #2755).
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
             if let control = addingMachine {
-                AddMachineSheet(control: control)
+                AddMachineSheet(control: control, start: .newMachine)
                     .task { await control.start() }
                     .onDisappear { control.stop() }
                     .paperSheet()
@@ -437,7 +439,7 @@ struct FolderListView: View {
         }
         // File ▸ Add Folder…, Clone Folder from Git URL…, their On menus for a server,
         // and Add a Machine….
-        .onChange(of: requests.folderSheet) { _, sheet in
+        .onChange(of: requests.folderSheet, initial: true) { _, sheet in
             guard let sheet else { return }
             requests.folderSheet = nil
             switch sheet {

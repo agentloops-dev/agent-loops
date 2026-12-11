@@ -2,10 +2,8 @@ package agentsd
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -24,34 +22,25 @@ import (
 // autopilotMostPlaces is how many sessions AutopilotRoom.places names at most.
 const autopilotMostPlaces = 20
 
-// autopilotRoomRead is how long autopilot/status waits for the forge's open pull requests.
-const autopilotRoomRead = 5 * time.Second
-
 // autopilotStatusFor is autopilot/status for a client: the rows, with the room and what each
 // paused row's fix needs.
-func (d *Daemon) autopilotStatusFor(ctx context.Context, r wire.AutopilotRequest) (wire.AutopilotStatus, error) {
+func (d *Daemon) autopilotStatusFor(r wire.AutopilotRequest) (wire.AutopilotStatus, error) {
 	st, err := d.autopilotStatus(r)
 	if err != nil || st.Mode == wire.AutopilotModeOff {
 		return st, err
 	}
 	folder := store.FolderPath(r.Folder)
-	room := d.autopilotRoomOf(ctx, folder)
+	room := d.autopilotRoomOf(folder)
 	st.Room = &room
 	d.autopilotFixes(folder, st.Rows)
 	return st, nil
 }
 
 // autopilotRoomOf is what the folder and the machine allow now: the running sessions started by
-// sessions or by Autopilot, the open pull requests and their limit, and
-// the machine's capacity. An open-PR count the forge could not give in time is left out.
+// sessions or by Autopilot, and the machine's capacity.
 // The other machines' count is asked again when it is old, as for a start (#8477): a session
 // archived on another machine must not stay in places until the next start asks.
-func (d *Daemon) autopilotRoomOf(ctx context.Context, folder string) wire.AutopilotRoom {
-	read, cancel := context.WithTimeout(ctx, autopilotRoomRead)
-	defer cancel()
-	open, limit := -1, 0
-	var prs sync.WaitGroup
-	prs.Go(func() { open, limit = d.autopilotOpenPRs(read, folder) })
+func (d *Daemon) autopilotRoomOf(folder string) wire.AutopilotRoom {
 	d.countProject(folder)
 	running := d.runningHelpers(folder)
 	d.queueMu.Lock()
@@ -68,12 +57,6 @@ func (d *Daemon) autopilotRoomOf(ctx context.Context, folder string) wire.Autopi
 			break
 		}
 		room.Places = append(room.Places, a.ID)
-	}
-	prs.Wait()
-	room.MostOpenPRs = int64(limit)
-	if open >= 0 {
-		n := int64(open)
-		room.OpenPRs = &n
 	}
 	return room
 }

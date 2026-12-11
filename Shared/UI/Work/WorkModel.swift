@@ -9,7 +9,6 @@ enum WorkOutside: Equatable, Sendable {
     /// Project Settings ▸ Policy of the folder's project: how many sessions may run and stay (#8907).
     case limits(FolderKey)
     /// Project Settings ▸ Autopilot of the folder's project.
-    case autopilot(FolderKey)
     /// The machine's page: what uses it now.
     case machine(MachineRef)
     /// Another project's item (#8763): that project's window, by one of its folders, at the place.

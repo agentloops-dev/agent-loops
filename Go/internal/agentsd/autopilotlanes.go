@@ -15,7 +15,7 @@ import (
 // and starts a Software Engineer lane for the top ready issue that no epic and no standing epic
 // takes: no parent, and no standing epic's query matches it (the standing epics' leads start
 // those, #3659; two starters of one issue would race). It starts in the same room as a lead:
-// the folder's helper limits, its open-PR limit and the machine's capacity; at most one lane a
+// the folder's helper limits and the machine's capacity; at most one lane a
 // run; a ready child of an open epic with no lead gets a lane too when the epic needs no lead (#5944); in mode high only an issue of priority high. A linux-ok issue goes to a Linux machine
 // that is online, else the project's machine that Auto picks when it has several (#5876), else
 // this one; a start that fails there runs here. While the folder's main pause stands (the paused
@@ -71,16 +71,13 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
 	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
 		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
-	if !room.mainRed {
-		room.openPRs, room.prLimit = d.autopilotOpenPRs(ctx, folder)
-	}
 	row := wire.AutopilotRow{Ref: top.Item.Node.Ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: room.wait()}
 	if row.Reason != "" && why != "" {
 		row.Reason += "; " + why
 	}
 	quiet := ""
 	if row.Reason != "" {
-		quiet = room.skipWait()
+		quiet = room.wait()
 	} else {
 		id, machine, err := d.autopilotStartLane(ctx, folder, top.Item)
 		if err != nil {

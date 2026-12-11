@@ -67,6 +67,16 @@ final class FolderWindowState {
         let item = back ? history.back(isThere: isThere) : history.forward(isThere: isThere)
         if let item, item != pick { pick = item }
     }
+
+    var selectedWorkDetailKind: WorkList.Kind? {
+        guard let place = history.workPlace, place.ref != nil, pick == .work(place.kind) else { return nil }
+        return place.kind
+    }
+
+    func showSelectedWorkList() {
+        guard let kind = selectedWorkDetailKind else { return }
+        showWork(WorkPlace(kind: kind))
+    }
     /// A session just started here: its chat opens without the inspector (#358).
     var justStarted: UUID?
     /// The folder last used in a project's window (#8736): of the session last picked, or the
@@ -444,6 +454,7 @@ struct FolderWindowColumns: View {
     @State private var inspectorOver = false
     /// Under 860 pt (#8586): a new session's folder pill drops the machine (#8746).
     @State private var startInNarrow = false
+    @State private var addingMachine: ControlSettingsModel?
     private var chatAgent: Agent? { chat.flatMap { model.work.agent($0.id) } }
 
     /// The section rail (#8564): a project's window has it; a folder's own window does not.
@@ -463,6 +474,8 @@ struct FolderWindowColumns: View {
         .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
         // Work ▸ Next lays its rows out for it (#8763).
         .environment(\.narrowWindow, startInNarrow)
+        // The pages' tiles and meters follow it too (#8775): 2 across, each name above its meter.
+        .environment(\.windowIsNarrow, startInNarrow)
         .environment(\.windowOpen, WindowOpener(window: window))
         .environment(\.windowPick, window.pick)
         // A file a chat links to is on the folder's host, as in the main window. A session's
@@ -496,6 +509,19 @@ struct FolderWindowColumns: View {
             }
             case .folder(let key): window.lastFolder = key
             default: break
+            }
+        }
+        .onChange(of: window.requests.folderSheet) { _, sheet in
+            guard case .addMachine? = sheet else { return }
+            window.requests.folderSheet = nil
+            addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
+        }
+        .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
+            if let addingMachine {
+                AddMachineSheet(control: addingMachine, start: .newMachine)
+                    .task { await addingMachine.start() }
+                    .onDisappear { addingMachine.stop() }
+                    .paperSheet()
             }
         }
         // Add Folder… in a project's window (#8736): no project picker.
@@ -994,7 +1020,10 @@ private struct ProjectSearch: ViewModifier {
             let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
+            // As the main window's search (#9333): perf-window.sh follows it.
+            let timing = Perf.begin("rail-search")
             searched = words
+            Perf.endWhenDrawn(timing, "\(words.count) characters")
             // The words cleared end this window's search; another window's stays (#9213).
             await model.searchSessions(words, in: searcher, scope: scope)
         }
