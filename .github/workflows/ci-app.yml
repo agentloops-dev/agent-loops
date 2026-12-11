@@ -33,7 +33,7 @@ jobs:
       NX_LOAD_DOT_ENV_FILES: "false"
       NX_TUI: "false"
       # The experiment must run xcodebuild before archiving DerivedData.
-      NX_SKIP_NX_CACHE: ${{ github.head_ref == 'agents/ci-xcode-cache-9502' && 'true' || 'false' }}
+      NX_SKIP_NX_CACHE: ${{ (github.head_ref || github.ref_name) == 'agents/ci-xcode-cache-9502' && 'true' || 'false' }}
       MAIN_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.sha }}
       PROJECT: ${{ inputs.project }}
       APPS: ${{ inputs.tasks }}
@@ -138,14 +138,25 @@ jobs:
             macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-
             macos-xcode-27-dd-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-
             macos-xcode-27-dd-${{ steps.toolchain.outputs.fingerprint }}-
+      - name: Find the completed PR run at this commit
+        if: env.APPS != 'skip' && github.ref_name == 'agents/ci-xcode-cache-9502' && github.event_name == 'workflow_dispatch'
+        id: graph-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source_run=$(gh run list --workflow ci.yml --event pull_request --commit "$GITHUB_SHA" --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$source_run"
+          echo "id=$source_run" >> "$GITHUB_OUTPUT"
       - name: Fetch the measured build graph from the first attempt
-        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt != '1'
+        if: env.APPS != 'skip' && (github.head_ref || github.ref_name) == 'agents/ci-xcode-cache-9502' && github.event_name == 'workflow_dispatch'
         uses: actions/download-artifact@v5
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.graph-run.outputs.id }}
           name: xcode-graph-${{ inputs.project }}
           path: ${{ runner.temp }}
       - name: Restore the measured build graph
-        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt != '1'
+        if: env.APPS != 'skip' && (github.head_ref || github.ref_name) == 'agents/ci-xcode-cache-9502' && github.event_name == 'workflow_dispatch'
         run: |
           rm -rf build/DerivedData
           tar -xf "$RUNNER_TEMP/xcode-graph.tar"
@@ -280,10 +291,10 @@ jobs:
           clean_retry "$RESTORED" build/DerivedData -- nx_apps
       # Temporary cross-run proof for #9502. Leave the shared caches alone.
       - name: Archive the measured Xcode build graph
-        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt == '1'
+        if: env.APPS != 'skip' && (github.head_ref || github.ref_name) == 'agents/ci-xcode-cache-9502' && github.event_name == 'pull_request'
         run: tar --format pax --exclude build/DerivedData/Logs -cf "$RUNNER_TEMP/xcode-graph.tar" build/DerivedData
       - name: Save the measured Xcode graph for the warm attempt
-        if: env.APPS != 'skip' && github.head_ref == 'agents/ci-xcode-cache-9502' && github.run_attempt == '1'
+        if: env.APPS != 'skip' && (github.head_ref || github.ref_name) == 'agents/ci-xcode-cache-9502' && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v5
         with:
           name: xcode-graph-${{ inputs.project }}
