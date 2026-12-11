@@ -30,7 +30,7 @@ func publicCard(t *testing.T, c *conn, id int, answer string) wire.ElicitationRe
 func TestMakePublicRepositoryWaitsForThePersonsYes(t *testing.T) {
 	d, c, gh, _ := forgeDaemon(t)
 	bare := filepath.Join(t.TempDir(), "starter.git")
-	if out, err := exec.Command("git", "init", "-q", "--bare", "--initial-branch=trunk", bare).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", "init", "-q", "--bare", "--initial-branch=trunk", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	gh.bare = "file://" + bare
@@ -85,11 +85,11 @@ func TestMakePublicRepositoryWaitsForThePersonsYes(t *testing.T) {
 		!strings.Contains(text, "https://github.com/alexec/app-starter") || len(gh.public) != 1 || gh.public[0] != "alexec/app-starter template=true" {
 		t.Fatalf("yes: %q, %v", text, gh.public)
 	}
-	files, _ := exec.Command("git", "-C", bare, "ls-tree", "-r", "--format=%(objectmode) %(path)", "main").Output()
+	files, _ := exec.CommandContext(t.Context(), "git", "-C", bare, "ls-tree", "-r", "--format=%(objectmode) %(path)", "main").Output()
 	if got := strings.TrimSpace(string(files)); got != "100644 .github/workflows/ci.yml\n100644 README.md\n100755 setup.sh" {
 		t.Fatalf("pushed:\n%s", got)
 	}
-	if log, _ := exec.Command("git", "-C", bare, "log", "--format=%an <%ae> %s", "main").Output(); strings.TrimSpace(string(log)) !=
+	if log, _ := exec.CommandContext(t.Context(), "git", "-C", bare, "log", "--format=%an <%ae> %s", "main").Output(); strings.TrimSpace(string(log)) !=
 		"alexec <1142830+alexec@users.noreply.github.com> The first commit" {
 		t.Fatalf("commit: %s", log)
 	}

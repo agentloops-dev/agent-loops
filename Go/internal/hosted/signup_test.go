@@ -210,7 +210,7 @@ func TestTheMostCopies(t *testing.T) {
 	// Both in use: no room.
 	a, _ := s.copyFor(context.Background(), ids[1])
 	b, _ := s.copyFor(context.Background(), acc.ID)
-	req := httptest.NewRequest(http.MethodGet, "https://"+ids[0]+"."+domain+"/readyz", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+ids[0]+"."+domain+"/readyz", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "full") {
@@ -226,12 +226,12 @@ func TestTheCertificateCaps(t *testing.T) {
 	s, _, now, ids := idleService(t, 0)
 	s.cfg.CertsPerHour, s.cfg.CertsPerWeek = 2, 3
 	for i := range 4 {
-		acc, _, _ := s.accounts.make(context.Background(), gitHubSignIn(int64(4000 + i), "c"))
+		acc, _, _ := s.accounts.make(context.Background(), gitHubSignIn(int64(4000+i), "c"))
 		ids = append(ids, acc.ID)
 	}
 	ask := func(id string) int {
 		w := httptest.NewRecorder()
-		s.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://"+domain+"/v1/tls-allowed?domain="+id+"."+domain, nil))
+		s.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+domain+"/v1/tls-allowed?domain="+id+"."+domain, nil))
 		return w.Code
 	}
 	for i, want := range []int{200, 200, 404} {
