@@ -1,11 +1,29 @@
-# scripts/lint.sh runs golangci-lint for bugs and security (#1224), and gocognit for
-# readability (#6182): a function too hard to read is too hard to review. A finding not in
-# Go/.golangci-baseline.txt fails the run (#5645).
+# scripts/lint.sh runs golangci-lint for bugs and security (#1224), gocognit for
+# readability (#6182), and the performance and correctness rules of #6321: a value copied
+# on each call or loop, a slice that grows in a loop, a slower fmt call, a switch that
+# misses a case. A finding not in Go/.golangci-baseline.txt fails the run (#5645).
 version: "2"
 linters:
   default: none
-  enable: [govet, staticcheck, errcheck, ineffassign, unused, gosec, forbidigo, gocognit]
+  enable:
+    [govet, staticcheck, errcheck, ineffassign, unused, gosec, forbidigo, gocognit,
+     gocritic, prealloc, perfsprint, exhaustive]
   settings:
+    # govet: all its analyzers (#6321). fieldalignment is off: it moves a struct's fields
+    # to save a few bytes of memory, which makes the code harder to read and review for a
+    # cost this program does not notice. shadow is off too: on main it found 715 findings,
+    # almost all an `err` declared inside an `if` or loop beside an outer one that is not
+    # used again, which is this code's usual shape; that is noise, not a bug.
+    govet:
+      enable-all: true
+      disable: [fieldalignment, shadow]
+    # gocritic: its diagnostic checks find likely bugs (badCond, dupSubExpr, sloppyLen,
+    # appendAssign), and its performance checks find values copied on each call or loop
+    # (hugeParam, rangeValCopy) and appends that can be one (appendCombine) (#6321). Its
+    # style and opinionated checks are off: they would report taste, not a bug or a cost.
+    gocritic:
+      disable-all: true
+      enabled-tags: [diagnostic, performance]
     # gocognit: a function's cognitive complexity (how hard it is to read, not its big-O)
     # is at most 30, gocognit's default (#6182). Split a function that is over it into
     # smaller ones whose names say what they do. The findings main had when it came are in

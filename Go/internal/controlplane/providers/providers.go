@@ -2392,13 +2392,11 @@ func (p *Providers) linkWhenJoined(name string) {
 		delete(p.joining, name)
 	}
 	providerName := ""
-	if last != nil {
-		if held, ok := p.providers[last.provider]; ok {
-			providerName = held.record.Name
-		}
+	if held, ok := p.providers[last.provider]; ok {
+		providerName = held.record.Name
 	}
 	p.mu.Unlock()
-	if still && last != nil {
+	if still {
 		p.log(fmt.Sprintf("workspace: %s was made but didn't join before its code expired", name))
 		// Said to every client (#4610): the row says so, with Delete, not only the log.
 		reason := fmt.Sprintf("Made at %s, but the join code expired before the machine joined.",

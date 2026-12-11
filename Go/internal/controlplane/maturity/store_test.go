@@ -137,8 +137,8 @@ func TestConcurrentUpdatesAndRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err != nil || r.Successes != workers || r.CompletionID == first.ID {
-		t.Fatalf("success count = %d, err = %v", r.Successes, err)
+	if r.Successes != workers || r.CompletionID == first.ID {
+		t.Fatalf("success count = %d", r.Successes)
 	}
 }
 

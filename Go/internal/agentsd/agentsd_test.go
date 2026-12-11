@@ -273,7 +273,7 @@ func TestAPanickingHandlerAnswersAnError(t *testing.T) {
 	d, c := start(t, t.TempDir())
 	d.handlers["boom"] = func(context.Context, *Client, json.RawMessage) (any, error) {
 		var m map[string]int
-		m["x"] = 1
+		m["x"] = 1 //nolint:govet // the nil map write is the panic this test recovers from
 		return nil, nil
 	}
 	if e := c.callError(t, 1, "boom", nil); e.Code != -32603 {
