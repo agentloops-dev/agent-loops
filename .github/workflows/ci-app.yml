@@ -32,6 +32,8 @@ jobs:
       NX_DAEMON: "false"
       NX_LOAD_DOT_ENV_FILES: "false"
       NX_TUI: "false"
+      # The experiment must run xcodebuild before archiving DerivedData.
+      NX_SKIP_NX_CACHE: ${{ github.head_ref == 'agents/ci-xcode-cache-9502' && 'true' || 'false' }}
       MAIN_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.sha }}
       PROJECT: ${{ inputs.project }}
       APPS: ${{ inputs.tasks }}
@@ -147,7 +149,6 @@ jobs:
         run: |
           rm -rf build/DerivedData
           tar -xf "$RUNNER_TEMP/xcode-graph.tar"
-          echo "NX_SKIP_NX_CACHE=true" >> "$GITHUB_ENV"
       # A mark of when the restore ended: a file in DerivedData newer than it was built in this
       # run (the cache's tar keeps the restored files' times). "Did a scheme build here" reads it.
       - name: Mark the restored Xcode build cache
