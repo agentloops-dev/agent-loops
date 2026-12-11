@@ -2483,6 +2483,10 @@ public final class AgentsModel {
         return cell(for: id).agent
     }
 
+    /// The agent held with this id, by its index (#9327): makes no cell and subscribes to
+    /// nothing, for a search or a page that asks about every id it looked at (#285).
+    public func held(_ id: UUID) -> Agent? { byID[id] }
+
     /// The cell a row is tied to. One that is not held, and has no act and no lease,
     /// is not stored: a lookup of an agent that has gone must not leave a cell (#285).
     /// It reads the mirrors, never the observed dictionaries, so a row asking is not

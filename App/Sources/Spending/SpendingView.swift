@@ -71,23 +71,7 @@ struct SpendingView: View {
 
     private func exportSpend() async {
         let reports = await model.usageSpend(range.reportRange, exportCSV: true)
-        let files = reports.compactMap(\.csv)
-        guard let first = files.first else {
-            exportProblem = "Couldn’t read the cost to export."
-            return
-        }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Cost.csv"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let rest = files.dropFirst().compactMap { file in
-            file.firstIndex(of: "\n").map { String(file[file.index(after: $0)...]) }
-        }
-        do {
-            // store-bounds: not a store: a CSV export goes to the file the person chose.
-            try (first + rest.joined()).write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            exportProblem = error.localizedDescription
-        }
+        exportProblem = CostExport.save(reports.compactMap(\.csv), name: "Cost.csv")
     }
 
     private func openReports() {
@@ -210,5 +194,27 @@ private struct ShareRow: View {
     private var accessibilityLabel: String {
         let amount = share.amount.money(in: currency)
         return share.isArchived ? "\(share.name), archived, \(amount)" : "\(share.name), \(amount)"
+    }
+}
+
+/// Export CSV on Cost (#6884, #8772): each machine's CSV under one head, in a file the person
+/// chooses. Says what went wrong, or nil.
+@MainActor
+enum CostExport {
+    static func save(_ files: [String], name: String) -> String? {
+        guard let first = files.first else { return "Couldn’t read the cost to export." }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let rest = files.dropFirst().compactMap { file in
+            file.firstIndex(of: "\n").map { String(file[file.index(after: $0)...]) }
+        }
+        do {
+            // store-bounds: not a store: a CSV export goes to the file the person chose.
+            try (first + rest.joined()).write(to: url, atomically: true, encoding: .utf8)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 }
