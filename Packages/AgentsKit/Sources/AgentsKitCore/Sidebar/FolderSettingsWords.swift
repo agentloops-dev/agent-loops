@@ -82,6 +82,11 @@ public enum FolderSettingsWords {
     public static let archiveMessage =
         "It goes to Archived in the sidebar with its sessions. Unarchive it there when the folder is back."
     public static let archiveButton = "Archive Folder"
+    /// General's Archive row (#9180): it asks first, as the banner's Archive… does, so it
+    /// ends in "…"; the question's own button is `archiveButton`.
+    public static let archiveRowButton = "Archive Folder…"
+    /// What the row's button says while the folder is archived.
+    public static let archiving = "Archiving…"
 
     // MARK: Move…
 

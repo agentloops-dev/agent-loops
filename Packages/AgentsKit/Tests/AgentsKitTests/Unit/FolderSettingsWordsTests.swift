@@ -50,6 +50,13 @@ struct FolderSettingsWordsTests {
         #expect(!FolderSettingsWords.archiveMessage.contains("Remove"))
     }
 
+    /// #9180: General's Archive row asks first, so it ends in "…", and says what it does
+    /// while it runs; the question's button has no "…".
+    @Test func theArchiveRowAsksFirst() {
+        #expect(FolderSettingsWords.archiveRowButton == FolderSettingsWords.archiveButton + "…")
+        #expect(FolderSettingsWords.archiving.hasSuffix("…"))
+    }
+
     /// #9177: a project the control plane does not name says why, not "None".
     @Test func aProjectWithNoNameSaysWhy() {
         let value = { (project: String?, name: String?, reachable: Bool, listed: Set<String>?) in

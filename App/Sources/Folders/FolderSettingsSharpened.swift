@@ -32,7 +32,10 @@ struct FolderSettingsSharpened: View {
     let summary: DaemonAPI.FolderSummary?
 
     @State private var moving = false
+    /// The Archive question is up (the missing banner's Archive…, General's Archive Folder…).
     @State private var archiving = false
+    /// The folder is being archived: the row's button says Archiving… (#9180).
+    @State private var archivingNow = false
     /// Why the last write in a pane failed (#9170), shown above the foot.
     @State private var writes = SettingsWriteNote()
     /// Not Committed's reading, kept while the sheet is open (finding 22 of #8750).
@@ -51,7 +54,8 @@ struct FolderSettingsSharpened: View {
                         if let summary {
                             banners(summary)
                             switch chosen {
-                            case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving)
+                            case .general: FolderGeneralSharpenedPane(summary: summary, moving: $moving,
+                                                                        archiving: $archiving, archivingNow: archivingNow)
                             case .diskSpace: FolderDiskSpacePane(summary: summary)
                             case .notCommitted: FolderNotCommittedPane(summary: summary, kept: $notCommitted)
                             }
@@ -90,7 +94,9 @@ struct FolderSettingsSharpened: View {
                    isPresented: $archiving, presenting: summary) { folder in
             Button(FolderSettingsWords.archiveButton, role: .destructive) {
                 Task {
+                    archivingNow = true
                     await model.archiveFolder(folder.key)
+                    archivingNow = false
                     ask = nil
                 }
             }
@@ -203,6 +209,9 @@ private struct FolderGeneralSharpenedPane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
     @Binding var moving: Bool
+    /// Asks the Archive question; the sheet archives on its answer.
+    @Binding var archiving: Bool
+    let archivingNow: Bool
 
     private var offline: Bool { model.hosts.isOffline(summary.host) }
 
@@ -246,9 +255,11 @@ private struct FolderGeneralSharpenedPane: View {
             }
             PaperSettingsSection(FolderSettingsWords.archiveSection) {
                 PaperSettingsRow(FolderSettingsWords.archiveRow, help: FolderSettingsWords.archiveHelp) {
-                    Button(FolderSettingsWords.archiveButton) { Task { await model.archiveFolder(summary.key) } }
+                    // It asks first (#9180), as the missing banner's Archive… does.
+                    Button(FolderSettingsWords.archiveRowButton) { archiving = true }
                         .buttonStyle(.paper)
-                        .disabled(offline)
+                        .disabled(offline || archivingNow)
+                        .paperBusy(archivingNow, verb: FolderSettingsWords.archiving)
                 }
                 // Its sessions as a .tar.gz, and an export brought back (#1001); off while one
                 // is on its way (#2437). Here since the rail's list has no folder menu (#9131).
@@ -289,16 +300,18 @@ struct FolderMoveSheet: View {
     let close: (Bool) -> Void
 
     @State private var moving = false
+    /// Why the last pick was refused: the sheet's note (#9180), not words of the picker's own.
+    @State private var failure: String?
 
     var body: some View {
-        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name), busy: moving) {
+        PaperSheet(title: FolderSettingsWords.moveTitle(summary.name), note: .failure(ifAny: failure), busy: moving) {
             VStack(alignment: .leading, spacing: Paper.Space.s) {
                 Text(FolderSettingsWords.moveNote)
                     .appText(.supporting)
                     .foregroundStyle(Paper.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ProjectPicker(control: model.controlRequests, summary: summary, busy: $moving,
-                              names: model.projectNames) { id in
+                              failure: $failure, names: model.projectNames) { id in
                     let why = await model.setProject(id, for: summary.key)
                     if why == nil { close(true) }
                     return why

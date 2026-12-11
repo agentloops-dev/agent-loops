@@ -41,7 +41,7 @@ test("a stuck step says so and since when", () => {
   assert.equal(w.setupChip(stuck), "Set-up stuck · step 5 of 8");
   assert.equal(w.setupSidebarLine(stuck), "Set-up stuck · Install runtimes");
   const clock = at(60).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  assert.equal(w.stepLine(stuck.steps[4], at(60)), `Stuck: no word from the machine since ${clock}. Retry runs it again.`);
+  assert.equal(w.stepLine(stuck.steps[4], at(60)), `Stuck: no word from the machine since ${clock}. Re-run runs it again.`);
 });
 
 test("a ready machine is not setting up, and the sidebar says a set-up first", () => {
@@ -59,8 +59,8 @@ test("a requested retry replaces the automatic countdown until the attempt start
   const waiting = { id: "projects", state: "waiting", detail: "Trying again in 30 s" };
   assert.equal(w.stepLine(waiting, at(0), false), "Trying again in 30 s");
   const queued = { ...waiting, retryQueued: true };
-  assert.equal(w.stepLine(queued, at(0), false), "Retry queued until the machine reconnects.");
-  assert.equal(w.stepLine(queued, at(0), true), "Retry queued.");
+  assert.equal(w.stepLine(queued, at(0), false), "Re-run queued until the machine reconnects.");
+  assert.equal(w.stepLine(queued, at(0), true), "Re-run queued.");
   assert.equal(w.stepLine({ id: "projects", state: "running" }, at(0), true), "Working…");
 });
 
@@ -145,7 +145,7 @@ test("a failed Your set-up on a ready machine says Set-up failed (#7155, #7161)"
 
 test("Root set-up's words are the Mac's (#7154, #7159, #7161)", () => {
   assert.equal(w.rootFailedAdvice("dev"), "Fix root.sh, then make a new machine: dev can’t run it again by itself. "
-    + "Or copy a command that you run as root there, then press Try Again. You can start sessions here.");
+    + "Or copy a command that you run as root there, then press Re-run. You can start sessions here.");
   assert.equal(w.rootCommandLead("dev", true), "Run this as root, or with sudo, on dev:");
   assert.equal(w.rootCommandLead("box", false),
     "No provider makes box, so Agent Loops can’t be root there. Run this as root, or with sudo, on box:");
