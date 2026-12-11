@@ -31,6 +31,14 @@ public struct ProjectCost: Sendable, Equatable {
         public let amount: Decimal
         /// Of the range's spend, 0 to 1.
         public let part: Double
+
+        /// The share of the range: "35%".
+        public var partWords: String { part.formatted(.percent.precision(.fractionLength(0))) }
+
+        /// What VoiceOver reads for the whole line, once (#9499): "shop12 · This Mac, $595, 35%".
+        public func accessibilityLabel(in currency: String) -> String {
+            "\(name), \(amount.money(in: currency)), \(partWords)"
+        }
     }
 
     /// A folder the Folder filter offers: its name as the machine keeps it, and its machine.
