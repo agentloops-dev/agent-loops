@@ -52,7 +52,7 @@ private struct ReportFilters: View {
 }
 
 /// The page's frame: the head, the filters, then the figures, or the progress wheel, or the
-/// failure with Try Again; Last update at the foot.
+/// failure with Try Again; Last update at the head's trailing end (#9500).
 private struct ReportPage<Content: View>: View {
     let title: String
     let scope: String
@@ -80,16 +80,13 @@ private struct ReportPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Paper.Space.l) {
-                ReportHead(title: title, scope: scope)
+                ReportHead(title: title, scope: scope, read: failed ? nil : read)
                 if let filters { filters }
                 if failed, hasHistory, let read {
                     ChartReadFailureBanner(read: read, message: couldNotRead, retry: retry)
                 }
                 ChartLoadingOrFailure(failed: failed, hasHistory: hasHistory, message: couldNotRead, retry: retry) {
                     content
-                }
-                if let read, !failed {
-                    LastUpdateText(read: read)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

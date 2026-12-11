@@ -102,7 +102,8 @@ struct SecretsPageView<Source: LocalSecretsSource>: View {
                 addMenu
                 // A narrow page gives the search the room: the line goes under it, after the chips.
                 if wide, let read = state.readAt {
-                    LastUpdateText(read: read)
+                    // Never cut ("Last update jus", #9500): the search field gives way.
+                    LastUpdateText(read: read).fixedSize()
                 }
             }
             .frame(minHeight: 28)

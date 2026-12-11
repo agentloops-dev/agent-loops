@@ -90,6 +90,9 @@ final class FolderWindowState {
     var lastFolder: FolderKey?
     /// The rail's section on show (#8564): kept with the window.
     var section: SectionRail.Section = SectionRail.first
+    /// The last page picked in each section (#9500): a section change shows that section's own
+    /// page, or none, never the page of the section left (Achievements under Machines).
+    var sectionPicks: [SectionRail.Section: SidebarItem] = [:]
     /// In a narrow window, the list shown over the page from the rail (#8564).
     var listOverPage = false
     /// A section asked for by its key (#8740): ⌘1–⌘8, Find Session or ⌃Tab. Taken (and
@@ -565,10 +568,18 @@ struct FolderWindowColumns: View {
             // A pick from outside the list (a notification, a menu, a link) shows its section;
             // any pick puts the list over the page away.
             .onChange(of: window.pick) { _, pick in
-                if let home = SectionRail.home(of: pick), home != window.section {
-                    withAnimation(Paper.Motion.standard) { window.section = home }
+                if let pick, let home = SectionRail.home(of: pick) {
+                    window.sectionPicks[home] = pick
+                    if home != window.section {
+                        withAnimation(Paper.Motion.standard) { window.section = home }
+                    }
                 }
                 window.listOverPage = false
+            }
+            // A section change clears the detail (#9500): the new section's last page, else none.
+            .onChange(of: window.section) { _, section in
+                guard SectionRail.home(of: window.pick) != section else { return }
+                window.pick = window.sectionPicks[section]
             }
             // A section's key (#8740): its section, with the list.
             .onChange(of: window.sectionAsked, initial: true) { _, asked in
@@ -805,6 +816,11 @@ struct FolderWindowColumns: View {
             } else {
                 PinnedPage(folder: key, path: path).paperGround()
             }
+        case nil where hasRail && window.section != .sessions:
+            // A section with no page picked yet (#9500): nothing of the section left.
+            ContentUnavailableView("Pick a page in \(window.section.rawValue)", icon: window.section.railIcon)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .paperGround()
         default:
             // The folder itself, or nothing picked yet: a new session in it, the empty chat
             // with its prompt (066).

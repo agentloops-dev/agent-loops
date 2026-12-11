@@ -71,6 +71,19 @@ struct ProjectCostTests {
         #expect(cost.unpricedWords == "At least this much: 1 turn ran on a runtime that reported no price.")
     }
 
+    @Test func theChartsRuleIsTheTilesAverage() throws {
+        // The tile and the rule say one figure (#9500), with all bars or the last 14.
+        let spend = cost.spendTiles(project: "shop", allProjects: nil)
+        try #require(spend.count > 1)
+        let tile = spend[1].value
+        #expect(cost.spendSeries(narrow: false).ruleWords(cost.moneyWords) == "Average \(tile)")
+        #expect(cost.spendSeries(narrow: true).ruleWords(cost.moneyWords) == "Average \(tile)")
+        let time = cost.timeTiles(project: "shop")
+        try #require(time.count > 1)
+        let hours = time[1].value
+        #expect(cost.timeSeries(narrow: false).ruleWords { ProjectCost.hoursWords($0 * 3600) } == "Average \(hours)")
+    }
+
     @Test func aNarrowWindowShowsTheLast14Days() {
         let month = ProjectCost(range: .month, machines: [], now: now)
         #expect(month.periods.count == 30)

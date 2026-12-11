@@ -36,6 +36,32 @@ struct PageFiguresTests {
         #expect(series([2, 4, 6], rule: .p85).ruleWords(dollars) == "P85 $6")
     }
 
+    @Test func theRuleSaysTheTilesAverageWhenGiven() {
+        // A tile over 30 days and 14 bars on show (#9500): the rule says the tile's figure.
+        let days = ["Mon", "Tue", "Wed"]
+        let given = BarSeries(title: "Spend by day", barName: "Day", valueName: "Spend",
+                              bars: zip(days, [10.0, 20, 30]).map { BarSeries.Bar($0, value: $1, valueText: dollars($1)) },
+                              average: 56)
+        #expect(given.ruleValue == 56)
+        #expect(given.ruleWords(dollars) == "Average $56")
+        #expect(series([10, 20, 30]).ruleValue == 20)
+    }
+
+    @Test func theAxisNamesOnlyTheBarsThatFit() {
+        let ids = (1...30).map { "Nov \($0)" }
+        // 30 labels need 1680 pt: all fit there.
+        #expect(BarSeries.axisLabels(ids, width: 1680) == ids)
+        // 900 pt: 16 fit, so every second, from the last.
+        let shown = BarSeries.axisLabels(ids, width: 900)
+        #expect(shown.count == 15)
+        #expect(shown.last == "Nov 30")
+        #expect(shown.first == "Nov 2")
+        // A very narrow plot still names the newest bar.
+        #expect(BarSeries.axisLabels(ids, width: 10) == ["Nov 30"])
+        #expect(BarSeries.axisLabels(ids, width: .infinity) == ids)
+        #expect(BarSeries.axisLabels([], width: 900).isEmpty)
+    }
+
     @Test func theSummarySaysTheRangeTheEndsAndTheRule() {
         let summary = series([3, 9, 14, 6, 5, 4, 1]).summary(dollars)
         #expect(summary == "Spend by day, 7 bars, Mon to Sun. Highest Wed, $14. Lowest Sun, $1. Average $6.")

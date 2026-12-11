@@ -267,14 +267,16 @@ public struct ProjectCost: Sendable, Equatable {
                   bars: shown(narrow: narrow).map { period in
                       let value = NSDecimalNumber(decimal: money(period)).doubleValue
                       return .init(Self.label(period.at), value: value, valueText: money(period).money(in: currency))
-                  })
+                  },
+                  average: NSDecimalNumber(decimal: spent).doubleValue / count)
     }
 
     public func timeSeries(narrow: Bool) -> BarSeries {
         BarSeries(title: "Agent hours a \(unit)", barName: range == .day ? "Hour" : "Day", valueName: "Agent hours",
                   bars: shown(narrow: narrow).map {
                       .init(Self.label($0.at), value: $0.workingSeconds / 3600, valueText: Self.hoursWords($0.workingSeconds))
-                  })
+                  },
+                  average: workingSeconds / 3600 / count)
     }
 
     /// Input, Output (with thinking) and Cache writes, stacked (#8588).

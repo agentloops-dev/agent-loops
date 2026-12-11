@@ -71,13 +71,19 @@ public struct BarSeries: Sendable, Equatable {
     public let barName: String
     public let bars: [Bar]
     public let rule: Rule?
+    /// The average the page's tile says, for the rule (#9500): a tile over the whole range and a
+    /// rule over the bars on show (14 of 30 in a narrow window, or days with no data) must not
+    /// disagree. Nil: the mean of the bars.
+    public let average: Double?
 
-    public init(title: String, barName: String, valueName: String, bars: [Bar], rule: Rule? = .average) {
+    public init(title: String, barName: String, valueName: String, bars: [Bar], rule: Rule? = .average,
+                average: Double? = nil) {
         self.title = title
         self.barName = barName
         self.valueName = valueName
         self.bars = bars
         self.rule = rule
+        self.average = average
     }
 
     /// The rule's value, or nil with no rule or no bars.
@@ -86,7 +92,7 @@ public struct BarSeries: Sendable, Equatable {
         let values = bars.map(\.value)
         switch rule {
         case .average:
-            return values.reduce(0, +) / Double(values.count)
+            return average ?? values.reduce(0, +) / Double(values.count)
         case .p85:
             return Self.percentile(85, of: values)
         }
@@ -119,6 +125,23 @@ public struct BarSeries: Sendable, Equatable {
             : "\(title), \(bars.count) bars, \(first.id) to \(last.id). Highest \(high.id), \(high.valueText). Lowest \(low.id), \(low.valueText)."
         if let rule = ruleWords(format) { words += " \(rule)." }
         return words
+    }
+
+    /// The room a bar's label takes on the x-axis, with its gap: "Nov 28" at the fine step.
+    public static let axisLabelWidth: Double = 56
+
+    /// The bars whose names the x-axis says in `width` points (#9500): every bar when they fit,
+    /// else every second, third…, from the last, so the newest is always named and no two run
+    /// into each other ("Nov 28Nov 29").
+    public func axisLabels(width: Double) -> [String] { Self.axisLabels(bars.map(\.id), width: width) }
+
+    /// `axisLabels(width:)` for any chart's bar names, the stacked one's too.
+    public static func axisLabels(_ ids: [String], width: Double) -> [String] {
+        guard width.isFinite else { return ids }
+        let fits = max(1, Int(width / axisLabelWidth))
+        guard ids.count > fits else { return ids }
+        let step = Int((Double(ids.count) / Double(fits)).rounded(.up))
+        return stride(from: ids.count - 1, through: 0, by: -step).reversed().map { ids[$0] }
     }
 
     /// The bar after (`by` 1) or before (`by` -1) the one with `id`, for ← and →; the first
