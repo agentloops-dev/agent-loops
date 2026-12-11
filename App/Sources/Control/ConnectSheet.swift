@@ -29,7 +29,7 @@ struct ConnectSheet: View {
     private var isHostCode: Bool { if case .host = parsed?.purpose { true } else { false } }
 
     private var hostCodeWords: String {
-        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a client…."
+        "This is a code for a machine. Give it to the Mac or Linux machine that should run the agents. To connect this window, use a Mac code from Pair a client… in Settings ▸ Clients."
     }
 
     var body: some View {

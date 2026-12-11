@@ -1344,6 +1344,13 @@
         "project": {
           "type": "string",
           "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "With no project, the folders (paths on the server) whose repos velocity/history and cycletime/history count (#9501): a window of folders in no project. Other methods ignore it; with neither, every repo counts."
         }
       },
       "additionalProperties": false

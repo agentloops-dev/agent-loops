@@ -10,6 +10,7 @@ import SwiftUI
 struct RemoteChatView: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.usesPadMenu) private var usesPadMenu
     /// How much of the foot of the screen the prompt area and any card above it cover.
     @State private var formHeight: CGFloat = 0
     /// The subagent whose steps are open, by its id (057).
@@ -41,6 +42,10 @@ struct RemoteChatView: View {
     private var agent: Agent? { popped.map { model.work.agent($0.id) } ?? model.selectedAgent }
     /// This chat's page of the transcript: its scene's own, or the main scene's.
     private var page: AgentsModel { model.page(popped) }
+
+    private var updateFailed: Bool {
+        page.transcriptEnd != nil && page.transcriptLoadFailure?.nothingLoaded == true
+    }
 
     /// Open on a live tile (#4141): a scene of its own on an iPad, a cover on an iPhone.
     private var openTakeOver: OpenTakeOver {
@@ -80,11 +85,13 @@ struct RemoteChatView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
             // ⌘F finds in the chat with a keyboard attached, as on the Mac (#1532).
-            Button("Find in Chat") { finding = true }
-                .keyboardShortcut("f")
-                .disabled(!findsInChat)
-                .opacity(0)
-                .accessibilityHidden(true)
+            if !usesPadMenu {
+                Button("Find in Chat") { finding = true }
+                    .keyboardShortcut(RemoteCommandMenu.Keys.findInChat)
+                    .disabled(!findsInChat)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
             // ⇧⌘P, the Mac's Prompts (#1658).
             Button("Prompts") { showingPrompts = true }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
@@ -92,6 +99,7 @@ struct RemoteChatView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
+        .focusedSceneValue(\.remotePadFind, usesPadMenu && findsInChat ? $finding : nil)
         .onChange(of: agent?.id) { searchingFiles = false }
         // What the ⌘K command menu asked of the open chat (#4792); not of a popped-out one.
         .onChange(of: model.chatAsk, initial: true) {
@@ -137,7 +145,9 @@ struct RemoteChatView: View {
                                promptsBefore: page.promptsBefore,
                                entryCount: page.entries.count + page.turns.count,
                                isComingBack: model.isComingBack(agent),
-                               loadFailure: page.transcriptLoadFailure,
+                               loadFailure: updateFailed ? nil : page.transcriptLoadFailure,
+                               showsInitialState: true,
+                               hasLoaded: page.transcriptEnd != nil,
                                removedStart: page.removedStartLine,
                                settleKey: model.chatID(popped),
                                loadEarlier: { [popped] in
@@ -145,6 +155,7 @@ struct RemoteChatView: View {
                                },
                                bottomInset: formHeight,
                                cards: cards,
+                               showsTaskCount: true,
                                scrollToEndToken: popped?.scrollToEndToken ?? model.scrollToEndToken,
                                focusedEntry: popped == nil ? model.focusedEntry : nil,
                                focusedIndex: popped == nil ? model.focusedIndex : nil,
@@ -224,7 +235,29 @@ struct RemoteChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                StaleBanner()
+                StaleBanner(chatHost: agent?.host, chatReadAt: page.transcriptReadAt)
+                if let agent, !model.needsPairing, !model.isStale(agent) {
+                    if updateFailed {
+                        let read = page.transcriptReadAt ?? model.lastReadAt
+                        LastUpdateTimeline(read: read ?? .distantPast) { now in
+                            PaneBanner(tone: .failure, symbol: "exclamationmark.triangle",
+                                       line: LastUpdate.banner("Could not update chat from \(model.recipient(on: agent.host)).",
+                                                               read: read, now: now),
+                                       primary: StripButton(title: "Try Again") {
+                                           Task { await actions.reloadTranscript() }
+                                       })
+                        }
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                    } else if page.transcriptFromCopy {
+                        let read = model.lastReadAt
+                        LastUpdateTimeline(read: read ?? .distantPast) { now in
+                            PaneBanner(tone: .neutral, line: LastUpdate.banner("Updating chat…", read: read, now: now))
+                        }
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                    }
+                }
                 // What is wrong with the session's place, one strip at a time (#5034).
                 if let agent { strips(for: agent) }
                 // An archived session, found by search (#9243, #9132): read-only, with Unarchive.
@@ -345,11 +378,15 @@ struct RemoteChatView: View {
     private var cards: [WaitingCard] {
         guard let agent else { return [] }
         var cards: [WaitingCard] = []
-        for request in model.work.permissions(for: agent.id) {
+        let permissions = model.work.permissions(for: agent.id)
+        let form = model.work.elicitation(for: agent.id)
+        // One question can hold the number keys at a time.
+        let permissionWithKeys = form == nil ? permissions.last?.id : nil
+        for request in permissions {
             cards.append(WaitingCard(id: request.id.uuidString) {
                 // A fresh sheet per question, so a tap in flight on the last one is not
                 // carried over to the next.
-                PermissionSheet(request: request)
+                PermissionSheet(request: request, optionKeys: request.id == permissionWithKeys)
                     .id(request.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -364,9 +401,9 @@ struct RemoteChatView: View {
         }
         // A form waits the same way a permission does, never hidden behind one (#243),
         // as on the Mac.
-        if let form = model.work.elicitation(for: agent.id) {
+        if let form {
             cards.append(WaitingCard(id: form.id.uuidString) {
-                ElicitationSheet(request: form)
+                ElicitationSheet(request: form, optionKeys: true)
                     .id(form.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -595,6 +632,8 @@ struct RemoteChatView: View {
             dropKept: { [model] in await model.dropKept($0) },
             retryKept: { [model] in await model.retryKept($0) },
             sending: { [model] agentID in model.work.sending(to: agentID) },
+            retrySending: { [model] prompt, agentID in await model.retrySending(prompt, to: agentID) },
+            editSending: { [model] prompt, agentID in model.editSending(prompt, to: agentID) },
             hostName: { [model] in model.hostName($0) },
             // A card in the chat opens its file in Files, as the agent's call did (#836).
             showFile: { [model] file in model.openShownFile(file) },
@@ -804,7 +843,7 @@ private struct ChatMenu: View, Equatable {
             }
             if !state.isArchived {
                 if let agent = model.work.agent(id), agent.canAssignCharge, model.agent(id, has: Capability.agentsCharge1) {
-                    Button("Charge to…") { charging = true }.disabled(state.isStale)
+                    Button("Charge to…", icon: "creditcard") { charging = true }.disabled(state.isStale)
                 }
                 // As the Mac's Session menu has them (#342, #751).
                 Button("Rename…", icon: "pencil") {
@@ -812,7 +851,7 @@ private struct ChatMenu: View, Equatable {
                 }
                 .disabled(state.isStale)
                 // High, Medium, Low or From issue (#5849), as the Mac's Session menu has it.
-                SessionPriorityMenu(checked: state.priorityChecked, followTitle: state.priorityFollow) { priority in
+                SessionPriorityMenu(checked: state.priorityChecked, followTitle: state.priorityFollow, icon: "flag") { priority in
                     Task { await model.setPriority(id, priority) }
                 }
                 .disabled(state.isStale)
@@ -944,7 +983,9 @@ extension RemoteChatView {
         let reason = RemoteMissingFolderStrip.isShown(agent, model: model) ? nil : model.accountMoveReason(agent)
         let kinds = SessionStripKind.allCases.filter { kind in
             switch kind {
-            case .host: HostOfflineStrip.isShown(agent.host, model: model)
+            case .host:
+                HostOfflineStrip.isShown(agent.host, model: model)
+                    && (!model.isStale || model.controlHost(agent.host)?.workspace != nil)
             case .folder: RemoteMissingFolderStrip.isShown(agent, model: model)
             case .account: reason != nil
             case .allowance: RemoteContinueWhenBackStrip.isShown(agent, model: model)
@@ -954,7 +995,7 @@ extension RemoteChatView {
         }
         StripStack(kinds: kinds) { kind in
             switch kind {
-            case .host: HostOfflineStrip(host: agent.host)
+            case .host: HostOfflineStrip(host: agent.host, showsChatReconnect: true)
             case .folder: RemoteMissingFolderStrip(agent: agent)
             case .account: RemoteAccountMoveStrip(agent: agent, reason: reason ?? "")
             case .allowance: RemoteContinueWhenBackStrip(agent: agent)

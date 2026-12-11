@@ -45,6 +45,11 @@ public struct Folder: Codable, Hashable, Sendable, Identifiable {
     public var isArchived: Bool { archivedAt != nil }
     /// Pinned to the top of the sidebar, as a summary says it.
     public var isPinned: Bool { pinned == true }
+    /// Autopilot's mode, as the record says it (#5898): absent is off. Each `folders/changed`
+    /// carries it, so a reader of the record never holds a stale mode (#9501).
+    public var autopilotMode: DaemonAPI.AutopilotMode {
+        unknownFields["autopilot"]?["mode"]?.stringValue.flatMap(DaemonAPI.AutopilotMode.init(rawValue:)) ?? .off
+    }
 
     /// The folder, in the one form everything compares against.
     ///
@@ -140,5 +145,13 @@ public struct Folder: Codable, Hashable, Sendable, Identifiable {
         var intValue: Int? { nil }
         init(stringValue: String) { self.stringValue = stringValue }
         init?(intValue: Int) { nil }
+    }
+}
+
+public extension DaemonAPI.AutopilotMode {
+    /// A project's Autopilot (#8774, #9501): the mode of its first folder that has it on (turning
+    /// it on in one folder turns it off in the project's others on that machine); off when none has.
+    static func of(_ folders: [Folder]) -> Self {
+        folders.lazy.map(\.autopilotMode).first { $0 != .off } ?? .off
     }
 }

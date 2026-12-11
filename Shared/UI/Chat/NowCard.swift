@@ -50,12 +50,14 @@ struct NowHead<Mark: View>: View {
     /// The meta as the time since this, "1:12", which the system keeps up to date without
     /// drawing the card again (#8742).
     var since: Date?
+    var stacksAtAccessibilitySizes = false
     @ViewBuilder let mark: () -> Mark
 
     @Environment(\.nowOpen) private var open
     @Environment(\.nowHasMore) private var hasMore
     @Environment(\.chatSharpened) private var sharpened
     @Environment(\.nowWaits) private var waits
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if let open, hasMore {
@@ -78,24 +80,33 @@ struct NowHead<Mark: View>: View {
     }
 
     private func row(chevron isOpen: Bool?) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            mark()
-                .frame(width: 18)
-                .accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(title)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink))
-                    .layoutPriority(1)
-                if let detail {
-                    Text(" · " + detail)
-                        .foregroundStyle(.secondary)
+        let stacked = stacksAtAccessibilitySizes && dynamicTypeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return layout {
+            HStack(alignment: .center, spacing: 8) {
+                mark()
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(title)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(waits ? StateTint.attention.style(or: Paper.ink) : AnyShapeStyle(Paper.ink))
+                        .layoutPriority(1)
+                    if let detail {
+                        Text(" · " + detail)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .appText(.supporting)
+                .lineLimit(stacked ? nil : 1)
+                .truncationMode(.tail)
+                if stacked, let isOpen {
+                    Spacer(minLength: 8)
+                    disclosure(isOpen)
                 }
             }
-            .appText(.supporting)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            Spacer(minLength: 8)
+            if !stacked { Spacer(minLength: 8) }
             if let since {
                 Text(timerInterval: since...Date.distantFuture, countsDown: false)
                     .appText(.fine)
@@ -108,17 +119,20 @@ struct NowHead<Mark: View>: View {
                     .appText(.fine)
                     .foregroundStyle(sharpened ? AnyShapeStyle(Paper.tertiary) : AnyShapeStyle(.secondary))
                     .monospacedDigit()
-                    .lineLimit(1)
+                    .lineLimit(stacked ? nil : 1)
+                    .layoutPriority(stacksAtAccessibilitySizes ? 1 : 0)
             }
-            if let isOpen {
-                Image(icon: "chevron.right")
-                    .appText(.fine)
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .accessibilityHidden(true)
-            }
+            if !stacked, let isOpen { disclosure(isOpen) }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func disclosure(_ isOpen: Bool) -> some View {
+        Image(icon: "chevron.right")
+            .appText(.fine)
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(isOpen ? 90 : 0))
+            .accessibilityHidden(true)
     }
 }
 
@@ -220,6 +234,7 @@ struct NowCard: View {
     var since: Date?
     /// An Ask is drawn over the card, under its own "Waiting for you".
     var hasAsks = false
+    var showsTaskCount = false
 
     /// The person's choice; nil follows the card: open while it shows a live picture.
     @State private var chosen: Bool?
@@ -281,10 +296,12 @@ struct NowCard: View {
             let tool = writesReply ? nil : RunningToolWords.tool(agent)
             let title = agent.state == .starting ? AgentState.startingLabel
                 : writesReply ? NowWords.writing : NowWords.working
-            NowHead(title: title, detail: tool, since: since) {
+            let count = showsTaskCount ? agent.planInForce?.taskCount : nil
+            NowHead(title: title, detail: tool, meta: count, since: count == nil ? since : nil,
+                    stacksAtAccessibilitySizes: showsTaskCount) {
                 WorkingRing(size: 16, doing: tool != nil)
             }
-            .accessibilityLabel(tool.map(RunningToolWords.label) ?? title)
+            .accessibilityLabel([tool.map(RunningToolWords.label) ?? title, count].compactMap { $0 }.joined(separator: ". "))
         } else if isQueued, capacityStart == nil {
             NowHead(title: HelperLimit.queuedLabel(position: nil), closedMeta: summary) {
                 Image(icon: "clock").foregroundStyle(.secondary)
@@ -330,7 +347,7 @@ extension NowCard {
     /// The foot card as a chat draws it (#5033), and the summary under its Asks (#7322):
     /// the cards that are not Asks are its parts, and the rest comes from the chat's actions.
     init(agent: Agent, isComingBack: Bool, cards: [WaitingCard], actions: ChatActions,
-         writesReply: Bool = false, since: Date? = nil) {
+         writesReply: Bool = false, since: Date? = nil, showsTaskCount: Bool = false) {
         let agentID = agent.id
         var background = BackgroundActions(output: actions.backgroundOutput)
         if let stop = actions.stopBackground {
@@ -347,7 +364,8 @@ extension NowCard {
                   openLease: actions.openLease,
                   writesReply: writesReply,
                   since: since,
-                  hasAsks: cards.contains(where: \.asks))
+                  hasAsks: cards.contains(where: \.asks),
+                  showsTaskCount: showsTaskCount)
     }
 }
 

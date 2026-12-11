@@ -108,6 +108,22 @@ public enum SectionRail {
         }
     }
 
+    /// Counts from the folders and machines of the project in view. Terminal requests and
+    /// runtime status belong to Welcome. A machine counts once, even if it has several folders.
+    @MainActor
+    public static func projectBadges(work: AgentsModel, folders: [FolderKey], machines: [MachineRef],
+                                     smartRows: Set<SidebarSmartRow>,
+                                     machineNeedsYou: (MachineRef) -> Bool) -> [Section: Badge] {
+        guard !folders.isEmpty else { return [:] }
+        let sessions = SidebarSmartRow.needsYou.count(in: work, folders: folders, on: smartRows,
+                                                      includesTerminalRequests: false)
+        let projectMachines = MachinesSectionList.split(machines, projectHosts: Set(folders.map(\.host))).project
+        let needs = projectMachines.count(where: machineNeedsYou)
+        return [.sessions, .machines].reduce(into: [:]) { badges, section in
+            badges[section] = badge(of: section, sessions: sessions, machines: needs, status: nil)
+        }
+    }
+
     /// The + of `section`, or nil where there is nothing to add: Work, Artifacts, Reports and
     /// Status (#9329). `canAddConnector` is false when the project's connectors are read on
     /// another machine: the catalogue writes this Mac's files only (#1336).
@@ -130,7 +146,9 @@ public enum SectionRail {
     /// orange when an allowance is low or the daily limit is nearly used, as Status ▸ Runtimes and
     /// allowances' row says. Each reason is in the words, the most severe first. Nil when nothing
     /// is wrong, or nothing was read yet: not known is not a warning.
-    public static func statusDot(_ tally: RuntimeTally?, daily: DailyLimitWords? = nil) -> Badge.Dot? {
+    public static func statusDot(_ tally: RuntimeTally?, daily: DailyLimitWords? = nil,
+                                 updateFailed: Bool = false) -> Badge.Dot? {
+        guard !updateFailed else { return nil }
         var failures: [String] = []
         var warnings: [String] = []
         if let tally {

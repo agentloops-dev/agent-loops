@@ -142,18 +142,24 @@ func (t *projectTally) kept(days map[string]map[string]wire.UsageRollupRow) {
 	}
 }
 
-// today adds the UTC hours from since: today since local midnight.
+// today adds the UTC hours from since: today since local midnight, by the Folder and Runtime
+// filters, as the bars are (#9501).
 func (t *projectTally) today(hours map[string]map[string]wire.UsageRollupRow, since string) {
 	for hour, rows := range hours {
 		if hour < since {
 			continue
 		}
 		for _, row := range rows {
-			if t.matches(row) {
+			if t.matches(row) && t.filtered(&row) {
 				addProjectPeriod(&t.out.Today, row)
 			}
 		}
 	}
+}
+
+// filtered is whether the row passes the Folder and Runtime filters.
+func (t *projectTally) filtered(row *wire.UsageRollupRow) bool {
+	return (t.folder == "" || row.Folder == t.folder) && (t.runtime == "" || row.Runtime == t.runtime)
 }
 
 // period adds one hour or day of the range, by the filters.
@@ -165,7 +171,7 @@ func (t *projectTally) period(at string, ledger map[string]wire.UsageRollupRow) 
 			continue
 		}
 		t.runtimes[row.Runtime] = true
-		if (t.folder != "" && row.Folder != t.folder) || (t.runtime != "" && row.Runtime != t.runtime) {
+		if !t.filtered(&row) {
 			continue
 		}
 		used = true

@@ -11,6 +11,7 @@ struct RemoteNoProjectView: View {
     @SceneStorage("remote.noProjectTab") private var tab = ProjectTitleMenu.Section.projects.rawValue
 
     var body: some View {
+        let badge = statusBadge
         TabView(selection: $tab) {
             ForEach(ProjectTitleMenu.Section.allCases, id: \.self) { section in
                 Tab(value: section.rawValue) {
@@ -18,11 +19,19 @@ struct RemoteNoProjectView: View {
                         root(section).phonePages()
                     }
                 } label: {
-                    Label(section.rawValue, icon: section.icon)
+                    RemoteTabLabel(title: section.rawValue, iconName: section.icon, isSelected: tab == section.rawValue,
+                                   badge: section == .status ? badge : nil)
                 }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .shows([.runtimes, .allowances])
+    }
+
+    private var statusBadge: SectionRail.Badge? {
+        let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
+        let updateFailed = !model.isConnected || model.runtimesFailure[.mac] != nil
+        return SectionRail.statusDot(tally, updateFailed: updateFailed).map(SectionRail.Badge.dot)
     }
 
     @ViewBuilder

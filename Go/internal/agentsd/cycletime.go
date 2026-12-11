@@ -19,10 +19,9 @@ type cycleFixerIndex struct {
 	mergedFixers map[string][]wire.LineageCostNode
 }
 
-// cycletimeHistory is cycletime/history at now. A project (#8773) keeps only the PRs in its
-// folders' repos; "" keeps every repo.
-func (d *Daemon) cycletimeHistory(now time.Time, project string) wire.CycleTimeHistory {
-	repos := d.projectRepos(project)
+// cycletimeHistory is cycletime/history at now, of the PRs in repos (nil: every repo; #8773,
+// #9501).
+func (d *Daemon) cycletimeHistory(now time.Time, repos repoSet) wire.CycleTimeHistory {
 	h := wire.CycleTimeHistory{Hours: map[string]wire.CycleTimeBucket{},
 		Days: map[string]wire.CycleTimeBucket{}, Now: hourStamp(now), TimeZone: zoneName()}
 	bounds := cycleTimeBounds{
@@ -77,7 +76,15 @@ func cycleNodes(ledger map[string]wire.LineageCostNode, repos repoSet, since wir
 	}
 	kept := map[string]bool{}
 	for _, n := range ledger {
-		if n.Node.Kind == lineage.KindIssue && issues[n.Node.Ref] && !parents[n.Node.Ref] && repos.has(deref(n.Repo)) {
+		if n.Node.Kind != lineage.KindIssue || !issues[n.Node.Ref] || parents[n.Node.Ref] {
+			continue
+		}
+		// The repo field may be missing. Use the issue ref before applying the scope (#9501).
+		repo := deref(n.Repo)
+		if repo == "" {
+			repo = lineage.RepoOf(n.Node)
+		}
+		if repos.has(repo) {
 			kept[n.Node.Ref] = true
 			nodes = append(nodes, n)
 		}

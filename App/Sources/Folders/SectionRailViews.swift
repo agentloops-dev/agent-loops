@@ -153,33 +153,6 @@ struct SectionRailItem: View {
     }
 }
 
-/// A rail item's badge (#8565): a number in a ring of `tint.attention`, "99+" over 99, or a
-/// dot in the failure or warning tint. Both sit on the rail's colour, cut out of the icon.
-private struct SectionRailBadge: View {
-    let badge: SectionRail.Badge
-
-    var body: some View {
-        switch badge {
-        case .count(let count):
-            Text(SectionRail.Badge.ring(count))
-                .appText(.fine)
-                .monospacedDigit()
-                .foregroundStyle(StateTint.attention.style(or: Paper.ink))
-                .padding(.horizontal, 3)
-                .frame(minWidth: 16, minHeight: 16)
-                .background(Capsule().fill(Paper.rail))
-                .overlay(Capsule().strokeBorder(StateTint.attention.style(or: Paper.ink), lineWidth: 1.5))
-                .fixedSize()
-        case .dot(let dot):
-            Circle()
-                .fill((dot.tone == .failure ? StateTint.failure : StateTint.warning).style(or: Paper.ink))
-                .frame(width: 8, height: 8)
-                .padding(2)
-                .background(Circle().fill(Paper.rail))
-        }
-    }
-}
-
 extension SectionRail.Section {
     /// The rail's icon (#8558): Lucide, by meaning.
     var railIcon: String {
@@ -339,8 +312,6 @@ struct SectionPagesList: View {
     var words = ""
     @AppStorage("sectionRail.folded", store: WindowDefaults.store) private var foldedWords = ""
     @FocusState private var listFocused: Bool
-    /// The project's Autopilot, once Status has read it (#8774).
-    @State private var autopilot: DaemonAPI.AutopilotMode?
     /// The Reports rail's Cost and Velocity lines from the project's own answers (#9496).
     @State private var railCost: String?
     @State private var railVelocity: String?
@@ -642,7 +613,7 @@ struct SectionPagesList: View {
         Group {
             // A machine that runs only the control plane runs no host, so a machine row would
             // say offline: its row's dot is the window's connection to it (#6591, #9093).
-            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHosts?.first { $0.id == host }) {
+            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHost(host)) {
                 ControlPlaneRow(host: host) { window.pick = .machine(host) }
             } else {
                 MachineRow(host: host) { window.pick = .machine(host) }
@@ -714,7 +685,9 @@ struct SectionPagesList: View {
         if !pages.isEmpty {
             Section {
                 if pages.contains(StatusSection.autopilot) {
-                    statusRow(StatusSection.autopilot, detail: StatusSection.autopilotWords(autopilot) ?? "Not read yet",
+                    // As the folders' records say it: each folders/changed carries the mode (#9501).
+                    let autopilot = DaemonAPI.AutopilotMode.of(autopilotFolders.map(\.folder))
+                    statusRow(StatusSection.autopilot, detail: StatusSection.autopilotWords(autopilot) ?? "Off",
                               icon: "paperplane", item: .work(.next),
                               help: "Whether Autopilot starts this project’s ready work. Opens Next, with its card")
                 }
@@ -731,11 +704,6 @@ struct SectionPagesList: View {
             } header: {
                 Text(model.workProject(of: window).name).appText(.label).foregroundStyle(Paper.secondary)
             }
-            // The project's Autopilot, read once Status is on show and again when its main folder changes.
-            .task(id: autopilotPlace) {
-                guard let autopilotPlace else { return }
-                autopilot = try? await model.autopilotStatus(in: autopilotPlace).mode
-            }
         }
     }
 
@@ -749,9 +717,9 @@ struct SectionPagesList: View {
         (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
     }
 
-    /// Where the project's Autopilot is read: its first folder that answers.
-    private var autopilotPlace: FolderKey? {
-        (folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
+    /// The project's folders, those on a machine that answers first: where its Autopilot is read.
+    private var autopilotFolders: [DaemonAPI.FolderSummary] {
+        folders.filter { !model.hostUnreachable($0.host) } + folders.filter { model.hostUnreachable($0.host) }
     }
 
     /// A row of the project's Status group: its name, a grey line, and its icon (red when it warns).
@@ -806,7 +774,10 @@ struct SectionPageDetail: View {
         guard let window else { return nil }
         let project = model.workProject(of: window)
         if case .project(let id)? = window.project { return ReportProject(id: id, name: project.name) }
-        return ReportProject(id: nil, name: project.name)
+        // No project id: the window's own folders on this Mac, whose lineage the pages read (#9501).
+        let keys = window.project.map(model.folders(of:)) ?? [window.key]
+        let here = keys.filter { $0.host == .mac || model.isOnThisMac($0.host) }.map(\.folder.path)
+        return ReportProject(id: nil, name: project.name, folders: here)
     }
 
     /// Whether a pick is one of these pages.

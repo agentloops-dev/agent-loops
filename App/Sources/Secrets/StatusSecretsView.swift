@@ -25,7 +25,7 @@ struct StatusSecretsView: View {
                             machineNames: names, show: show, selection: $model.secretsSelection,
                             agentTitle: { id in model.work.agent(id)?.title },
                             openAccount: { model.showAccounts(item: $0.id) },
-                            projectName: { model.projectNames.name(of: $0) })
+                            projectName: { model.projectNames.name(of: $0) }, projectNames: model.projectNames.names)
                 .navigationTitle(SecretsPage.title)
         } else {
             AccountsPageView(control: model.controlRequests, state: model.userScope, machineNames: names,

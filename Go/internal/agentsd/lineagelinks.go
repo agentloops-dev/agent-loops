@@ -68,14 +68,14 @@ type lineageLinker struct {
 	configs map[string]gitConfigStamp
 }
 
-// gitConfigStamp is a folder's git config file and its modification time.
+// gitConfigStamp holds Git's common directory and its config file's modification time.
 type gitConfigStamp struct {
-	path string
-	mod  time.Time
+	dir string
+	mod time.Time
 }
 
 // forgetChangedRemote drops what repos, otherHost and topics keep for folder when its git
-// config changed since they were read. It costs one stat a call, and one git the first time.
+// config changed since they were read. It asks git for the common directory the first time.
 func (d *Daemon) forgetChangedRemote(folder string) {
 	d.repoMu.Lock()
 	c, ok := d.configs[folder]
@@ -89,18 +89,13 @@ func (d *Daemon) forgetChangedRemote(folder string) {
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(folder, dir)
 			}
-			c.path = filepath.Join(dir, "config")
+			c.dir = dir
 		}
 	}
-	var mod time.Time
-	if c.path != "" {
-		if fi, err := os.Stat(c.path); err == nil {
-			mod = fi.ModTime()
-		}
-	}
+	mod := gitConfigModTime(c.dir)
 	d.repoMu.Lock()
 	defer d.repoMu.Unlock()
-	if ok && mod.Equal(c.mod) {
+	if ok && mod.Equal(c.mod) && (c.dir == "" || !mod.IsZero()) {
 		return
 	}
 	if ok {
@@ -112,7 +107,25 @@ func (d *Daemon) forgetChangedRemote(folder string) {
 	if d.configs == nil {
 		d.configs = map[string]gitConfigStamp{}
 	}
-	d.configs[folder] = gitConfigStamp{path: c.path, mod: mod}
+	d.configs[folder] = gitConfigStamp{dir: c.dir, mod: mod}
+}
+
+// gitConfigModTime looks up config inside the common directory. A zero time for a known
+// directory makes the next lookup read the remote again when config cannot be checked.
+func gitConfigModTime(dir string) time.Time {
+	if dir == "" {
+		return time.Time{}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return time.Time{}
+	}
+	defer root.Close()
+	fi, err := root.Stat("config")
+	if err != nil {
+		return time.Time{}
+	}
+	return fi.ModTime()
 }
 
 // forgeRepo is a repository on a forge, as lineage refs name it: forge github, gitlab, forgejo,
@@ -386,7 +399,7 @@ func (d *Daemon) folderOrigin(folder string) (origin string, known bool) {
 		if !gitAnswered(err) || !gitSaidNoOrigin(err) {
 			// A read that failed (a slow or a killed git, a config git refuses) is not "no
 			// origin": it keeps nothing, so the next call reads again (#6261).
-			log.Printf("forge of %s: read the origin: %v", folder, err)
+			log.Printf("forge of %s: read the origin: %s", strconv.Quote(folder), strconv.Quote(err.Error()))
 			return "", false
 		}
 		out = ""

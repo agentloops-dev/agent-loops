@@ -57,8 +57,7 @@ struct WelcomeRailView: View {
     private var badges: [WelcomeRail.Section: SectionRail.Badge] {
         let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
         // The runtimes and the daily limit for all projects (#8774).
-        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances),
-                                           daily: DailyLimitWords(model.costState))
+        let status = model.statusDot
         var badges: [WelcomeRail.Section: SectionRail.Badge] = [:]
         for section in WelcomeRail.Section.allCases {
             badges[section] = WelcomeRail.badge(of: section, needs: needs, status: status)
@@ -67,7 +66,25 @@ struct WelcomeRailView: View {
     }
 }
 
+/// What the Status dot is worked out from (#8774): a change works it out again.
+struct StatusDotInputs: Equatable {
+    let runtimes: [RuntimeStatus]
+    let allowances: RuntimeAllowances?
+    let cost: DaemonAPI.CostState?
+}
+
 extension AppModel {
+    /// The Status dot (#8774): runtimes, allowances and the daily limit for all projects. Worked
+    /// out once per change of what it reads (#9501), not once for the rail and again for the list.
+    var statusDot: SectionRail.Badge.Dot? {
+        let inputs = StatusDotInputs(runtimes: runtimes, allowances: runtimeAllowances, cost: costState)
+        if let memo = statusDotMemo, memo.inputs == inputs { return memo.dot }
+        let dot = SectionRail.statusDot(RuntimeTally(inputs.runtimes, allowances: inputs.allowances),
+                                        daily: DailyLimitWords(inputs.cost))
+        statusDotMemo = (inputs, dot)
+        return dot
+    }
+
     /// What Welcome's Needs you lists and its rail's badges count (#9328): each project's
     /// Needs you, as its window counts it; each machine that needs something; the machine and
     /// account cards that ask. A terminal's request counts in its folder's project only.
@@ -140,12 +157,10 @@ struct WelcomeStatusList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @Binding var pick: SidebarItem?
-    /// Each project's Autopilot, as its main folder's machine says, once read.
-    @State private var autopilot: [ProjectWindowKey: DaemonAPI.AutopilotMode] = [:]
 
     var body: some View {
         let daily = DailyLimitWords(model.costState)
-        let dot = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances), daily: daily)
+        let dot = model.statusDot
         let groups = model.allProjectGroups
         let yours = WorkflowsSectionList.user(model.liveFolders.map(\.key)) { model.work.workflows(in: $0.folder) }
         List(selection: $pick) {
@@ -192,23 +207,15 @@ struct WelcomeStatusList: View {
             }
         }
         .welcomeRailList(pick: pick)
-        // Each project's Autopilot, read once Status is on show and again when the projects change.
-        .task(id: groups.map(\.main.key)) {
-            for group in groups {
-                guard let status = try? await model.autopilotStatus(in: group.main.key) else { continue }
-                autopilot[ProjectWindowKey(group.main)] = status.mode
-            }
-        }
     }
 
     private func projectRow(_ group: SidebarProjects.Group) -> some View {
-        let key = ProjectWindowKey(group.main)
         let name = SidebarProjects.label(group, projectName: model.projectNames.name(of: group.main.project),
                                          hostLabel: { model.hosts.label($0) })
         let place = connectorsPlace(group)
         let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
         let open = { _ = model.showInProjectWindow(folder: place, at: .folderMCPServers(place)) }
-        return PaperRow(name, detail: WelcomeRail.projectHealth(autopilot: autopilot[key], connectors: tally?.words),
+        return PaperRow(name, detail: WelcomeRail.projectHealth(autopilot: autopilot(group), connectors: tally?.words),
                         icon: "folder", tint: tally?.failing == true ? StateTint.failure.color : nil, time: nil)
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
@@ -216,6 +223,12 @@ struct WelcomeStatusList: View {
             .listRowInsets(EdgeInsets())
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { open() }
+    }
+
+    /// A project's Autopilot as its folders' records say it (#9501): each folders/changed carries
+    /// the mode, so no call per project and none goes stale.
+    private func autopilot(_ group: SidebarProjects.Group) -> DaemonAPI.AutopilotMode {
+        .of(group.folders.map(\.folder))
     }
 
     /// Where a project's connectors are read: as its window's Connectors section reads them,

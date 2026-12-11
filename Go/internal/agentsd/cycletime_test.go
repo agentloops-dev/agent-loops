@@ -37,8 +37,11 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 			Repo: str(repo), Banked: wire.LineageCost{Cost: map[string]float64{}},
 			Fixes: []string{ref(fixes)}, Outcome: merged, EndedAt: ended, OpenedAt: opened}
 	}
+	// #9501: issue 1 has no repo yet; its ref names it, and a repo filter keeps it.
+	noRepo := issue(1, date(now.Add(-10*time.Hour)))
+	noRepo.Repo = nil
 	nodes := []wire.LineageCostNode{
-		issue(1, date(now.Add(-10*time.Hour))),
+		noRepo,
 		pr(11, 1, date(now.Add(-8*time.Hour)), date(now.Add(-2*time.Hour))),
 		issue(2, date(now.Add(-26*time.Hour))),
 		pr(12, 2, nil, date(now.Add(-25*time.Hour))),
@@ -63,7 +66,7 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 		t.Fatalf("served: %+v", served)
 	}
 
-	h := d.cycletimeHistory(now, "")
+	h := d.cycletimeHistory(now, nil)
 	answer, err := json.Marshal(h)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +93,7 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 	if s.Cycle != 8*3600 || s.Coding == nil || *s.Coding != 2*3600 || s.Pr == nil || *s.Pr != 6*3600 {
 		t.Fatalf("sample: %+v", s)
 	}
-	if s.Level != "story" || s.Repo != repo {
+	if s.Level != "story" || lineage.FullRepoText(s.Repo) != lineage.FullRepoText(repo) {
 		t.Fatalf("sample level %q repo %q", s.Level, s.Repo)
 	}
 	yesterday := h.Days[dayStamp(now.Add(-26*time.Hour))]
@@ -110,6 +113,16 @@ func TestCycletimeHistorySplitsAndCountsMissingStarts(t *testing.T) {
 	}
 	if samples != 2 || noStart != 2 {
 		t.Fatalf("hours: %d samples, %d no start", samples, noStart)
+	}
+
+	// The repo is worked out before the filter (#9501): the project's repo keeps issue 1, as
+	// Velocity does; another repo keeps nothing.
+	kept := d.cycletimeHistory(now, repoSet{lineage.FullRepoText(repo): true}).Days[dayStamp(now)]
+	if len(kept.Samples) != 1 || kept.NoStart != 2 {
+		t.Fatalf("the project's repo: %+v", kept)
+	}
+	if other := d.cycletimeHistory(now, repoSet{lineage.FullRepoText("github:alexec/web"): true}); len(other.Days) != 0 {
+		t.Fatalf("another repo: %+v", other.Days)
 	}
 }
 

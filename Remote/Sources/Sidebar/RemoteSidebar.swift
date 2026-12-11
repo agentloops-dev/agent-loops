@@ -1267,10 +1267,14 @@ struct RuntimesRow: View {
 /// where the search tab does (#9239).
 private struct SidebarSearchField: ViewModifier {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.padSessionSearch) private var padSessionSearch
     let isOn: Bool
 
     func body(content: Content) -> some View {
-        if isOn {
+        if isOn, let padSessionSearch {
+            content.searchable(text: Bindable(model).sidebarSearch, isPresented: padSessionSearch,
+                               prompt: SessionSearchWords.prompt)
+        } else if isOn {
             content.searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
         } else {
             content

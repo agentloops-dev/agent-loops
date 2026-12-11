@@ -37,8 +37,11 @@ public struct PromptOffer: Equatable, Sendable {
     public var agentID: UUID?
     public var words: String
 
-    public init(agentID: UUID?, words: String) {
+    public let attachments: [Attachment]
+
+    public init(agentID: UUID?, words: String, attachments: [Attachment] = []) {
         self.agentID = agentID
         self.words = words
+        self.attachments = attachments
     }
 }

@@ -90,6 +90,8 @@ struct ChatMessage<Words: View>: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     @ViewBuilder private var metaLine: some View {
         switch state {
         case .sent:
@@ -108,7 +110,10 @@ struct ChatMessage<Words: View>: View {
                 Text("Sending…").appText(.fine).foregroundStyle(Paper.tertiary)
             }
         case .notSent(let why):
-            HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Paper.Space.s))
+            layout {
                 Label {
                     Text("Not sent: \(why)")
                 } icon: {
@@ -143,11 +148,14 @@ struct ChatMessageButton: View {
     }
 
     var body: some View {
-        Button(title, action: action)
-            .paperLink()
-            .appText(.fine)
-            .disabled(disabled)
-            .help(help ?? "")
-            .fixedSize()
+        Button(action: action) {
+            Text(title)
+                .appText(.fine)
+                .paperHitArea()
+        }
+        .paperLink()
+        .disabled(disabled)
+        .help(help ?? "")
+        .fixedSize()
     }
 }

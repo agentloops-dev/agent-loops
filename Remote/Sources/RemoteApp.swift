@@ -139,6 +139,7 @@ struct RemoteApp: App {
                     Task { await old.stop() }
                 }
         }
+        .commands { RemotePadCommands() }
         // The widget kept true with the app shut and no push coming (#1046).
         .backgroundTask(.appRefresh(RemoteModel.widgetRefreshTask)) { [model] in
             RemoteModel.scheduleWidgetRefresh()
@@ -254,6 +255,7 @@ struct RemoteView: View {
         .task(id: model.shownProject?.stored) { await model.projectChanged() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
+        .environment(\.usesPadMenu, sizeClass == .regular)
         // A label's chip, in a card or the chat, filters the sidebar by it (#3898). The
         // chat stays open; on a phone, Back shows the list it filtered.
         .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { model.sidebarSearch = $0 })
