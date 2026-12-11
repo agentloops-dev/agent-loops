@@ -24,6 +24,7 @@ type leadPlacementCase struct {
 	picks      []wire.AutoMachinePick
 	remote     wire.CapacityLevel
 	capped     bool
+	recover    bool
 	wantWait   string
 	wantStarts int
 	wantProbes int
@@ -34,6 +35,8 @@ func TestAutopilotLeadPlacement(t *testing.T) {
 		{name: "dispatch near", local: wire.CapacityLevelNear, picks: []wire.AutoMachinePick{leadMachinePick("remote", wire.CapacityLevelOk)}, wantStarts: 1, wantProbes: 1},
 		{name: "dispatch full", local: wire.CapacityLevelFull, picks: []wire.AutoMachinePick{leadMachinePick("remote", wire.CapacityLevelOk)}, wantStarts: 1, wantProbes: 1},
 		{name: "both busy", local: wire.CapacityLevelFull, picks: []wire.AutoMachinePick{leadMachinePick("remote", wire.CapacityLevelNear)}, wantWait: "capacity near", wantProbes: 1},
+		{name: "capacity clears on the destination", local: wire.CapacityLevelFull, remote: wire.CapacityLevelFull,
+			picks: []wire.AutoMachinePick{leadMachinePick("remote", wire.CapacityLevelFull)}, wantWait: "capacity full", wantProbes: 1, recover: true},
 		{name: "try again after capacity changes", local: wire.CapacityLevelFull, picks: []wire.AutoMachinePick{
 			leadMachinePick("dispatch", wire.CapacityLevelOk), leadMachinePick("remote", wire.CapacityLevelOk),
 		}, wantStarts: 1, wantProbes: 2},
@@ -53,7 +56,8 @@ const leadPlacementProject = "p-leads"
 func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
 	t.Helper()
 	fakeRuntimes(t)
-	dispatch, _, gh, _ := forgeDaemon(t)
+	dispatch, client, gh, _ := forgeDaemon(t)
+	dispatch.stopLoops()
 	here := agentsFolder(t, dispatch)
 	remote, conn := start(t, t.TempDir())
 	t.Cleanup(remote.Shutdown)
@@ -92,6 +96,15 @@ func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
 	remote.capLevel = tt.remote
 	remote.capMu.Unlock()
 
+	must(t, dispatch.editRecord(here, func(p *wire.Folder) {
+		p.Autopilot = &wire.FolderAutopilot{Mode: wire.AutopilotModeHigh, SetAt: now()}
+	}))
+	status := func() []wire.AutopilotRow {
+		t.Helper()
+		var st wire.AutopilotStatus
+		mustUnmarshal(t, client.call(t, 200, "autopilot/status", map[string]any{"folder": store.FolderURL(here)}), &st)
+		return st.Rows
+	}
 	dispatch.autopilotBegin(here)
 	dispatch.autopilotLeads(t.Context(), here, wire.AutopilotModeHigh)
 	row := autopilotRowOf(t, dispatch, here, "#800")
@@ -102,7 +115,19 @@ func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
 		if row.State != wire.AutopilotRowStateWaiting || !strings.HasPrefix(row.Reason, tt.wantWait) {
 			t.Fatalf("want wait %q, got %+v", tt.wantWait, row)
 		}
-		return
+		if rows := status(); len(rows) != 1 || rows[0].State != row.State || rows[0].Reason != row.Reason {
+			t.Fatalf("status should show the dispatch wait: %+v", rows)
+		}
+		if !tt.recover {
+			return
+		}
+		remote.capMu.Lock()
+		remote.capLevel = wire.CapacityLevelOk
+		remote.capMu.Unlock()
+		probes.picks = []wire.AutoMachinePick{leadMachinePick("remote", wire.CapacityLevelOk)}
+		probes.count = 0
+		dispatch.autopilotLeads(t.Context(), here, wire.AutopilotModeHigh)
+		row = autopilotRowOf(t, dispatch, here, "#800")
 	}
 	if row.State != wire.AutopilotRowStateStarted || row.Session == nil {
 		t.Fatalf("want a started lead, got %+v", row)
@@ -111,12 +136,23 @@ func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
 	if lead == nil || lead.LeadTarget == nil || store.FolderPath(lead.Cwd) != there {
 		t.Fatalf("lead missing its target or project folder: %+v", lead)
 	}
+	if rows := status(); len(rows) != 1 || rows[0].State != wire.AutopilotRowStateStarted ||
+		rows[0].Reason != "" || rows[0].Session == nil || *rows[0].Session != lead.ID {
+		t.Fatalf("status should show the remote start: %+v", rows)
+	}
 	// A second start uses the same reservation and returns the existing lead.
 	req := autopilotLeadRequest(here, forgeItemOf(epic, ""), "")
 	again, err := remote.receiveAutopilotLead(wire.MachineAutopilotLeadStart{Host: "remote", Project: leadPlacementProject, Start: req})
 	must(t, err)
 	if again.Lead == nil || again.Lead.Session != *row.Session || again.Started != nil {
 		t.Fatalf("second start: %+v", again)
+	}
+	if tt.recover {
+		must(t, remote.archiveBy(lead.ID, wire.AgentArchivedReasonByAgent))
+		dispatch.invalidateProjectCount(leadPlacementProject)
+		if rows := status(); len(rows) != 0 {
+			t.Fatalf("status retained the archived remote lead: %+v", rows)
+		}
 	}
 }
 
@@ -135,7 +171,14 @@ func leadPlacementControl(host string, ledger leadtargets.Ledger, remote *Daemon
 		}
 		switch call.Method {
 		case projectSessionsMethod:
-			return json.Marshal(wire.ProjectSessions{})
+			var sessions []wire.ProjectSession
+			agents := remote.Store.Agents()
+			for i := range agents {
+				if !sessionEnded(&agents[i]) {
+					sessions = append(sessions, wire.ProjectSession{Machine: "remote", MachineName: "remote", Session: agents[i]})
+				}
+			}
+			return json.Marshal(wire.ProjectSessions{Sessions: sessions})
 		case previewStartMethod:
 			return picker.preview(call.Params)
 		case wire.CallMachinesStartAutopilotLead.Name:
