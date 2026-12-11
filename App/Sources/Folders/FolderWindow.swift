@@ -188,7 +188,8 @@ extension AppModel {
         let window = projectWindows[project] ?? FolderWindowState(key: main, project: project)
         window.windows += 1
         if projectWindows[project] == nil {
-            window.section = section
+            // Welcome's Needs you link, while it was closed (#9328).
+            window.section = projectWindowSections.removeValue(forKey: project) ?? section
             projectWindows[project] = window
         }
         // A notification clicked while it was closed (#8735).
