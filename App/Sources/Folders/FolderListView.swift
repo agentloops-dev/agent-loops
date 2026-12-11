@@ -1383,6 +1383,8 @@ private struct RuntimeMissingLine: View {
 /// way in and it was never there.
 struct CostRow: View {
     @Environment(AppModel.self) private var model
+    /// In a project's window, the project's own line (#9496); `.app` reads the app's day.
+    var source: RailFigures = .app
 
     var body: some View {
         // The title alone (#587): the day's figure and what is left are the tooltip's,
@@ -1397,6 +1399,7 @@ struct CostRow: View {
 
     /// Today's cost and tokens, and what is left of each daily limit where there is one.
     private var figures: String? {
+        if case .project(let words) = source { return words }
         let parts = [spend, tokens].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: ". ")
     }
@@ -1427,6 +1430,13 @@ struct CostRow: View {
         guard let state = model.costState else { return nil }
         return Cost.total(of: state.today.merging(model.serversToday, uniquingKeysWith: +))
     }
+}
+
+/// Where a Reports rail row reads its figures (#9496): the app's, or, in a project's window, the
+/// words the project's own answers give (nil until they are read), the same answers its pages use.
+enum RailFigures: Equatable {
+    case app
+    case project(String?)
 }
 
 /// Why the Mac is not asleep, when it is not asleep because of us.

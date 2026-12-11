@@ -46,6 +46,11 @@ struct ProjectCostTests {
         #expect(!cost.isEmpty)
     }
 
+    @Test("The rail's Cost line says the project's today, as the Today tiles do (#9496)")
+    func railWordsSayTheProjectsToday() {
+        #expect(cost.railWords == "\(Decimal(20).money(in: "USD")) today. 20 tokens today")
+    }
+
     @Test func eachFolderNamesItsMachine() {
         let cost = cost
         #expect(cost.folders.map(\.title) == ["api · build-01", "web · This Mac"])
@@ -97,7 +102,10 @@ struct ProjectCostTests {
     }
 
     @Test func aStampReadsAsADayOrAnHour() {
-        #expect(ProjectCost.label("2026-12-05") == "Dec 5")
+        let december = Date(timeIntervalSince1970: 1_796_083_200) // 2026-12-01 UTC
+        #expect(ProjectCost.label("2026-12-05", now: december) == "Dec 5")
+        // A day in another year says its year, so All time's "since" does not read as this year's (#9497).
+        #expect(ProjectCost.label("2025-11-11", now: december) == "Nov 11, 2025")
         let utc = TimeZone(identifier: "UTC") ?? .gmt
         #expect(ProjectCost.label("2026-12-05T15", timeZone: utc).contains("3"))
         #expect(ProjectCost.hoursWords(0) == "0 h")

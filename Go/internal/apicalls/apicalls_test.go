@@ -102,7 +102,7 @@ func TestBudgetsAreWhatTheForgeSaid(t *testing.T) {
 		t.Fatalf("nil meter: %v", b)
 	}
 	m := New("github", nil)
-	req := httptest.NewRequest(http.MethodGet, "https://api.github.com/graphql", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://api.github.com/graphql", nil)
 	res := &http.Response{StatusCode: 200, Header: http.Header{}}
 	res.Header.Set("X-RateLimit-Limit", "5000")
 	res.Header.Set("X-RateLimit-Remaining", "900")
@@ -120,7 +120,7 @@ func TestProcessBudgetsAreItsMeters(t *testing.T) {
 	res := &http.Response{StatusCode: 200, Header: http.Header{}}
 	res.Header.Set("RateLimit-Limit", "2000")
 	res.Header.Set("RateLimit-Remaining", "1999")
-	m.record(httptest.NewRequest(http.MethodGet, "https://gitlab.com/api/v4/x", nil), res, time.Now())
+	m.record(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://gitlab.com/api/v4/x", nil), res, time.Now())
 	found := false
 	for _, b := range Budgets() {
 		found = found || (b.Limit == 2000 && b.Remaining == 1999)

@@ -9,7 +9,7 @@ import type { ControlMachine, MachineCounts, MachineList } from "../protocol/gen
 import { stateWords, versionWords } from "../model/capabilities";
 import { machineRows } from "../model/store/shared";
 import { bulkActions, bulkDeleteQuestion, bulkLabel, chipWords, chips, countsOf, emptyWords, filterTitle, localList, narrowed, noChoice,
-  pageQuery, selectedWords, showMoreWords, sortTitle, sorts, toggled, type MachineChoice, type MachineSort } from "../model/machineList";
+  pageQuery, patched, selectedWords, showMoreWords, sortTitle, sorts, toggled, type MachineChoice, type MachineSort } from "../model/machineList";
 import { describe } from "../model/errors";
 import { go, route } from "../route";
 import { hostsOf } from "../model/machineNames";
@@ -88,11 +88,18 @@ export function MachinesList({ store }: { store: Store }) {
     }
   };
 
-  // Typing waits a moment; a chip or a sort reads at once. A machine joining, leaving or changing state reads again.
+  // Typing waits a moment; a chip or a sort reads at once. A machine joining or leaving reads page 1 again, after a moment,
+  // so a burst reads once (#9494).
+  const ids = hosts.map((h) => h.id).sort().join(",");
+  const lastRead = useRef<{ choice: MachineChoice; ids: string } | null>(null);
   useEffect(() => {
-    const timer = setTimeout(() => void read(choice), choice.search ? 250 : 0);
+    const joinOrLeave = lastRead.current !== null && lastRead.current.choice === choice && lastRead.current.ids !== ids;
+    lastRead.current = { choice, ids };
+    const timer = setTimeout(() => void read(choice), joinOrLeave ? 500 : choice.search ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [choice, hosts.map((h) => `${h.id}:${h.state}`).join(",")]);
+  }, [choice, ids]);
+  // A change of state patches only the rows it touches: the pages Show more loaded stay (#9494).
+  useEffect(() => { setRows((now) => patched(now, hosts)); }, [hosts]);
   // The control plane's level, read again as the page opens (#6592).
   const showsControl = showsControlPlaneMachine(store);
   useEffect(() => { if (showsControl) void store.loadControlCapacity(); }, [showsControl]);

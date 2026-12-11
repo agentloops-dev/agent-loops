@@ -3,6 +3,7 @@ package leadtargets
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -215,7 +216,7 @@ func (l Ledger) EnrollMany(ctx context.Context, targets []Target) error {
 		changed := false
 		for _, t := range targets {
 			_, edit, err := l.enroll(r, t, true, true)
-			if err != nil && err != ErrFull {
+			if err != nil && !errors.Is(err, ErrFull) {
 				return false, err
 			}
 			changed = changed || edit

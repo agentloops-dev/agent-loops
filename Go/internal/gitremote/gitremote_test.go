@@ -28,7 +28,7 @@ func TestURLs(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // git on the test's own temporary folder
+		if out, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // git on the test's own temporary folder
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
@@ -50,7 +50,7 @@ func TestURLs(t *testing.T) {
 func TestReadTellsAFailedReadFromNoRemote(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // git on the test's own temporary folder
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir, "init", "-q").CombinedOutput(); err != nil { //nolint:gosec // git on the test's own temporary folder
 		t.Fatalf("git init: %v %s", err, out)
 	}
 	if got, err := Read(context.Background(), dir); err != nil || len(got) != 0 {

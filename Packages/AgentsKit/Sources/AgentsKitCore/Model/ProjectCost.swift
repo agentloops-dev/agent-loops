@@ -132,16 +132,18 @@ public struct ProjectCost: Sendable, Equatable {
         return hour ? day + String(format: "T%02d", parts.hour ?? 0) : day
     }
 
-    /// A stamp for the eye: a UTC day as "Dec 5", a UTC hour in this Mac's time as "3 PM".
-    public static func label(_ stamp: String, timeZone: TimeZone = .current) -> String {
+    /// A stamp for the eye: a UTC day as "Dec 5" ("Nov 11, 2025" when not in `now`'s year, #9497),
+    /// a UTC hour in this Mac's time as "3 PM".
+    public static func label(_ stamp: String, timeZone: TimeZone = .current, now: Date = Date()) -> String {
         let numbers = stamp.split(whereSeparator: { $0 == "-" || $0 == "T" }).compactMap { Int($0) }
         guard numbers.count >= 3 else { return stamp }
         var parts = DateComponents(year: numbers[0], month: numbers[1], day: numbers[2])
         if numbers.count > 3 { parts.hour = numbers[3] }
         guard let date = utc.date(from: parts) else { return stamp }
         var style = Date.FormatStyle(timeZone: numbers.count > 3 ? timeZone : .gmt)
-        style = numbers.count > 3 ? style.hour() : style.month(.abbreviated).day()
-        return date.formatted(style)
+        if numbers.count > 3 { return date.formatted(style.hour()) }
+        style = style.month(.abbreviated).day()
+        return date.formatted(utc.component(.year, from: now) == numbers[0] ? style : style.year())
     }
 
     /// The periods the charts draw: all of them, or the last 14 in a narrow window (#8588).
@@ -319,6 +321,12 @@ public struct ProjectCost: Sendable, Equatable {
         case "other": return "Other"
         default: return by == .runtime ? UsageChart.runtimeName(key) : key
         }
+    }
+
+    /// The Reports rail's Cost line in a project's window (#9496), from the same answers as the
+    /// page's Today tiles: "$62.00 today. 1,204,000 tokens today".
+    public var railWords: String {
+        "\(money(today).money(in: currency)) today. \(Self.drawnTokens(today).formatted()) tokens today"
     }
 
     /// The Today tile's words for every project (#8588): "all projects: $34 of the $40 daily limit, on Status".

@@ -145,11 +145,11 @@ public enum ProjectReports {
                                        value: CycleTimeChart.words(picked.value),
                                        detail: "picked · median of \(prs(picked.count))"))
         } else {
-            tiles.append(StatTileWords(key: "Median", value: CycleTimeChart.words(chart.median),
+            tiles.append(StatTileWords(key: "Median", value: chart.medianWords,
                                        detail: "\(prs(chart.count)) · \(span)"))
         }
-        tiles.append(StatTileWords(key: "P85", value: CycleTimeChart.words(chart.p85),
-                                   detail: "85 of 100 land in this or less"))
+        tiles.append(StatTileWords(key: "P85", value: chart.p85Words,
+                                   detail: chart.isEmpty ? "nothing landed" : "85 of 100 land in this or less"))
         tiles.append(StatTileWords(key: "Coding", value: chart.coding.map(CycleTimeChart.words) ?? "—",
                                    detail: chart.pr.map { "then \(CycleTimeChart.words($0)) in review" } ?? "start to pull request"))
         tiles.append(StatTileWords(key: "No start", value: chart.noStart.formatted(),
@@ -171,6 +171,13 @@ public enum ProjectReports {
             StatTileWords(key: "Agents now", value: multiplier.agentsWorking.formatted(),
                           detail: "working in this project"),
         ]
+    }
+
+    /// The Reports rail's Velocity line in a project's window (#9496), from the project's
+    /// Multiplier as Achievements reads it: "66 PRs in the last 7 days".
+    public static func railVelocityWords(_ multiplier: DaemonAPI.Multiplier?) -> String? {
+        guard let multiplier else { return nil }
+        return "\(prs(multiplier.prsMerged)) in the last 7 days"
     }
 
     /// "5 of 7 earned".
