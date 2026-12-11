@@ -30,9 +30,11 @@ After the leads, it reads `forge/next` for issues and starts a lane (#5900) for 
 has no parent and that no standing epic's query takes (their leads start those, so two starters
 never race): the Software Engineer persona, the labels `#<n>` and `lane`, the issue's own
 prompt. At most one lane starts for each run, in the same limits; in `high` mode only a
-`priority:high` issue. A `linux-ok` issue goes to an online Linux machine of the project (the
-machine list says each one's `platform`); else, when the project is on several machines, to
-the one Auto picks; else, or when that start fails, to this machine. While main's pause
+`priority:high` issue. An issue with `os:macos`, `os:linux` or `os:windows` starts on an online
+machine with that OS, the project folder, the runtime and sufficient capacity. If no
+machine meets those conditions, the issue waits. The `linux-ok` label gives Linux
+preference. Without an OS requirement, Autopilot can start the lane on this machine
+if the remote start fails. While main's pause
 stands (the paused `main` row, #5902), it starts no lane either, and its row waits with
 `main red`; a ready child of an epic whose row is paused gets no lane (#8111).
 
