@@ -1083,8 +1083,9 @@ final class AppModel {
     /// What a project's window picks when it opens (#8735): a notification clicked while
     /// the window was closed, waiting for the window's state.
     @ObservationIgnored var projectWindowPicks: [ProjectWindowKey: SidebarItem] = [:]
-    /// The Work place a link asked a closed project window to show when it opens.
-    @ObservationIgnored var projectWindowWorkPlaces: [ProjectWindowKey: WorkPlace] = [:]
+    /// Work's place a project's window shows when it opens (#8763, #9314): another project's
+    /// link clicked while the window was closed, and that project, for Back.
+    @ObservationIgnored var projectWindowWork: [ProjectWindowKey: (WorkPlace, ProjectWorkOrigin?)] = [:]
     /// The project window last in front (#8735): where a machine's or an account's
     /// notification opens, and what a Dock click with no window opens again (#8733). Kept
     /// for the next start-up.
