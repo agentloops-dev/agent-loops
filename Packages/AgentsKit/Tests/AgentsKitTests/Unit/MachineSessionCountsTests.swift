@@ -13,8 +13,9 @@ import Testing
 struct MachineSessionCountsTests {
     private static let box = MachineRef(rawValue: "box")
 
-    private func agent(_ state: AgentState, on host: MachineRef = .mac, at offset: Double = 0) -> Agent {
-        var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: "/tmp/work"), state: state,
+    private func agent(_ state: AgentState, on host: MachineRef = .mac, at offset: Double = 0,
+                       in folder: String = "/tmp/work") -> Agent {
+        var agent = Agent(runtimeID: "claude", cwd: URL(fileURLWithPath: folder), state: state,
                           lastActivityAt: Date(timeIntervalSince1970: offset))
         agent.host = host
         return agent
@@ -66,6 +67,25 @@ struct MachineSessionCountsTests {
         #expect(model.sessionCounts(on: Self.box) == MachineSessionCounts())
         #expect(!model.sessionCounts(on: Self.box).busy)
         #expect(model.sessionCounts(on: .mac).runningLine == "1 running")
+    }
+
+    /// A project's window counts only its project's sessions (#9461): two projects on two
+    /// machines, each window sees its own folders' sessions and not the other's.
+    @Test func aProjectsCountsAreItsFoldersAlone() {
+        let model = AgentsModel()
+        let shop = [FolderKey(host: .mac, folder: URL(fileURLWithPath: "/tmp/shop")),
+                    FolderKey(host: Self.box, folder: URL(fileURLWithPath: "/tmp/shop"))]
+        let docs = [FolderKey(host: Self.box, folder: URL(fileURLWithPath: "/tmp/docs"))]
+        model.replaceAgents([agent(.running, at: 1, in: "/tmp/shop"), agent(.waitingOnUser, at: 2, in: "/tmp/shop"),
+                             agent(.running, on: Self.box, at: 3, in: "/tmp/docs"),
+                             agent(.running, on: Self.box, at: 4, in: "/tmp/docs"),
+                             agent(.archived, on: Self.box, at: 5, in: "/tmp/shop")])
+        #expect(model.sessionCounts(on: .mac, in: shop) == MachineSessionCounts(working: 1, waiting: 1))
+        #expect(model.sessionCounts(on: Self.box, in: shop) == MachineSessionCounts())
+        #expect(model.sessionCounts(on: Self.box, in: docs) == MachineSessionCounts(working: 2))
+        #expect(model.sessionCounts(on: .mac, in: docs) == MachineSessionCounts())
+        // Every project's, outside a project's window.
+        #expect(model.sessionCounts(on: Self.box) == MachineSessionCounts(working: 2))
     }
 
     /// The cost #165 removed and #5286 brought back: an agent's update that moves no count
