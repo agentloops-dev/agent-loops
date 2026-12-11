@@ -20,26 +20,52 @@ final class FolderWindowState {
     let project: ProjectWindowKey?
     /// What its sidebar has picked: a session, the new session, a workflow or a page.
     var pick: SidebarItem? {
-        didSet {
-            if case .work(let kind) = pick, workHistory.current?.kind != kind {
-                workHistory.go(WorkPlace(kind: kind))
-            }
-        }
+        didSet { history.show(pick) }
+    }
+    /// Its Back and Forward along every page it showed, and Work's place in it (#9314).
+    private(set) var history = WindowHistory()
+    /// The project whose link opened the page on show (#8763, #9314): Back goes to its window.
+    private(set) var cameFrom: CameFrom?
+
+    /// Another project's window, whose Work link opened `place` here.
+    struct CameFrom: Equatable {
+        let window: ProjectWindowKey
+        let name: String
+        let place: PagePlace
     }
 
-    /// The Work place and the places before and after it belong to this window.
-    var workHistory = LineageHistory<WorkPlace>() {
-        didSet {
-            if case .work = pick, let kind = workHistory.current?.kind, pick != .work(kind) {
-                pick = .work(kind)
-            }
-        }
-    }
-
+    /// Work in this window opens a place: a list, or an item from a list, a link, ⌘K or a
+    /// card. The list's row is picked (an issue from Next picks Issues, as the main window
+    /// did); Back goes to the page before, a session, a machine or Next, not to that list.
     func showWork(_ place: WorkPlace) {
-        if place.fromList, workHistory.current == nil { workHistory.go(WorkPlace(kind: place.kind)) }
-        workHistory.go(place)
-        if pick != .work(place.kind) { pick = .work(place.kind) }
+        let picking: SidebarItem? = pick == .work(place.kind) ? nil : .work(place.kind)
+        history.showWork(place, picking: picking)
+        if let picking { pick = picking }
+    }
+
+    /// Another project's Work link opened `place` here (#8763): Back goes to that window.
+    func showWork(_ place: WorkPlace, from other: ProjectWindowKey, named name: String) {
+        showWork(place)
+        cameFrom = history.pages.current.map { CameFrom(window: other, name: name, place: $0) }
+    }
+
+    /// Work's places as its page changed them (Previous and Next).
+    func setWork(_ places: LineageHistory<WorkPlace>) { history.setWork(places) }
+
+    /// The other project's window Back goes to, while the page it opened is on show.
+    var backToOther: CameFrom? {
+        guard let cameFrom, history.pages.current == cameFrom.place else { return nil }
+        return cameFrom
+    }
+
+    func canGoBack(isThere: (PagePlace) -> Bool) -> Bool { backToOther != nil || history.canGoBack(isThere: isThere) }
+    func canGoForward(isThere: (PagePlace) -> Bool) -> Bool { history.canGoForward(isThere: isThere) }
+
+    /// Back or Forward along the window's pages. Back from a page another project's link
+    /// opened is `backToOther`, which the window's caller opens.
+    func step(back: Bool, isThere: (PagePlace) -> Bool) {
+        let item = back ? history.back(isThere: isThere) : history.forward(isThere: isThere)
+        if let item, item != pick { pick = item }
     }
     /// A session just started here: its chat opens without the inspector (#358).
     var justStarted: UUID?
@@ -156,13 +182,9 @@ extension AppModel {
             projectWindows[project] = window
         }
         // A notification clicked while it was closed (#8735).
-        let pick = projectWindowPicks.removeValue(forKey: project)
-        if let place = projectWindowWorkPlaces.removeValue(forKey: project), pick == .work(place.kind) {
-            window.section = .work
-            window.showWork(place)
-        } else if let pick {
-            window.pick = pick
-        }
+        if let pick = projectWindowPicks.removeValue(forKey: project) { window.pick = pick }
+        // Another project's link, while it was closed (#8763, #9314).
+        if let (place, origin) = projectWindowWork.removeValue(forKey: project) { showWork(place, in: window, from: origin) }
         return window
     }
 
@@ -206,17 +228,43 @@ extension AppModel {
     }
 
     /// Another project's item (#8763): the window of the project `key` is in, brought forward or
-    /// opened, at Work's place. False with the window's action not known yet.
+    /// opened, at Work's place. Back there goes to `from`, the window whose link it was (#9314).
+    /// False with the window's action not known yet.
     @discardableResult
-    func showWork(_ place: WorkPlace, inProjectOf key: FolderKey) -> Bool {
+    func showWork(_ place: WorkPlace, inProjectOf key: FolderKey, from: FolderWindowState? = nil) -> Bool {
         // Matched as Work matches a folder (`host|path`): a forge source names its folder by its path.
         let mine = thisMacHostID ?? .mac
         func named(_ k: FolderKey) -> String {
             WorkList.folderKey(host: k.host == .mac ? mine : k.host, path: k.folder.path(percentEncoded: false))
         }
         let want = named(key)
-        guard let summary = liveFolders.first(where: { named($0.key) == want }) else { return false }
-        return show(.work(place.kind), inProjectWindow: ProjectWindowKey(summary), work: place)
+        guard let summary = liveFolders.first(where: { named($0.key) == want }), let openProjectWindow else { return false }
+        let project = ProjectWindowKey(summary)
+        let origin = from?.project.map { ProjectWorkOrigin(window: $0, name: projectWindowName($0)) }
+        if let window = projectWindows[project] {
+            showWork(place, in: window, from: origin)
+        } else {
+            projectWindowWork[project] = (place, origin)
+        }
+        openProjectWindow(project)
+        return true
+    }
+
+    /// Work's place in a project's window (#9314), from another project's link when `origin` names it.
+    private func showWork(_ place: WorkPlace, in window: FolderWindowState, from origin: ProjectWorkOrigin?) {
+        window.section = .work
+        window.listOverPage = false
+        if let origin, origin.window != window.project {
+            window.showWork(place, from: origin.window, named: origin.name)
+        } else {
+            window.showWork(place)
+        }
+    }
+
+    /// A project window's name, for "Back to <project>" (#9314).
+    private func projectWindowName(_ key: ProjectWindowKey) -> String {
+        guard let summary = liveFolders.first(where: key.holds) else { return "" }
+        return projectNames.name(of: summary.project) ?? summary.name
     }
 
     /// The last-used project window, at `pick` when given (#8735): where a machine's or an
@@ -240,21 +288,10 @@ extension AppModel {
 
     /// Opens a project's window, or brings it forward, at `pick`: kept for the window's
     /// state when the window is closed.
-    private func show(_ pick: SidebarItem?, inProjectWindow key: ProjectWindowKey, work place: WorkPlace? = nil) -> Bool {
+    private func show(_ pick: SidebarItem?, inProjectWindow key: ProjectWindowKey) -> Bool {
         guard let openProjectWindow else { return false }
         if let pick {
-            if let window = projectWindows[key] {
-                if let place {
-                    window.section = .work
-                    window.listOverPage = false
-                    window.showWork(place)
-                } else {
-                    window.pick = pick
-                }
-            } else {
-                projectWindowPicks[key] = pick
-                projectWindowWorkPlaces[key] = place
-            }
+            if let window = projectWindows[key] { window.pick = pick } else { projectWindowPicks[key] = pick }
         }
         openProjectWindow(key)
         return true
@@ -486,6 +523,8 @@ struct FolderWindowColumns: View {
                 }
             }
             .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
+            // The mouse's back and forward buttons (#9314), as the toolbar's ‹ ›.
+            .pageBackForward(back: { model.goBack(in: window) }, forward: { model.goForward(in: window) })
             // A pick from outside the list (a notification, a menu, a link) shows its section;
             // any pick puts the list over the page away.
             .onChange(of: window.pick) { _, pick in
@@ -625,7 +664,7 @@ struct FolderWindowColumns: View {
                                 if let action = actions.first(where: { $0.item.id == item.id }) {
                                     action.perform()
                                 } else {
-                                    CommandMenuItems.open(item, model)
+                                    CommandMenuItems.open(item, model, window: window)
                                 }
                             },
                             dismiss: { window.requests.commandMenu = nil })
@@ -996,6 +1035,12 @@ private struct FolderWindowToolbar: ToolbarContent {
     let agent: Agent?
 
     var body: some ToolbarContent {
+        // A project's window goes Back and Forward along its pages (#9314).
+        if window.project != nil {
+            ToolbarItemGroup(placement: .navigation) {
+                WindowBackForward(window: window)
+            }
+        }
         if meetingModeOn, let agent, model.meetings.meeting(for: agent.id) != nil {
             ToolbarItem {
                 Picker(MeetingSwitchWords.help, selection: Binding(
@@ -1168,6 +1213,13 @@ struct WindowOpener: Equatable {
     /// A session, a workflow or a page in this window; nil for the folder itself.
     func callAsFunction(_ item: SidebarItem?) {
         window.pick = item ?? .folder(window.key)
+    }
+
+    /// Work's place in a project's window (#9314); false in a folder's own window, which has no Work.
+    func work(_ place: WorkPlace) -> Bool {
+        guard window.project != nil else { return false }
+        window.showWork(place)
+        return true
     }
 
     nonisolated static func == (a: WindowOpener, b: WindowOpener) -> Bool { a.window === b.window }

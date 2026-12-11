@@ -16,8 +16,8 @@ struct ProjectWorkNavigationTests {
         app.openProjectWindow = { opened = $0 }
         let shopWindow = app.openProjectWindowState(ProjectWindowKey(shop), main: shop.key)
         let opsWindow = app.openProjectWindowState(ProjectWindowKey(ops), main: ops.key)
-        let shopWork = ProjectWorkModel(base: app, window: shopWindow, lists: app.workLists(for: shopWindow))
-        let opsWork = ProjectWorkModel(base: app, window: opsWindow, lists: app.workLists(for: opsWindow))
+        let shopWork = ProjectWorkModel(base: app, lists: app.workLists(for: shopWindow), window: shopWindow)
+        let opsWork = ProjectWorkModel(base: app, lists: app.workLists(for: opsWindow), window: opsWindow)
         let next = WorkPlace(kind: .next)
         let pulls = WorkPlace(kind: .pr)
         let blocker = WorkPlace(kind: .issue, ref: "github:issue:example/ops#88")
@@ -29,17 +29,50 @@ struct ProjectWorkNavigationTests {
         #expect(opsWork.workPlace == blocker)
         #expect(opsWindow.pick == .work(.issue))
         #expect(opsWindow.section == .work)
-        #expect(shopWork.workHistory.places == [next])
+        #expect(shopWork.workPlace == next)
         #expect(app.workHistory.current == nil)
+        // Back from the page the link opened is shop's window (#9314).
+        #expect(opsWindow.backToOther?.window == ProjectWindowKey(shop))
+        #expect(app.backName(in: opsWindow) == "shop")
 
-        opsWork.workHistory.back()
+        opened = nil
+        app.goBack(in: opsWindow)
+        #expect(opened == ProjectWindowKey(shop))
+        #expect(opsWork.workPlace == blocker)
+
+        // Within ops' window, Back and Forward go along its own pages, and leave shop's as they are.
+        opsWindow.step(back: true) { _ in true }
         #expect(opsWork.workPlace == pulls)
         #expect(opsWindow.pick == .work(.pr))
         #expect(shopWork.workPlace == next)
 
-        opsWork.workHistory.forward()
+        opsWindow.step(back: false) { _ in true }
         #expect(opsWork.workPlace == blocker)
         #expect(shopWork.workPlace == next)
+    }
+
+    @Test("Back from an issue is its list, and a section change comes back to the issue (#9314)")
+    func backToTheList() {
+        let app = AppModel(controlLink: nil, windowCopy: nil)
+        let shop = folder("shop")
+        app.work.replaceFolders([shop])
+        app.openProjectWindow = { _ in }
+        let window = app.openProjectWindowState(ProjectWindowKey(shop), main: shop.key)
+        let work = ProjectWorkModel(base: app, lists: app.workLists(for: window), window: window)
+        let issue = WorkPlace(kind: .issue, ref: "github:issue:example/shop#1", fromList: true)
+        window.pick = .work(.issue)
+        work.showWork(issue)
+        #expect(app.backName(in: window) == "Issues")
+
+        window.pick = .machine(.mac)
+        #expect(app.backName(in: window) == "#1")
+        app.goBack(in: window)
+        #expect(window.pick == .work(.issue))
+        #expect(work.workPlace == issue)
+
+        app.goBack(in: window)
+        #expect(work.workPlace == WorkPlace(kind: .issue))
+        #expect(!window.canGoBack { app.isThere($0) })
     }
 
     @Test("A link to a closed project opens its window at the item")
@@ -51,13 +84,14 @@ struct ProjectWorkNavigationTests {
         app.openProjectWindow = { _ in }
         let shopWindow = app.openProjectWindowState(ProjectWindowKey(shop), main: shop.key)
         shopWindow.pick = .work(.next)
-        let shopWork = ProjectWorkModel(base: app, window: shopWindow, lists: app.workLists(for: shopWindow))
+        let shopWork = ProjectWorkModel(base: app, lists: app.workLists(for: shopWindow), window: shopWindow)
         let blocker = WorkPlace(kind: .issue, ref: "github:issue:example/ops#88")
 
         try #require(shopWork.openOutside(.projectWindow(ops.key, blocker)))
         let opsWindow = app.openProjectWindowState(ProjectWindowKey(ops), main: ops.key)
-        #expect(opsWindow.workHistory.places == [blocker])
+        #expect(opsWindow.history.workPlace == blocker)
         #expect(opsWindow.pick == .work(.issue))
+        #expect(opsWindow.backToOther?.window == ProjectWindowKey(shop))
         #expect(opsWindow.section == .work)
         #expect(shopWork.workPlace == WorkPlace(kind: .next))
     }

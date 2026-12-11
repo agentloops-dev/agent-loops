@@ -434,12 +434,16 @@ struct SectionPagesList: View {
             EmptyView()
         }
         .contentShape(Rectangle())
-        .onTapGesture {
-            window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
-        }
+        .onTapGesture { open(item, kind: kind) }
         .listRowInsets(EdgeInsets())
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true)) }
+        .accessibilityAction { open(item, kind: kind) }
+    }
+
+    /// A found item, on its list's page in this window (#9314): Back goes to the list.
+    private func open(_ item: WorkList.Row, kind: WorkList.Kind) {
+        if window.pick != .work(kind) { window.pick = .work(kind) }
+        window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
     }
 
     private func workRow(_ row: WorkSectionList.Row) -> some View {
@@ -815,7 +819,7 @@ private struct ProjectWorkPage: View {
 
     var body: some View {
         let lists = model.workLists(for: window)
-        WorkView(model: ProjectWorkModel(base: model, window: window, lists: lists), showsHistory: true)
+        WorkView(model: ProjectWorkModel(base: model, lists: lists, window: window))
             .webPlaceLinks()
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if lists.project != project { lists.project = project }

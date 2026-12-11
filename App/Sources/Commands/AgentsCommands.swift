@@ -476,27 +476,19 @@ struct AgentsCommands: Commands {
                 .keyboardShortcut(MenuKeys.openFile)
                 .disabled(!canSearchFiles)
             Divider()
-            // The project window's Work history belongs to the window in front.
-            let workProjectWindow: FolderWindowState? = folderWindow.flatMap { window in
-                if case .work = window.pick { return window }
-                return nil
-            }
+            // Along every page the window showed (#5784), as the toolbar's ‹ ›.
+            // A Work page's own window has its own (#5475), and so has a project's (#9314).
+            let pages = folderWindow.flatMap { $0.project == nil ? nil : $0 }
             Button("Back") {
-                if let workWindow { workWindow.pages.step(back: true) }
-                else if let workProjectWindow { workProjectWindow.workHistory.back() }
-                else { model.goBack() }
+                if let workWindow { workWindow.pages.step(back: true) } else if let pages { model.goBack(in: pages) } else { model.goBack() }
             }
             .keyboardShortcut(MenuKeys.back)
-            .disabled(!(workWindow?.pages.canGoBack ?? workProjectWindow?.workHistory.canGoBack
-                        ?? (folderWindow == nil && model.canGoBack)))
+            .disabled(!(workWindow?.pages.canGoBack ?? pages?.canGoBack { model.isThere($0) } ?? model.canGoBack))
             Button("Forward") {
-                if let workWindow { workWindow.pages.step(back: false) }
-                else if let workProjectWindow { workProjectWindow.workHistory.forward() }
-                else { model.goForward() }
+                if let workWindow { workWindow.pages.step(back: false) } else if let pages { model.goForward(in: pages) } else { model.goForward() }
             }
             .keyboardShortcut(MenuKeys.forward)
-            .disabled(!(workWindow?.pages.canGoForward ?? workProjectWindow?.workHistory.canGoForward
-                        ?? (folderWindow == nil && model.canGoForward)))
+            .disabled(!(workWindow?.pages.canGoForward ?? pages?.canGoForward { model.isThere($0) } ?? model.canGoForward))
             Divider()
             // ⌥⌘↓ and ⌥⌘↑ go through the list in front: a Work page's list while one opened
             // from it is shown (#3257), else the folder's sessions. One item per key, so the

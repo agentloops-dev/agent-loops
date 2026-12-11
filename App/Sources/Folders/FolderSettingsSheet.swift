@@ -42,7 +42,9 @@ struct FolderSettingsSheet: View {
 
     static let size = CGSize(width: Paper.SheetWidth.wide, height: 460)
 
-    private var summary: DaemonAPI.FolderSummary? { ask.flatMap { model.work.folder($0.folder) } }
+    /// Kept on the model by key (finding 23 of #8750): another folder's change does not draw
+    /// the sheet again, as a search of every folder did.
+    private var summary: DaemonAPI.FolderSummary? { model.observedFolder(ask?.folder) }
 
     var body: some View {
         FolderSettingsSharpened(ask: $ask, summary: summary)
@@ -98,9 +100,12 @@ struct FolderDiskSpacePane: View {
 struct FolderNotCommittedPane: View {
     @Environment(AppModel.self) private var model
     let summary: DaemonAPI.FolderSummary
+    /// The sheet's reading (finding 22 of #8750): read once while the sheet is open, not again
+    /// each time the rail comes back to this pane.
+    @Binding var kept: FolderNotCommittedRead?
     // The approved look (#8754): the pane's title is the sheet's, so only the note is drawn here.
-    @State private var reading: DaemonAPI.NotCommittedResponse?
-    @State private var problem: String?
+    private var reading: DaemonAPI.NotCommittedResponse? { kept?.key == summary.key ? kept?.reading : nil }
+    private var problem: String? { kept?.key == summary.key ? kept?.problem : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -146,13 +151,27 @@ struct FolderNotCommittedPane: View {
             }
         }
         .task(id: summary.key) {
+            guard FolderNotCommittedRead.due(kept, for: summary.key) else { return }
             do {
-                reading = try await model.notCommitted(in: summary.key)
-                problem = nil
+                kept = FolderNotCommittedRead(key: summary.key, reading: try await model.notCommitted(in: summary.key))
             } catch {
-                problem = model.describe(error)
+                kept = FolderNotCommittedRead(key: summary.key, problem: model.describe(error))
             }
         }
+    }
+}
+
+/// What Not Committed last read for a folder, kept by its sheet.
+struct FolderNotCommittedRead {
+    var key: FolderKey
+    var reading: DaemonAPI.NotCommittedResponse?
+    var problem: String?
+
+    /// Whether the pane reads again: not when it has this folder's reading; a failed read is
+    /// tried again.
+    static func due(_ kept: Self?, for key: FolderKey) -> Bool {
+        guard let kept, kept.key == key else { return true }
+        return kept.reading == nil
     }
 }
 
