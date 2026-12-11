@@ -45,6 +45,11 @@ struct RemoteSidebar: View {
     /// The Sessions tab of an iPhone (#9239): Work, Status, Machines, Reports, the workflows,
     /// Settings and the search have tabs or More's rows of their own, so they leave the list.
     @Environment(\.inPhoneTabs) private var inPhoneTabs
+    /// The list column beside an iPad's rail (#9240): the rail has the other sections and Settings,
+    /// so they leave the list too; the search field stays.
+    @Environment(\.onRail) private var onRail
+    /// Work, Status, Machines, Reports, the workflows and Settings are a tab's or the rail's.
+    private var sectionsApart: Bool { inPhoneTabs || onRail }
 
     private var selection: Binding<SidebarItem?> {
         Binding(get: { model.sidebarItem },
@@ -74,7 +79,7 @@ struct RemoteSidebar: View {
             // Work (#3119, #3256): a row per list, as the window has them (#4004), above
             // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
             // No Deploys: it is Mac + web. No Next: the port is #8214, on hold.
-            if !inPhoneTabs {
+            if !sectionsApart {
                 Section(isExpanded: $showsWork) {
                     ForEach(Self.workKinds) { kind in
                         HStack { Text(kind.title); Spacer() }
@@ -357,7 +362,7 @@ struct RemoteSidebar: View {
             // This device, at the very foot, as the page's sidebar ends with its browser
             // (#344): its Settings (#846), and the way to forget it from here.
             Section {
-                if !inPhoneTabs {
+                if !sectionsApart {
                     Button("Settings…") { showsSettings = true }
                         .appText(.supporting)
                 }
@@ -372,7 +377,7 @@ struct RemoteSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Paper.sidebar)
         .toolbarBackground(Paper.sidebar, for: .navigationBar)
-        .navigationTitle(inPhoneTabs ? PhoneTabs.Tab.sessions.title : "Dragon Rider")
+        .navigationTitle(sectionsApart ? PhoneTabs.Tab.sessions.title : "Dragon Rider")
         // The project in view, as a menu over the large title (#9241): the projects, All Projects,
         // Project Settings… and, on an iPad, Open in New Window.
         .projectTitleMenu()
@@ -883,6 +888,8 @@ struct RemoteFolderFold: View {
     var others: [DaemonAPI.FolderSummary] = []
     /// On an iPhone the workflows are More's (#9239): not under the folder.
     @Environment(\.inPhoneTabs) private var inPhoneTabs
+    /// On an iPad the workflows are the rail's Workflows (#9240).
+    @Environment(\.onRail) private var onRail
 
     private var key: FolderKey { summary.key }
     private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
@@ -909,7 +916,7 @@ struct RemoteFolderFold: View {
                 sessionsFold(fold)
                 // Its workflows after the sessions (Alex, #495), in a Workflows fold of
                 // their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
-                if !fold.workflows.isEmpty, !inPhoneTabs {
+                if !fold.workflows.isEmpty, !inPhoneTabs, !onRail {
                     workflowsFold(fold)
                 }
                 if fold.isSearching {
@@ -926,7 +933,7 @@ struct RemoteFolderFold: View {
                                        count: sessions, item: .archivedSessions(key))
                     }
                     let flows = fold.archivedWorkflows.count
-                    if flows > 0, !inPhoneTabs {
+                    if flows > 0, !inPhoneTabs, !onRail {
                         FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
                                        count: flows, item: .archivedWorkflows(key))
                     }

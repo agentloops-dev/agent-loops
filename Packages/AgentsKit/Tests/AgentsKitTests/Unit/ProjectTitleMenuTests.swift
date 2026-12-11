@@ -58,7 +58,8 @@ struct ProjectTitleMenuTests {
         #expect(ProjectTitleMenu.filter(names, query: "", name: { $0 }) == names)
         #expect(ProjectTitleMenu.filter(names, query: "tide api", name: { $0 }) == ["Tidewater API"])
         #expect(ProjectTitleMenu.filter(names, query: "  HAR ", name: { $0 }) == ["Harbor"])
-        #expect(ProjectTitleMenu.filter(names, query: "dock", name: { $0 }).isEmpty)
+        let unmatched = ProjectTitleMenu.filter(names, query: "dock", name: { $0 })
+        #expect(unmatched.isEmpty)
     }
 
     @Test func theMenuReadsAsTheGateDrewIt() {

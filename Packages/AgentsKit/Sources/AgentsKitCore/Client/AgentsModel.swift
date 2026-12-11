@@ -510,6 +510,9 @@ public final class AgentsModel {
     public private(set) var multiplier: DaemonAPI.Multiplier?
     /// When `multiplier` was last read or heard (#5144), for the Multiplier page's "Last update".
     public private(set) var multiplierReadAt: Date?
+    /// The merges heard on `multiplier/changed` (#9493): a project's report pages read again
+    /// when their project's count moves.
+    public private(set) var merges = MergeCount()
 
     /// What each command the agent on screen ran has printed (033, #203).
     ///
@@ -955,6 +958,7 @@ public final class AgentsModel {
 
         case .multiplierChanged(let multiplier):
             replaceMultiplier(multiplier)
+            merges.heard(multiplier)
 
         case .showFile(let notification):
             filesToShow[notification.agentID] = notification.file

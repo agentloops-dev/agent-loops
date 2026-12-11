@@ -18,9 +18,13 @@ export function isHoldLabel(name: string): boolean {
   return name.toLowerCase().replace(/[-_]/g, " ").trim() === "on hold";
 }
 
-/** The label chips of a row: one with the On hold chip does not draw the on hold label again (#6090). */
-export function shownLabels(labels: readonly ForgeLabel[], onHold: boolean | undefined): readonly ForgeLabel[] {
-  return onHold ? labels.filter((l) => !isHoldLabel(l.name)) : labels;
+/** The label chips of a row: one with the On hold chip does not draw the on hold label again (#6090), and one with a
+ * priority chip does not draw its priority:<p> label again (#9486), as WorkPlan.labels on the Mac (#9473). */
+export function shownLabels(labels: readonly ForgeLabel[], onHold: boolean | undefined,
+  priority?: ForgeItem["priority"] | undefined): readonly ForgeLabel[] {
+  const chip = priority === "high" || priority === "medium" || priority === "low" ? `priority:${priority}` : undefined;
+  if (!onHold && !chip) return labels;
+  return labels.filter((l) => !(onHold && isHoldLabel(l.name)) && l.name.trim().toLowerCase() !== chip);
 }
 
 // The item page's Priority section (#6092, #6093), as WorkList's on the window.

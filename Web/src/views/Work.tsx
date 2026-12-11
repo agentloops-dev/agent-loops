@@ -332,8 +332,8 @@ export function WorkRowView({ row, several, dim, pick, read, open, latest: isLat
   const checks = row.node.kind === "pr" ? checksGlyph(row.checks) : undefined;
   const review = row.node.kind === "pr" ? rowReviewWords(row.review) : undefined;
   const comments = row.comments ?? 0;
-  // The On hold chip says it: the on hold label is not drawn again (#6090).
-  const labels = shownLabels(row.labels, row.onHold);
+  // The On hold and priority chips say it: their labels are not drawn again (#6090, #9486).
+  const labels = shownLabels(row.labels, row.onHold, row.priority);
   return (
     <li data-ref={row.node.ref} class={dim ? "stale" : undefined}>
       {/* A link (lists.md section 4): a click opens the page here, a middle-click or ⌘-click in a new tab. */}

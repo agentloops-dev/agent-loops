@@ -8,16 +8,18 @@ extension View {
     /// Project Settings… and, on an iPad, Open in New Window. Once the title goes inline as the
     /// list scrolls, the title itself holds the same menu. In the view with no project it says
     /// "All projects" and lists the projects to pick from.
-    func projectTitleMenu() -> some View {
-        modifier(ProjectTitleMenuModifier())
+    /// `isOn` false leaves it out, for a list that is a root only beside an iPad's rail.
+    func projectTitleMenu(_ isOn: Bool = true) -> some View {
+        modifier(ProjectTitleMenuModifier(isOn: isOn))
     }
 }
 
 private struct ProjectTitleMenuModifier: ViewModifier {
     @Environment(RemoteModel.self) private var model
+    let isOn: Bool
 
     func body(content: Content) -> some View {
-        if model.needsPairing || model.projectGroups.isEmpty {
+        if !isOn || model.needsPairing || model.projectGroups.isEmpty {
             content
         } else {
             let name = model.showsNoProject ? ProjectTitleMenu.noProjectTitle : (model.shownProjectName ?? "")
