@@ -409,7 +409,7 @@ extension AppModel {
     private func claimMachine(_ draft: NewMachineDraft, _ controlRequests: DaemonClient) async throws {
         let claimed = try await controlRequests.call(
             DaemonAPI.Method.poolClaim,
-            DaemonAPI.WarmPoolClaim(provider: draft.provider, size: draft.values["size"]?.stringValue,
+            DaemonAPI.WarmPoolClaim(provider: draft.provider, pool: draft.poolID, size: draft.values["size"]?.stringValue,
                                     region: draft.values["region"]?.stringValue, stopWhenIdle: draft.stopWhenIdleMinutes),
             returning: DaemonAPI.WarmPoolClaimed.self)
         var rest = draft
@@ -443,36 +443,39 @@ extension AppModel {
     /// takes over (#4610). A make the provider refuses opens the sheet again on the same
     /// choices, with the provider's reason, to change one and try again.
     func makeMachine(_ draft: NewMachineDraft) {
-        guard let controlRequests else { return }
         machinesBeingMade += 1
         Task {
             defer { machinesBeingMade -= 1 }
-            var refused: String?
-            do {
-                if draft.fromPool {
-                    try await claimMachine(draft, controlRequests)
-                    await loadMachineProviders()
-                    return
-                }
+            if let refused = await submitNewMachine(draft) {
+                newMachineAsk = NewMachineAsk(provider: draft.provider, again: draft, problem: refused)
+            }
+        }
+    }
+
+    func submitNewMachine(_ draft: NewMachineDraft) async -> String? {
+        guard let controlRequests else { return "The control plane cannot be reached." }
+        do {
+            if draft.fromPool {
+                try await claimMachine(draft, controlRequests)
+            } else {
                 let made = try await controlRequests.call(
                     DaemonAPI.Method.providersCreate,
                     DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values),
-                                             projects: draft.projects.isEmpty ? nil : draft.projects),
+                                             projects: draft.projects),
                     returning: DaemonAPI.ProviderCreated.self)
                 if made.workspace.state == "failed" {
-                    refused = made.workspace.reason ?? "\(made.workspace.name) could not be made."
+                    await loadMachineProviders()
+                    return made.workspace.reason ?? "\(made.workspace.name) could not be made."
                 }
-                if refused == nil, draft.stopWhenIdleMinutes != nil {
-                    if let host = made.workspace.host { machinePage = host }
-                    Task { await finishNewMachine(draft, made: made) }
-                }
-            } catch let error as JSONRPCError {
-                refused = HostProblem.controlRefusal(error)
-            } catch {
-                refused = "The control plane cannot be reached, so no machine can be made."
+                if let host = made.workspace.host { machinePage = host }
+                Task { await finishNewMachine(draft, made: made) }
             }
-            if let refused { newMachineAsk = NewMachineAsk(provider: draft.provider, again: draft, problem: refused) }
             await loadMachineProviders()
+            return nil
+        } catch let error as JSONRPCError {
+            return HostProblem.controlRefusal(error)
+        } catch {
+            return "The control plane cannot be reached, so no machine can be made."
         }
     }
 

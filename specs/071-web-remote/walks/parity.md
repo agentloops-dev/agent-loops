@@ -52,6 +52,13 @@ A new report, a figure about other people, or a team or admin feature is Web onl
 
 A new row gets its role when it is added, and its tier from the role (above), or from the lists here when they still say so. When a new feature is on none of the lists, its tier is Mac + web, because the Remote keeps only Core by default (Alex, #2796). An issue that wants it on the Remote says why.
 
+
+
+On Mac and web, open machine creation from Machines or a provider's card. The same
+New Machine form requires a project with a Git address and shows which projects a
+warm pool will pull. The Remote also requires a project when it offers New Machine
+from Machines (#9261, #9424). All three show pending project setup on a machine that
+runs agents and has no project.
 ## Roles (#5290, epic #5288)
 
 A tier says which clients draw a feature. A **role** says who uses it, and the role gives the tier. Alex chose roles on 2026-11-13 (#5206): a new feature gets a role first, and its tier follows from the rule below. Nobody picks a tier by hand.

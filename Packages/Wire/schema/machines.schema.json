@@ -7261,10 +7261,14 @@
     },
     "WarmPoolClaim": {
       "type": "object",
-      "description": "pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine.",
+      "description": "pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a pool of this provider and size, bound to the person with their Stop when idle; with none ready, a new machine with the selected pool’s projects.",
       "properties": {
         "provider": {
           "type": "string"
+        },
+        "pool": {
+          "type": "string",
+          "description": "The pool whose saved projects the person saw."
         },
         "size": {
           "type": "string"

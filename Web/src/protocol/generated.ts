@@ -20672,10 +20672,12 @@ export interface WarmPool {
 /**
  * pool/claim (#5365, #5366): New Machine's Start from a warm pool. The oldest ready machine of a
  * pool of this provider and size, bound to the person with their Stop when idle; with none ready, a
- * new machine.
+ * new machine with the selected pool’s projects.
  */
 export interface WarmPoolClaim {
   provider: string;
+  /** The pool whose saved projects the person saw. */
+  pool?: string;
   size?: string;
   region?: string;
   /** Minutes; 0 is never. Absent keeps the machine's. */
@@ -24388,7 +24390,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   WakeSettings: { required: ["keepsAwake", "graceHours", "warmRuntimes", "awakeOnPower"], optional: ["backgroundHours", "releaseAfterMinutes"] },
   WakeState: { required: ["isHolding", "agentsInFlight", "heldBackByBattery", "onPower"], optional: ["batteryPercent", "since", "graceUntil"] },
   WarmPool: { required: ["id", "name", "scope", "provider", "minReady", "maxSize", "target", "state"], optional: ["size", "region", "runtimes", "projects", "replaceAfter", "hours", "ready", "settingUp", "failedMakes", "stoppedBecause", "review", "waitingBecause", "machines", "claims"] },
-  WarmPoolClaim: { required: ["provider"], optional: ["size", "region", "stopWhenIdle"] },
+  WarmPoolClaim: { required: ["provider"], optional: ["pool", "size", "region", "stopWhenIdle"] },
   WarmPoolClaimed: { required: ["workspace", "name", "fromPool"], optional: ["host", "pool", "note"] },
   WarmPoolClaims: { required: ["count", "empty"], optional: ["medianSeconds"] },
   WarmPoolHours: { required: ["days", "from", "to"], optional: ["timezone"] },

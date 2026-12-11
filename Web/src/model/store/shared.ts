@@ -26,11 +26,12 @@ export interface NewMachineDraft {
   stopWhenIdleMinutes?: number;
   /** Start from a warm pool (#5354): claim a ready machine of this provider and size. */
   fromPool?: boolean;
+  pool?: string;
   /** Project ids the new machine pulls after Your set-up (not for a warm pool's claim). */
   projects?: string[];
 }
 /** The New Machine sheet up (#4634): on a provider (none for the default one), or again on a refused make's choices. */
-export interface NewMachineAsk { provider?: string; again?: NewMachineDraft; problem?: string }
+export interface NewMachineAsk { project?: string; provider?: string; again?: NewMachineDraft; problem?: string }
 export interface SandboxWillNotStart { runtimeID: string; detail: string; offOffered: boolean; message: string }
 
 export function isSandboxRefusal(data: unknown): data is Omit<SandboxWillNotStart, "message"> {

@@ -8,7 +8,8 @@ import type { Store } from "../store";
 import { mergeHostRows, startReplaces } from "../hostNotes";
 import { machineRows, type NewMachineDraft } from "./shared";
 import { replacedNote } from "../warmPools";
-import { go } from "../../route";
+import { go, route } from "../../route";
+import { folderKey } from "../groups";
 
 export const machinesMethods = {
   async startHost(this: Store, host: string): Promise<void> {
@@ -39,7 +40,11 @@ export const machinesMethods = {
   /** New Machine (#3974, #4634): the sheet, on the default provider or the one New Machine on names, with every
    * field on what New Machine would make (the options used last there, else its first choices). Make confirms it. */
   newMachine(this: Store, provider?: string): void {
-    this.newMachineAsk.value = provider ? { provider } : {};
+    const { host, folder } = route.peek();
+    const project = host && folder
+      ? this.folders.peek()[host]?.find((item) => folderKey(item.folder.folder) === folderKey(folder))?.project
+      : undefined;
+    this.newMachineAsk.value = { ...(provider ? { provider } : {}), ...(project ? { project } : {}) };
   },
   /** Make on the New Machine sheet (#4634): the sheet has closed, and the machine's row says Making until it joins.
    * A make the provider refuses opens the sheet again on the same choices, with the provider's reason. With Start from a
@@ -62,6 +67,7 @@ export const machinesMethods = {
         const region = draft.options["region"];
         const claimed = await this.providers.claim({
           provider: draft.provider as ProviderID,
+          ...(draft.pool ? { pool: draft.pool } : {}),
           ...(typeof size === "string" ? { size } : {}),
           ...(typeof region === "string" ? { region } : {}),
           ...(idle !== undefined ? { stopWhenIdle: idle } : {}),

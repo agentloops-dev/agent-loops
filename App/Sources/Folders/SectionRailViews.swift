@@ -195,11 +195,9 @@ extension SectionRail.Section {
     }
 }
 
-/// The list's top line (#8564): the section's name and +. In Machines, + opens
-/// Settings ▸ Machines; in every other section it is New Session.
+/// The list's top line (#8564): the section's name and +.
 struct SectionListTop: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
     let window: FolderWindowState
 
     var body: some View {
@@ -211,8 +209,7 @@ struct SectionListTop: View {
             Spacer(minLength: 0)
             if window.section == .machines {
                 PaperIconButton("Add a machine", icon: "plus") {
-                    model.settingsPaneAsked = .yourMachines
-                    openSettings()
+                    window.requests.folderSheet = .addMachine
                 }
             } else {
                 PaperIconButton("New session", icon: "plus", shortcut: KeyboardShortcut("n")) {
