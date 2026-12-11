@@ -31,6 +31,40 @@ struct SectionRailTests {
         #expect(SectionRail.section(from: .machines, by: -1) == .connectors)
     }
 
+    // Each section's + adds its own thing, and says what it adds (#9329).
+
+    @Test func sessionsPlusIsNewSession() {
+        #expect(SectionRail.add(in: .sessions) == .session)
+        #expect(SectionRail.Add.session.title == "New session")
+    }
+
+    @Test func workflowsPlusIsNewWorkflow() {
+        #expect(SectionRail.add(in: .workflows) == .workflow)
+        #expect(SectionRail.Add.workflow.title == "New Workflow\u{2026}")
+    }
+
+    @Test func connectorsPlusIsAddConnectorOnlyWhenThisMacHasTheFile() {
+        #expect(SectionRail.add(in: .connectors) == .connector)
+        #expect(SectionRail.Add.connector.title == "Add Connector\u{2026}")
+        #expect(SectionRail.add(in: .connectors, canAddConnector: false) == nil)
+    }
+
+    @Test func machinesPlusIsAddAMachine() {
+        #expect(SectionRail.add(in: .machines) == .machine)
+        #expect(SectionRail.Add.machine.title == "Add a machine")
+    }
+
+    @Test func workArtifactsReportsAndStatusHaveNoPlus() {
+        for section in [SectionRail.Section.work, .artifacts, .reports, .status] {
+            #expect(SectionRail.add(in: section) == nil)
+        }
+    }
+
+    @Test func noSectionButSessionsHasNewSession() {
+        let others = SectionRail.Section.allCases.filter { $0 != .sessions }
+        #expect(!others.contains { SectionRail.add(in: $0) == .session })
+    }
+
     @Test func questionOptionsTakeOptionKeysFromThree() {
         // ⌥1…⌥9 only from 3 options, so ⌥1 types in the prompt otherwise.
         #expect(!AskOptionKeys.hasKey(index: 0, of: 2))

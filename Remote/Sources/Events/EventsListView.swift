@@ -43,7 +43,7 @@ struct EventsListView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             if agent.status.cancellable {
                                 Button {
                                     Task { await model.cancelWait(of: agent.agentID) }
@@ -52,7 +52,7 @@ struct EventsListView: View {
                                         // Decorative: the glyph that ends the wait, not text (FR-015).
                                         .glyph(.caption)
                                 }
-                                .buttonStyle(.plain)
+                                .paperIconButton()
                                 .foregroundStyle(Paper.secondary)
                                 .help("End this wait. Nothing will start the agent again for it.")
                             }

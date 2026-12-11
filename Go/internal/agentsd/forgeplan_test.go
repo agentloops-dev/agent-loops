@@ -35,7 +35,14 @@ func (f *fakeForgeGitHub) Blockers(_ context.Context, _ string, numbers []int) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.blocked = append(f.blocked, numbers)
-	return f.blockers, nil
+	// As the real read, only the first githubmcp.BlockersMost numbers are answered (#9474).
+	out := map[int][]githubmcp.Ref{}
+	for _, n := range numbers[:min(len(numbers), githubmcp.BlockersMost)] {
+		if refs, ok := f.blockers[n]; ok {
+			out[n] = refs
+		}
+	}
+	return out, nil
 }
 
 // Blockers, on each forge's fake (#4242): the first asked about is blocked by an open issue and a

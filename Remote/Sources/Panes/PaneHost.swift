@@ -119,7 +119,7 @@ struct PaneView: View {
                     Label("Close", icon: "xmark")
                         .labelStyle(.iconOnly)
                 }
-                .buttonStyle(.borderless)
+                .paperIconButton()
                 .accessibilityHint("Closes the pane beside the conversation")
             }
         }

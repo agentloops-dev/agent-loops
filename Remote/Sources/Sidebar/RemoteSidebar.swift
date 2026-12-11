@@ -185,7 +185,7 @@ struct RemoteSidebar: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .paperRowButton()
                     .activityIcon(showsAllMachines ? "chevron.up" : "ellipsis.circle")
                     .appText(.supporting)
                     .listRowBackground(Color.clear)
@@ -626,7 +626,7 @@ private struct RemoteReviewPullRow: View {
         Button(action: open) {
             ReviewPullRowLabel(pull: pull, place: place)
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Dismiss", icon: "xmark") { dismissNow() }
                 .tint(Paper.edge)
@@ -753,7 +753,7 @@ private struct RemoteLaterRows: View {
                 .foregroundStyle(Paper.secondary)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Later, \(requests.count)")
             .accessibilityValue(open ? "unfolded" : "folded")
@@ -1106,7 +1106,7 @@ private struct SidebarFoldRow: View {
             .appText(.supporting)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(count)")
         .accessibilityValue(isOpen ? "open" : "folded")

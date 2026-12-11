@@ -40,7 +40,7 @@ struct RemoteMachinePickerRow: View {
             .appText(.reading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(disabled)
         .accessibilityLabel("\(label), \(words)")
         .sheet(isPresented: $open) {
@@ -180,7 +180,7 @@ struct RemoteMachinePickerList: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .paperRowButton()
         .disabled(any.disabled)
         .accessibilityAddTraits(value == nil ? .isSelected : [])
     }
@@ -199,7 +199,7 @@ struct RemoteMachinePickerList: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperRowButton()
             .accessibilityAddTraits(machine.id == value ? .isSelected : [])
             Button {
                 MachinePickerChoice.togglePin(WindowDefaults.store, machine.id, pinned: &pinned, problem: &problem)
@@ -208,7 +208,7 @@ struct RemoteMachinePickerList: View {
                     .frame(minWidth: 32, minHeight: 32)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .paperIconButton()
             .accessibilityLabel(pinWords)
         }
     }
