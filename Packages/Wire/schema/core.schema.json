@@ -663,11 +663,15 @@
     },
     "DeployTargetsRequest": {
       "type": "object",
-      "description": "deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with none, every target, as before.",
+      "description": "deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with folder (#9434), only those of that folder's repo; with neither, every target, as before.",
       "properties": {
         "project": {
           "type": "string",
           "description": "The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field."
+        },
+        "folder": {
+          "type": "string",
+          "description": "A folder on this machine (#9434): a folder in no project names its window's scope by its path. Only the targets of the components of its repo."
         }
       },
       "additionalProperties": false

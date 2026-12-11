@@ -12,7 +12,7 @@ import (
 )
 
 // autopilot/status says the room when Autopilot is on (#8278): places working and the limit,
-// the open-PR limit and capacity. Off says none.
+// and capacity. Off says none.
 func TestAutopilotStatusSaysTheRoom(t *testing.T) {
 	t.Parallel()
 	d, c := start(t, t.TempDir())
@@ -28,13 +28,9 @@ func TestAutopilotStatusSaysTheRoom(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 3, "autopilot/set", map[string]any{"folder": url, "mode": "on"}), &st)
 	mustUnmarshal(t, c.call(t, 4, "autopilot/status", map[string]any{"folder": url}), &st)
 	r := st.Room
-	if r == nil || r.Working != 0 || r.MostWorking != int64(sessionadmission.DefaultLimits().Working) || r.MostOpenPRs != defaultHelpersNotArchived ||
+	if r == nil || r.Working != 0 || r.MostWorking != int64(sessionadmission.DefaultLimits().Working) || r.MostOpenPRs != 0 || r.OpenPRs != nil ||
 		r.Capacity != wire.CapacityLevelOk || r.Places == nil || len(r.Places) != 0 {
 		t.Fatalf("%+v", r)
-	}
-	// A folder with no forge has no open pull requests.
-	if r.OpenPRs != nil && *r.OpenPRs != 0 {
-		t.Fatalf("open PRs %d", *r.OpenPRs)
 	}
 }
 

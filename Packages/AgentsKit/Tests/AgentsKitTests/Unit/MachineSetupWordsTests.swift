@@ -196,4 +196,19 @@ struct MachineSetupWordsTests {
         let again = String(decoding: try JSONEncoder().encode(DaemonAPI.SetupRootAgain(rest: true)), as: UTF8.self)
         #expect(again == #"{"rest":true}"#)
     }
+
+    @Test("Only a control-only machine can have no projects")
+    func requiresProject() {
+        var row = DaemonAPI.ControlMachine(id: MachineRef(rawValue: "dev"), name: "dev", platform: "linux", version: "1",
+                                           state: "online", reach: "dialOut", machineID: nil)
+        #expect(row.needsProject)
+        row.roles = []
+        #expect(row.needsProject)
+        row.roles = ["agents"]
+        #expect(row.needsProject)
+        row.roles = ["agents", "control"]
+        #expect(row.needsProject)
+        row.roles = ["control"]
+        #expect(!row.needsProject)
+    }
 }

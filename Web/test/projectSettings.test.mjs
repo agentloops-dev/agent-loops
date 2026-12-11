@@ -53,8 +53,8 @@ test("project settings: the folder's own project takes a free name", () => {
   assert.equal(p.freeProjectName("  ", []), "Project");
 });
 
-test("project settings: Autopilot is a pane, and turning it on asks once (#5904)", async () => {
-  assert.ok(p.projectPanes.some((x) => x.id === "autopilot"));
+test("Autopilot starts from Work and asks once when turned on", async () => {
+  assert.ok(p.projectPanes.every((x) => x.id !== "autopilot"));
   const a = await load("src/model/autopilotSettings.ts");
   assert.deepEqual(a.autopilotModes.map((m) => m.mode), ["off", "high", "on"]);
   assert.equal(a.needsConfirm("off", "on"), true);

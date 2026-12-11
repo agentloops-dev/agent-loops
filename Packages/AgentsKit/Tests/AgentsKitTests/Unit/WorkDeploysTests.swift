@@ -104,4 +104,18 @@ struct WorkDeploysTests {
         #expect(!shop.has(folder: "/w/web", on: box))
         #expect(WorkList.Project(id: "folder:mac|/w/x", name: "x", folders: []).scope == nil)
     }
+
+    /// #9434: a folder window's calls name its folder on its machine, so Deploys and Mark All as Read never go
+    /// unscoped; a project names its id, and no folder.
+    @Test func aFolderWindowNamesItsFolder() {
+        let box = MachineRef(rawValue: "box")
+        let folder = WorkList.Project(id: "folder:box|/w/api", name: "api", folders: [WorkList.folderKey(host: box, path: "/w/api/")])
+        #expect(folder.scope == nil)
+        #expect(folder.folder(on: box) == "/w/api")
+        #expect(folder.folder(on: .mac) == nil)
+        #expect(DaemonAPI.DeployTargetsRequest(project: folder.scope, folder: folder.folder(on: box))
+            == DaemonAPI.DeployTargetsRequest(folder: "/w/api"))
+        let shop = WorkList.Project(id: "shop", name: "shop", folders: [WorkList.folderKey(host: box, path: "/w/api")])
+        #expect(shop.folder(on: box) == nil)
+    }
 }

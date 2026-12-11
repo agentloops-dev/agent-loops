@@ -91,23 +91,17 @@ func TestAutopilotLeadPlan(t *testing.T) {
 			}
 		}
 	}
-	ok := autopilotRoom{openPRs: 1, prLimit: 5, capacity: wire.CapacityLevelOk}
+	ok := autopilotRoom{capacity: wire.CapacityLevelOk}
 	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeOn, ok)), []string{"#2 on hold", "#4 start", "#5 one lead a run"})
 	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeHigh, ok)), []string{"#2 on hold", "#4 mode high", "#5 start"})
 	full := ok
 	full.limit = true
 	eq(why(autopilotLeadPlan(epics, wire.AutopilotModeOn, full)), []string{"#2 on hold", "#4 limit running", "#5 limit running"})
 	full = ok
-	full.openPRs = 5
-	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeOn, full)), []string{"#4 limit open-prs"})
-	full = ok
 	full.capacity = wire.CapacityLevelNear
 	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeOn, full)), []string{"#4 capacity near"})
 	full.capacity = wire.CapacityLevelFull
 	eq(why(autopilotLeadPlan(epics[3:4], wire.AutopilotModeOn, full)), []string{"#4 capacity full"})
-	if autopilotCanStart(epics[:3], wire.AutopilotModeOn) {
-		t.Fatal("none can start")
-	}
 }
 
 // The lead's request is Start lead's: Auto, the lead prompt, the labels, no worktree.
@@ -192,7 +186,7 @@ func TestAutopilotPausePlan(t *testing.T) {
 		{row: epicRow("#1", "", false), led: true, over: "over budget", lead: lead},
 		{row: epicRow("#2", "", false)},
 	}
-	ok := autopilotRoom{prLimit: 5, capacity: wire.CapacityLevelOk}
+	ok := autopilotRoom{capacity: wire.CapacityLevelOk}
 	out := autopilotLeadPlan(epics, wire.AutopilotModeOn, ok)
 	if len(out) != 2 || !out[0].over || out[0].lead != lead || !out[1].start {
 		t.Fatalf("%+v", out)
@@ -202,9 +196,6 @@ func TestAutopilotPausePlan(t *testing.T) {
 	out = autopilotLeadPlan(epics, wire.AutopilotModeOn, red)
 	if len(out) != 2 || !out[0].over || out[1].start || out[1].why != "main red" {
 		t.Fatalf("%+v", out)
-	}
-	if autopilotCanStart(epics[:1], wire.AutopilotModeOn) {
-		t.Fatal("over budget cannot start")
 	}
 }
 
@@ -298,7 +289,6 @@ func TestAutopilotRoomWait(t *testing.T) {
 	}{
 		{autopilotRoom{}, ""},
 		{autopilotRoom{limit: true}, "limit running"},
-		{autopilotRoom{openPRs: 5, prLimit: 5}, "limit open-prs"},
 		{autopilotRoom{capacity: wire.CapacityLevelNear}, "capacity near"},
 		{autopilotRoom{capacity: wire.CapacityLevelFull}, "capacity full"},
 	} {

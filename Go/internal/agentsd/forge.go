@@ -425,6 +425,12 @@ func (d *Daemon) forgeListFolders(method string, prs bool, r wire.ForgeListReque
 			return nil, nil, false, Invalid("%s: %s is not a folder on this machine", method, f)
 		}
 		folders = []string{f}
+	} else if p := projectAsked(r.Project); p != "" {
+		// A project's window (#9433): only its folders, so the search names only its repos and the
+		// total is its own. A machine with none of its folders lists nothing.
+		if folders = d.foldersInProject(p); len(folders) == 0 {
+			return nil, nil, false, nil
+		}
 	}
 	var board *forgeBoard
 	var boardWire wire.ProjectBoard

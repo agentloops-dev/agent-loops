@@ -28,7 +28,18 @@ struct MachineProjectsSection: View {
                 if reading {
                     Text("Reading projects…").appText(.fine).foregroundStyle(.secondary)
                 }
-                projectRows(list.projects)
+                if let pool {
+                    let saved = pool.projects ?? []
+                    ForEach(saved, id: \.self) { id in
+                        Text(list.projects.first { $0.id == id }?.name ?? id)
+                    }
+                    if !list.projects.contains(where: { saved.contains($0.id) && $0.repository.flatMap { GitRemote($0.url) } != nil }) {
+                        Text("Save a project with a Git address on this warm pool.")
+                            .appText(.fine).foregroundStyle(.secondary)
+                    }
+                } else {
+                    projectRows(list.projects)
+                }
             case .failure(let refusal):
                 Text(refusal.message).appText(.fine).tinted(.failure)
             case nil:
@@ -50,10 +61,9 @@ struct MachineProjectsSection: View {
         let currentPage = min(page, lastPage)
         let start = allowsSearch ? currentPage * Self.pageSize : 0
         let end = allowsSearch ? min(start + Self.pageSize, matches.count) : matches.count
-        let poolSelection = pool.map { Set($0.projects ?? []) }
         let keyboardProject = keyboardChoice(in: matches, term: term)
-        if projects.isEmpty {
-            Text("No projects.").foregroundStyle(.secondary)
+        if !projects.contains(where: { $0.repository.flatMap { GitRemote($0.url) } != nil }) {
+            Text("Add a project with a Git address in Projects.").foregroundStyle(.secondary)
         } else if allowsSearch {
             TextField("Find projects", text: $query, prompt: Text("Project name"))
                 .accessibilityLabel("Find projects")
@@ -62,7 +72,7 @@ struct MachineProjectsSection: View {
                     guard let keyboardProject else { return }
                     selection.formSymmetricDifference([keyboardProject])
                 }
-            Text("\((poolSelection ?? selection).count) selected").appText(.fine).foregroundStyle(.secondary)
+            Text("\(selection.count) selected").appText(.fine).foregroundStyle(.secondary)
             if keyboardProject != nil {
                 Text("Press Return to select or clear this project.").appText(.fine).foregroundStyle(.secondary)
             } else if matches.isEmpty {
@@ -82,7 +92,7 @@ struct MachineProjectsSection: View {
             }
         }
         ForEach(matches[start..<end]) { project in
-            projectRow(project, poolSelection: poolSelection)
+            projectRow(project)
         }
     }
 
@@ -92,12 +102,12 @@ struct MachineProjectsSection: View {
         return project.id
     }
 
-    private func projectRow(_ project: DaemonAPI.Project, poolSelection: Set<String>?) -> some View {
+    private func projectRow(_ project: DaemonAPI.Project) -> some View {
         let remote = project.repository.flatMap { GitRemote($0.url) }
         let putBack = remote == nil && restoredSelection.contains(project.id)
         return VStack(alignment: .leading, spacing: 2) {
             Toggle(project.name, isOn: Binding(
-                get: { (poolSelection ?? selection).contains(project.id) },
+                get: { selection.contains(project.id) },
                 set: { on in
                     if on { selection.insert(project.id) } else { selection.remove(project.id) }
                 }
@@ -105,7 +115,7 @@ struct MachineProjectsSection: View {
             #if os(macOS)
             .toggleStyle(.checkbox)
             #endif
-            .disabled((remote == nil && !selection.contains(project.id)) || poolSelection != nil)
+            .disabled((remote == nil && !selection.contains(project.id)))
             Text(repositoryLine(project, remote: remote, putBack: putBack))
                 .appText(.fine)
                 .foregroundStyle((putBack ? StateTint.failure : .none).style(or: .secondary))

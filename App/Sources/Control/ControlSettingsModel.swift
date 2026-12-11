@@ -300,23 +300,6 @@ final class ControlSettingsModel {
         }
     }
 
-    /// Makes a workspace: what was made, or why not in the provider's words.
-    func makeMachine(_ provider: ProviderID, name: String, options: JSONValue,
-                       clones: [String] = []) async -> Result<DaemonAPI.ProviderCreated, WorkspaceRefusal> {
-        do {
-            let made = try await client.call(DaemonAPI.Method.providersCreate,
-                                             DaemonAPI.ProviderCreate(id: provider, name: name, options: options,
-                                                                      clones: clones.isEmpty ? nil : clones),
-                                             returning: DaemonAPI.ProviderCreated.self)
-            await refresh()
-            return .success(made)
-        } catch let error as JSONRPCError {
-            return .failure(WorkspaceRefusal(error.message))
-        } catch {
-            return .failure(WorkspaceRefusal("The control plane cannot be reached."))
-        }
-    }
-
     /// A refusal from the control plane, in the window's words.
     nonisolated static func refusal(_ error: any Error) -> String {
         (error as? JSONRPCError).map(HostProblem.controlRefusal) ?? "The control plane cannot be reached."

@@ -71,7 +71,7 @@ struct WelcomeView: View {
             if WelcomeWindow.closes(projectWindowsBefore: before, after: after) { dismiss() }
         }
         // File ▸ Add Folder…, Clone Folder from Git URL… and Add a Machine… while it is in front.
-        .onChange(of: requests.folderSheet) { _, sheet in
+        .onChange(of: requests.folderSheet, initial: true) { _, sheet in
             guard let sheet else { return }
             requests.folderSheet = nil
             switch sheet {
@@ -89,7 +89,7 @@ struct WelcomeView: View {
         .sheet(isPresented: $isChoosingServerFolder) { RemoteFolderSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
             if let control = addingMachine {
-                AddMachineSheet(control: control)
+                AddMachineSheet(control: control, start: .newMachine)
                     .task { await control.start() }
                     .onDisappear { control.stop() }
                     .paperSheet()

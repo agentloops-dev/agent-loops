@@ -21,8 +21,6 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     case workAtOnce
     /// Which sessions are archived by themselves (#120, #2886).
     case sessions
-    /// Whether Autopilot starts work by itself, and what it did last (#5904).
-    case autopilot
     /// The folder's own layer of the policy (#2957, FR-022): `.agents/policy.json`.
     case policy
     case overview, instructions, skills, personas, workflows, mcp, plugins, other
@@ -45,7 +43,7 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
     /// The Agent Configuration page it is, if it is one.
     var page: AgentConfigurationPage? {
         switch self {
-        case .general, .tools, .workAtOnce, .sessions, .autopilot, .policy: nil
+        case .general, .tools, .workAtOnce, .sessions, .policy: nil
         case .overview: .overview
         case .instructions: .instructions
         case .skills: .skills
@@ -63,7 +61,6 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .tools: "Tools"
         case .workAtOnce: HelperLimitWords.workAtOnce
         case .sessions: HelperLimitWords.sessions
-        case .autopilot: AutopilotWords.title
         case .policy: PolicyLayersWords.title
         default: page?.title ?? ""
         }
@@ -75,14 +72,13 @@ enum ProjectSettingsPane: String, Hashable, CaseIterable, Identifiable {
         case .tools: "hammer"
         case .workAtOnce: "square.stack.3d.up"
         case .sessions: "archivebox"
-        case .autopilot: "paperplane"
         case .policy: PolicyLayersWords.symbol
         default: "gearshape"
         }
     }
 
     /// The panes before Agent Configuration, in the rail's order.
-    static let rail: [ProjectSettingsPane] = [.general, .tools, .workAtOnce, .sessions, .autopilot, .policy]
+    static let rail: [ProjectSettingsPane] = [.general, .tools, .workAtOnce, .sessions, .policy]
 }
 
 /// A project's settings, as a sheet over the window (066, look/ frame C; #3280): a rail down
@@ -300,7 +296,6 @@ struct ProjectSettingsSheet: View {
                     switch chosen {
                     case .workAtOnce: ProjectWorkAtOncePane(summary: summary)
                     case .sessions: ProjectSessionsPane(summary: summary)
-                    case .autopilot: ProjectAutopilotPane(summary: summary, openLimits: { pane = .policy }).webPlaceLinks()
                     default: ProjectGeneralPane(summary: summary, project: project, owner: owner,
                                                 nameNote: FolderSettingsWords.nameNote(
                                                     named: project != nil, reachable: projectsRead),
@@ -623,114 +618,6 @@ private struct ProjectGeneralPane: View {
         .labelsHidden()
         .fixedSize()
         .disabled(model.hosts.isOffline(summary.host))
-    }
-}
-
-/// Project Settings ▸ Autopilot (#5904, epic #5897): Off, Only high priority or On, with what it
-/// did last. Turning it on asks once. What is waiting is drawn here (#8211); the queue is Work ▸ Next.
-private struct ProjectAutopilotPane: View {
-    @Environment(AppModel.self) private var model
-    let summary: DaemonAPI.FolderSummary
-    let openLimits: () -> Void
-
-    @State private var status: DaemonAPI.AutopilotStatus?
-    /// The newest activity line (#8185), when the log has one.
-    @State private var latest: DaemonAPI.AutopilotLogEntry?
-    @State private var readAt: Date?
-    @State private var problem: String?
-    @State private var asking: DaemonAPI.AutopilotMode?
-
-    private var decision: String? {
-        guard let latest, let status else { return nil }
-        return WorkNext.latestDecision(latest, lastRun: status.mode == .off ? nil : status.lastRunAt)
-    }
-
-    private var offline: Bool { model.hosts.isOffline(summary.host) }
-    private var supported: Bool { model.host(summary.host, has: Capability.autopilot1) }
-    private var mode: DaemonAPI.AutopilotMode { status?.mode ?? .off }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsPaneTitle(title: AutopilotWords.title, note: writtenIn(summary, model: model))
-            if !supported {
-                settingsNote(AutopilotWords.tooOld)
-            } else {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 12) {
-                    settingsRow(AutopilotWords.title) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Picker(AutopilotWords.title, selection: Binding(get: { mode }, set: { choose($0) })) {
-                                ForEach(DaemonAPI.AutopilotMode.allCases, id: \.self) { each in
-                                    Text(AutopilotWords.title(of: each)).tag(each)
-                                }
-                            }
-                            .pickerStyle(.radioGroup)
-                            .labelsHidden()
-                            .disabled(offline || status == nil)
-                            HStack(spacing: 6) {
-                                Text(AutopilotWords.limitsLine(HelperLimitWords.helpersNow(summary)))
-                                Text("·")
-                                Button(AutopilotWords.changeLimits, action: openLimits).paperLink()
-                            }
-                            .foregroundStyle(.secondary)
-                            if let problem {
-                                Text(problem).foregroundStyle(StateTint.attention.style(or: .secondary))
-                            } else if let status {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(mode == .off ? AutopilotWords.offLine : AutopilotWords.lastRunLine(status))
-                                    if let decision {
-                                        Text(decision).lineLimit(2)
-                                    }
-                                    if mode != .off {
-                                        ForEach(Array(WorkNext.statusLines(status).enumerated()), id: \.offset) { _, line in
-                                            Text(line).lineLimit(1)
-                                        }
-                                    }
-                                }
-                                .foregroundStyle(.secondary)
-                            }
-                            if let readAt { LastUpdateText(read: readAt) }
-                        }
-                    }
-                }
-                .appText(.supporting)
-            }
-        }
-        .task(id: summary.key) { await read() }
-        .heldAlert(AutopilotWords.askTitle,
-                   isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
-                   presenting: asking) { next in
-            Button(AutopilotWords.turnOn) { Task { await set(next) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text(AutopilotWords.askDetail)
-        }
-    }
-
-    private func choose(_ next: DaemonAPI.AutopilotMode) {
-        guard next != mode else { return }
-        if AutopilotWords.needsConfirm(from: mode, to: next) { asking = next } else { Task { await set(next) } }
-    }
-
-    private func read() async {
-        guard supported else { return }
-        do {
-            status = try await model.autopilotStatus(in: summary.key)
-            latest = (try? await model.autopilotLog(in: summary.key))?.entries.first
-            readAt = Date()
-            problem = nil
-        } catch {
-            problem = model.describe(error)
-        }
-    }
-
-    private func set(_ next: DaemonAPI.AutopilotMode) async {
-        do {
-            status = try await model.setAutopilot(next, in: summary.key)
-            readAt = Date()
-            problem = nil
-        } catch {
-            problem = model.describe(error)
-        }
     }
 }
 

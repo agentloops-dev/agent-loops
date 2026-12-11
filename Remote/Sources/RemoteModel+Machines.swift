@@ -207,6 +207,19 @@ extension RemoteModel {
         }
     }
 
+    func machineProjects() async -> Result<MachineProjectList, NewMachineRefusal> {
+        guard let control = controlPlane else { return .failure(.init("The control plane is not answering.")) }
+        do {
+            async let projects = control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
+                                              returning: DaemonAPI.ProjectList.self)
+            async let status = control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+            let (list, current) = try await (projects, status)
+            return .success(.init(projects: list.projects.filter { $0.owner == current.person?.id }, readAt: .now))
+        } catch {
+            return .failure(.init(sentence(for: error)))
+        }
+    }
+
     /// Make on the New Machine sheet (#4634): the sheet closes at once and a *Making…* row
     /// takes over (#4612). A make the provider refuses opens the sheet again on the same
     /// choices, with the provider's reason.
@@ -222,7 +235,8 @@ extension RemoteModel {
             do {
                 let made = try await control.call(
                     DaemonAPI.Method.providersCreate,
-                    DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values)),
+                    DaemonAPI.ProviderCreate(id: draft.provider, name: draft.name, options: .object(draft.values),
+                                             projects: draft.projects),
                     returning: DaemonAPI.ProviderCreated.self)
                 if made.workspace.state == "failed" {
                     refused = made.workspace.reason ?? "\(made.workspace.name) could not be made."

@@ -356,8 +356,8 @@ func (d *Daemon) messagesRead(ctx context.Context, r wire.MessagesReadRequest) (
 // markReadTool is the contract's tool that marks a conversation, or every one, read (#5137).
 const markReadTool = "mark_conversation_read"
 
-// messagesMarkAllRead marks every conversation of r.folder's connectors read, or of every
-// folder's, by each connector's mark_conversation_read with all.
+// messagesMarkAllRead marks every conversation of r.folder's connectors read, of r.project's
+// folders', or of every folder's with r.all, by each connector's mark_conversation_read with all.
 func (d *Daemon) messagesMarkAllRead(ctx context.Context, r wire.MessagesMarkAllReadRequest) (wire.MessagesMarkedAllRead, error) {
 	const method = "messages/markAllRead"
 	folders := d.folderPaths()
@@ -371,6 +371,10 @@ func (d *Daemon) messagesMarkAllRead(ctx context.Context, r wire.MessagesMarkAll
 		if folders = d.foldersInProject(p); len(folders) == 0 {
 			return wire.MessagesMarkedAllRead{Marked: []wire.MessagesMarked{}}, nil
 		}
+	} else if r.All == nil || !*r.All {
+		// No scope is not every folder (#9434): marking read cannot be undone, so the whole
+		// machine is asked for by name.
+		return wire.MessagesMarkedAllRead{}, Invalid("%s: name a folder, a project, or all", method)
 	}
 	secrets := d.secrets()
 	connectors := d.messagesConnectors(folders)
