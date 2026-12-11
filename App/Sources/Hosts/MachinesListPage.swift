@@ -30,6 +30,8 @@ struct MachinesListPage: View {
     @State private var working = false
     /// The latest read wins: an answer to an older choice is let go.
     @State private var serial = 0
+    /// What the last read asked for: a join or a leave alone waits a moment before it reads (#9494).
+    @State private var lastKey: ReadKey?
     /// Stop, asked first while sessions work on some of them: the machines and who works there.
     @State private var stopping: (hosts: [MachineRef], names: [String])?
     /// Delete…, asked once the machines said what work on them is not pushed.
@@ -81,12 +83,23 @@ struct MachinesListPage: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Typing waits a moment; a chip or a sort reads at once. A machine joining, leaving or
-        // changing state reads again.
+        // Typing waits a moment; a chip or a sort reads at once. A machine joining or leaving reads
+        // page 1 again, after a moment, so a burst reads once (#9494).
         .task(id: ReadKey(choice: choice, machines: machinesKey, project: projectID)) {
-            if !choice.search.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+            let key = ReadKey(choice: choice, machines: machinesKey, project: projectID)
+            let joinOrLeave = lastKey.map { $0.choice == key.choice && $0.project == key.project } ?? false
+            lastKey = key
+            if joinOrLeave {
+                try? await Task.sleep(for: .milliseconds(500))
+            } else if !choice.search.isEmpty {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
             guard !Task.isCancelled else { return }
             await read(choice)
+        }
+        // A change of state patches only the rows it touches: the pages Show More loaded stay (#9494).
+        .onChange(of: model.hosts.controlRows) { _, known in
+            if let patched = MachineListChoice.patched(rows, from: known) { rows = patched }
         }
         .task {
             await readGroups()
@@ -399,9 +412,9 @@ struct MachinesListPage: View {
         var project: String?
     }
 
-    /// Each machine and its state, so a join, a leave or a change of state reads the list again.
+    /// Each machine, so a join or a leave reads the list again; a change of state patches its row (#9494).
     private var machinesKey: String {
-        model.hosts.controlRows.values.map { "\($0.id.rawValue):\($0.state)" }.sorted().joined(separator: ",")
+        model.hosts.controlRows.keys.map(\.rawValue).sorted().joined(separator: ",")
     }
 
     private var selected: [DaemonAPI.ControlMachine] { rows.filter { picked.contains($0.id) } }
