@@ -15,6 +15,9 @@ import SwiftUI
 /// Nothing is tinted. An event is a fact, not a state.
 struct EventsView: View {
     @Environment(AppModel.self) private var model
+    /// In a project's window (#8774), the project's folders: what its sessions wait for and the
+    /// last events of its folders. Nil: every folder and the Mac.
+    var folders: Set<URL>?
 
     /// Nil: every folder and the Mac.
     @State private var scope: EventScope?
@@ -39,7 +42,21 @@ struct EventsView: View {
     @State private var retryCount = 0
 
     private var filter: EventFilter {
-        EventFilter(scope: scope, groups: groups, provider: provider, type: type, topic: topic)
+        EventFilter(scope: scope, groups: groups, provider: provider, type: type, topic: topic, folders: folders)
+    }
+
+    /// Who is waiting: in a project's window, its sessions only (#8774).
+    private var waiting: [DaemonAPI.WaitingAgent] {
+        guard let folders else { return model.work.waitingAgents }
+        let standard = Set(folders.map(Folder.standardize))
+        return model.work.waitingAgents.filter { standard.contains(Folder.standardize($0.folder)) }
+    }
+
+    /// The folders the place menu offers: in a project's window, its own.
+    private var placeFolders: [DaemonAPI.FolderSummary] {
+        guard let folders else { return model.folders }
+        let standard = Set(folders.map(Folder.standardize))
+        return model.folders.filter { standard.contains(Folder.standardize($0.folder.folder)) }
     }
 
     /// The daemon sends pages already narrowed; narrowing here too keeps the list right
@@ -128,8 +145,9 @@ struct EventsView: View {
                     // touch, and everything else keeps the page's 20 above it.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(Self.top)
-                        if !model.work.waitingAgents.isEmpty {
-                            WaitingNow(waiting: model.work.waitingAgents)
+                        let waiting = self.waiting
+                        if !waiting.isEmpty {
+                            WaitingNow(waiting: waiting)
                                 .padding(.top, 20)
                         }
                         filters
@@ -291,9 +309,12 @@ struct EventsView: View {
     @ViewBuilder private var menus: some View {
         Menu {
             Button("All") { scope = nil }
-            Button("This Mac") { scope = .mac }
+            // A project's window has only its folders' events (#8774): the Mac's are on Welcome's Status.
+            if folders == nil {
+                Button("This Mac") { scope = .mac }
+            }
             Divider()
-            ForEach(model.folders, id: \.folder.folder) { summary in
+            ForEach(placeFolders, id: \.folder.folder) { summary in
                 Button(summary.name) { scope = .folder(folder: summary.folder.folder) }
             }
         } label: {
@@ -307,7 +328,8 @@ struct EventsView: View {
     }
 
     @ViewBuilder private var chips: some View {
-        ForEach(EventGroup.allCases, id: \.self) { group in
+        // A project's window has no This Mac events (#8774), so no chip for them.
+        ForEach(EventGroup.allCases.filter { folders == nil || $0 != .mac }, id: \.self) { group in
             let on = groups.contains(group)
             Button {
                 if on { groups.remove(group) } else { groups.insert(group) }
