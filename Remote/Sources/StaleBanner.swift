@@ -12,6 +12,8 @@ import SwiftUI
 struct StaleBanner: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.openURL) private var openURL
+    var chatHost: MachineRef? = nil
+    var chatReadAt: Date? = nil
 
     var body: some View {
         // The organisation stopped all agent work, or the Mac follows no policy it can trust
@@ -34,10 +36,14 @@ struct StaleBanner: View {
                 .paneBannerInset()
         } else if model.isStale {
             // One banner, with one "Last update" that ticks (#5141, #9237), whatever the reason.
-            let read = model.lastReadAt
+            let read = chatReadAt ?? model.lastReadAt
             let shown = StaleReach(model: model)
             LastUpdateTimeline(read: read ?? .distantPast) { now in
-                PaneBanner(tone: shown.tone, symbol: shown.symbol, line: shown.line(read: read, now: now),
+                let line = chatHost.flatMap { host -> String? in
+                    guard model.isStale(on: host) else { return nil }
+                    return shown.chatLine(machine: model.recipient(on: host), read: read, now: now)
+                } ?? shown.line(read: read, now: now)
+                PaneBanner(tone: shown.tone, symbol: shown.symbol, line: line,
                            primary: shown.primary(model: model),
                            second: shown.account.map { url in StripButton(title: "Open Account") { openURL(url) } })
             }
@@ -101,6 +107,15 @@ struct StaleReach {
         case .gone(let refusal), .refused(let refusal): LastUpdate.banner(refusal, read: read, now: now)
         case .away(let reach): reach.banner(read: read, now: now)
         }
+    }
+
+    func chatLine(machine: String, read: Date?, now: Date) -> String {
+        guard case .away = why else { return line(read: read, now: now) }
+        return Self.reconnectingLine(machine: machine, read: read, now: now)
+    }
+
+    static func reconnectingLine(machine: String, read: Date?, now: Date) -> String {
+        LastUpdate.banner("Reconnecting to \(machine)…", read: read, now: now)
     }
 
     /// The banner's one primary: Try Again for a refusal, never "Retry".

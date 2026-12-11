@@ -429,66 +429,72 @@ extension RemoteModel {
     /// the phone (029): nothing the runtime cannot take, and nothing too big for the link.
     /// `voice`: sent from voice mode (#2322), so the reply is short and fit to be heard.
     func send(_ what: String, attachments: [Attachment] = [], to agentID: UUID, voice: Bool = false) async -> Bool {
-        // In the chat at once, as the person's bubble, until the host's entry lands (#4814).
-        let drawn = work.beginSending(what, to: agentID)
-        let sent = await deliver(what, attachments: attachments, to: agentID, voice: voice)
-        work.endSending(drawn, to: agentID, sent: sent)
-        return sent
+        let drawn = work.beginSending(what, to: agentID, attachments: attachments, keepIfQueued: !voice)
+        return await sendPrompt(what, attachments: attachments, to: agentID, drawn: drawn, voice: voice)
     }
 
-    func deliver(_ what: String, attachments: [Attachment], to agentID: UUID, voice: Bool) async -> Bool {
-        let host = work.agent(agentID)?.host ?? .mac
+    func retrySending(_ prompt: AgentsModel.SendingPrompt, to agentID: UUID) async {
+        guard work.beginRetrying(prompt.id, to: agentID) else { return }
+        _ = await sendPrompt(prompt.text, attachments: prompt.attachments, to: agentID,
+                             drawn: prompt.id, voice: false)
+    }
+
+    func editSending(_ prompt: AgentsModel.SendingPrompt, to agentID: UUID) {
+        guard work.beginRetrying(prompt.id, to: agentID) else { return }
+        work.dropSending(prompt.id, from: agentID)
+        offeredPrompt = PromptOffer(agentID: agentID, words: prompt.text, attachments: prompt.attachments)
+    }
+
+    private func sendPrompt(_ text: String, attachments: [Attachment], to agentID: UUID,
+                            drawn: UUID?, voice: Bool) async -> Bool {
+        let agent = work.agent(agentID)
+        let host = agent?.host ?? .mac
+        let kept = host != .mac && isStale(on: host) && startsWhenUsed(host)
+        let queued = agent.map { work.promptWillQueue($0) } ?? false
+        // A retry uses the same ID in case the host took the prompt before the link dropped.
+        let request = DaemonAPI.PromptRequest(agentID: agentID, text: text, attachments: attachments,
+                                              sendID: drawn ?? UUID(), voice: voice ? true : nil)
+        let failure = await deliver(request, on: host, kept: kept)
+        if let drawn, !voice, let failure {
+            work.endSending(drawn, to: agentID, sent: false, failure: failure)
+        } else {
+            work.endSending(drawn, to: agentID, sent: failure == nil && !kept && !queued)
+            if let failure { problem = failure }
+        }
+        if failure == nil { turnSent(to: agentID) }
+        return failure == nil
+    }
+
+    private func deliver(_ request: DaemonAPI.PromptRequest, on host: MachineRef, kept: Bool) async -> String? {
+        let agentID = request.agentID
+        let attachments = request.attachments
         // A stopped workspace that starts when used: kept by the control plane (#691 US3).
-        if host != .mac, isStale(on: host), startsWhenUsed(host) {
+        if kept {
             guard attachments.isEmpty else {
-                problem = "Attachments cannot wait for \(hostName(host)) to start. Send the words alone, or start it first."
-                return false
+                return "Attachments cannot wait for \(hostName(host)) to start. Send the words alone, or start it first."
             }
-            guard await keepThroughControl(host, DaemonAPI.Method.agentsPrompt,
-                                           DaemonAPI.PromptRequest(agentID: agentID, text: what, sendID: UUID(), voice: voice ? true : nil)) != nil
-            else { return false }
-            turnSent(to: agentID)
-            return true
+            let result = await keepThroughControl(host, DaemonAPI.Method.agentsPrompt, request)
+            return result == nil ? "Could not send to \(recipient(on: host))." : nil
         }
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that was not sent.")
-            return false
-        }
+        guard !isStale(on: host) else { return "Could not reach \(recipient(on: host))." }
         let runtimeID = work.agent(agentID)?.runtimeID
         let capabilities = promptCapabilities(for: runtimeID)
         let runtime = promptRuntimeName(for: runtimeID)
         if let refused = attachments.lazy.compactMap({ PhoneAttachment.refusal(for: $0, from: capabilities, runtime: runtime) }).first {
-            problem = refused
-            return false
+            return refused
         }
-        if let tooMuch = PhoneAttachment.totalRefusal(attachments) {
-            problem = tooMuch
-            return false
-        }
+        if let tooMuch = PhoneAttachment.totalRefusal(attachments) { return tooMuch }
         do {
-            try await sendOnce(DaemonAPI.Method.agentsPrompt,
-                               DaemonAPI.PromptRequest(agentID: agentID, text: what,
-                                                       attachments: attachments, sendID: UUID(),
-                                                       voice: voice ? true : nil))
-            turnSent(to: agentID)
-            return true
+            try await sendOnce(DaemonAPI.Method.agentsPrompt, request, on: host)
+            return nil
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.couldNotSave {
-            // It reached the Mac, which could not write it down (#88).
-            problem = error.message + " What you typed is still there."
-            return false
+            return error.message
         } catch let error as JSONRPCError where error.code == DaemonAPI.Failure.folderGone {
-            // Its folder has gone (#119): said with the ways on, carrying what was typed.
-            folderGone = FolderGoneAsk(agentID: agentID, message: error.message, text: what,
+            folderGone = FolderGoneAsk(agentID: agentID, message: error.message, text: request.text,
                                        attachments: attachments)
-            report(error.message + " What you typed is still there.")
-            return false
-        } catch let error where DaemonAPI.PolicyRefusal(error: error) != nil {
-            // The organisation's policy refused the turn (#998): its own words, not a lost Mac.
-            problem = DaemonAPI.PolicyRefusal(error: error)!.line + " What you typed is still there."
-            return false
+            return error.message
         } catch {
-            problem = (away(error, "that was not sent.") ?? "That did not reach \(macName).") + " What you typed is still there."
-            return false
+            return DaemonAPI.PolicyRefusal(error: error)?.line ?? "Could not reach \(recipient(on: host))."
         }
     }
 

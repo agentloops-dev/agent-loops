@@ -32,6 +32,9 @@ extension Plan {
         entries.first(where: { $0.status == .inProgress })?.content ?? "Plan"
     }
 
+    /// The Remote Now card passes the task count to its trailing label.
+    public var taskCount: String { "Tasks \(stripDone) of \(entries.count)" }
+
     /// How many steps are done, for the count and the bar under it.
     public var stripDone: Int {
         entries.filter { $0.status == .completed }.count

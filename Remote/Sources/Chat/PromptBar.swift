@@ -140,6 +140,7 @@ struct PromptBar: View {
         .onChange(of: model.offeredPrompt) {
             guard let offered = model.offeredPrompt, offered.agentID == agent.id else { return }
             text = PromptQuote.givingBack(offered.words, to: text)
+            attachments.append(contentsOf: offered.attachments)
             focused = true
             model.offeredPrompt = nil
         }
@@ -365,14 +366,15 @@ struct PromptBar: View {
             sending += 1
             let went = await model.send(outgoing, attachments: going, to: agentID)
             sending -= 1
-            if went {
-                StartDraftKeeper.shared.clear(.agent(agentID))
-            } else if text.isEmpty, attachments.isEmpty {
-                // The field emptied at once so sending felt immediate, but a prompt that
-                // did not go is given back rather than lost, unless something new has
-                // been typed in the meantime.
-                text = outgoing
-                attachments = going
+            guard !went, model.chatID(popped) == agentID else { return }
+            if model.work.holdsNotSent(outgoing, to: agentID) {
+                // The failure adds controls after the keyboard closes. Bring them into view.
+                if text.isEmpty, !focused {
+                    if let popped { popped.scrollToEnd() } else { model.scrollToEnd() }
+                }
+            } else {
+                text = PromptQuote.givingBack(outgoing, to: text)
+                attachments.append(contentsOf: going)
             }
         }
     }
