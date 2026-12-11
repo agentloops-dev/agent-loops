@@ -66,6 +66,12 @@ struct MachinePage: View {
         (host == .mac && model.resourcesAsked != nil) || (softwareExpanded ?? softwareNeedsAttention)
     }
 
+    /// The machine's sessions that work and wait: in a project's window, the project's alone (#9461).
+    private var workingCounts: MachineSessionCounts {
+        guard let windowFolder else { return model.work.sessionCounts(on: host) }
+        return model.work.sessionCounts(on: host, in: model.folders(of: model.projectWindowKey(of: windowFolder)))
+    }
+
     /// The project of the window this page is in, and its name; nil outside one.
     private var windowProject: (group: SidebarProjects.Group, name: String)? {
         guard let windowFolder, let group = model.projectGroup(model.projectWindowKey(of: windowFolder)) else { return nil }
@@ -203,7 +209,7 @@ struct MachinePage: View {
                     StatTile(MachinePageWords.cpuTile(usage?.machine))
                     StatTile(MachinePageWords.memoryTile(usage?.machine))
                     StatTile(MachinePageWords.diskTile(headline), meter: headline.map(MachinePageWords.diskMeter))
-                    StatTile(MachinePageWords.workingTile(model.work.sessionCounts(on: host)))
+                    StatTile(MachinePageWords.workingTile(workingCounts))
                 }
                 if let failure, !offline {
                     LastUpdateTimeline(read: readAt ?? .distantPast) { now in
@@ -419,6 +425,11 @@ struct MachinePage: View {
             if !offline { MachineResourcesSection(host: host) }
         case .labels:
             if let row {
+                LabeledContent("OS", value: MachineListChoice.osTitle(row.os ?? "unknown"))
+                LabeledContent("Architecture", value: row.arch ?? String(localized: "Unknown"))
+                if let provider = row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName {
+                    LabeledContent("Provider", value: provider)
+                }
                 MachineLabelsSection(row: row) { labels in Task { await model.setMachineLabels(host, labels) } }
             }
         case .providerLink:
