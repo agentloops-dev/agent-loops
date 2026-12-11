@@ -188,7 +188,8 @@ extension AppModel {
         let window = projectWindows[project] ?? FolderWindowState(key: main, project: project)
         window.windows += 1
         if projectWindows[project] == nil {
-            window.section = section
+            // Welcome's Needs you link, while it was closed (#9328).
+            window.section = projectWindowSections.removeValue(forKey: project) ?? section
             projectWindows[project] = window
         }
         // A notification clicked while it was closed (#8735).
@@ -862,7 +863,8 @@ private struct FolderWindowSidebar: View {
                         if window.section == .sessions {
                             let finds = SectionSearchFinds(model: model, folders: folders, words: searched)
                             if finds.sessionsShown {
-                                sessions
+                                // The folds the search made, which the list takes (#9327).
+                                sessions(made: finds.isSearching ? finds.folds : [])
                             } else {
                                 SectionNoMatch(section: .sessions, finds: finds) { section in
                                     withAnimation(Paper.Motion.standard) { window.section = section }
@@ -884,7 +886,7 @@ private struct FolderWindowSidebar: View {
                 // The footer is under the list, not a bottom inset of it (#8891): an AppKit sidebar
                 // list draws its rows over its inset, so the last rows showed through Project Settings.
                 VStack(spacing: 0) {
-                    sessions
+                    sessions()
                     settingsFooter
                 }
                 .background(Paper.sidebar)
@@ -916,13 +918,15 @@ private struct FolderWindowSidebar: View {
     /// Its sessions. With the rail (#9131): the Needs you cards (at most 3) and what else waits
     /// that is not a session, then one flat list, pinned first, then newest. A folder's own
     /// window, with no rail: its smart groups and its folder.
-    private var sessions: some View {
+    /// `made`: the folds the rail's search made for these words, which the list takes (#9327).
+    private func sessions(made: [SidebarFolderFold] = []) -> some View {
         List(selection: $picked) {
             if hasRail {
                 // Needs you at the top of Sessions (#8566), with no header (#9131).
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds)
+                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds,
+                                made: made)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in

@@ -103,6 +103,16 @@ struct SessionsRailListTests {
 
         let none = SessionsRailList(keys, in: model, query: "nothing like it")
         #expect(none.isEmpty)
+
+        // The folds the search made already (#9327) give the same list; folds for other
+        // words are not taken.
+        let made = keys.map { SidebarFolderFold($0, label: $0.folder.lastPathComponent, in: model, query: "login", isOpen: true) }
+        #expect(SessionsRailList(keys, in: model, query: " login ", made: made) == list)
+        let stale = keys.map { SidebarFolderFold($0, label: $0.folder.lastPathComponent, in: model, query: "other", isOpen: true) }
+        #expect(SessionsRailList(keys, in: model, query: " login ", made: stale) == list)
+        // The model's index finds a held session and makes no cell for one it does not hold.
+        #expect(model.held(old.id)?.title == "old login")
+        #expect(model.held(UUID()) == nil)
     }
 
     // MARK: The tree (#9288)

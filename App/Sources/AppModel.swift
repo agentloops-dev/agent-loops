@@ -1086,6 +1086,9 @@ final class AppModel {
     /// Work's place a project's window shows when it opens (#8763, #9314): another project's
     /// link clicked while the window was closed, and that project, for Back.
     @ObservationIgnored var projectWindowWork: [ProjectWindowKey: (WorkPlace, ProjectWorkOrigin?)] = [:]
+    /// The section a project's window shows when it opens: Welcome's Needs you link clicked
+    /// while the window was closed (#9328).
+    @ObservationIgnored var projectWindowSections: [ProjectWindowKey: SectionRail.Section] = [:]
     /// The project window last in front (#8735): where a machine's or an account's
     /// notification opens, and what a Dock click with no window opens again (#8733). Kept
     /// for the next start-up.
@@ -2518,6 +2521,27 @@ final class AppModel {
             }
         }
         return reports
+    }
+
+    /// What one project used (#8772), for the Cost report of its window: each machine's
+    /// `usage/project` with the project's id (#8952) and its folders there, named by machine.
+    /// A machine too old to know the method is left out; nil when none answers.
+    func projectUsage(_ project: WorkList.Project, keys: [FolderKey], range: DaemonAPI.ReportRange,
+                      folder: String? = nil, runtime: String? = nil,
+                      exportCSV: Bool? = nil) async -> [(name: String, usage: DaemonAPI.ProjectUsage)]? {
+        var answers: [(name: String, usage: DaemonAPI.ProjectUsage)] = []
+        var machines = chartHosts
+        for key in keys where !machines.contains(key.host) { machines.append(key.host) }
+        for host in machines {
+            let names = keys.filter { $0.host == host }.map(\.folder.lastPathComponent)
+            let request = DaemonAPI.ProjectUsageRequest(project: project.id, folders: names.isEmpty ? nil : names,
+                                                        range: range, folder: folder, runtime: runtime, exportCSV: exportCSV)
+            if let usage = try? await client(for: host).call(DaemonAPI.Method.usageProject, request,
+                                                              returning: DaemonAPI.ProjectUsage.self) {
+                answers.append((isOnThisMac(host) || host == .mac ? hosts.label(.mac) : hosts.label(host), usage))
+            }
+        }
+        return answers.isEmpty ? nil : answers
     }
 
     /// Where the time of running chats went (#852), for the Time page, from every host as
