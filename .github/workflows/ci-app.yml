@@ -171,9 +171,10 @@ jobs:
           node-version-file: Web/.node-version
           package-manager-cache: false
       # Not setup-go's cache (#2512): keyed on go.mod alone, it held none of this job's
-      # darwin/arm64 and darwin/amd64 `-trimpath` builds.
+      # darwin/arm64 and darwin/amd64 `-trimpath` builds. The Remote needs Go too: its build
+      # runs wire:gen, which a change to Packages/Wire does not find in the cache (#9461).
       - uses: actions/setup-go@v6
-        if: inputs.project == 'mac' && env.APPS != 'skip'
+        if: env.APPS != 'skip'
         with:
           go-version-file: Go/go.mod
           cache: false
