@@ -28,6 +28,8 @@ struct ChatTranscript: View {
     let isComingBack: Bool
     /// Why the history did not load, or only partly, said at its top with Try Again (#400).
     var loadFailure: TranscriptLoadFailure? = nil
+    var showsInitialState = false
+    var hasLoaded = false
     /// The host's line for a chat whose start the 90-day or size trim took, drawn where the
     /// start was (#7405). Nil while there is more before what is in hand.
     var removedStart: String? = nil
@@ -40,6 +42,7 @@ struct ChatTranscript: View {
     /// events, drawn in the conversation rather than over it (#723), after all of it
     /// (#1995). Each card keeps the chat column itself.
     var cards: [WaitingCard] = []
+    var showsTaskCount = false
     /// Somebody asked for the end: the prompt was sent, or the menu command was used.
     /// A counter rather than a flag, so two asks in a row both land.
     var scrollToEndToken = 0
@@ -474,6 +477,13 @@ struct ChatTranscript: View {
             if let loadFailure {
                 LoadFailureLine(sentence: loadFailure.sentence, retry: actions.reloadTranscript)
             }
+            if showsInitialState, loadFailure == nil, entryCount == 0, !hasMore, removedStart == nil {
+                if hasLoaded {
+                    WorkEmptyState(symbol: "bubble.left", title: "No messages yet")
+                } else {
+                    PageFirstLoad(.rows, reading: "Loading chat…")
+                }
+            }
             if let removedStart, !hasMore {
                 RecordLine(detail: removedStart)
             }
@@ -542,14 +552,16 @@ struct ChatTranscript: View {
 
     private func makeNowCard(last: ChatTurn?) -> NowCard {
         guard sharpened, isWorking, let live = last else {
-            return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions)
+            return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions,
+                           showsTaskCount: showsTaskCount)
         }
         // The approved design (#8742): "Writing a reply" while the live turn's last words are
         // the reply, and the time since the person asked.
         var since: Date?
         if case .entry(let ask)? = live.ask { since = ask.at }
         return NowCard(agent: agent, isComingBack: isComingBack, cards: cards, actions: actions,
-                       writesReply: live.items.last?.isAgentMessage == true, since: since)
+                       writesReply: live.items.last?.isAgentMessage == true, since: since,
+                       showsTaskCount: showsTaskCount)
     }
 
     /// The turns among the rows drawn, as indices into the turns: the rows less the head

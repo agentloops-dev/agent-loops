@@ -74,7 +74,7 @@ export function terminalLogin(code: string): string {
  * web page cannot write to a computer's disk, so each line is to copy. On a Mac, Dragon Rider's set-up links it. */
 export const commandLine = {
   heading: "Command line",
-  hint: "dragon starts and continues sessions from a terminal. Put it on your PATH, then pair it with a Mac's code from Pair a Client…. On a Mac with Dragon Rider it needs no code: run any dragon command, and approve it in Needs you on that Mac.",
+  hint: "dragon starts and continues sessions from a terminal. Put it on your PATH, then pair it with a Mac's code from Pair a Client… in Settings ▸ Clients. On a Mac with Dragon Rider it needs no code: run any dragon command, and approve it in Needs you on that Mac.",
   releases: "Each release has dragon for darwin and linux, arm64 and amd64, on the releases page of agentloops-dev/agents-releases.",
   lines: [
     { label: "On a Mac with Dragon Rider (set-up does this for you)", line: "mkdir -p ~/.local/bin && ln -sf \"/Applications/Dragon Rider.app/Contents/Helpers/dragon\" ~/.local/bin/dragon" },

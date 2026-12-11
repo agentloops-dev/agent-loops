@@ -154,7 +154,8 @@ struct EnvironmentPageView<Source: EnvironmentSource>: View {
                 Button { adding = true } label: { Label(EnvironmentPage.add, icon: "plus") }
                     .fixedSize()
                     .disabled(shown == nil)
-                if wide, let readAt { LastUpdateText(read: readAt) }
+                // Never cut ("Last update jus" at 860 pt, #9500): the search field gives way.
+                if wide, let readAt { LastUpdateText(read: readAt).fixedSize() }
             }
             .frame(minHeight: 28)
             Text(EnvironmentPage.whereLine).appText(.fine).foregroundStyle(.secondary)

@@ -115,7 +115,7 @@ struct AccountsPageView: View {
                     .fixedSize()
                     .disabled(control == nil || AccountsWords.refusal(status) != nil)
                 if wide, let read = state.readAt {
-                    LastUpdateText(read: read)
+                    LastUpdateText(read: read).fixedSize()
                 }
             }
             .frame(minHeight: 28)

@@ -229,7 +229,7 @@ or ssh agent forwarding. The server does not use this Mac's git access.
 
 ### Add another Mac
 
-A second Mac joins with a Mac code from Pair a Client…. Its window pairs and its host joins in one step.
+A second Mac joins with a Mac code from Pair a Client… in Settings ▸ Clients. Its window pairs and its host joins in one step.
 
 1. In the window on the first Mac, open **Settings ▸ Clients**, click **Pair a Client…**, choose **Mac**, and
    copy the code.

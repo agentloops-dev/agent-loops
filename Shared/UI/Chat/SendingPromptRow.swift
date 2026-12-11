@@ -16,7 +16,7 @@ struct SendingPromptRow: View {
 
     var body: some View {
         if sharpened {
-            ChatMessage(state: prompt.failure.map(ChatMessageState.notSent) ?? .sending, words: {
+            let message = ChatMessage(state: prompt.failure.map(ChatMessageState.notSent) ?? .sending, words: {
                 Text(prompt.text).textSelection(.enabled)
             }, buttons: prompt.failure == nil ? nil : AnyView(HStack(spacing: Paper.Space.s) {
                 ChatMessageButton("Try Again", help: "Send these words again") {
@@ -26,17 +26,22 @@ struct SendingPromptRow: View {
                     actions.editSending(prompt, agentID)
                 }
             }))
+            #if os(macOS)
             // One element, so the label never sits over a child's (stacked labels crash AppKit).
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(prompt.failure.map { "Not sent: \(prompt.text). \($0)" } ?? "Sending: \(prompt.text)")
-            .accessibilityAction(named: "Try Again") {
-                guard prompt.failure != nil else { return }
-                Task { await actions.retrySending(prompt, agentID) }
-            }
-            .accessibilityAction(named: "Edit") {
-                guard prompt.failure != nil else { return }
-                actions.editSending(prompt, agentID)
-            }
+            message
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(prompt.failure.map { "Not sent: \(prompt.text). \($0)" } ?? "Sending: \(prompt.text)")
+                .accessibilityAction(named: "Try Again") {
+                    guard prompt.failure != nil else { return }
+                    Task { await actions.retrySending(prompt, agentID) }
+                }
+                .accessibilityAction(named: "Edit") {
+                    guard prompt.failure != nil else { return }
+                    actions.editSending(prompt, agentID)
+                }
+            #else
+            message.accessibilityElement(children: .contain)
+            #endif
         } else {
             Text(prompt.text)
                 .appText(.reading)

@@ -31,6 +31,7 @@ struct RemotePadColumns<Detail: View>: View {
     @Environment(RemoteModel.self) private var model
     @ViewBuilder let detail: () -> Detail
     @SceneStorage("remote.padSection") private var section = SectionRail.first
+    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     @State private var list = PadColumns.ListState()
     @State private var width: Double = 0
     @State private var showsSettings = false
@@ -48,6 +49,7 @@ struct RemotePadColumns<Detail: View>: View {
         let listIsColumn = layout.showsList && !list.hidden
         HStack(spacing: 0) {
             RemoteRail(sections: PadColumns.railSections(), chosen: section,
+                       badges: model.projectBadges(smartOff: smartOff),
                        press: { press($0, listIsColumn: listIsColumn) },
                        settings: { showsSettings = true })
             if listIsColumn {
@@ -138,6 +140,7 @@ struct RemotePadColumns<Detail: View>: View {
 private struct RemoteRail: View {
     let sections: [PadColumns.Section]
     let chosen: PadColumns.Section
+    let badges: [SectionRail.Section: SectionRail.Badge]
     let press: (PadColumns.Section) -> Void
     let settings: () -> Void
 
@@ -148,7 +151,7 @@ private struct RemoteRail: View {
                 VStack(spacing: Paper.Space.xs) {
                     ForEach(Array(sections.enumerated()), id: \.element) { index, section in
                         RemoteRailItem(title: section.rawValue, icon: PhoneTabs.icon(of: section),
-                                       isChosen: section == chosen,
+                                       isChosen: section == chosen, badge: badges[section],
                                        position: "tab \(index + 1) of \(sections.count)") { press(section) }
                     }
                 }
@@ -175,6 +178,7 @@ private struct RemoteRailItem: View {
     let title: String
     let icon: String
     let isChosen: Bool
+    var badge: SectionRail.Badge?
     /// What VoiceOver says after its name: "tab 1 of 6". Nil for Settings, which is not a section.
     let position: String?
     let press: () -> Void
@@ -183,6 +187,15 @@ private struct RemoteRailItem: View {
         VStack(spacing: 2) {
             Image(icon: icon)
                 .glyph(size: 20)
+                .overlay(alignment: .topTrailing) {
+                    if let badge {
+                        SectionRailBadge(badge: badge)
+                            // The rail cell has a fixed height. Keep the ring clear of the label.
+                            .dynamicTypeSize(...DynamicTypeSize.large)
+                            .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                            .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] }
+                    }
+                }
             Text(title)
                 .appText(.fine)
                 .lineLimit(1)
@@ -203,7 +216,7 @@ private struct RemoteRailItem: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(badge.map { "\(title), \($0.words)" } ?? title)
         .accessibilityValue(position ?? "")
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, press)

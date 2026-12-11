@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -677,7 +678,7 @@ func (d *Daemon) forgeRootAt(ctx context.Context, key, folder string, find func(
 	}
 	remotes, err := folderRemotes(ctx, folder)
 	if err != nil {
-		log.Printf("forge of %s: %v", folder, err)
+		log.Printf("forge of %s: %s", strconv.Quote(folder), strconv.Quote(err.Error()))
 		return [2]string{}
 	}
 	at = find(remotes)
