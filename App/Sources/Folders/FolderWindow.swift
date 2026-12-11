@@ -996,7 +996,10 @@ private struct ProjectSearch: ViewModifier {
             let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled, words != searched else { return }
+            // As the main window's search (#9333): perf-window.sh follows it.
+            let timing = Perf.begin("rail-search")
             searched = words
+            Perf.endWhenDrawn(timing, "\(words.count) characters")
             // The words cleared end this window's search; another window's stays (#9213).
             await model.searchSessions(words, in: searcher, scope: scope)
         }

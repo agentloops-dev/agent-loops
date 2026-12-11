@@ -88,10 +88,12 @@ struct WelcomeMachinesList: View {
                 Text(WelcomeRail.allMachines).appText(.label).foregroundStyle(Paper.secondary)
             }
             Section {
-                Text("All Machines")
-                    .activityIcon("list.bullet.rectangle")
+                // A PaperRow, as the machine rows above it: one ink for the list's rows (#9333).
+                PaperRow("All Machines", icon: "list.bullet.rectangle", time: nil)
+                    .paperRowSelected(pick == .allMachines)
                     .help("Every machine: search, filter, and start, stop or delete many at once")
-                    .appText(.supporting).sidebarInk(.allMachines).tag(SidebarItem.allMachines)
+                    .listRowInsets(EdgeInsets())
+                    .tag(SidebarItem.allMachines)
             }
         }
         .welcomeRailList(pick: pick)
