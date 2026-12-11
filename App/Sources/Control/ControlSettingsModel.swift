@@ -119,9 +119,11 @@ final class ControlSettingsModel {
                        let change = try? note.params?.decode(DaemonAPI.MachineTunnelChanged.self) {
                         self.tunnels[change.name] = change.tunnel
                     }
-                    // What this page does not show asks for nothing (#2055).
-                    if Self.notShown.contains(note.method) { continue }
-                    await self.refresh()
+                    // Only the part the notice names is read again (finding 24 of #8750); what
+                    // this page does not show asks for nothing (#2055).
+                    let parts = SettingsReads.controlParts(for: note.method)
+                    if parts.isEmpty { continue }
+                    await self.refresh(parts)
                 }
                 // The control plane went; come back when it does.
                 self.isReachable = false
@@ -131,42 +133,38 @@ final class ControlSettingsModel {
         }
     }
 
-    /// Control notifications about what this page does not show: approvals, links,
-    /// sign-ins, caps, user settings and kept work. Each would otherwise run `refresh()`'s
-    /// seven calls, on every Mac with Settings open (#2055).
-    static let notShown: Set<String> = [
-        DaemonAPI.Notification.controlJoinRequested, DaemonAPI.Notification.controlJoinDecided,
-        DaemonAPI.Notification.controlLinkRequested, DaemonAPI.Notification.controlLinkDecided,
-        DaemonAPI.Notification.controlLinksChanged,
-        DaemonAPI.Notification.controlSignInRequested, DaemonAPI.Notification.controlSignInDecided,
-        DaemonAPI.Notification.controlSignInWaiting,
-        DaemonAPI.Notification.controlCapReached,
-        DaemonAPI.Notification.controlUserSettingsChanged, DaemonAPI.Notification.controlSecretsLeft,
-        DaemonAPI.Notification.controlKeptChanged, DaemonAPI.Notification.controlKeptDelivered,
-    ]
-
     func stop() {
         listening?.cancel()
         listening = nil
         Task { await client.disconnect() }
     }
 
-    func refresh() async {
+    /// Reads `parts` again, every one by default. A notice reads only the part it names
+    /// (finding 24 of #8750); a connection that was lost reads them all.
+    func refresh(_ parts: Set<SettingsReads.ControlPart> = Set(SettingsReads.ControlPart.allCases)) async {
         do {
             try await client.connect(startIfNeeded: false, timeout: .seconds(2))
-            status = try await client.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
-            OlderPeer.controlVersion = status?.version
-            machineGroups.capability(status?.capabilities)
-            hosts = try await client.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
-            clients = try await client.call(DaemonAPI.Method.clientsList, returning: [ClientRecord].self)
-                .sorted { ($0.id == status?.you ? 0 : 1, $0.paired) < ($1.id == status?.you ? 0 : 1, $1.paired) }
-            let links = (try? await client.call(DaemonAPI.Method.clientsConnections,
-                                                returning: [DaemonAPI.ClientConnection].self)) ?? []
-            connections = Dictionary(links.map { ($0.client, $0) }, uniquingKeysWith: { $1 })
-            await refreshProviderList()
-            groups = (try? await client.call(DaemonAPI.Method.groupsList, DaemonAPI.Empty(),
-                                             returning: DaemonAPI.GroupList.self))?.groups ?? []
-            await linkJoined()
+            if parts.contains(.status) || status == nil {
+                status = try await client.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
+                OlderPeer.controlVersion = status?.version
+                machineGroups.capability(status?.capabilities)
+            }
+            if parts.contains(.hosts) {
+                hosts = try await client.call(DaemonAPI.Method.hostsList, returning: [DaemonAPI.ControlMachine].self)
+            }
+            if parts.contains(.clients) {
+                clients = try await client.call(DaemonAPI.Method.clientsList, returning: [ClientRecord].self)
+                    .sorted { ($0.id == status?.you ? 0 : 1, $0.paired) < ($1.id == status?.you ? 0 : 1, $1.paired) }
+                let links = (try? await client.call(DaemonAPI.Method.clientsConnections,
+                                                    returning: [DaemonAPI.ClientConnection].self)) ?? []
+                connections = Dictionary(links.map { ($0.client, $0) }, uniquingKeysWith: { $1 })
+            }
+            if parts.contains(.providers) { await refreshProviderList() }
+            if parts.contains(.groups) {
+                groups = (try? await client.call(DaemonAPI.Method.groupsList, DaemonAPI.Empty(),
+                                                 returning: DaemonAPI.GroupList.self))?.groups ?? []
+            }
+            if parts.contains(.hosts) { await linkJoined() }
             isReachable = true
         } catch {
             isReachable = false

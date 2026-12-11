@@ -129,8 +129,8 @@ struct MoreSheet: View {
                 .accessibilityLabel("\(ClientPermissionWords.name(runtimeName: name)), \(ClientPermissionWords.title(mode))")
                 .accessibilityHint(ClientPermissionWords.scope(runtimeName: name))
                 // Always Approve answers every request: one more tap, as the capsule asks (#2746).
-                .confirmationDialog(ClientPermissionWords.confirmTitle(runtimeName: name),
-                                    isPresented: $confirmingAlwaysApprove, titleVisibility: .visible) {
+                .heldAlert(ClientPermissionWords.confirmTitle(runtimeName: name),
+                           isPresented: $confirmingAlwaysApprove) {
                     Button(ClientPermissionWords.confirmButton, role: .destructive) {
                         model.startClientPermission = settings == .alwaysApprove ? nil : .alwaysApprove
                     }

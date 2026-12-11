@@ -16,6 +16,8 @@ struct YourMachinesPane: View {
 
     var body: some View {
         let machines = machines
+        // Counted once for the whole list, not once for each row (finding 23 of #8750).
+        let folderCounts = YourMachinesWords.folderCounts(model.work.folders)
         PaperPaneColumn {
             PaperSettingsSection(YourMachinesWords.listTitle(machines.count), note: YourMachinesWords.listNote) {
                 if machines.isEmpty {
@@ -31,7 +33,7 @@ struct YourMachinesPane: View {
                             model.bringMainWindowForward(opening: openWindow)
                         }
                         .appText(.supporting)
-                        if let folders = YourMachinesWords.folders(model.work.folders.count { $0.host == host }) {
+                        if let folders = YourMachinesWords.folders(folderCounts[host] ?? 0) {
                             Text(folders)
                                 .appText(.fine)
                                 .foregroundStyle(Paper.secondary)
@@ -64,6 +66,11 @@ enum YourMachinesWords {
     static let autoNote = "Choose Auto in New Session's machine menu."
 
     /// How many of your folders are on the machine, or nothing for none.
+    /// How many folders each machine has, from one pass over every folder.
+    static func folderCounts(_ folders: [DaemonAPI.FolderSummary]) -> [MachineRef: Int] {
+        folders.reduce(into: [:]) { counts, folder in counts[folder.host, default: 0] += 1 }
+    }
+
     static func folders(_ count: Int) -> String? {
         switch count {
         case 0: nil

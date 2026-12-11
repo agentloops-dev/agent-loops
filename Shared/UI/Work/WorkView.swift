@@ -8,7 +8,6 @@ import SwiftUI
 /// window and the Remote (#3256): on a phone the filters scroll sideways and a row wraps.
 struct WorkView: View {
     let model: any WorkModel
-    var showsHistory = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -51,7 +50,7 @@ struct WorkView: View {
         #endif
         .toolbar {
             // The Remote's item page has its own bar: ‹ Issues, ↑ ↓ and Open on GitHub (#4401).
-            if showsHistory || (Self.history(place) && !model.isOwnWindow) {
+            if Self.history(place), !model.isOwnWindow {
                 ToolbarItemGroup(placement: Self.historyPlacement) {
                     Button { model.workHistory.back() } label: { Image(toolbarIcon: "chevron.left") }
                         .disabled(!model.workHistory.canGoBack)

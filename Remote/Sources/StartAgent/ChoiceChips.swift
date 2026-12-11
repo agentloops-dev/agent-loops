@@ -44,7 +44,7 @@ struct ChoiceChips: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         // Bypass Permissions: one more tap, as the pill asks (#2892).
-        .confirmationDialog(LevelWords.bypassConfirmTitle, isPresented: $confirmingBypass, titleVisibility: .visible) {
+        .heldAlert(LevelWords.bypassConfirmTitle, isPresented: $confirmingBypass) {
             Button(LevelWords.bypassConfirmButton, role: .destructive) {
                 model.chooseStartLevel(.permission, PermissionLevel.bypassPermissions.rawValue)
             }

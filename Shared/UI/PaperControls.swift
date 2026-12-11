@@ -621,29 +621,58 @@ extension View {
 /// States: busy (`busy`: the body is off; the primary shows its verb with `.paperBusy`);
 /// failed (`note` with the failure tone: the body and its choices stay, the primary says
 /// Try Again); warning (`note` with the warning tone: the primary says what will happen).
+///
+/// On iPhone and iPad (#9234; `docs/reference/design-system.md`, "Sheets and Settings") the
+/// sheet is the platform's: an inline title in its own bar, Cancel top left and the primary top
+/// right (a spinner in its place while busy), the note and the link at the foot, on Paper's
+/// ground. `size` gives its detents, and on iPad its form sheet's width. Give a sheet that has
+/// a primary `PaperSheetPrimary` (the `primary:` initializer), so the bar can place it; it is
+/// the same Cancel and primary on the Mac.
 struct PaperSheet<Content: View, Actions: View, FootLink: View>: View {
     let title: String
     /// The sheet note above the foot: why the action failed, or a warning about it.
     var note: PaperSheetNote?
     /// The action is running: the body takes no input until it ends.
     var busy = false
+    /// How big it opens on iPhone and iPad; the Mac sets its own width.
+    var size: PaperSheetSize = .form
+    /// Cancel and the primary, when given as values (the `primary:` initializer).
+    var primary: PaperSheetPrimary?
+    /// Cancel's action; nil dismisses the sheet.
+    var cancel: (@MainActor () -> Void)?
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
     /// The foot's one link on the left: help, Back, or a way to say not now (`AskDecline`).
     @ViewBuilder var link: FootLink
 
-    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false,
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
          @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions,
          @ViewBuilder link: () -> FootLink) {
         self.title = title
         self.note = note
         self.busy = busy
+        self.size = size
         self.content = content()
         self.actions = actions()
         self.link = link()
     }
 
     var body: some View {
+        #if os(iOS)
+        touchBody
+        #else
+        pointerBody
+        #endif
+    }
+
+    private func cancelNow() {
+        if let cancel { cancel() } else { dismiss() }
+    }
+
+    /// The Mac's sheet: title, body, note, then the foot.
+    private var pointerBody: some View {
         VStack(alignment: .leading, spacing: Paper.Space.m) {
             Text(title).appText(.reading).fontWeight(.semibold)
                 .accessibilityAddTraits(.isHeader)
@@ -656,22 +685,184 @@ struct PaperSheet<Content: View, Actions: View, FootLink: View>: View {
             HStack(spacing: Paper.Space.s) {
                 link
                 Spacer(minLength: 0)
-                actions
+                if let primary {
+                    Button("Cancel") { cancelNow() }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(busy)
+                    Button(primary.title(failed: note?.tone == .failure)) { primary.action() }
+                        .buttonStyle(.paperProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!primary.isEnabled)
+                        .paperBusy(busy, verb: primary.busyVerb)
+                } else {
+                    actions
+                }
             }
             // Every action is a paper button; the primary one sets `.paperProminent` itself.
             .buttonStyle(.paper)
         }
         .padding(Paper.Space.xl)
     }
+
+    #if os(iOS)
+    /// The iPhone's and iPad's sheet (#9234): the bar holds the title, Cancel and the primary.
+    private var touchBody: some View {
+        NavigationStack {
+            content
+                .disabled(busy)
+                .safeAreaInset(edge: .bottom, spacing: 0) { touchFoot }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if let primary {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", role: .cancel) { cancelNow() }
+                                .disabled(busy)
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            if busy {
+                                ProgressView()
+                                    .accessibilityLabel(primary.busyVerb)
+                            } else {
+                                Button(primary.title(failed: note?.tone == .failure)) { primary.action() }
+                                    .disabled(!primary.isEnabled)
+                            }
+                        }
+                    }
+                }
+        }
+        // A sheet that is working is not pulled away: what it does would go on unseen.
+        .interactiveDismissDisabled(busy)
+        .presentationDetents(size.detents)
+        .presentationSizing(PaperFormSheetSizing(width: size.formWidth))
+        .paperSheet()
+    }
+
+    /// The note, the link and, with no `primary`, the sheet's own actions, over the home indicator.
+    @ViewBuilder private var touchFoot: some View {
+        let hasActions = primary == nil && ObjectIdentifier(Actions.self) != ObjectIdentifier(EmptyView.self)
+        let hasLink = ObjectIdentifier(FootLink.self) != ObjectIdentifier(EmptyView.self)
+        if note != nil || hasActions || hasLink {
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                if let note {
+                    SheetNote(tone: note.tone, text: note.text, reservesSpace: false)
+                        .paperSheetNoteWell()
+                }
+                if hasActions || hasLink {
+                    HStack(spacing: Paper.Space.s) {
+                        link
+                        Spacer(minLength: 0)
+                        if primary == nil { actions }
+                    }
+                    .buttonStyle(.paper)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .paperPageEdge()
+            .padding(.vertical, Paper.Space.s)
+            .background(Paper.ground)
+        }
+    }
+    #endif
 }
 
 extension PaperSheet where FootLink == EmptyView {
     /// A sheet with no link in its foot.
-    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false,
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
          @ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
-        self.init(title: title, note: note, busy: busy, content: content, actions: actions) { EmptyView() }
+        self.init(title: title, note: note, busy: busy, size: size, content: content, actions: actions) { EmptyView() }
     }
 }
+
+extension PaperSheet where Actions == EmptyView {
+    /// A sheet whose foot is Cancel and `primary` (#9234): on the Mac at the foot's right, on
+    /// iPhone and iPad in the bar (Cancel top left, the primary top right). The primary says
+    /// Try Again while the note is a failure, and shows its busy verb while `busy`.
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
+         primary: PaperSheetPrimary, cancel: (@MainActor () -> Void)? = nil,
+         @ViewBuilder content: () -> Content, @ViewBuilder link: () -> FootLink) {
+        self.init(title: title, note: note, busy: busy, size: size, content: content, actions: { EmptyView() }, link: link)
+        self.primary = primary
+        self.cancel = cancel
+    }
+}
+
+extension PaperSheet where Actions == EmptyView, FootLink == EmptyView {
+    /// A sheet whose foot is Cancel and `primary`, with no link.
+    init(title: String, note: PaperSheetNote? = nil, busy: Bool = false, size: PaperSheetSize = .form,
+         primary: PaperSheetPrimary, cancel: (@MainActor () -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.init(title: title, note: note, busy: busy, size: size, primary: primary, cancel: cancel,
+                  content: content) { EmptyView() }
+    }
+}
+
+/// A sheet's primary action (#9234): its words, the verb it shows while it works, and whether
+/// it can be pressed. A failed sheet's primary says Try Again (#8755).
+struct PaperSheetPrimary {
+    var title: String
+    /// What it shows while the sheet is busy: "Creating…".
+    var busyVerb: String
+    var isEnabled = true
+    var action: @MainActor () -> Void
+
+    static let tryAgain = "Try Again"
+
+    /// The words on the button: Try Again after a failure, else its own.
+    func title(failed: Bool) -> String { failed ? Self.tryAgain : title }
+}
+
+/// How big a sheet opens on iPhone and iPad (#9234; `docs/reference/design-system.md`,
+/// "Sheets and Settings"): medium for one question, large for a form or settings. On iPad
+/// (regular width) a form sheet at `sheet-width.regular` (520) or `sheet-width.wide` (640).
+enum PaperSheetSize: CaseIterable, Sendable {
+    /// One question or a short choice: opens at the medium detent, and pulls up to large.
+    case question
+    /// A form or settings: the large detent; 520 on iPad.
+    case form
+    /// A list or a long form (a picker of many, Settings): the large detent; 640 on iPad.
+    case wide
+
+    /// Whether it opens at the medium detent (else large).
+    var opensAtMedium: Bool { self == .question }
+
+    /// The width of its form sheet on iPad.
+    var formWidth: CGFloat {
+        switch self {
+        case .question, .form: Paper.SheetWidth.regular
+        case .wide: Paper.SheetWidth.wide
+        }
+    }
+
+    #if os(iOS)
+    /// The detents it may take; the first is where it opens.
+    var detents: Set<PresentationDetent> { opensAtMedium ? [.medium, .large] : [.large] }
+    #endif
+}
+
+#if os(iOS)
+/// A form sheet of a set width on iPad (#9234): the system's form sheet height, the width from
+/// `PaperSheetSize`. In a compact width the system's sheet takes the whole width as before.
+struct PaperFormSheetSizing: PresentationSizing {
+    let width: CGFloat
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        var size = FormPresentationSizing.form.proposedSize(for: root, context: context)
+        size.width = width
+        return size
+    }
+}
+
+extension View {
+    /// A sheet of the Remote's own (a `NavigationStack` with its bar) at `size` (#9234): its
+    /// detents, its form sheet's width on iPad, and Paper's ground.
+    func paperSheet(_ size: PaperSheetSize) -> some View {
+        presentationDetents(size.detents)
+            .presentationSizing(PaperFormSheetSizing(width: size.formWidth))
+            .paperSheet()
+    }
+}
+#endif
 
 /// A `PaperSheet`'s note above its foot (#8755): a failure (the choices stay, the primary says
 /// Try Again) or a warning (the primary says what will happen).

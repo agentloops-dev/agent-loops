@@ -232,7 +232,7 @@ struct AgentCard: View {
             if agent.state == .archived {
                 UnarchiveAgentButton(agent: agent).tint(Paper.accent)
             } else {
-                ArchiveAgentButton(agent: agent).tint(.gray)
+                ArchiveAgentButton(agent: agent).tint(Paper.edge)
             }
         }
         .accessibilityElement(children: .combine)

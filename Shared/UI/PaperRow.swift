@@ -1,3 +1,4 @@
+import AgentsKitCore
 import SwiftUI
 
 // The row and the group header of every list (#8722, epic #8718), from the approved row spec
@@ -26,7 +27,7 @@ enum PaperRowAvailability: Equatable, Sendable {
     var words: String? {
         switch self {
         case .available: nil
-        case .offline(let machine): "\(machine) offline"
+        case .offline(let machine): OfflineRowWords.time(machine: machine)
         case .folderMissing: "Folder is missing"
         }
     }
@@ -35,7 +36,7 @@ enum PaperRowAvailability: Equatable, Sendable {
     var icon: String? {
         switch self {
         case .available: nil
-        case .offline: "icloud.slash"
+        case .offline: OfflineRowWords.icon
         case .folderMissing: "folder.badge.minus"
         }
     }
@@ -302,7 +303,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         if let place { parts.append(place) }
         switch availability {
         case .available: break
-        case .offline(let machine): parts.append("machine \(machine) offline")
+        case .offline(let machine): parts.append(OfflineRowWords.spoken(machine: machine))
         case .folderMissing: parts.append("folder is missing")
         }
         if let trailingWords { parts.append(trailingWords) }
@@ -619,7 +620,7 @@ struct PaperGroupHeader<MenuItems: View>: View {
         if isPinned { parts.append("pinned") }
         switch availability {
         case .available: break
-        case .offline(let machine): parts.append("machine \(machine) offline")
+        case .offline(let machine): parts.append(OfflineRowWords.spoken(machine: machine))
         case .folderMissing: parts.append("folder is missing")
         }
         if folds { parts.append(isExpanded ? "expanded" : "collapsed") }
