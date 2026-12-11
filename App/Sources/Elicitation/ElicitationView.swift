@@ -178,6 +178,7 @@ struct ElicitationView: View {
                             .modifier(Held(sending: sending, key: "gave up"))
                             Button(AskDecline.dismiss, action: dismiss)
                             .buttonStyle(.paper)
+                            .help(AskDecline.dismissHelp)
                             .modifier(Held(sending: sending))
                         }
                     }
@@ -249,11 +250,13 @@ struct ElicitationView: View {
             // Saying no is an answer, and the paged form is the one shape that used
             // to have nowhere to say it: a form you cannot finish and cannot dismiss
             // is a card that sits there for ever.
-            Button { send("decline", .decline) } label: { pending("No thanks", "decline") }
+            Button { send("decline", .decline) } label: { pending(AskDecline.noThanks, "decline") }
             .buttonStyle(.paper)
+            .help(AskDecline.noThanksHelp)
             .modifier(Held(sending: sending, key: "decline"))
             Button(AskDecline.dismiss, action: dismiss)
             .buttonStyle(.paper)
+            .help(AskDecline.dismissHelp)
             .modifier(Held(sending: sending))
             // Always offered, on every page but the last. Clicking an option turns
             // the page by itself, so here Next is mostly the way past a question
@@ -399,6 +402,8 @@ struct ElicitationView: View {
                 .buttonStyle(.paperProminentCard)
                 .modifier(AskOptionKey(index: index, count: count))
                 .modifier(Held(sending: sending))
+                // Drawn prominent, and said as selected (#9206).
+                .accessibilityAddTraits(.isSelected)
         } else {
             Button(action: choose) { optionLabel(title, description) }
                 .buttonStyle(.paperCard)
@@ -479,7 +484,7 @@ struct ElicitationView: View {
             Divider().overlay(Paper.rule)
             HStack(spacing: 4) {
                 let first = single.choices.count + (single.property.isRequired ? 0 : 1)
-                AskDecline("No thanks") { send("decline", .decline) }
+                AskDecline(AskDecline.noThanks) { send("decline", .decline) }
                     .modifier(AskOptionKey(index: first, count: Self.numbered(single)))
                     .modifier(Held(sending: sending, key: "decline"))
                 if sending == "decline" { Telling(host: model.answerRecipient(request.agentID)) }
@@ -571,8 +576,15 @@ struct ElicitationView: View {
         }
     }
 
+    /// A field's name for VoiceOver (#9206): the question, as plain words.
+    private static func spoken(_ property: ElicitationSchema.Property) -> String {
+        let words = property.title ?? property.name
+        return (try? AttributedString(markdown: words)).map { String($0.characters) } ?? words
+    }
+
     @ViewBuilder
     private func field(for property: ElicitationSchema.Property) -> some View {
+        let spoken = Self.spoken(property)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 MarkdownText(markdown: property.title ?? property.name).appText(.reading)
@@ -601,29 +613,34 @@ struct ElicitationView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.radioGroup)
+                    .accessibilityLabel(spoken)
                 } else if case .string(.date?, _, _, _) = property.kind {
                     // A date and a date-time are picked, as on the Remote (#265).
                     DatePicker("", selection: date(for: property.name, format: Self.day), displayedComponents: .date)
                         .labelsHidden()
+                        .accessibilityLabel(spoken)
                         .fixedSize()
                 } else if case .string(.dateTime?, _, _, _) = property.kind {
                     DatePicker("", selection: date(for: property.name, format: Self.moment))
                         .labelsHidden()
+                        .accessibilityLabel(spoken)
                         .fixedSize()
                 } else {
                     TextField("", text: text(for: property.name))
                         .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel(spoken)
                 }
             case .number, .integer:
                 TextField("", text: text(for: property.name))
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(spoken)
                     .onChange(of: values[property.name]) { _, _ in coerceNumber(property) }
             case .boolean:
                 Toggle(property.title ?? property.name, isOn: Binding(
                     get: { values[property.name]?.boolValue ?? false },
                     set: { values[property.name] = .bool($0) }))
                     .toggleStyle(.switch)
-                    .accessibilityLabel(property.title ?? property.name)
+                    .accessibilityLabel(spoken)
                     .labelsHidden()
             case .multiSelect(let items, _, _):
                 VStack(alignment: .leading, spacing: 2) {
