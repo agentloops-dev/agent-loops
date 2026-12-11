@@ -31,6 +31,12 @@ struct AgentConfigurationView: View {
 
     private var unsavedEdits: Binding<Bool> { unsaved ?? $ownUnsaved }
 
+    /// What opened: the place and the page, read again when either changes.
+    private struct Opened: Hashable {
+        var place: AgentsPlace
+        var page: AgentConfigurationPage
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // `~/.agents` is this Mac's; some parts go to the other machines (#2704).
@@ -56,7 +62,12 @@ struct AgentConfigurationView: View {
                 chosenPage
             }
         }
-        .task(id: page) { await countWorkflows() }
+        // One read of the snapshot each time the pane or a page opens (finding 22 of #8750):
+        // the window and Project Settings do not read it again for the same switch.
+        .task(id: Opened(place: place, page: page)) {
+            await refresh()
+            await countWorkflows()
+        }
         .discardUnsavedQuestion($leaving)
     }
 
@@ -99,14 +110,14 @@ struct AgentConfigurationView: View {
     private func pageView(_ snapshot: DaemonAPI.SharedSnapshot) -> some View {
         switch page {
         case .overview: AgentConfigurationOverview(place: place, snapshot: snapshot, workflows: workflows, page: $page)
-        case .instructions: AgentsSetupPage { AgentsInstructionsSection(place: place) }.task { await refresh() }
+        case .instructions: AgentsSetupPage { AgentsInstructionsSection(place: place) }
         case .skills:
             AgentConfigurationFilesPage(place: place, kind: .skills, unsaved: unsavedEdits,
                                         looks: snapshot.needsALook.filter { $0.page == .skills })
         case .personas: AgentConfigurationFilesPage(place: place, kind: .personas, unsaved: unsavedEdits)
         case .workflows: AgentConfigurationFilesPage(place: place, kind: .workflows, unsaved: unsavedEdits)
-        case .mcp: AgentsSetupPage { FolderMCPSection(place: place) }.task { await refresh() }
-        case .plugins: AgentsSetupPage { AgentsPluginsSection(place: place) }.task { await refresh() }
+        case .mcp: AgentsSetupPage { FolderMCPSection(place: place) }
+        case .plugins: AgentsSetupPage { AgentsPluginsSection(place: place) }
         case .other: AgentConfigurationOtherFiles(place: place, snapshot: snapshot)
         }
     }

@@ -142,6 +142,11 @@ public enum SidebarProjects {
 @Observable
 public final class ProjectNames {
     public private(set) var names: [String: String] = [:]
+    /// Every project as the last read that worked listed it (#9179): Project Settings and
+    /// Move… read them here, not with a `projects/list` of their own.
+    public private(set) var projects: [DaemonAPI.Project] = []
+    /// Why the last read failed, while `failed` (#9179): Move… says it, with Try Again.
+    @ObservationIgnored public private(set) var failure: (any Error)?
     /// Every project's id, from the last read that worked; nil until one has (#8730).
     public private(set) var ids: Set<String>?
     /// Whether the last read failed (#8732): the names it had stay.
@@ -172,12 +177,19 @@ public final class ProjectNames {
 
     public func name(of id: String?) -> String? { id.flatMap { names[$0] } }
 
+    /// The project `id`, as the last read that worked listed it.
+    public func project(_ id: String?) -> DaemonAPI.Project? {
+        guard let id else { return nil }
+        return projects.first { $0.id == id }
+    }
+
     /// Reads every project's name. Nothing without a control plane, or with no project to
     /// name; a failed read keeps the names it had. `force` (Try Again) reads even when the
     /// last read is fresh.
-    public func load(_ ids: Set<String>, from control: DaemonClient?, force: Bool = false) async {
+    /// With `every`, it reads even with no id to name (#9179): a picker of every project.
+    public func load(_ ids: Set<String>, from control: DaemonClient?, force: Bool = false, every: Bool = false) async {
         guard let control else { return }
-        await load(ids, force: force) {
+        await load(ids, force: force, every: every) {
             try await control.call(DaemonAPI.Method.projectsList, DaemonAPI.Empty(),
                                    returning: DaemonAPI.ProjectList.self)
         }
@@ -187,9 +199,9 @@ public final class ProjectNames {
     /// A load joins a read in flight, and does not read again for `fresh` seconds after one that
     /// worked. A project that list did not have (made since, or removed) is read for once, when
     /// the list is no longer fresh.
-    public func load(_ ids: Set<String>, force: Bool = false,
+    public func load(_ ids: Set<String>, force: Bool = false, every: Bool = false,
                      read: @escaping @MainActor () async throws -> DaemonAPI.ProjectList) async {
-        guard !ids.isEmpty else { return }
+        guard every || !ids.isEmpty else { return }
         if let inFlight { return await inFlight.value }
         if !force, let worked {
             let age = now().timeIntervalSince(worked)
@@ -207,15 +219,21 @@ public final class ProjectNames {
         reads += 1
         let task = Task { @MainActor in
             defer { self.inFlight = nil }
-            guard let list = try? await read() else {
+            let list: DaemonAPI.ProjectList
+            do {
+                list = try await read()
+            } catch {
                 // A refused read (the control plane's limit) after a recent one that worked is
                 // not a failure the window shows.
                 if let worked = self.worked, self.now().timeIntervalSince(worked) < Self.trusted { return }
                 self.failed = true
+                self.failure = error
                 return
             }
             self.worked = self.now()
             self.failed = false
+            self.failure = nil
+            if self.projects != list.projects { self.projects = list.projects }
             self.names = Dictionary(list.projects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             self.ids = Set(list.projects.map(\.id))
         }

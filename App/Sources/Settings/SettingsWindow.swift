@@ -100,10 +100,7 @@ struct SettingsWindow: View {
         .background(SettingsGrowBox(floor: minimum))
         .navigationTitle(pane.wrappedValue.title)
         .navigationTitle(title)
-        .task {
-            await model.refreshRuntimes()
-            await refreshShared()
-        }
+        .task { await model.refreshRuntimes() }
         .task { await control?.start() }
         .sheet(isPresented: $addingMachine) {
             if let control { AddMachineSheet(control: control).paperSheet() }
@@ -128,10 +125,11 @@ struct SettingsWindow: View {
                 }
             }
         }
-        .onChange(of: pane.wrappedValue) { _, chosen in
-            if chosen == .agentConfiguration { Task { await refreshShared() } }
-            // Leaving a pane whose edits may change a part that follows the person (#1760).
-            Task { await model.keepFollowingParts() }
+        .onChange(of: pane.wrappedValue) { left, chosen in
+            // Agent Configuration reads its snapshot itself as it opens (#9179): not here too.
+            // Leaving a pane whose edits may change a part that follows the person (#1760):
+            // only those panes, not every rail switch (finding 22 of #8750).
+            if SettingsPane.editsFollowingParts.contains(left) { Task { await model.keepFollowingParts() } }
             if chosen == .runtimes { Task { await model.refreshRuntimes() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -421,6 +419,10 @@ enum SettingsPane: String, Hashable, CaseIterable {
     case signIns
     /// Was Shared (#754): the raw value is what a window left open on it kept.
     case agentConfiguration = "shared"
+
+    /// The panes whose edits may change a part that follows the person (#1760): MCP servers,
+    /// agent configuration and runtimes. Leaving one sets them again; leaving another does not.
+    static let editsFollowingParts: Set<SettingsPane> = [.agentConfiguration, .connectors, .runtimes]
     /// The person's connectors (#589, #753): Settings ▸ You (#3998).
     case connectors
     /// The person's secrets (#8751): Settings ▸ You.
