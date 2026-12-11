@@ -14,7 +14,14 @@ struct WindowBackForward: View {
         Button { model.goBack(in: window) } label: {
             HStack(spacing: 4) {
                 Image(toolbarIcon: "chevron.left")
-                if let back { Text(back).lineLimit(1) }
+                if let back {
+                    // A long place name is cut in the middle (#9475); the tooltip and
+                    // VoiceOver say all of it.
+                    Text(back)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: Paper.Size.toolbarLabelWidthMax)
+                }
             }
         }
         .disabled(!window.canGoBack(isThere: isThere))

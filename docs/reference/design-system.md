@@ -948,6 +948,7 @@ The sizes of the window's parts (#8719): Swift `Paper.Size`, CSS `var(--size-…
 | sidebar.width-min | `--size-sidebar-width-min` | `Paper.Size.sidebarWidthMin` | `240px` | The narrowest the sidebar column gets. |
 | sidebar.width-max | `--size-sidebar-width-max` | `Paper.Size.sidebarWidthMax` | `360px` | The widest the sidebar column gets. |
 | reading.width | `--size-reading-width` | `Paper.Size.readingWidth` | `760px` | The widest a transcript, a doc or a page's column gets. |
+| toolbar.label-width-max | `--size-toolbar-label-width-max` | `Paper.Size.toolbarLabelWidthMax` | `160px` | The widest a toolbar button's words get, as Back's place name; longer words are cut in the middle (#9475). |
 | hit | `--size-hit` | `Paper.Size.hit` | `44px` | The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. |
 | button.touch | `--size-button-touch` | `Paper.Size.buttonTouch` | `44px` | A card's or a sheet's button on iPhone and iPad (#9123). |
 | button.touch-small | `--size-button-touch-small` | `Paper.Size.buttonTouchSmall` | `32px` | A small button on iPhone and iPad; its hit area stays size.hit (#9123). |

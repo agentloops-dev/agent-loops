@@ -209,6 +209,8 @@ enum Paper {
         static let sidebarWidthMax: CGFloat = 360
         /// The widest a transcript, a doc or a page's column gets.
         static let readingWidth: CGFloat = 760
+        /// The widest a toolbar button's words get, as Back's place name (#9475).
+        static let toolbarLabelWidthMax: CGFloat = 160
 
         // iPhone and iPad (#9123, #9126): the touch sizes. The Mac uses the sizes above.
         /// A one-line row, and a two-line row (a session, #8914).

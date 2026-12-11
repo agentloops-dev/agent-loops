@@ -227,6 +227,8 @@
   --size-sidebar-width-max: 360px;
   /* The widest a transcript, a doc or a page's column gets. */
   --size-reading-width: 760px;
+  /* The widest a toolbar button's words get, as Back's place name; longer words are cut in the middle (#9475). */
+  --size-toolbar-label-width-max: 160px;
   /* The least hit area of a control on iPhone and iPad, both ways: Apple's 44 pt (#9123). A smaller control keeps this area round it. */
   --size-hit: 44px;
   /* A card's or a sheet's button on iPhone and iPad (#9123). */
