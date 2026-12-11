@@ -52,8 +52,18 @@ struct WorkItemRow: View {
         return [author: avatar]
     }
 
-    /// The label chips: the `on hold` label is the On hold chip's (#6090).
-    private var labels: [DaemonAPI.ForgeLabel] { WorkPlan.labels(row.labels, onHold: row.onHold) }
+    /// The label chips: the `on hold` label is the On hold chip's (#6090); on the Mac the
+    /// `priority:<p>` label is the priority chip's (#9473).
+    private var labels: [DaemonAPI.ForgeLabel] { WorkPlan.labels(row.labels, onHold: row.onHold, priority: chipPriority) }
+
+    /// The priority the row's chip shows: the Mac's only; the Remote has no priority chip (#5690, tier).
+    private var chipPriority: String? {
+        #if os(macOS)
+        row.priority
+        #else
+        nil
+        #endif
+    }
 
     private var title: Text { Text.forgeTitle(row.title).fontWeight(.semibold) }
 
@@ -120,6 +130,7 @@ struct WorkItemRow: View {
     /// What VoiceOver says after line 2: the chips, the marks and the people.
     private var trailingWords: String? {
         var parts: [String?] = [latest ? WorkReleaseChip.latest.words : nil,
+                                WorkPlan.priorityWords(chipPriority).map { "priority " + $0.lowercased() },
                                 row.onHold ? WorkPlan.onHoldWords.lowercased() : nil,
                                 labels.isEmpty ? nil : "labels " + labels.map(\.name).joined(separator: ", ")]
         if waits {
