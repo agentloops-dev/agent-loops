@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replays the Go test's lane runs against the model (#8039). Set TLA2TOOLS_JAR to a local
+# Checks the lane model and replays the Go test's lane runs (#8039). Set TLA2TOOLS_JAR to a local
 # copy of the pinned TLC release to skip the download; the checksum is checked either way.
 set -eu
 model=$(cd "$(dirname "$0")" && pwd)
@@ -23,7 +23,7 @@ cat "$scratch/go.log"
 [ "$go_status" -eq 0 ] || exit "$go_status"
 {
     printf '%s\n' '---- MODULE RecordedLaneTrace ----' 'Observed == <<' \
-        '    [run |-> 0, lanes |-> 0, counted |-> 0, limit |-> 3],'
+        '    [run |-> 0, lanes |-> 0, counted |-> 0, limit |-> 5],'
     awk '/TLC row / { sub(/^.*TLC row /, "    "); if (rows++) printf ",\n"; printf "%s", $0 }
          END { if (!rows) exit 1; printf "\n" }' "$scratch/go.log"
     printf '%s\n' '>>' '===='
@@ -48,12 +48,22 @@ check() {
     fi
 }
 
+ok='Model checking completed. No error has been found.'
+check Fixed AutopilotLane 0 "$ok"
+check Progress AutopilotLane 0 "$ok"
+check Current AutopilotLane 0 "$ok"
+check OwnLanes AutopilotLane 12 'Invariant LimitHolds is violated'
+check Race AutopilotLane 12 'Invariant LimitHolds is violated'
+check Pause AutopilotLane 13 'Action property PauseHolds is violated'
+check Status AutopilotLane 13 'Temporal properties were violated'
+check Broken AutopilotLane 12 'Invariant NoDoubleStart is violated'
+
 # The Go that counts Autopilot's own lanes (#8110) is a run of the model with the limit counted:
-# the three runs that started a lane are admitted, and the fourth, which started none, is refused
-# (it is no row). The same model rejects a fourth lane, as the old Go started one.
-check Trace LaneTrace 0 'Model checking completed. No error has been found.'
+# The five runs that started a lane are admitted. The sixth run starts no lane and adds
+# no row. Append a sixth lane to check that the model refuses a start above the limit.
+check Trace LaneTrace 0 "$ok"
 rows=$(grep -c '^    \[run' "$scratch/RecordedLaneTrace.tla")
 sed '$d' "$scratch/RecordedLaneTrace.tla" | sed '$d' >"$scratch/Extra.tmp"
-{ cat "$scratch/Extra.tmp"; printf '    ,[run |-> 4, lanes |-> 4, counted |-> 4, limit |-> 3]\n>>\n====\n'; } >"$scratch/RecordedLaneTrace.tla"
+{ cat "$scratch/Extra.tmp"; printf '    ,[run |-> 6, lanes |-> 6, counted |-> 6, limit |-> 5]\n>>\n====\n'; } >"$scratch/RecordedLaneTrace.tla"
 check TraceFixed LaneTrace 11 'Deadlock reached'
 grep -Fxq "/\\ step = $((rows))" TraceFixed.log

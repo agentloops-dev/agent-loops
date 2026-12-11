@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks every model in tla/ (#8912). Each <Model><Name>.cfg says what TLC must find on its
+# Checks the models in tla/ (#8912) and specs/*/model (#8915). Each config in tla/ says what TLC must find on its
 # "expect:" line: "pass", or the line TLC prints for the bug the config keeps (as
 # "Invariant KeptWhileAsked is violated"). It fails when a config that must pass finds an
 # error, or when a bug's config stops finding its bug.
@@ -37,6 +37,16 @@ for cfg in "$here"/*.cfg; do
   else
     echo "FAIL $name: no longer finds \"$expect\" (TLC exited $code)"
     echo "$out"
+    failed=1
+  fi
+done
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/tla
+for validator in "$here"/../specs/*/model/validate-trace.sh; do
+  spec=$(basename "$(dirname "$(dirname "$validator")")")
+  echo "Checking $spec"
+  if ! TLA2TOOLS_JAR="$cache/tla2tools-v1.7.1.jar" "$validator"; then
+    echo "FAIL $spec"
     failed=1
   fi
 done
