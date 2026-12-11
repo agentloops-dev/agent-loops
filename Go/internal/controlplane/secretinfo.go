@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -30,7 +32,13 @@ type secretInfoBook struct {
 	secretLast map[string]map[string]wire.SecretLastOp
 	// accountLast is each account's newest operation, by person, then service and address.
 	accountLast map[string]map[string]wire.AccountLastOp
+	// secretUsedIn is the projects whose sessions read each secret on each machine (#9290), by
+	// person, then machine, then name.
+	secretUsedIn map[string]map[string]map[string][]string
 }
+
+// secretUsedInMost bounds the projects one secret says it was used by: the schema's maxItems.
+const secretUsedInMost = 20
 
 // noteSecretInfo keeps what host, a machine of user's, sent: its operations, and when held is
 // there, every secret it holds in place of what it held before.
@@ -68,11 +76,15 @@ func (s *Service) noteSecretInfo(host, user string, ops []wire.SecretOperation, 
 		return
 	}
 	hints := map[string]secretHint{}
+	used := map[string][]string{}
 	for _, h := range held {
 		if len(hints) >= secretInfoMost {
 			break
 		}
 		name := string(h.Name)
+		if len(h.UsedIn) > 0 && len(used) < secretInfoMost {
+			used[name] = slices.Clone(h.UsedIn[:min(len(h.UsedIn), secretUsedInMost)])
+		}
 		if h.LastOp != nil {
 			newer(name, *h.LastOp)
 		}
@@ -89,6 +101,13 @@ func (s *Service) noteSecretInfo(host, user string, ops []wire.SecretOperation, 
 		b.secretHints[user] = map[string]map[string]secretHint{}
 	}
 	b.secretHints[user][host] = hints
+	if b.secretUsedIn == nil {
+		b.secretUsedIn = map[string]map[string]map[string][]string{}
+	}
+	if b.secretUsedIn[user] == nil {
+		b.secretUsedIn[user] = map[string]map[string][]string{}
+	}
+	b.secretUsedIn[user][host] = used
 }
 
 // addSecretInfo puts each row's hint, from a machine whose copy is the row's version, and its
@@ -102,6 +121,14 @@ func (s *Service) addSecretInfo(user string, rows []wire.UserSecretRow) {
 		name := string(r.Name)
 		if op, ok := b.secretLast[user][name]; ok {
 			r.LastOp = new(op)
+		}
+		r.UsedIn = nil
+		for _, host := range slices.Sorted(maps.Keys(b.secretUsedIn[user])) {
+			for _, p := range b.secretUsedIn[user][host][name] {
+				if len(r.UsedIn) < secretUsedInMost && !slices.Contains(r.UsedIn, p) {
+					r.UsedIn = append(r.UsedIn, p)
+				}
+			}
 		}
 		for _, hints := range b.secretHints[user] {
 			h, ok := hints[name]

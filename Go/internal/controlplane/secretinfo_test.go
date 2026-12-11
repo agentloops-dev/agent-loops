@@ -118,3 +118,36 @@ func TestAccountInfo(t *testing.T) {
 		t.Fatal("another person's")
 	}
 }
+
+// #9290: a row says which projects used it, from what each machine sent with held: each once,
+// at most secretUsedInMost, and only to its own person. A machine that sends held again in
+// place of what it sent before takes back what it no longer has.
+func TestSecretRowUsedIn(t *testing.T) {
+	t.Parallel()
+	s := &Service{}
+	many := make([]string, 0, secretUsedInMost+5)
+	for i := range secretUsedInMost + 5 {
+		many = append(many, "p"+strings.Repeat("x", i))
+	}
+	s.noteSecretInfo("box", "ana", nil, []wire.MachineSecretHeld{
+		{Name: "GITHUB_TOKEN", UsedIn: []string{"shop", "ops"}},
+		{Name: "OPENAI_API_KEY"},
+		{Name: "MANY", UsedIn: many},
+	}, true)
+	s.noteSecretInfo("mac", "ana", nil, []wire.MachineSecretHeld{{Name: "GITHUB_TOKEN", UsedIn: []string{"ops", "docs"}}}, true)
+	rows := []wire.UserSecretRow{{Name: "GITHUB_TOKEN"}, {Name: "OPENAI_API_KEY"}, {Name: "MANY"}}
+	s.addSecretInfo("ana", rows)
+	if got := strings.Join(rows[0].UsedIn, ","); got != "shop,ops,docs" {
+		t.Fatalf("each project once, the machines in order: %q", got)
+	}
+	if rows[1].UsedIn != nil || len(rows[2].UsedIn) != secretUsedInMost {
+		t.Fatalf("none, and at most %d: %v, %d", secretUsedInMost, rows[1].UsedIn, len(rows[2].UsedIn))
+	}
+	s.noteSecretInfo("mac", "ana", nil, []wire.MachineSecretHeld{}, true)
+	theirs := []wire.UserSecretRow{{Name: "GITHUB_TOKEN"}}
+	s.addSecretInfo("bo", theirs)
+	s.addSecretInfo("ana", rows)
+	if got := strings.Join(rows[0].UsedIn, ","); got != "shop,ops" || theirs[0].UsedIn != nil {
+		t.Fatalf("mac's went; another person has none: %q, %v", got, theirs[0].UsedIn)
+	}
+}
