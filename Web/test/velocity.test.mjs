@@ -101,3 +101,9 @@ test("a failed velocity/history read marks the host failed, and the next read th
   assert.equal(store.velocityFailed.value.mac, true);
   assert.ok(store.velocity.value.mac);
 });
+
+test("a repository reads without its forge, in the lineage ref form too (#9496)", () => {
+  assert.equal(velocity.repoWords("github:alexec/agents"), "alexec/agents");
+  assert.equal(velocity.repoWords("github:repo:#example/shop12"), "example/shop12");
+  assert.equal(velocity.repoWords("linear:repo:#eng"), "eng");
+});

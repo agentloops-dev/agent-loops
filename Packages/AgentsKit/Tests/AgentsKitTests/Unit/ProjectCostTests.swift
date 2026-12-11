@@ -46,6 +46,11 @@ struct ProjectCostTests {
         #expect(!cost.isEmpty)
     }
 
+    @Test("The rail's Cost line says the project's today, as the Today tiles do (#9496)")
+    func railWordsSayTheProjectsToday() {
+        #expect(cost.railWords == "\(Decimal(20).money(in: "USD")) today. 20 tokens today")
+    }
+
     @Test func eachFolderNamesItsMachine() {
         let cost = cost
         #expect(cost.folders.map(\.title) == ["api · build-01", "web · This Mac"])
