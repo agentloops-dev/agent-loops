@@ -80,9 +80,14 @@ public actor WorkCache: WorkCaching {
         public var feature: String?
         /// The server's order (updated, priority, …), as the client asks it.
         public var sort: String
+        /// The project of the window that asks (#9433): each project's answer is kept apart, so two project windows
+        /// never share or overwrite each other's rows. Nil for the app's own lists, whose key it leaves as it was.
+        public var project: String?
 
         public init(kind: WorkList.Kind, state: String = "open", folder: String? = nil, board: String? = nil,
-                    label: String? = nil, assignee: String? = nil, feature: String? = nil, sort: String = "updated") {
+                    label: String? = nil, assignee: String? = nil, feature: String? = nil, sort: String = "updated",
+                    project: String? = nil) {
+            self.project = project
             self.kind = kind
             self.state = state
             self.folder = folder
