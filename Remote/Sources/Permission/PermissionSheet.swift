@@ -19,6 +19,7 @@ import SwiftUI
 struct PermissionSheet: View {
     @Environment(RemoteModel.self) private var model
     let request: PermissionRequest
+    var optionKeys = false
 
     /// Which option was tapped, while the answer is in flight. The buttons go at once
     /// so nothing is tapped twice, and what replaces them says which way it went.
@@ -123,7 +124,10 @@ struct PermissionSheet: View {
         }
         // An answer that cannot be delivered is refused at the moment it is taken
         // rather than appearing to be accepted (FR-033).
-        .disabled(model.isStale(on: model.work.agent(request.agentID)?.host ?? .mac))
+        .disabled(isStale)
+        .modifier(RemotePadOptionKeys(titles: request.options.map(\.name), enabled: optionKeys && !isStale) {
+            answer(request.options[$0])
+        })
     }
 
     /// Full width and wrapping rather than truncating, because the largest Dynamic
@@ -136,7 +140,12 @@ struct PermissionSheet: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var isStale: Bool {
+        model.isStale(on: model.work.agent(request.agentID)?.host ?? .mac)
+    }
+
     private func answer(_ option: PermissionOption) {
+        guard chosen == nil, !isStale else { return }
         chosen = option
         Task {
             // Left showing what was sent. What becomes of it arrives as the daemon
