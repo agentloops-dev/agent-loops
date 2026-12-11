@@ -165,7 +165,7 @@ extension AppModel {
         MachineSetupWords.failedScript(hosts.controlRows[host]?.setup)
     }
 
-    /// Run Again, and Try Again of a failed Your set-up (#7155): the machine runs its copy again.
+    /// Re-run of setup.sh, and Re-run of a failed Your set-up (#7155): the machine runs its copy again.
     func runSetupAgain(_ host: MachineRef) async {
         do {
             _ = try await client(for: host).call(DaemonAPI.Method.setupRun, DaemonAPI.Empty(), returning: DaemonAPI.Empty.self)

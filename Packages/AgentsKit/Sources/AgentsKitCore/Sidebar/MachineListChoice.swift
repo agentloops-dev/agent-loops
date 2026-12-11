@@ -64,11 +64,13 @@ public struct MachineListChoice: Equatable, Sendable {
     /// The same sort, with no search and no filter: Clear.
     public var cleared: MachineListChoice { MachineListChoice(sort: sort) }
 
-    /// The query of one page; `cursor` is the previous page's `next`.
-    public func query(cursor: String? = nil) -> DaemonAPI.MachineListQuery {
+    /// The query of one page; `cursor` is the previous page's `next`. `project` keeps a project's
+    /// window to its own machines (#9461).
+    public func query(cursor: String? = nil, project: String? = nil) -> DaemonAPI.MachineListQuery {
         DaemonAPI.MachineListQuery(query: words.isEmpty ? nil : words, state: state, labels: labels.isEmpty ? nil : labels,
                                    provider: provider, os: os, arch: arch, version: version, sort: sort,
-                                   limit: Self.pageSize, cursor: cursor, group: group, environment: environment)
+                                   limit: Self.pageSize, cursor: cursor, group: group, environment: environment,
+                                   project: project)
     }
 
     public func value(of filter: Filter) -> String? {

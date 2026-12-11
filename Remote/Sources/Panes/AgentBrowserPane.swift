@@ -140,7 +140,7 @@ struct AgentBrowserPane: View {
             .disabled(!running)
             .accessibilityHint("What you type goes to the page")
         }
-        .buttonStyle(.borderless)
+        .paperIconButton()
         .padding(.horizontal, Paper.Space.m)
         .padding(.vertical, Paper.Space.s)
     }

@@ -1,0 +1,403 @@
+# Each app has its own runner and DerivedData. ci.yml calls this workflow for the
+# affected apps and collects their results in the required apps check (#9318).
+name: ci-app
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        required: true
+        type: string
+      tasks:
+        required: false
+        type: string
+      marks:
+        required: false
+        type: string
+        default: skip
+      sha:
+        required: false
+        type: string
+
+jobs:
+  check:
+    # The macOS and iOS 27 SDKs are on this preview image.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    env:
+      NX_NO_CLOUD: "true"
+      NX_DAEMON: "false"
+      NX_LOAD_DOT_ENV_FILES: "false"
+      NX_TUI: "false"
+      MAIN_CACHE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.sha }}
+      PROJECT: ${{ inputs.project }}
+      APPS: ${{ inputs.tasks }}
+      MARKS: ${{ inputs.marks }}
+      # build-cache.sh reserves 3 GB for Go and 2 GB for packages.
+      AGENTS_BUILD_CACHE_MAX_GB: '6'
+    steps:
+      # For the step budgets below (scripts/ci-time-left.sh, #5609).
+      - name: Start the clock
+        id: clock
+        run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
+      # actions/cache refuses a path with '..', so the Nx cache is in the runner's temp folder,
+      # with its database (rule 5 of #5627).
+      - name: Nx's folders
+        run: |
+          echo "NX_CACHE_DIRECTORY=$RUNNER_TEMP/nx/cache" >> "$GITHUB_ENV"
+          echo "NX_WORKSPACE_DATA_DIRECTORY=$RUNNER_TEMP/nx/data" >> "$GITHUB_ENV"
+      # The pull request's own commit, as in `go` (#5584).
+      # A short runner DNS outage can outlast checkout's own retries (#8392).
+      - name: Wait for GitHub on the runner
+        timeout-minutes: 3
+        run: |
+          for attempt in {1..8}; do
+            if curl --disable --silent --show-error --head --max-time 5 --output /dev/null https://github.com/; then
+              exit 0
+            fi
+            if [[ "$attempt" != 8 ]]; then
+              sleep 10
+            fi
+          done
+          echo "::error title=macOS runner network failure::The runner could not reach github.com over HTTPS before checkout. Check its DNS and network connection."
+          exit 1
+      - uses: actions/checkout@v6
+        id: checkout
+        with:
+          fetch-depth: 1
+          ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
+      - name: History
+        run: bash scripts/ci-history.sh --tags
+      # Each tracked file's time from its content, as in `go` (#5677), here for Xcode's incremental
+      # build. The restored DerivedData saved almost nothing: a checkout's own times made every
+      # source newer than its object, and Xcode's compilation cache is not in the CI cache (there
+      # is no room for it in the 10 GB), so each run compiled everything again. Xcode compares a
+      # file's time for equality, not for newer, so a changed file has another time and builds.
+      - name: Content times
+        if: env.APPS != 'skip'
+        run: python3 scripts/ci-mtimes.py
+      # The Xcode that .xcode-version names, which every Swift task's hash reads (rule 4 of
+      # #5627).
+      - name: Xcode
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer" >> "$GITHUB_ENV"
+      # The Blob's marks (#4615): every icon, favicon and touch icon is what `scripts/design.sh
+      # marks` makes from the one source in design/logo/blob/final/. It renders with AppKit, so it
+      # runs on the macOS 27 image that a Mac renders the same as.
+      - name: Every mark is what the Blob source makes
+        if: env.MARKS != 'skip'
+        run: scripts/design.sh marks --check
+      # A build graph is only good for the toolchain that wrote it. SwiftPM bakes absolute SDK
+      # and framework paths into the objects it produces, and the runner's Xcode moves under
+      # it: an image update left every restored cache pointing at an SDK that was no longer
+      # there, and the link failed with every AgentsKitCore symbol undefined. This is part of
+      # every cache key below, so a new image is a miss (a cold build that works) rather than a
+      # restore nobody can use.
+      - name: Toolchain fingerprint
+        if: env.APPS != 'skip'
+        id: toolchain
+        run: |
+          version="$(xcodebuild -version | tr -dc '0-9A-Za-z.')"
+          sdk="$(xcrun --sdk macosx --show-sdk-build-version)"
+          echo "fingerprint=${version}-sdk${sdk}" >> "$GITHUB_OUTPUT"
+      # The DerivedData key ends in a hash of the sources its builds read (#269), so new sources
+      # miss their exact key, start warm from the nearest restore-key, and save a key of their
+      # own. `git ls-tree` names each folder by its tree hash.
+      - name: Cache keys
+        if: env.APPS != 'skip'
+        id: keys
+        env:
+          MANIFESTS: ${{ hashFiles('project.yml', 'Packages/AgentsKit/Package.swift', 'Packages/AgentsKit/Package.resolved', 'Packages/CodeText/Package.swift', 'Packages/CodeText/Package.resolved') }}
+        run: |
+          xcode="$(git ls-tree HEAD -- project.yml App Host Packages Remote RemoteNotify RemoteShare RemoteWidget Shared Web | git hash-object --stdin)"
+          echo "base=${{ steps.toolchain.outputs.fingerprint }}-${MANIFESTS}" >> "$GITHUB_OUTPUT"
+          echo "xcode=${xcode}" >> "$GITHUB_OUTPUT"
+      # DerivedData (build-cache.sh's build/DerivedData) and the packages it fetches. Each falls
+      # back to a part of the same sources (#5794), then to the newest built from the same
+      # manifests, then to the newest for this toolchain; there is deliberately no key that
+      # ignores the fingerprint.
+      - name: Restore Xcode build cache
+        if: env.APPS != 'skip'
+        id: xcode-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            build/DerivedData
+            ~/Library/Caches/Agents-build/packages
+            ~/Library/Caches/Agents-build/checkouts
+          key: macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-${{ steps.keys.outputs.xcode }}-full-graph
+          restore-keys: |
+            macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-${{ steps.keys.outputs.xcode }}-
+            macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-
+            macos-xcode-27-dd-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-
+            macos-xcode-27-dd-${{ steps.toolchain.outputs.fingerprint }}-
+      # A different source tree can invalidate much of the restored build graph.
+      # Keep compiler results separately so Xcode can reuse them by compiler input.
+      - name: Restore Xcode compiler results
+        if: env.APPS != 'skip'
+        id: compiler-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/Library/Caches/Agents-build/cas
+          key: macos-xcode-27-cas-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.xcode }}
+          restore-keys: |
+            macos-xcode-27-cas-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-
+            macos-xcode-27-cas-${{ steps.toolchain.outputs.fingerprint }}-
+      # A mark of when the restore ended: a file in DerivedData newer than it was built in this
+      # run (the cache's tar keeps the restored files' times). "Did a scheme build here" reads it.
+      - name: Mark the restored Xcode build cache
+        if: env.APPS != 'skip'
+        run: touch "$RUNNER_TEMP/xcode-restored"
+      # No step drops AgentsKit's objects from a restored graph any more (#684 did, before
+      # content times): a changed AgentsKit source has another time, so Xcode rebuilds it and
+      # what depends on it. The drop made Xcode build the whole graph again, third-party
+      # packages too (about 2,100 compiles, 11 to 17 minutes), in 5 of 9 PR runs.
+      - name: Tools
+        if: env.APPS != 'skip'
+        run: |
+          xcodebuild -version
+          brew install xcodegen &
+          xcodegen_pid=$!
+          # The runner's Xcode comes without it, and the app's build compiles Metal.
+          xcodebuild -downloadComponent MetalToolchain
+          wait "$xcodegen_pid"
+      # Agents Host's build makes Web/dist (#473) and carries agentsd, agents-control and the MCP
+      # servers, all Go (#1314).
+      - uses: actions/setup-node@v5
+        if: env.APPS != 'skip'
+        with:
+          node-version-file: Web/.node-version
+          package-manager-cache: false
+      # Not setup-go's cache (#2512): keyed on go.mod alone, it held none of this job's
+      # darwin/arm64 and darwin/amd64 `-trimpath` builds. The Remote needs Go too: its build
+      # runs wire:gen, which a change to Packages/Wire does not find in the cache (#9461).
+      - uses: actions/setup-go@v6
+        if: env.APPS != 'skip'
+        with:
+          go-version-file: Go/go.mod
+          cache: false
+      # Its key ends in full (the Go tasks passed) or part (they failed or ran out of time), then
+      # the run (#5704): a part restores by prefix, so a rerun and the next run start warm, and
+      # it never hits the exact key that would stop a full one from being saved.
+      - name: Go build cache key
+        id: go-key
+        if: inputs.project == 'mac' && env.APPS != 'skip'
+        run: bash scripts/ci-go-cache-key.sh go-apps "${{ hashFiles('Go/go.mod', 'Go/go.sum') }}"
+      - name: Restore Go build cache
+        if: inputs.project == 'mac' && env.APPS != 'skip'
+        id: go-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-key.outputs.prefix }}-full
+          restore-keys: |
+            ${{ steps.go-key.outputs.prefix }}-full-
+            ${{ steps.go-key.outputs.prefix }}-
+            go-apps-${{ runner.os }}-${{ hashFiles('Go/go.mod', 'Go/go.sum') }}-
+            go-apps-${{ runner.os }}-
+      - name: Go build cache size
+        if: inputs.project == 'mac' && env.APPS != 'skip' && env.MAIN_CACHE == 'true'
+        run: bash scripts/ci-cache-grew.sh mark go ~/Library/Caches/go-build ~/go/pkg/mod
+      - name: Restore the Nx cache
+        if: env.APPS != 'skip'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/nx
+          key: nx-app-${{ inputs.project }}-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
+          restore-keys: |
+            nx-app-${{ inputs.project }}-
+            nx-apps-
+      # Nx names its cache database for the machine's UUID: when it differs from the runner that
+      # saved the cache, give the restored database this runner's name, or Nx uses none of the
+      # cache (#5762). A pull request's head from before the script landed does not have it.
+      - name: Name the Nx database for this runner
+        if: env.APPS != 'skip'
+        run: if [[ -f scripts/ci-nx-db.sh ]]; then bash scripts/ci-nx-db.sh "$NX_WORKSPACE_DATA_DIRECTORY"; fi
+      # pnpm's store, its registry metadata and the pinned pnpm, per lockfile (#8264): with them
+      # a warm cache avoids registry requests during install. The signature audit still fetches
+      # fresh registry metadata. Publish times do not change,
+      # so the supply-chain check's cached metadata is as good as a new read.
+      - name: pnpm's store and metadata
+        if: env.APPS != 'skip'
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/Library/pnpm/store
+            ~/Library/Caches/pnpm
+            ~/.local/share/pnpm/store
+            ~/.cache/pnpm
+            ~/.cache/agents-pnpm
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - name: Install from the lockfile
+        if: env.APPS != 'skip'
+        timeout-minutes: 5
+        run: |
+          scripts/pnpm.sh install --frozen-lockfile --prefer-offline
+          scripts/ci-pnpm-signatures.sh
+      - name: Time left for Nx
+        if: env.APPS != 'skip'
+        id: budget
+        env:
+          START: ${{ steps.clock.outputs.start }}
+          JOB_MINUTES: 30
+          RESERVE: 3
+        run: bash scripts/ci-time-left.sh
+      # Build and test one app and run its Nx dependencies. Retry from clean when a restored
+      # DerivedData fails (ci-clean-retry.sh). Nx reuses the tasks that passed.
+      - name: Nx affected
+        if: env.APPS != 'skip'
+        id: nx
+        timeout-minutes: ${{ fromJSON(steps.budget.outputs.minutes) }}
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RESTORED: ${{ steps.xcode-cache.outputs.cache-matched-key }}
+        run: |
+          source scripts/ci-clean-retry.sh
+          nx_apps() {
+            # scripts/gallery-snapshots.sh starts by deleting build/gallery-snapshots: keep the
+            # pictures an earlier run drew, so that a retry that fails or times out does not lose
+            # them (#8871).
+            if [[ -d build/gallery-snapshots ]]; then
+              rm -rf build/gallery-snapshots-first-run
+              mv build/gallery-snapshots build/gallery-snapshots-first-run
+            fi
+            if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              scripts/nx.sh affected -t build,test --exclude="*,!$PROJECT" --base="$BASE" --head=HEAD --parallel=1 --output-style=stream
+            else
+              scripts/nx.sh run-many -t build,test --projects="$PROJECT" --parallel=1 --output-style=stream
+            fi
+          }
+          clean_retry "$RESTORED" build/DerivedData -- nx_apps
+      # A gallery picture that differs (#8629): the new one beside the stored one, to look at or
+      # to commit after Alex approves. gallery-snapshots-first-run/ has the pictures of the run
+      # before a retry from clean, and gallery-snapshots/ those of the retry (#8871).
+      - name: Keep the gallery's pictures
+        if: ${{ env.APPS != 'skip' && failure() && hashFiles('build/gallery-snapshots/*.png', 'build/gallery-snapshots-first-run/*.png') != '' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: gallery-snapshots-${{ inputs.project }}-${{ github.run_attempt }}
+          path: |
+            build/gallery-snapshots
+            build/gallery-snapshots-first-run
+          retention-days: 7
+      - name: Save the Nx cache
+        if: ${{ (env.APPS != 'skip' && (always() && !cancelled())) && !inputs.sha }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/nx
+          key: nx-app-${{ inputs.project }}-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+      - name: Prune old Nx caches for this ref
+        if: ${{ (env.APPS != 'skip' && (always() && steps.checkout.outcome == 'success' && !cancelled())) && !inputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-ci-caches.sh "nx-app-${{ inputs.project }}-" "nx-app-${{ inputs.project }}-${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}" "$GITHUB_REF"
+      # The Go helpers are built in Agents Host's build, so its outcome alone says whether the Go
+      # cache is full or part. A run that ran out of time saves a part (#5704). Only main saves,
+      # and only a cache that grew (#5740); it keeps its newest, and a part keeps the full one.
+      - name: Did the Go build cache grow
+        id: go-grew
+        if: ${{ inputs.project == 'mac' && env.APPS != 'skip' && always() && steps.checkout.outcome == 'success' && !cancelled() && env.MAIN_CACHE == 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('{0}-full-', steps.go-key.outputs.prefix)) }}
+        run: bash scripts/ci-cache-grew.sh check go ~/Library/Caches/go-build ~/go/pkg/mod
+      # Only what a run used in the last 6 hours, under a cap, and no module zips (#5837): the
+      # cache grew by every run's dead entries, and the Go caches then pushed the Xcode
+      # DerivedData cache out of the repo's 10 GB. After the grow check, which reads the size
+      # before the trim.
+      - name: Trim the Go caches
+        if: ${{ (inputs.project == 'mac' && env.APPS != 'skip' && (always() && !cancelled() && steps.go-grew.outputs.save == 'true')) && !inputs.sha }}
+        env:
+          GO_CACHE_MAX_MB: 6144
+        run: bash scripts/ci-go-cache-trim.sh ~/Library/Caches/go-build ~/go/pkg/mod
+      - name: Save Go build cache
+        if: ${{ (inputs.project == 'mac' && env.APPS != 'skip' && (always() && !cancelled() && steps.go-grew.outputs.save == 'true')) && !inputs.sha }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-key.outputs.prefix }}-${{ steps.nx.outcome == 'success' && 'full' || 'part' }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Prune old Go build caches for this ref
+        if: ${{ (inputs.project == 'mac' && env.APPS != 'skip' && (always() && !cancelled() && steps.go-grew.outputs.save == 'true')) && !inputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-ci-caches.sh "go-apps-${{ runner.os }}-" "${{ steps.go-key.outputs.prefix }}-${{ steps.nx.outcome == 'success' && 'full' || 'part' }}-${{ github.run_id }}-${{ github.run_attempt }}" "$GITHUB_REF"
+      # Save on main when Xcode compiled files. A failed run can save a partial graph
+      # (#5794). A partial graph keeps the last full graph, so the next build can resume.
+      - name: Did a scheme build here
+        id: built
+        if: ${{ env.APPS != 'skip' && (always() && !cancelled() && env.MAIN_CACHE == 'true' && steps.xcode-cache.outputs.cache-hit != 'true' && (steps.nx.outcome == 'success' || steps.nx.outcome == 'failure')) }}
+        env:
+          OUTCOME: ${{ steps.nx.outcome }}
+        run: |
+          products=build/DerivedData/Build/Products
+          intermediates=build/DerivedData/Build/Intermediates.noindex
+          built="$(find "$products/Debug" "$products/Debug-iphonesimulator" "$intermediates" -newer "$RUNNER_TEMP/xcode-restored" -type f -print -quit 2>/dev/null || true)"
+          if [[ -n "$built" ]]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+            if [[ $OUTCOME == success ]]; then
+              echo "key=full-graph" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::Nx affected did not finish; saving what built as a part (#5794)."
+              echo "key=part-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Save Xcode build cache
+        if: ${{ (env.APPS != 'skip' && (always() && steps.built.outputs.save == 'true')) && !inputs.sha }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            build/DerivedData
+            ~/Library/Caches/Agents-build/packages
+            ~/Library/Caches/Agents-build/checkouts
+          key: macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-${{ steps.keys.outputs.xcode }}-${{ steps.built.outputs.key }}
+      - name: Prune old Xcode caches for this ref
+        if: ${{ (env.APPS != 'skip' && (always() && steps.built.outputs.save == 'true')) && !inputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-ci-caches.sh macos-xcode-27-dd-${{ inputs.project }}- 'macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-${{ steps.keys.outputs.xcode }}-${{ steps.built.outputs.key }}' "$GITHUB_REF"
+      # Save on main only. Keep one entry and check its size before upload.
+      - name: Check Xcode compiler cache size
+        if: env.MAIN_CACHE == 'true' && steps.nx.outcome == 'success' && steps.compiler-cache.outputs.cache-hit != 'true'
+        id: compiler-cache-size
+        run: |
+          cas="$HOME/Library/Caches/Agents-build/cas"
+          if [[ -d "$cas" ]]; then
+            size=$(du -sk "$cas" | cut -f1)
+            if [[ "$size" -gt 0 && "$size" -le 1048576 ]]; then
+              echo 'save=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Save Xcode compiler results
+        if: steps.compiler-cache-size.outputs.save == 'true'
+        id: compiler-save
+        uses: actions/cache/save@v5
+        with:
+          path: ~/Library/Caches/Agents-build/cas
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+      - name: Prune old Xcode compiler caches for this ref
+        if: steps.compiler-save.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_KEY: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+        run: |
+          # The save action can warn and succeed even when it did not upload.
+          if gh cache list --key "$CACHE_KEY" --ref "$GITHUB_REF" --json key \
+            | jq -e --arg key "$CACHE_KEY" 'any(.[]; .key == $key)' >/dev/null; then
+            bash scripts/prune-ci-caches.sh macos-xcode-27-cas-${{ inputs.project }}- "$CACHE_KEY" "$GITHUB_REF"
+          fi
+      # Where this job's minutes went, in its summary; on a failure near the limit, an error that
+      # names the slowest step (#5673).
+      - name: Step times
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ steps.clock.outputs.start }}
+          JOB_MINUTES: 30
+          STATUS: ${{ job.status }}
+        run: GITHUB_JOB="apps-$PROJECT / check" bash scripts/ci-step-times.sh
+

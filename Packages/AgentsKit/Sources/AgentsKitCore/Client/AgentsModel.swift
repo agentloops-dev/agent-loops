@@ -36,12 +36,20 @@ public final class AgentsModel {
     /// How many sessions work and wait on each machine (P20261117-1), kept as agents are
     /// filed and set only when a count moves: what the sidebar's Machines group and its rows
     /// read, through `sessionCounts(on:)`, rather than `agents` (#165). One entry per machine
-    /// with a session working or waiting; a machine with none is absent.
+    /// with a session working, waiting or queued; a machine with none is absent.
     public private(set) var sessionsByMachine: [MachineRef: MachineSessionCounts] = [:]
     /// Moves each time an agent held here becomes archived: what lets the window let go
     /// of that agent's draft without looking at everything (#176).
     public private(set) var archivals = 0
-    public private(set) var folders: [DaemonAPI.FolderSummary] = []
+    public private(set) var folders: [DaemonAPI.FolderSummary] = [] {
+        didSet {
+            let hosts = Set(folders.lazy.filter { $0.project?.isEmpty == false }.map(\.host))
+            if hosts != projectHosts { projectHosts = hosts }
+        }
+    }
+    /// The machines with a folder in a project, set only when one comes or goes: what a
+    /// machine's page reads, rather than `folders`, which moves on any session line (#9463).
+    public private(set) var projectHosts: Set<MachineRef> = []
     public private(set) var permissions: [PermissionRequest] = []
     public private(set) var elicitations: [ElicitationRequest] = []
     /// What wants a person and where each is showing, as the daemon last said (021).
@@ -291,7 +299,7 @@ public final class AgentsModel {
     @ObservationIgnored private var nextTrimAt = entriesTrimmedAt
     /// Each agent by id, and where it was filed: its folder and group as they were.
     @ObservationIgnored private var byID: [UUID: Agent] = [:]
-    @ObservationIgnored private var filedAs: [UUID: (folder: URL, host: MachineRef, group: AgentGroup)] = [:]
+    @ObservationIgnored private var filedAs: [UUID: (folder: URL, host: MachineRef, group: AgentGroup, queued: Bool)] = [:]
     /// The held sessions each session started (#835), by the starter's id.
     @ObservationIgnored private var started: [UUID: Set<UUID>] = [:]
     /// Each folder's agents, by folder and host, and again by folder alone (#165).
@@ -2597,8 +2605,8 @@ public final class AgentsModel {
             shelf(FolderKey(host: agent.host, folder: folder)).insert(agent, in: group)
             shelf(folder).insert(agent, in: group)
         }
-        filedAs[agent.id] = (folder, agent.host, group)
-        countSession(from: was.map { ($0.host, $0.group) }, to: (agent.host, group))
+        filedAs[agent.id] = (folder, agent.host, group, agent.state == .queued)
+        countSession(from: was.map { ($0.host, $0.group, $0.queued) }, to: (agent.host, group, agent.state == .queued))
         cells[agent.id]?.agent = agent
         if titles[agent.id] != agent.title {
             titles[agent.id] = agent.title
@@ -2633,27 +2641,42 @@ public final class AgentsModel {
         sessionsByMachine[host] ?? MachineSessionCounts()
     }
 
-    /// An agent out of one machine's count and into another's, as it is filed. Nothing is
-    /// set when it stays in the same count, so its readers draw only when one moves.
-    private func countSession(from was: (host: MachineRef, group: AgentGroup)?,
-                              to now: (host: MachineRef, group: AgentGroup)?) {
-        if let was, let now, was.host == now.host,
-           MachineSessions.Group(was.group) == MachineSessions.Group(now.group) { return }
-        if let was { countSession(was.host, was.group, by: -1) }
-        if let now { countSession(now.host, now.group, by: 1) }
+    /// The same for one project's folders only (#9461): what a project's window counts. Each of
+    /// `folders` on `host` adds its shelf's counts, so a reader redraws with those folders alone.
+    public func sessionCounts(on host: MachineRef, in folders: [FolderKey]) -> MachineSessionCounts {
+        var counts = MachineSessionCounts()
+        for key in Set(folders) where key.host == host {
+            for (group, count) in shelf(key).counts { counts.add(group, by: count) }
+        }
+        return counts
     }
 
-    private func countSession(_ host: MachineRef, _ group: AgentGroup, by: Int) {
+    /// An agent out of one machine's count and into another's, as it is filed. Nothing is
+    /// set when it stays in the same count, so its readers draw only when one moves.
+    private func countSession(from was: (host: MachineRef, group: AgentGroup, queued: Bool)?,
+                              to now: (host: MachineRef, group: AgentGroup, queued: Bool)?) {
+        if let was, let now, was.host == now.host, was.queued == now.queued,
+           MachineSessions.Group(was.group) == MachineSessions.Group(now.group) { return }
+        if let was { countSession(was.host, was.group, queued: was.queued, by: -1) }
+        if let now { countSession(now.host, now.group, queued: now.queued, by: 1) }
+    }
+
+    private func countSession(_ host: MachineRef, _ group: AgentGroup, queued: Bool, by: Int) {
         var counts = sessionsByMachine[host] ?? MachineSessionCounts()
-        guard counts.add(group, by: by) else { return }
-        sessionsByMachine[host] = counts.busy ? counts : nil
+        let grouped = counts.add(group, by: by)
+        if queued { counts.queued += by }
+        guard grouped || queued else { return }
+        sessionsByMachine[host] = counts.isEmpty ? nil : counts
     }
 
     /// Every machine's counts again, from the whole list: a refile's one pass.
     private func countSessions() {
         var counts: [MachineRef: MachineSessionCounts] = [:]
-        for (_, filed) in filedAs { counts[filed.host, default: MachineSessionCounts()].add(filed.group) }
-        let busy = counts.filter { $0.value.busy }
+        for (_, filed) in filedAs {
+            counts[filed.host, default: MachineSessionCounts()].add(filed.group)
+            if filed.queued { counts[filed.host, default: MachineSessionCounts()].queued += 1 }
+        }
+        let busy = counts.filter { !$0.value.isEmpty }
         if busy != sessionsByMachine { sessionsByMachine = busy }
     }
 
@@ -2719,7 +2742,7 @@ public final class AgentsModel {
             if started[starter]?.isEmpty == true { started[starter] = nil }
         }
         if let was = filedAs.removeValue(forKey: old.id) {
-            countSession(from: (was.host, was.group), to: nil)
+            countSession(from: (was.host, was.group, was.queued), to: nil)
             shelves[ShelfKey(folder: was.folder, host: was.host)]?.remove(old, from: was.group)
             folderShelves[was.folder]?.remove(old, from: was.group)
         }
@@ -2764,7 +2787,7 @@ public final class AgentsModel {
         for agent in agents {
             let folder = agent.folderPath
             let group = group(of: agent)
-            filedAs[agent.id] = (folder, agent.host, group)
+            filedAs[agent.id] = (folder, agent.host, group, agent.state == .queued)
             byKey[ShelfKey(folder: folder, host: agent.host), default: [:]][group, default: []].append(agent)
             byFolder[folder, default: [:]][group, default: []].append(agent)
         }

@@ -61,7 +61,8 @@ struct WorkLanesPage: View {
             WorkPlanningSplit(kind: .lanes, records: lanes.map(WorkPlanningRecord.init(lane:)), open: { ref in
                 model.follow(WorkPlace(kind: .issue, ref: ref), window: openWorkWindow)
             }, openDoc: { model.showWorkDoc($0) }, refresh: refresh,
-                              edit: planningEdit(model, hosts: model.laneBoardMachines, refresh: refresh))
+                              edit: planningEdit(model, hosts: model.laneBoardMachines, refresh: refresh),
+                              project: model.workLists.project?.id)
         }
     }
 }

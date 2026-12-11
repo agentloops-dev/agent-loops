@@ -159,9 +159,20 @@ struct SecretSheet: View {
     private var chosen: String { name ?? typedName.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a secret") {
+        // The shared foot (#9180): a refusal is the sheet's note and the primary says Try Again;
+        // while it saves, the primary says Saving… and Cancel is off.
+        PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a secret", note: .failure(ifAny: problem), busy: saving,
+                   primary: PaperSheetPrimary(title: name == nil ? "Add" : "Replace", busyVerb: UserScopeWords.saving,
+                                              isEnabled: !value.isEmpty && UserScopeWords.isSecretName(chosen)) {
+                       Task {
+                           saving = true
+                           problem = await save(chosen, value, askBeforeUse, UserScopeWords.description(about))
+                           saving = false
+                           if problem == nil { dismiss() }
+                       }
+                   }) {
             Form {
-                SecretDetailsSection(about: $about, askBeforeUse: $askBeforeUse, problem: problem) {
+                SecretDetailsSection(about: $about, askBeforeUse: $askBeforeUse) {
                     if name == nil {
                         TextField("Name", text: $typedName, prompt: Text("GITHUB_TOKEN"))
                             .autocorrectionDisabled()
@@ -173,19 +184,6 @@ struct SecretSheet: View {
                 }
             }
             .paperForm()
-        } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.paper)
-            Button(name == nil ? "Add" : "Replace") {
-                Task {
-                    saving = true
-                    problem = await save(chosen, value, askBeforeUse, UserScopeWords.description(about))
-                    saving = false
-                    if problem == nil { dismiss() }
-                }
-            }
-            .keyboardShortcut(.defaultAction)
-            .disabled(saving || value.isEmpty || !UserScopeWords.isSecretName(chosen))
-            .buttonStyle(.paperProminent)
         }
         #if os(macOS)
         .frame(width: Paper.SheetWidth.narrow)
@@ -236,7 +234,11 @@ struct CardSheet: View {
     }
 
     var body: some View {
-        PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a card") {
+        // The shared foot (#9180), as Add a Secret's.
+        PaperSheet(title: name.map { "Replace \($0)" } ?? "Add a card", note: .failure(ifAny: problem), busy: saving,
+                   primary: PaperSheetPrimary(title: name == nil ? "Add" : "Replace", busyVerb: UserScopeWords.saving,
+                                              isEnabled: locked && !number.isEmpty && !cvc.isEmpty
+                                                && UserScopeWords.isSecretName(chosen)) { add() }) {
             Form {
                 Section {
                     Text(UserScopeWords.cardRule).appText(.supporting)
@@ -280,33 +282,30 @@ struct CardSheet: View {
                 } footer: {
                     Text(UserScopeWords.cardAddressHint).appText(.fine)
                 }
-                SecretDetailsSection(about: $about, askBeforeUse: $askBeforeUse, problem: problem) {
+                SecretDetailsSection(about: $about, askBeforeUse: $askBeforeUse) {
                     EmptyView()
                 }
             }
             .paperForm()
-        } actions: {
-            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(name == nil ? "Add" : "Replace") {
-                if let wrong = card.problem {
-                    problem = wrong
-                    return
-                }
-                Task {
-                    saving = true
-                    problem = await save(chosen, card.value, askBeforeUse, UserScopeWords.description(about))
-                    saving = false
-                    if problem == nil { dismiss() }
-                }
-            }
-            .keyboardShortcut(.defaultAction)
-            .disabled(saving || !locked || number.isEmpty || cvc.isEmpty || !UserScopeWords.isSecretName(chosen))
-            .buttonStyle(.paperProminent)
         }
         #if os(macOS)
         .frame(width: Paper.SheetWidth.regular)
         #endif
         .onDisappear { number = ""; cvc = ""; line1 = ""; line2 = "" }
+    }
+
+    /// A card that does not read as one says why at once; else it is saved.
+    private func add() {
+        if let wrong = card.problem {
+            problem = wrong
+            return
+        }
+        Task {
+            saving = true
+            problem = await save(chosen, card.value, askBeforeUse, UserScopeWords.description(about))
+            saving = false
+            if problem == nil { dismiss() }
+        }
     }
 }
 
@@ -333,7 +332,6 @@ struct SecretDescriptionField: View {
 private struct SecretDetailsSection<Fields: View>: View {
     @Binding var about: String
     @Binding var askBeforeUse: Bool
-    let problem: String?
     @ViewBuilder var fields: Fields
 
     var body: some View {
@@ -342,8 +340,8 @@ private struct SecretDetailsSection<Fields: View>: View {
             SecretDescriptionField(text: $about)
             AskBeforeUseToggle(isOn: $askBeforeUse)
         } footer: {
-            Text(problem ?? UserScopeWords.nameHint).appText(.fine)
-                .tinted(problem == nil ? .none : .failure)
+            // A refusal is the sheet's note (#9180), so the hint stays.
+            Text(UserScopeWords.nameHint).appText(.fine)
         }
     }
 }

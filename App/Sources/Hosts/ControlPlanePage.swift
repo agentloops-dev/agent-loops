@@ -27,6 +27,14 @@ struct ControlPlanePage: View {
                     ControlCapacityFreshness()
                 }
                 ControlCapacityFigures(look: look)
+                if let row {
+                    if let provider = row.provider.map(MachineListChoice.providerTitle) ?? row.workspace?.providerName {
+                        LabeledContent("Provider", value: provider)
+                    }
+                    if !row.ownLabels.isEmpty {
+                        LabeledContent("Labels", value: row.ownLabels.formatted())
+                    }
+                }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .topLeading)
