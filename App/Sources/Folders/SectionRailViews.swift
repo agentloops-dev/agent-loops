@@ -460,7 +460,7 @@ struct SectionPagesList: View {
                 Button(action: window.showSelectedWorkList) {
                     label.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .paperRowButton()
             } else {
                 label
             }
