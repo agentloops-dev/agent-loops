@@ -45,10 +45,27 @@ extension AppModel {
             return
         }
         window.step(back: true) { isThere($0) }
+        showPagePlace(in: window)
     }
 
     func goForward(in window: FolderWindowState) {
         window.step(back: false) { isThere($0) }
+        showPagePlace(in: window)
+    }
+
+    /// Docs and Messages show the place Back or Forward went to (#9471): a doc or the list, a
+    /// conversation or the list. A conversation no longer in the list shows the list.
+    private func showPagePlace(in window: FolderWindowState) {
+        switch window.pick {
+        case .docs?:
+            if (docsHistory.current ?? DocsPlace()) != window.history.docs { showDocs(window.history.docs) }
+        case .messages?:
+            let list = messagesList(for: window)
+            let id = window.history.conversation
+            if list.open?.id != id { list.open = id.flatMap(list.known) }
+        default:
+            break
+        }
     }
 
     /// The name of the place Back goes to in a project's window, nil when there is none.

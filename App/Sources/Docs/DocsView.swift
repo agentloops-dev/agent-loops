@@ -221,6 +221,11 @@ struct DocsListPane: View {
         }
         .task(id: list.ask) { await list.load(model: model) }
         .task(id: [list.query, list.only, list.inProject, String(list.searchAttempts)]) { await list.search(model: model) }
+        // Refresh (⌘R) in the toolbar, as every Work page has it (#9471).
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
+                .paperToolbarBackground()
+        }
     }
 
     private var filters: some View {
@@ -252,8 +257,6 @@ struct DocsListPane: View {
                 }
                 .fixedSize()
             }
-            Button("Refresh") { list.asked += 1 }
-                .linkStyle()
         }
     }
 
