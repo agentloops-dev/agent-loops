@@ -223,9 +223,16 @@ public enum WorkPlan {
     /// Whether an item is on hold (#5747): `ForgeItem.onHold`, which the label `on hold` also sets.
     public static func onHold(_ item: DaemonAPI.ForgeItem) -> Bool { item.onHold == true }
 
-    /// The label chips of a row that has the On hold chip: the `on hold` label is not drawn again (#6090).
-    public static func labels(_ labels: [DaemonAPI.ForgeLabel], onHold: Bool) -> [DaemonAPI.ForgeLabel] {
-        onHold ? labels.filter { !isHoldLabel($0.name) } : labels
+    /// The label chips of a row: with the On hold chip the `on hold` label is not drawn again (#6090);
+    /// with a priority chip (`priority`, the Mac's) its `priority:<p>` label is not either (#9473).
+    public static func labels(_ labels: [DaemonAPI.ForgeLabel], onHold: Bool,
+                              priority: String? = nil) -> [DaemonAPI.ForgeLabel] {
+        let chip = priorityWords(priority).map { "priority:" + $0.lowercased() }
+        return labels.filter { label in
+            if onHold, isHoldLabel(label.name) { return false }
+            if let chip, label.name.trimmingCharacters(in: .whitespaces).lowercased() == chip { return false }
+            return true
+        }
     }
 
     /// The label `on hold`, as the forges spell it.
