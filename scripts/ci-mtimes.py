@@ -15,6 +15,7 @@ bits of two SHA-1 hashes are the same. Every time is years old, so Go's 2-second
 files never applies. A file that git does not track (Web/dist, node_modules) keeps its own time.
 
     python3 scripts/ci-mtimes.py   # from the repo's root, after the checkout
+    python3 scripts/ci-mtimes.py Packages/AgentsKit   # only this package
 
 Only CI runs it; a lane's worktree keeps the times that git gave it.
 """
@@ -35,16 +36,19 @@ def stamp(sha: str) -> int:
 
 
 def main() -> int:
+    paths = sys.argv[1:]
     listing = subprocess.run(
-        ["git", "ls-tree", "-r", "-t", "-z", "HEAD"],
+        ["git", "ls-tree", "-r", "-t", "-z", "HEAD", "--", *paths],
         check=True,
         capture_output=True,
     ).stdout
-    root = subprocess.run(
-        ["git", "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True
-    ).stdout.strip()
     files = folders = 0
     trees = []
+    if not paths:
+        root = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+        trees.append((".", root))
     for entry in listing.split(b"\0"):
         if not entry:
             continue
@@ -62,7 +66,7 @@ def main() -> int:
     # Folders last, deepest first: setting a time inside a folder does not change the folder's,
     # but this order holds whatever a file system does.
     trees.sort(key=lambda item: item[0].count("/"), reverse=True)
-    for name, sha in trees + [(".", root)]:
+    for name, sha in trees:
         if os.path.isdir(name) and not os.path.islink(name):
             t = stamp(sha)
             os.utime(name, ns=(t, t))

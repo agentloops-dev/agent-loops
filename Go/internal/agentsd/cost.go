@@ -646,10 +646,10 @@ func (d *Daemon) registerCost() {
 		return h, nil
 	})
 	On(d, wire.CallVelocityHistory, func(ctx context.Context, c *Client, r wire.ProjectScope) (wire.VelocityHistory, error) {
-		return d.velocityHistory(nowFunc(), projectAsked(r.Project)), nil
+		return d.velocityHistory(nowFunc(), d.scopeRepos(r)), nil
 	})
 	On(d, wire.CallCycletimeHistory, func(ctx context.Context, c *Client, r wire.ProjectScope) (wire.CycleTimeHistory, error) {
-		return d.cycletimeHistory(nowFunc(), projectAsked(r.Project)), nil
+		return d.cycletimeHistory(nowFunc(), d.scopeRepos(r)), nil
 	})
 	On(d, wire.CallAchievementsState, func(ctx context.Context, c *Client, _ wire.Empty) (wire.Achievements, error) {
 		return d.achievements(), nil

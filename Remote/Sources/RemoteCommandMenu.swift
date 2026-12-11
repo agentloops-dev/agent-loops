@@ -1,6 +1,10 @@
 import AgentsKitCore
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var usesPadMenu = false
+}
+
 /// What the command menu can ask the open chat to do (#4792): the chat's own sheets and
 /// fields, which only the chat holds.
 enum RemoteChatAsk: Equatable {
@@ -123,6 +127,7 @@ enum RemoteCommandMenu {
 /// The menu over the Remote's window while it is open, and ⌘K, which opens it, with a keyboard.
 struct RemoteCommandMenuOverlay: ViewModifier {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.usesPadMenu) private var usesPadMenu
     /// Folder Terminal, when the folder open has one (#418).
     let openTerminal: (@MainActor () -> Void)?
 
@@ -130,10 +135,12 @@ struct RemoteCommandMenuOverlay: ViewModifier {
         content
             .background {
                 // A button no one sees, so the key is there whatever has focus, as ⌘F is.
-                Button(CommandMenuWords.menuItem) { model.commandMenu = model.commandMenu == nil ? "" : nil }
-                    .keyboardShortcut(RemoteCommandMenu.Keys.commandMenu)
-                    .opacity(0)
-                    .accessibilityHidden(true)
+                if !usesPadMenu {
+                    Button(CommandMenuWords.menuItem) { model.commandMenu = model.commandMenu == nil ? "" : nil }
+                        .keyboardShortcut(RemoteCommandMenu.Keys.commandMenu)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
             }
             .overlay {
                 if let term = model.commandMenu {
