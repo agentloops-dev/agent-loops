@@ -145,11 +145,11 @@ public enum ProjectReports {
                                        value: CycleTimeChart.words(picked.value),
                                        detail: "picked · median of \(prs(picked.count))"))
         } else {
-            tiles.append(StatTileWords(key: "Median", value: CycleTimeChart.words(chart.median),
+            tiles.append(StatTileWords(key: "Median", value: chart.medianWords,
                                        detail: "\(prs(chart.count)) · \(span)"))
         }
-        tiles.append(StatTileWords(key: "P85", value: CycleTimeChart.words(chart.p85),
-                                   detail: "85 of 100 land in this or less"))
+        tiles.append(StatTileWords(key: "P85", value: chart.p85Words,
+                                   detail: chart.isEmpty ? "nothing landed" : "85 of 100 land in this or less"))
         tiles.append(StatTileWords(key: "Coding", value: chart.coding.map(CycleTimeChart.words) ?? "—",
                                    detail: chart.pr.map { "then \(CycleTimeChart.words($0)) in review" } ?? "start to pull request"))
         tiles.append(StatTileWords(key: "No start", value: chart.noStart.formatted(),

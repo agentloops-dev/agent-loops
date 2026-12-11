@@ -91,6 +91,10 @@ public struct CycleTimeChart: Sendable, Hashable {
 
     public var isEmpty: Bool { count == 0 }
 
+    /// The range's median and P85 for the eye, or "—" with nothing landed: no samples, no figure (#9497).
+    public var medianWords: String { isEmpty ? "—" : Self.words(median) }
+    public var p85Words: String { isEmpty ? "—" : Self.words(p85) }
+
     /// The figure above the bars: the whole range's median, not an average of medians.
     public static let headline = "Median cycle time"
 

@@ -94,7 +94,7 @@ private struct CycleTimeChartBody: View {
     private var headline: some View {
         ChartHeadline(
             title: pickedBar == nil ? CycleTimeChart.headline : "Picked bar",
-            value: CycleTimeChart.words(pickedBar?.value ?? chart.median),
+            value: pickedBar.map { CycleTimeChart.words($0.value) } ?? chart.medianWords,
             when: ChartRangeParts.when(range: chart.range, picked: pickedBar?.start,
                                        first: chart.bars.first?.start, last: chart.bars.last?.start),
             detail: pickedBar.map { "\($0.count) \($0.count == 1 ? "PR" : "PRs")" })
