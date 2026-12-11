@@ -108,11 +108,11 @@ on hold: it sorts below every other row, and waits for Alex.
    without running the tests again (#5712); lease `ci` only before the PR's first push, not
    before a push that fixes a red check or settles a conflict (Alex, 2026-11-26, #7243).
    A lead runs on any machine; it writes no code and holds no build lease (#5877).
-   **A `linux-ok` child** (AGENTS.md, "Plans", #5810) goes to a Linux machine when one is
-   free: call `list_machines`, and when a Linux machine is online, pass it as `machine` to
-   `start_session`. This keeps the Mac's build lease free for the Swift lanes. When no
-   Linux machine is online, or its start fails, start the lane on the Mac, as before. A
-   child without `linux-ok` always runs on the Mac.
+   **For a child with an OS requirement**, pass the value of its OS label as `os`
+   to `start_session`. If no matching machine can start the lane, leave the child
+   ready. Wait for another dispatch event before retrying.
+   For a `linux-ok` child with no OS requirement, try `os: linux` first. If no
+   Linux machine is available, use the usual placement.
 3. If `start_session` refuses (the folder's limits are full), unassign the child and
    start no more until a lane ends.
 4. After the epic's first lane starts, ask `estimate_issue` for the epic once. This keeps

@@ -370,12 +370,20 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   In code (#9240): `RemotePadColumns` (the decisions in `PadColumns`); the chat's `PaneHost`
   puts the inspector where `PadColumns` says, and a list's row opens its page in the chat's
   column (`PlaceLink`).
+- **Project badges (#9242):** Sessions and Machines use the cached counts for the project
+  in view. The number is in a Paper attention ring (`SectionRailBadge`), with the count in
+  the VoiceOver label. A failed read adds no badge. The app-wide Status dot is for All
+  Projects, as on the Mac's Welcome rail.
 - **Compact widths on iPad** (Slide Over, a third, half of an 11-inch, a narrow Stage
   Manager window) use the iPhone layout. One layout for each size class.
 - **The project** is the title menu on each section's root. It holds the project picker
   (`ProjectPicker`), **All Projects**, **Project Settings…** and, on iPad only, Open in New
   Window. All Projects opens the view with no project (#9092): Projects, Machines and
   Status. A new pairing shows it before a project is picked.
+  In code (#9241): `projectTitleMenu()` (`R/Tabs/ProjectTitleMenuView.swift`, the rules in
+  `ProjectTitleMenu`) puts the project under the large title (iOS 26's `largeSubtitle` place,
+  as iOS has none above it) and in the title's own menu once the title goes inline.
+  `RemoteNoProjectView` is the view with no project: tabs on iPhone, a sidebar on iPad.
 - **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
   On iPad, that list is the list column. A page pushes with an inline title.
 - **A link to another project's item** is accent text with ↗ and the project's name. A
@@ -384,6 +392,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   Workflows). Archived sessions come after the live ones, with an **Archived** mark. An
   archived session opens read-only, with a banner that has **Unarchive**. There is no
   Archived page (#9132).
+  In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
+  part); ⌘K on an iPad lists only the project in view; the scope bar is the search tab's.
 
 ### Sessions and chat
 

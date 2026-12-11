@@ -139,6 +139,7 @@ struct RemoteApp: App {
                     Task { await old.stop() }
                 }
         }
+        .commands { RemotePadCommands() }
         // The widget kept true with the app shut and no push coming (#1046).
         .backgroundTask(.appRefresh(RemoteModel.widgetRefreshTask)) { [model] in
             RemoteModel.scheduleWidgetRefresh()
@@ -240,7 +241,11 @@ struct RemoteView: View {
         // each with its own stack; Sessions is the split view, collapsed to its list. An iPad at
         // a regular width: the rail, the section's list, the chat and the inspector (#9240).
         Group {
-            if sizeClass == .compact {
+            // No project (#9241): All Projects, or a new pairing with several projects and none
+            // picked yet. Projects, Machines and Status until a project is picked.
+            if model.showsNoProject {
+                RemoteNoProjectView()
+            } else if sizeClass == .compact {
                 RemotePhoneTabs { split }
             } else {
                 RemotePadColumns { detail }
@@ -250,6 +255,7 @@ struct RemoteView: View {
         .task(id: model.shownProject?.stored) { await model.projectChanged() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
+        .environment(\.usesPadMenu, sizeClass == .regular)
         // A label's chip, in a card or the chat, filters the sidebar by it (#3898). The
         // chat stays open; on a phone, Back shows the list it filtered.
         .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { model.sidebarSearch = $0 })

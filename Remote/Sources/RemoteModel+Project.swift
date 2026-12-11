@@ -15,7 +15,39 @@ extension RemoteModel {
     /// The project drawn: the one picked while it has a folder, else the first.
     var shownProject: ProjectWindowKey? { ProjectPick.shown(projectGroups, picked: pickedProject) }
 
+    /// Whether the view with no project shows (#9241): from All Projects, or as a new pairing
+    /// with more than one project has none picked yet.
+    var showsNoProject: Bool {
+        ProjectTitleMenu.showsNoProject(asked: allProjectsAsked, paired: !needsPairing, picked: pickedProject,
+                                        groups: projectGroups)
+    }
+
+    /// The folder whose Project Settings… the title menu opens: the project in view's main one.
+    var shownProjectFolder: FolderKey? { shownProject?.group(in: projectGroups)?.main.key }
+
+    /// The project in view's name, for its title menu.
+    var shownProjectName: String? {
+        guard let group = shownProject?.group(in: projectGroups) else { return nil }
+        return projectName(of: group)
+    }
+
+    /// A project's name as the picker says it: the control plane's, else its folder's label.
+    func projectName(of group: SidebarProjects.Group) -> String {
+        ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { projectNames.name(of: $0) }
+            ?? SidebarProjects.label(group, projectName: nil) { hostLabel($0) }
+    }
+
+    /// Tab and rail counts use the same records as their lists, with no additional reads.
+    func projectBadges(smartOff: String) -> [SectionRail.Section: SectionRail.Badge] {
+        SectionRail.projectBadges(work: work, folders: shownFolders.map(\.key), machines: machines,
+                                  smartRows: SidebarSmartRow.on(off: smartOff)) { host in
+            let status = MachineSetupWords.status(machineRow(host)?.setup, online: !machineOffline(host))
+            return MachinePageWords.rowNeedsYou(need: need(of: host), status: status.kind)
+        }
+    }
+
     func pickProject(_ key: ProjectWindowKey) {
+        allProjectsAsked = false
         guard pickedProject != key else { return }
         pickedProject = key
         // store-bounds: not a store: one fixed key, the last pick

@@ -10,6 +10,7 @@ import SwiftUI
 struct RemoteChatView: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.usesPadMenu) private var usesPadMenu
     /// How much of the foot of the screen the prompt area and any card above it cover.
     @State private var formHeight: CGFloat = 0
     /// The subagent whose steps are open, by its id (057).
@@ -80,11 +81,13 @@ struct RemoteChatView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
             // ⌘F finds in the chat with a keyboard attached, as on the Mac (#1532).
-            Button("Find in Chat") { finding = true }
-                .keyboardShortcut("f")
-                .disabled(!findsInChat)
-                .opacity(0)
-                .accessibilityHidden(true)
+            if !usesPadMenu {
+                Button("Find in Chat") { finding = true }
+                    .keyboardShortcut(RemoteCommandMenu.Keys.findInChat)
+                    .disabled(!findsInChat)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
             // ⇧⌘P, the Mac's Prompts (#1658).
             Button("Prompts") { showingPrompts = true }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
@@ -92,6 +95,7 @@ struct RemoteChatView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
+        .focusedSceneValue(\.remotePadFind, usesPadMenu && findsInChat ? $finding : nil)
         .onChange(of: agent?.id) { searchingFiles = false }
         // What the ⌘K command menu asked of the open chat (#4792); not of a popped-out one.
         .onChange(of: model.chatAsk, initial: true) {
@@ -227,6 +231,16 @@ struct RemoteChatView: View {
                 StaleBanner()
                 // What is wrong with the session's place, one strip at a time (#5034).
                 if let agent { strips(for: agent) }
+                // An archived session, found by search (#9243, #9132): read-only, with Unarchive.
+                if let agent, agent.state == .archived {
+                    PaneBanner(tone: .neutral, symbol: ArchivedPage.Sessions.systemImage,
+                               line: ArchivedPage.Sessions.bannerTitle, detail: ArchivedPage.Sessions.bannerLine,
+                               primary: StripButton(title: "Unarchive", disabled: model.isStale(agent)) {
+                                   Task { await model.unarchive(agent.id) }
+                               })
+                        .paneBannerInset()
+                        .remoteBannerGround()
+                }
                 // Under the banner, not over it: when the Mac has gone quiet, what
                 // the agent last said it would do is the less urgent of the two.
                 if let agent {
@@ -335,11 +349,15 @@ struct RemoteChatView: View {
     private var cards: [WaitingCard] {
         guard let agent else { return [] }
         var cards: [WaitingCard] = []
-        for request in model.work.permissions(for: agent.id) {
+        let permissions = model.work.permissions(for: agent.id)
+        let form = model.work.elicitation(for: agent.id)
+        // One question can hold the number keys at a time.
+        let permissionWithKeys = form == nil ? permissions.last?.id : nil
+        for request in permissions {
             cards.append(WaitingCard(id: request.id.uuidString) {
                 // A fresh sheet per question, so a tap in flight on the last one is not
                 // carried over to the next.
-                PermissionSheet(request: request)
+                PermissionSheet(request: request, optionKeys: request.id == permissionWithKeys)
                     .id(request.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -354,9 +372,9 @@ struct RemoteChatView: View {
         }
         // A form waits the same way a permission does, never hidden behind one (#243),
         // as on the Mac.
-        if let form = model.work.elicitation(for: agent.id) {
+        if let form {
             cards.append(WaitingCard(id: form.id.uuidString) {
-                ElicitationSheet(request: form)
+                ElicitationSheet(request: form, optionKeys: true)
                     .id(form.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -467,9 +485,9 @@ struct RemoteChatView: View {
     /// would be typed past it is in view.
     private var form: some View {
         VStack(spacing: 12) {
-            if let agent {
-                // Kept on an archived chat, as on the window and the page (#242): what is
-                // typed there brings it back ("Say what next, and this comes back").
+            // Not on an archived chat (#9243, gate #9124): it is read-only until its banner's
+            // Unarchive.
+            if let agent, agent.state != .archived {
                 PromptBar(agent: agent, isQuestionUp: isQuestionUp)
                     // The conversation scrolls under the bar, as on the Mac (#3196): the
                     // page's own paper across the block, so its words do not read through

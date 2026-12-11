@@ -172,11 +172,15 @@ func (d *Daemon) waitElsewhere(name string, caller *wire.Agent) (*wire.Agent, er
 // projectFolderOn is the folder of me's project on machine, for start_session with
 // machine alone: refused when the project has none there, or more than one.
 func (d *Daemon) projectFolderOn(me *wire.Agent, machine string) (string, error) {
-	project := projectOfFolder(folderPath(me))
+	return d.findProjectFolderOn(folderPath(me), me.ID, machine)
+}
+
+func (d *Daemon) findProjectFolderOn(folder string, agent wire.UUID, machine string) (string, error) {
+	project := projectOfFolder(folder)
 	if project == "" {
 		return "", Invalid("Nothing was started: this folder is in no project, so say which folder on %s, as an absolute path.", machine)
 	}
-	out, err := d.askWorkspaces(me.ID, projectFoldersMethod, wire.ProjectFoldersRequest{Project: project})
+	out, err := d.askWorkspaces(agent, projectFoldersMethod, wire.ProjectFoldersRequest{Project: project})
 	if err != nil {
 		_, msg := errMessage(err)
 		return "", Invalid("Nothing was started: the project's folders could not be found (%s). Say which folder on %s, as an absolute path.",

@@ -11,7 +11,7 @@ import (
 )
 
 // #8772: usage/project counts only the project's folders, and spend charged to the project,
-// never another project's; the filters narrow the range, not Today or All time.
+// never another project's; the filters narrow the range and Today (#9501), not All time.
 func TestProjectUsageCountsOnlyTheProject(t *testing.T) {
 	t.Parallel()
 	d, _ := start(t, t.TempDir())
@@ -52,7 +52,8 @@ func TestProjectUsageCountsOnlyTheProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(filtered.Periods) != 1 || filtered.Periods[0].Cost["USD"] != 2 || filtered.Today.Cost["USD"] != 5 {
+	if len(filtered.Periods) != 1 || filtered.Periods[0].Cost["USD"] != 2 || filtered.Today.Cost["USD"] != 2 ||
+		filtered.AllTime["USD"] != 5 {
 		t.Fatalf("filtered: %+v", filtered)
 	}
 	if filtered.Csv == nil || strings.Contains(*filtered.Csv, "ops") || !strings.Contains(*filtered.Csv, "api,codex") {

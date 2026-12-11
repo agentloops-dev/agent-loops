@@ -6,8 +6,14 @@ public extension DaemonAPI {
     /// project, as an older client does.
     struct ProjectScope: Codable, Sendable, Equatable {
         public let project: String?
+        /// With no project, the folders (paths on the host) whose repos `velocity/history` and
+        /// `cycletime/history` count (#9501): a window of folders in no project. Nil counts every repo.
+        public let folders: [String]?
 
-        public init(project: String?) { self.project = project }
+        public init(project: String?, folders: [String]? = nil) {
+            self.project = project
+            self.folders = folders
+        }
     }
 }
 
@@ -65,7 +71,7 @@ public enum ProjectReports {
         BarSeries(title: velocityTitle(chart.range), barName: barKind(chart.range), valueName: "PRs merged",
                   bars: chart.bars.map { BarSeries.Bar(barName($0.start, range: chart.range), value: $0.value,
                                                        valueText: $0.merged.formatted()) },
-                  rule: chart.range == .day ? nil : .average)
+                  rule: chart.range == .day ? nil : .average, average: perBar(chart))
     }
 
     static func velocityTitle(_ range: UsageChart.Range) -> String {
@@ -90,12 +96,17 @@ public enum ProjectReports {
         return chart.bars.first { barName($0.start, range: chart.range) == name }
     }
 
+    /// The average a bar, as the tile says it and the rule draws it (#9500): 3M's bars are weeks.
+    static func perBar(_ chart: VelocityChart) -> Double {
+        chart.range == .threeMonths ? chart.average * 7 : chart.average
+    }
+
     /// Velocity's tiles: the average a bar, the picked bar (else the last) with its PRs by repo,
     /// the reverts, and the repos.
     public static func velocityTiles(_ chart: VelocityChart, picked: VelocityChart.Bar?,
                                      byRepo: [(name: String, merged: Int)]) -> [StatTileWords] {
         let span = rangeWords(chart.range, bars: chart.bars.count)
-        let perBar = chart.range == .threeMonths ? chart.average * 7 : chart.average
+        let perBar = perBar(chart)
         let unit = chart.range == .threeMonths ? "PRs a week" : chart.range == .day ? "PRs today" : "PRs a day"
         var tiles = [StatTileWords(key: unit, value: chart.range == .day ? chart.total.formatted() : figure(perBar),
                                    detail: span)]

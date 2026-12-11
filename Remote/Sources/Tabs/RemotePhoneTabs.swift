@@ -14,16 +14,18 @@ struct RemotePhoneTabs<Sessions: View>: View {
     @Environment(RemoteModel.self) private var model
     @ViewBuilder let sessions: () -> Sessions
     @SceneStorage("remote.phoneTab") private var tab = PhoneTabs.first
+    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     @State private var workPath: [PhoneTabs.Place] = []
     @State private var machinesPath: [PhoneTabs.Place] = []
     @State private var morePath: [PhoneTabs.Place] = []
 
     var body: some View {
+        let badges = model.projectBadges(smartOff: smartOff)
         TabView(selection: $tab) {
             Tab(value: PhoneTabs.Tab.sessions) {
                 sessions()
             } label: {
-                label(.sessions)
+                label(.sessions, badge: badges[.sessions])
             }
             Tab(value: PhoneTabs.Tab.work) {
                 NavigationStack(path: $workPath) {
@@ -41,7 +43,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
                     RemoteMachinesRoot().phonePages()
                 }
             } label: {
-                label(.machines)
+                label(.machines, badge: badges[.machines])
             }
             Tab(value: PhoneTabs.Tab.more) {
                 NavigationStack(path: $morePath) {
@@ -50,12 +52,11 @@ struct RemotePhoneTabs<Sessions: View>: View {
             } label: {
                 label(.more)
             }
-            // One dot when a row of More needs the person (#9124).
-            .badge(moreDot == nil ? nil : Text(""))
             Tab(value: PhoneTabs.Tab.search, role: .search) {
                 NavigationStack {
                     RemotePhoneSearch { item in
-                        tab = .sessions
+                        // A workflow or a Work page opens in its own tab; a session in Sessions.
+                        if PhoneTabs.open(item) == nil { tab = .sessions }
                         model.sidebarItem = item
                     }
                 }
@@ -91,13 +92,8 @@ struct RemotePhoneTabs<Sessions: View>: View {
         }
     }
 
-    private var moreDot: SectionRail.Badge.Dot? {
-        PhoneTabs.moreDot([SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))])
-    }
-
-    private func label(_ tab: PhoneTabs.Tab) -> some View {
-        Label(tab.title, icon: tab.icon)
-            .accessibilityLabel(PhoneTabs.label(of: tab, dot: tab == .more ? moreDot : nil))
+    private func label(_ item: PhoneTabs.Tab, badge: SectionRail.Badge? = nil) -> some View {
+        RemoteTabLabel(title: item.title, iconName: item.icon, isSelected: tab == item, badge: badge)
     }
 
     /// A pick from outside the tab: its tab, with its page on the tab's own stack.
@@ -115,7 +111,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
 
 extension View {
     /// A tab's pages (#9239): pushed with an inline title and no tab bar.
-    fileprivate func phonePages() -> some View {
+    func phonePages() -> some View {
         navigationDestination(for: PhoneTabs.Place.self) { place in
             RemotePhonePage(place: place)
                 .toolbar(.hidden, for: .tabBar)
@@ -151,7 +147,7 @@ private struct RemotePhonePage: View {
         case .section: NothingPickedPage().paperGround()
         case .page(.workflow(let id, let folder)): WorkflowPage(workflowID: id, folder: folder).paperGround()
         case .page(let item): RemoteActivityPage(item: item)
-        case .allProjects: RemoteAllProjectsList()
+        case .allProjects: RemoteNoProjectProjects()
         }
     }
 }
@@ -234,13 +230,11 @@ private struct RemoteMoreRoot: View {
     @State private var showsSettings = false
 
     var body: some View {
-        let status = SectionRail.statusDot(RuntimeTally(model.runtimes, allowances: model.runtimeAllowances))
         List {
             Section {
                 ForEach(PhoneTabs.moreSections(has: Self.has), id: \.self) { section in
                     NavigationLink(value: PhoneTabs.Place.section(section)) {
-                        PhoneRow(title: section.rawValue, icon: PhoneTabs.icon(of: section),
-                                 warns: section == .status ? status : nil)
+                        PhoneRow(title: section.rawValue, icon: PhoneTabs.icon(of: section))
                     }
                 }
             }
@@ -250,14 +244,16 @@ private struct RemoteMoreRoot: View {
                 } label: {
                     PhoneRow(title: "Settings", icon: "gearshape")
                 }
-                NavigationLink(value: PhoneTabs.Place.allProjects) {
-                    PhoneRow(title: "All Projects", icon: "square.grid.2x2")
+                // The view with no project (#9241): Projects, Machines and Status.
+                Button {
+                    model.allProjectsAsked = true
+                } label: {
+                    PhoneRow(title: ProjectTitleMenu.allProjects, icon: ProjectTitleMenu.allProjectsIcon)
                 }
             }
         }
         .phoneRoot(PhoneTabs.Tab.more.title)
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
-        .shows([.runtimes, .allowances])
     }
 
     /// The sections the Remote has a page for.
@@ -273,6 +269,8 @@ struct RemotePagesList: View {
     @Environment(\.onRail) private var onRail
     let section: PhoneTabs.Section
     let items: [SidebarItem]
+    /// The root of a tab (the view with no project, #9241): a large title.
+    var isRoot = false
 
     var body: some View {
         List {
@@ -282,7 +280,9 @@ struct RemotePagesList: View {
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
+        .navigationBarTitleDisplayMode(onRail || isRoot ? .large : .inline)
+        // A section's root beside an iPad's rail has the project title menu (#9241).
+        .projectTitleMenu(onRail)
         .shows([.runtimes, .allowances])
     }
 
@@ -340,113 +340,18 @@ struct RemoteWorkflowsList: View {
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
         .navigationBarTitleDisplayMode(onRail ? .large : .inline)
+        .projectTitleMenu(onRail)
         .refreshable { await model.catchUp() }
         .shows([.workflows])
     }
 }
 
-/// More ▸ All Projects: the projects, the one in view ticked; a press shows that one.
-private struct RemoteAllProjectsList: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let shown = model.shownProject
-        List {
-            ForEach(model.projectGroups) { group in
-                let key = ProjectWindowKey(group.main)
-                Button {
-                    model.pickProject(key)
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(name(of: group))
-                        Spacer()
-                        if key == shown {
-                            Image(icon: "checkmark").foregroundStyle(Paper.accent).accessibilityHidden(true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .paperRowButton()
-                .accessibilityAddTraits(key == shown ? .isSelected : [])
-            }
-        }
-        .overlay {
-            if model.projectGroups.isEmpty {
-                ContentUnavailableView("No projects", icon: "square.grid.2x2",
-                                       description: Text("Add a folder on a machine to start a project."))
-            }
-        }
-        .phoneList()
-        .navigationTitle("All Projects")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func name(of group: SidebarProjects.Group) -> String {
-        ProjectPick.wireProject(ProjectWindowKey(group.main)).flatMap { model.projectNames.name(of: $0) } ?? group.main.name
-    }
-}
-
-// MARK: Search
-
-/// The search tab (#9124): the sessions of the project in view that match, live then archived,
-/// as the list's search found them (#176). A press opens the session in the Sessions tab.
-/// Its scope bar (Sessions, Work, Workflows) is #9243.
-private struct RemotePhoneSearch: View {
-    @Environment(RemoteModel.self) private var model
-    let open: (SidebarItem) -> Void
-    @State private var folds = SidebarFolds(scope: "search")
-    /// The field's words once typing pauses (#176).
-    @State private var searched = ""
-    @State private var showingAllMatches: Set<FolderKey> = []
-
-    var body: some View {
-        let groups = SidebarProjects.groups(model.shownFolders)
-        List(selection: Binding<SidebarItem?>(get: { nil }, set: { if let item = $0 { open(item) } })) {
-            if !searched.isEmpty {
-                ForEach(groups) { group in
-                    RemoteFolderFold(summary: group.main, folds: folds, query: searched, label: group.main.name,
-                                     showsAllMatches: showingAllMatches.contains(group.id),
-                                     showAllMatches: { showingAllMatches.insert(group.id) },
-                                     others: group.others)
-                }
-                if model.searchHasMore {
-                    Button("More matches…") { Task { await model.searchMore() } }
-                        .appText(.fine)
-                        .foregroundStyle(Paper.secondary)
-                }
-            }
-        }
-        .overlay {
-            if searched.isEmpty {
-                ContentUnavailableView("Search Sessions", icon: "magnifyingglass",
-                                       description: Text("Find a session of this project by its title or labels."))
-            }
-        }
-        .environment(\.sidebarPick, nil)
-        .phoneRoot(PhoneTabs.Tab.search.title)
-        .searchable(text: Bindable(model).sidebarSearch, prompt: SessionSearchWords.prompt)
-        .task(id: model.sidebarSearch) {
-            let words = model.sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-            guard !Task.isCancelled else { return }
-            if words != searched {
-                searched = words
-                showingAllMatches = []
-            }
-            await model.searchSessions(words)
-        }
-    }
-}
-
 // MARK: Parts
 
-/// A row of a tab's list: its icon in the accent (red or orange with a dot's reason), its title.
-private struct PhoneRow: View {
+/// A row of a tab's list, with its icon in the accent.
+struct PhoneRow: View {
     let title: String
     let icon: String
-    var warns: SectionRail.Badge.Dot?
 
     var body: some View {
         HStack {
@@ -454,9 +359,8 @@ private struct PhoneRow: View {
             Spacer()
         }
         .contentShape(Rectangle())
-        .activityIcon(icon, warns: warns != nil, tint: warns?.tone == .warning ? .warning : .failure)
+        .activityIcon(icon)
         .appText(.supporting)
-        .accessibilityValue(warns?.words ?? "")
     }
 }
 
@@ -466,6 +370,8 @@ extension View {
         phoneList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.large)
+            // The project in view, as a menu over the large title (#9241).
+            .projectTitleMenu()
     }
 
     /// A tab's list on Paper's ground, not the system's grey.

@@ -37,6 +37,12 @@ struct ProjectCostView: View {
         let runtime: String?
     }
 
+    /// What each machine last said it spent: a change reads again.
+    private struct Spent: Equatable {
+        let mac: DaemonAPI.CostState?
+        let servers: [MachineRef: DaemonAPI.CostState]
+    }
+
     private var ask: Ask {
         Ask(project: project.id, folders: keys.map(\.stored).sorted(), range: range, folder: folder, runtime: runtime)
     }
@@ -51,11 +57,6 @@ struct ProjectCostView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer(minLength: 0)
-                if loading, cost != nil {
-                    Text("Updating…").appText(.fine).foregroundStyle(Paper.secondary)
-                } else if let read {
-                    LastUpdateText(read: read)
-                }
             }
             .padding([.horizontal, .top], 24)
             ScrollView {
@@ -85,6 +86,14 @@ struct ProjectCostView: View {
             .paperToolbarBackground()
         }
         .task(id: ask) { await load() }
+        // What a machine spent moved (cost/changed, #9501): read again, so Today and the newest
+        // bar do not go stale while the page is open. A burst is one read.
+        .task(id: Spent(mac: model.costState, servers: model.serverCosts)) {
+            guard cost != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            await load()
+        }
         .heldProblem("Dragon Rider cannot export cost", problem: { exportProblem }, dismiss: { exportProblem = nil })
     }
 
@@ -119,7 +128,9 @@ struct ProjectCostView: View {
         let machines = Set(keys.map(\.host)).count
         let folders = keys.count == 1 ? "1 folder" : "\(keys.count) folders"
         let on = machines == 1 ? "1 machine" : "\(machines) machines"
-        return ReportHead(title: (model.costTab ?? .spend).title, scope: "\(project.name) · \(folders) · \(on)")
+        // Last update at the head's trailing end, as Velocity and Cycle time have it (#9500).
+        return ReportHead(title: (model.costTab ?? .spend).title, scope: "\(project.name) · \(folders) · \(on)",
+                          read: read, updating: loading && cost != nil)
     }
 
     /// The project, locked; Folder and Runtime (in More when narrow); the range.

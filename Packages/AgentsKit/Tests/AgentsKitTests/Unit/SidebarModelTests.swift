@@ -481,9 +481,30 @@ struct SidebarModelTests {
         #expect(terminal.isTerminal)
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key]).map(\.request.id) == [terminal.id])
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: []).map(\.request.id) == [terminal.id])
+        #expect(SectionRail.projectBadges(work: model, folders: [key], machines: [],
+                                          smartRows: SidebarSmartRow.all) { _ in false }.isEmpty)
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 1)
         #expect(SidebarSmartRow.needsYou.isShown(in: model, folders: [key], query: "PLAIN_KEY"))
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key], query: "port").isEmpty)
+    }
+
+    @Test func projectBadgesFollowCachedFoldersAndMachines() {
+        let model = AgentsModel()
+        let webKey = FolderKey(host: devbox, folder: web)
+        let secondWebKey = FolderKey(host: devbox, folder: web.appending(path: "tools"))
+        let waiting = agent(web, .waitingOnUser, "Check the sample build", at: 2, host: devbox)
+        model.replaceAgents([waiting])
+
+        func badges(_ keys: [FolderKey]) -> [SectionRail.Section: SectionRail.Badge] {
+            SectionRail.projectBadges(work: model, folders: keys, machines: [.mac, devbox],
+                                      smartRows: SidebarSmartRow.all) { _ in true }
+        }
+
+        #expect(badges([]).isEmpty)
+        #expect(badges([key]) == [.machines: .count(1)])
+        #expect(badges([webKey, secondWebKey]) == [.sessions: .count(1), .machines: .count(1)])
+        model.replaceAgents([])
+        #expect(badges([webKey]) == [.machines: .count(1)])
     }
 
     /// Needs You holds everything waiting for an OK (#773): a session asking to be archived

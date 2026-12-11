@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
@@ -36,15 +37,17 @@ func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage,
 	// Auto (#5876): the control plane picks, as the New Session form's Auto does; with os,
 	// only among machines of that os (#8196).
 	autoWhy := ""
-	if err := checkAutoOS(args); err != nil {
-		return "", err
-	}
-	if strings.EqualFold(machine, autoMachineWord) {
-		picked, why, err := d.autoMachine(me, r.RuntimeID, wire.NormalOS(argString(args, "os")))
+	os := wire.NormalOS(argString(args, "os"))
+	if machine == "" || strings.EqualFold(machine, autoMachineWord) {
+		picked, why, err := d.autoMachineIn(projectOfFolder(folderPath(me)), me.ID, r.RuntimeID, os)
 		if err != nil {
 			return "", err
 		}
 		machine, autoWhy = picked, why
+	} else if os != "" {
+		if err := d.checkMachineOS(me.ID, machine, os); err != nil {
+			return "", err
+		}
 	}
 	if folder == "" {
 		// Machine alone: the project's folder there (#3277).
@@ -94,20 +97,52 @@ func (d *Daemon) startOnMachine(me *wire.Agent, args map[string]json.RawMessage,
 	return d.startThere(me, here, machine, folder, title, r, sending, autoWhy)
 }
 
-// checkAutoOS refuses start_session's os (#8196) unless it goes with machine auto and is an
-// os Auto knows (darwin, linux or windows; macos is darwin).
-func checkAutoOS(args map[string]json.RawMessage) error {
-	os := strings.TrimSpace(argString(args, "os"))
-	if os == "" {
+// checkStartOS validates the OS before either helper start path can start a session.
+func (d *Daemon) checkStartOS(args map[string]json.RawMessage) error {
+	requested := strings.TrimSpace(argString(args, "os"))
+	if requested == "" {
 		return nil
 	}
-	if !strings.EqualFold(onMachine(args), autoMachineWord) {
-		return Invalid("Nothing was started: os goes with machine auto only, which picks a machine that runs it.")
+	os := wire.NormalOS(requested)
+	if os == "" {
+		return Invalid("Nothing was started: %q is not an OS Auto knows. Say macos, linux or windows.", requested)
 	}
-	if wire.NormalOS(os) == "" {
-		return Invalid("Nothing was started: %q is not an OS Auto knows. Say darwin, linux or windows.", os)
+	if !d.helperUsesMachine(args) {
+		return d.checkLocalStartOS(os)
 	}
 	return nil
+}
+
+func (d *Daemon) helperUsesMachine(args map[string]json.RawMessage) bool {
+	return onMachine(args) != "" || (wire.NormalOS(argString(args, "os")) != "" &&
+		(d.askControl.Load() != nil || argString(args, "folder") != "" || argBool(args, "send")))
+}
+
+func (d *Daemon) checkLocalStartOS(os string) error {
+	if goruntime.GOOS != os {
+		return &Error{Code: wire.FailureHostOffline, Message: "Nothing was started: no online machine runs " + os + "."}
+	}
+	if level := d.capacityLevel(); level == wire.CapacityLevelNear || level == wire.CapacityLevelFull {
+		return &Error{Code: wire.FailureBusy, Message: "Nothing was started: capacity " + string(level) + "."}
+	}
+	return nil
+}
+
+func (d *Daemon) checkMachineOS(agent wire.UUID, machine, os string) error {
+	machines, err := d.agentWorkspaces(agent)
+	if err != nil {
+		return err
+	}
+	for _, host := range machines.Hosts {
+		if strings.EqualFold(host.Name, machine) {
+			actual, _ := wire.PlatformOSArch(deref(host.Platform))
+			if actual == os {
+				return nil
+			}
+			return Invalid("Nothing was started: %s does not report %s as its OS.", machine, os)
+		}
+	}
+	return Invalid("Nothing was started: no machine named %s was found.", machine)
 }
 
 // autoMachineWord is start_session's machine for "let the control plane pick" (#5876).
@@ -116,14 +151,7 @@ const autoMachineWord = "auto"
 // previewStartMethod is the control plane's sessions/previewStart for an agent, through machine/machines.
 const previewStartMethod = "machines/previewStart"
 
-// autoMachine asks the control plane which machine Auto picks for this folder's project and
-// the runtime, as the New Session form does: its name and Auto's reason, or Auto's own
-// words when no machine fits.
-func (d *Daemon) autoMachine(me *wire.Agent, runtime, os string) (name, why string, err error) {
-	return d.autoMachineIn(projectOfFolder(folderPath(me)), me.ID, runtime, os)
-}
-
-// autoMachineIn is autoMachine for a project, asked as the agent, or as the person with "".
+// autoMachineIn picks for a project, as the agent or as the person with "".
 // os is in wire.NormalOS form, "" for any (#8196).
 func (d *Daemon) autoMachineIn(project string, agent wire.UUID, runtime, os string) (name, why string, err error) {
 	if project == "" {
@@ -150,6 +178,9 @@ func (d *Daemon) autoMachineIn(project string, agent wire.UUID, runtime, os stri
 	// A control plane older than #8196 ignores os and says no os in its pick.
 	if os != "" && (pick.Os == nil || string(*pick.Os) != os) {
 		return "", "", &Error{Code: wire.FailureNotSupported, Message: "Nothing was started: this control plane cannot pick a machine by OS yet. Name a machine from list_machines, or leave os out."}
+	}
+	if os != "" && pick.Tier != nil && (*pick.Tier == wire.CapacityLevelNear || *pick.Tier == wire.CapacityLevelFull) {
+		return "", "", &Error{Code: wire.FailureBusy, Message: "Nothing was started: capacity " + string(*pick.Tier) + " on " + *pick.MachineName + "."}
 	}
 	return *pick.MachineName, text, nil
 }

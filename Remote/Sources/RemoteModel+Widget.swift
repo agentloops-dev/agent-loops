@@ -232,10 +232,12 @@ extension RemoteModel {
         // One search here: its finds are the only ones, by its words (#9213).
         work.searchFinds = words.isEmpty ? [:] : [words: SessionSearchFinds()]
         guard !words.isEmpty else { return }
-        let request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
+        var request = DaemonAPI.ListRequest(archivedCommands: false, limit: Self.searchShown, lean: true, query: words)
+        // Only the project in view (#9243), as the Mac's window asks for its own (#8961).
+        request.project = ProjectPick.wireProject(shownProject)
         let hosts: [MachineRef] = [.mac] + reachableHosts.sorted { $0.rawValue < $1.rawValue }
         // Every host at once, each answer shown as it comes, as the window asks (#5572).
-        await SessionSearch.askEveryHost(hosts, words: words, into: work,
+        await SessionSearch.askEveryHost(hosts, words: words, project: request.project, into: work,
                                          has: { self.host($0, has: $1) },
                                          client: { self.hostClient($0) },
                                          page: { await self.search(request, on: $0) })
