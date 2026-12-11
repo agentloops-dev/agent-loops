@@ -52,4 +52,58 @@ struct OneFolderChoiceTests {
         #expect(ReachWords.worktreeTitle(chosen: "New worktree", folderBranch: "main") == "New worktree")
         #expect(ReachWords.worktreeTitle(chosen: nil, folderBranch: nil) != "Folder")
     }
+
+    // MARK: Project and persona pills (#9437)
+
+    private func summary(_ path: String, project: String?, host: MachineRef = .mac) -> DaemonAPI.FolderSummary {
+        let url = URL(filePath: path)
+        var summary = DaemonAPI.FolderSummary(folder: Folder(folder: url), name: url.lastPathComponent, exists: true,
+                                               lastActivityAt: Date(timeIntervalSince1970: 0), counts: [:])
+        summary.host = host
+        summary.project = project
+        return summary
+    }
+
+    @Test func theProjectPillListsEachProjectOnceInTheSidebarsOrder() {
+        let shop = SidebarProjects.Group(main: summary("/code/shop/web", project: "shop"),
+                                         others: [summary("/srv/shop/web", project: "shop", host: MachineRef(rawValue: "build-01"))])
+        let docs = SidebarProjects.Group(main: summary("/code/docs", project: nil))
+        let names: [ProjectWindowKey: String] = [.project("shop"): "shop", ProjectWindowKey(docs.main): "docs"]
+        let list = BackgroundStart.projects([shop, docs, shop], chosen: .project("shop")) { names[$0] ?? "?" }
+        #expect(list.map(\.name) == ["shop", "docs"])
+        #expect(list.first?.key == .project("shop"))
+    }
+
+    @Test func theChosenProjectStaysInTheListWhenItsFoldersAreNotKnown() {
+        let docs = SidebarProjects.Group(main: summary("/code/docs", project: "docs"))
+        let list = BackgroundStart.projects([docs], chosen: .project("gone")) { key in
+            if case .project(let id) = key { return id }
+            return "?"
+        }
+        #expect(list.map(\.name) == ["gone", "docs"])
+    }
+
+    @Test func thePersonaPillSaysThePickedOneElseNone() {
+        let reviewer = Persona(id: "reviewer", name: "Reviewer", origin: .folder)
+        #expect(BackgroundStart.personaTitle(picked: "reviewer", usable: [reviewer]) == "Reviewer")
+        #expect(BackgroundStart.personaTitle(picked: nil, usable: [reviewer]) == BackgroundStart.noPersona)
+        #expect(BackgroundStart.personaTitle(picked: "gone", usable: [reviewer]) == "No persona")
+    }
+
+    @Test func aPersonaPickedByHandStaysOnlyWhereTheNewFolderHasIt() {
+        let reviewer = Persona(id: "reviewer", name: "Reviewer", origin: .folder)
+        let broken = Persona(id: "lead", origin: .folder, problem: "no front matter")
+        #expect(BackgroundStart.keptPersona("reviewer", in: [reviewer]) == reviewer)
+        #expect(BackgroundStart.keptPersona("reviewer", in: []) == nil, "the new folder has no such persona: cleared")
+        #expect(BackgroundStart.keptPersona("lead", in: [broken]) == nil, "one that cannot be read is never picked")
+        #expect(BackgroundStart.keptPersona(nil, in: [reviewer]) == nil)
+    }
+
+    @Test func theWordsTypedGoToTheNewProjectAndLoseNothingKeptThere() {
+        #expect(BackgroundStart.carriedWords("Check the links", kept: nil) == "Check the links")
+        #expect(BackgroundStart.carriedWords("Check the links", kept: "  ") == "Check the links")
+        #expect(BackgroundStart.carriedWords("", kept: "Older words") == "Older words")
+        #expect(BackgroundStart.carriedWords("Check the links", kept: "Check the links") == "Check the links")
+        #expect(BackgroundStart.carriedWords("Check the links", kept: "Older words") == "Check the links\n\nOlder words")
+    }
 }

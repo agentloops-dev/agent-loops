@@ -1262,7 +1262,10 @@ final class AppModel {
     }
 
     /// Worktrees and personas belong to one folder on one machine.
+    /// A persona picked by hand stays when the new folder has it (#9437): `loadDraftPersonas`
+    /// picks it again there, and clears it where it is not.
     func reloadDraftFolderChoices() {
+        if !draftPersonaAuto, let draftPersona { keptDraftPersona = draftPersona }
         draftWorktree = nil
         draftWorktrees = .notARepository
         draftPersona = nil
@@ -1324,6 +1327,9 @@ final class AppModel {
     /// only with both (#8888).
     @ObservationIgnored var draftWorktreesAnswered = false
     @ObservationIgnored var draftPersonasAnswered = false
+    /// The persona picked by hand before the draft's folder changed, to pick again in the new
+    /// folder when it has it (#9437).
+    @ObservationIgnored var keptDraftPersona: String?
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
     var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]

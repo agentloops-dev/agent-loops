@@ -162,7 +162,7 @@ inbox, no cross-project Work view and no All Folders window.
 | **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No sessions. With `section-rail` on it has the rail, with three sections for the whole app (#9092): Projects (every project, its machines, working and waiting counts and last activity), Machines (every machine, and the machine and account cards) and Status (App-wide, and each project's Autopilot and connector health); its badges count across all projects and ⌘1–⌘3 show its sections. |
 | **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
 | **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
-| **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only project picker in the app. |
+| **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only picker that moves a folder to another project. |
 
 - **Add Folder… (⇧⌘A)** has no project picker: the folder joins the window's project. A
   folder from another project gets a warning and "Move to shop".
@@ -171,7 +171,10 @@ inbox, no cross-project Work view and no All Folders window.
   headers, their machines as rows, one choice sets both; an offline machine is off, with
   `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
   selected session, else the last folder used. The draft is a "New session" row at the top
-  of its folder until you send. **New Session in Background (⇧⌘N)** has the same pill.
+  of its folder until you send. **New Session in Background (⇧⌘N)** has the same pill, and above the bar a
+  **Project** pill (it opens on the front project; another moves the folder pill to that
+  project's folders) and a **Persona** pill (the folder's personas; one picked by hand stays
+  when the new folder has it, else it clears). The prompt stays through each change (#9437).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,

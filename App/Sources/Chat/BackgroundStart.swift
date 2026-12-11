@@ -41,9 +41,10 @@ extension AppModel {
 
 /// Return starts the session. Escape or the close button closes the window and keeps the prompt.
 ///
-/// It is the front (#8757, the #8589 wireframes, section 9)
-/// project's: the subtitle is the project, there is no project or machine menu, and the folder
-/// pill (Start in, #8746) picks among that project's folders and machines. A project with no
+/// It opens on the front (#8757, the #8589 wireframes, section 9)
+/// project: the subtitle is the project. The Project pill moves it to another project, the folder
+/// pill (Start in, #8746) picks among that project's folders and machines, and the Persona pill
+/// picks the kind of session (#9437); the prompt stays through each change. A project with no
 /// folder has Add Folder…; a machine with no agent runtime has Check Again. The foot says what
 /// Return and Esc do, beside Start.
 struct BackgroundStartWindow: View {
@@ -116,6 +117,7 @@ struct BackgroundStartWindow: View {
 
     private var approved: some View {
         VStack(spacing: 0) {
+            destination
             Group {
                 if let summary {
                     VStack(spacing: Paper.Space.s) {
@@ -128,7 +130,7 @@ struct BackgroundStartWindow: View {
                         // The Start in pill is in the bar's tools (#8746).
                         PromptBar(folderIsFixed: true)
                     }
-                    .padding(.top, Paper.Space.l)
+                    .padding(.top, Paper.Space.s)
                     .environment(\.startIn, startIn)
                     .environment(\.backgroundStartFoot, true)
                 } else {
@@ -142,6 +144,69 @@ struct BackgroundStartWindow: View {
         .frame(width: 680)
         .fixedSize(horizontal: false, vertical: true)
         .navigationSubtitle(projectName)
+    }
+
+    // MARK: Where it starts and as what (#9437)
+
+    /// The Project and Persona pills, above the bar: the project, then (in the bar) its folder
+    /// and machine, then the persona, all seen before Start.
+    private var destination: some View {
+        HStack(spacing: Paper.Space.s) {
+            projectPill
+            personaPill
+            Spacer(minLength: 0)
+        }
+        .chatColumn()
+        .padding(.top, Paper.Space.l)
+    }
+
+    /// Every project with a folder; a choice moves the window, and its draft, to that project.
+    private var projectPill: some View {
+        let projects = BackgroundStart.projects(model.allProjectGroups, chosen: project) { key in
+            model.projectWindowName(key) ?? ""
+        }
+        return SelectCapsule(name: BackgroundStart.projectField, title: projectName) { dismiss in
+            ForEach(projects) { choice in
+                SelectChoice(title: choice.name, description: nil, isChosen: choice.key == project) {
+                    dismiss()
+                    chooseProject(choice.key)
+                }
+            }
+        }
+        .disabled(model.isStarting)
+        .accessibilityLabel(BackgroundStart.projectField)
+        .accessibilityValue(projectName)
+    }
+
+    /// The personas of the folder it starts in; none drawn where the folder has none.
+    @ViewBuilder private var personaPill: some View {
+        let usable = model.draftPersonas.filter { $0.problem == nil }
+        if summary != nil, !usable.isEmpty {
+            let title = BackgroundStart.personaTitle(picked: model.draftPersona, usable: usable)
+            SelectCapsule(name: BackgroundStart.personaField, title: title) { dismiss in
+                SelectChoice(title: BackgroundStart.noPersona, description: nil, isChosen: model.draftPersona == nil) {
+                    dismiss()
+                    model.choosePersona(nil)
+                }
+                ForEach(usable) { persona in
+                    SelectChoice(title: persona.name, description: persona.description,
+                                 isChosen: model.draftPersona == persona.id, descriptionLines: 2) {
+                        dismiss()
+                        model.choosePersona(persona)
+                    }
+                }
+            }
+            .disabled(model.isStarting)
+            .accessibilityLabel(BackgroundStart.personaField)
+            .accessibilityValue(title)
+        }
+    }
+
+    /// Another project: its folder as New Session would pick there; the prompt stays.
+    private func chooseProject(_ chosen: ProjectWindowKey) {
+        guard chosen != project else { return }
+        model.backgroundStartProject = chosen
+        requests.focusPrompt()
     }
 
     /// Start in (#8746) for this window: the project's folders, and a choice moves the draft.
