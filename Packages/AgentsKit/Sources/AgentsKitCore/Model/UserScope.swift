@@ -317,6 +317,8 @@ public extension DaemonAPI {
         public var hint: String? = nil
         /// Its newest operation on any machine (#4158).
         public var lastOp: SecretLastOp? = nil
+        /// The ids of the projects whose sessions read it (#9290), from every machine; nil for none.
+        public var usedIn: [String]? = nil
         /// False when one copy only opens (#4158).
         public var backedUp: Bool? = nil
         /// Where it came from (#5308): an agent saved it on a machine.

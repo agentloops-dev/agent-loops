@@ -11,6 +11,9 @@ import SwiftUI
 /// catalogue, and a row's Remove… takes it out (#2154); Settings is where servers are edited.
 struct MCPServersView: View {
     @Environment(AppModel.self) private var model
+    /// The window's requests, for a project's Project Settings; the Settings window may have none.
+    @Environment(WindowRequests.self) private var requests: WindowRequests?
+    @Environment(\.openSettings) private var openSettings
     /// Nil for the person's own servers, on this Mac.
     var folder: FolderKey?
     @State private var checking = false
@@ -105,7 +108,7 @@ struct MCPServersView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(servers.enumerated()), id: \.element.id) { index, server in
                             if index > 0 { Divider().padding(.leading, 32) }
-                            MCPHealthRow(server: server)
+                            MCPHealthRow(server: server, inFolder: folder != nil, act: { act($0) })
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 // Every connector (#2154), one written by hand in mcp.json too,
@@ -169,6 +172,23 @@ struct MCPServersView: View {
         await model.refreshHostedMCP()
         let problem = await model.refreshMCPHealth(host)
         if !Task.isCancelled { readProblem = problem }
+    }
+
+    /// A row's one action (#9290): Try Again checks this page's connectors again; the others open where the
+    /// connectors are edited, Project Settings for a project's and Settings for the person's own.
+    private func act(_ action: MCPHealthWords.Action) {
+        if action == .tryAgain {
+            checking = true
+            Task {
+                await model.checkMCPHealth(folder: folder)
+                checking = false
+            }
+        } else if folder != nil {
+            requests?.projectSettings = .mcp
+        } else {
+            model.settingsPaneAsked = .agentConfiguration
+            openSettings()
+        }
     }
 
     private func remove(_ server: DaemonAPI.MCPServerHealth) async {

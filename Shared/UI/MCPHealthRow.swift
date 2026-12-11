@@ -1,50 +1,69 @@
 import AgentsKitCore
 import SwiftUI
 
-/// One MCP server on an MCP Servers page (#753), the window's and the Remote's: its dot,
-/// its name and how it runs, how it is doing, why it last failed
-/// in the failure tint, and the five levels it reaches (#1428).
-/// The words are `MCPHealthWords`, as the web page has them.
+/// One connector on a Connectors page (#753), the connector row of the approved Status pages (#8588, #9290): a health
+/// icon, the name and its kind, the health line, and one action. "Needs a secret" is yellow, because it waits for the
+/// person. The five levels it reaches (#1428) are its help tag. The words are `MCPHealthWords`, as the web page has
+/// them.
 struct MCPHealthRow: View {
     let server: DaemonAPI.MCPServerHealth
+    /// Whether it is a project's connector, for the action's help tag.
+    var inFolder = false
+    /// Does the row's one action; nil draws none.
+    var act: ((MCPHealthWords.Action) -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            MCPHealthDot(tone: MCPHealthWords.tone(server)).padding(.top, 5)
-            VStack(alignment: .leading, spacing: 4) {
+        let mark = MCPHealthWords.mark(server)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            MCPHealthMark(mark: mark)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(server.name).appText(.reading).fontWeight(.semibold)
-                    Text(MCPHealthWords.kind(server)).appText(.fine).foregroundStyle(.secondary)
+                    Text(MCPHealthWords.kind(server)).appText(.fine).foregroundStyle(.tertiary)
                 }
-                Text(MCPHealthWords.line(server)).appText(.fine).foregroundStyle(.secondary)
-                if let error = MCPHealthWords.lastError(server) {
-                    Text(error)
-                        .appText(.fine)
-                        .foregroundStyle(MCPHealthWords.tone(server) == .failing
-                                         ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(.secondary))
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                ConnectorLevels(levels: server.levels).padding(.top, 2)
+                Text(MCPHealthWords.healthLine(server))
+                    .appText(.fine)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .accessibilityElement(children: .combine)
+            .help(MCPHealthWords.levelsSentence(server.levels))
+            Spacer(minLength: 8)
+            if let act, let action = MCPHealthWords.action(server) {
+                Button(action.title) { act(action) }
+                    .buttonStyle(.paper)
+                    .appText(.fine)
+                    .help(action.help(folder: inFolder))
+            }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// Filled when it answers or runs, the failure tint when it does not, hollow otherwise.
-struct MCPHealthDot: View {
-    let tone: MCPHealthWords.Tone
+/// The connector row's health icon: green when it works, orange when it does not, yellow when it waits for the
+/// person, a turning ring while it is checked, and a dashed circle when it is not started.
+struct MCPHealthMark: View {
+    let mark: MCPHealthWords.Mark
 
     var body: some View {
-        switch tone {
-        case .good:
-            Circle().fill(.secondary).frame(width: 10, height: 10)
-        case .failing:
-            Circle().fill(StateTint.failure.style(or: .secondary)).frame(width: 10, height: 10)
-        case .quiet:
-            Circle().strokeBorder(.secondary, lineWidth: 1.5).frame(width: 10, height: 10)
+        Group {
+            if let icon = MCPHealthWords.icon(mark) {
+                Image(icon: icon).foregroundStyle(tint.style(or: .secondary))
+            } else {
+                ProgressView().controlSize(.mini)
+            }
+        }
+        .frame(width: 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MCPHealthWords.markLabel(mark))
+    }
+
+    private var tint: StateTint {
+        switch mark {
+        case .ok: .vouched
+        case .warning: .warning
+        case .needsYou: .attention
+        case .checking, .quiet: .none
         }
     }
 }
