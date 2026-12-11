@@ -12,7 +12,7 @@ is what each target runs.
 
 | Target | Linter | Fails on | Runs in CI |
 |---|---|---|---|
-| `go:lint` | golangci-lint, every rule in `Go/.golangci.yml` (bugs, security, and gocognit for readability) | a finding not in `Go/.golangci-baseline.txt` | `go-lint` (Linux), in the `go` check |
+| `go:lint` | golangci-lint, every rule in `Go/.golangci.yml` (bugs, security, gocognit for readability, and the performance and correctness rules of #6321) | a finding not in `Go/.golangci-baseline.txt` | `go-lint` (Linux), in the `go` check |
 | `go:lint` | govulncheck | a known vulnerability that the code calls and that `Go/.govulncheck-excluded.txt` does not name | `go-lint` (Linux), in the `go` check |
 | `go:lint` | deadcode (`golang.org/x/tools/cmd/deadcode`, whole program) | a function that no main package and no test reaches, in all Go code, and that `Go/.deadcode-allowed.txt` does not name; no baseline | `go-lint` (Linux), in the `go` check |
 | `web:lint` | tsc, `Web/test/lint.mjs`, the licence list | an error | `go` (Linux) |
@@ -50,6 +50,9 @@ as no baseline holds a line number. jscpd's key is the pair of files of a clone,
 clone, so a second clone between the same two files is new. Fix an old finding, then run
 `scripts/lint.sh --baseline` to drop it from the list. Never add a new finding to a baseline.
 
+A linter that is turned on writes its findings at that moment to the baseline, so the config
+lands while the code is unchanged (#6182, #6321). One `task` per Go package takes them out.
+
 ## Design token use
 
 In `App/Sources`, `Remote/Sources` and `Shared/UI`, the check looks for numeric corner radii,
@@ -78,6 +81,26 @@ each Go package takes them out. A gocognit finding's key in the baseline has no 
 there stays there when an edit changes its complexity, until its task splits it. A new function
 over 30 fails.
 
+## Performance and correctness (#6321)
+
+`go:lint` also runs these, from `Go/.golangci.yml`:
+
+- **`gocritic`**, with its `diagnostic` and `performance` tags only. `diagnostic` finds likely
+  bugs (`badCond`, `dupSubExpr`, `sloppyLen`, `appendAssign`); `performance` finds a value
+  copied on each call or loop (`hugeParam`, `rangeValCopy`) and appends that can be one
+  (`appendCombine`). Its `style` and `opinionated` checks are off (below).
+- **`prealloc`**: a slice that grows in a loop whose length is known.
+- **`perfsprint`**: a `fmt.Sprintf` that a faster call does the same as.
+- **`exhaustive`**: a `switch` on an enum type that misses a case.
+- **`govet`** with `enable-all`, except `fieldalignment` and `shadow` (below).
+
+When they came, they found 5949 findings on main: `gocritic` 4328 (2669 `hugeParam`, 1482
+`rangeValCopy`, 177 other), `govet` 720 (715 `shadow`, 5 `nilness`), `prealloc` 418,
+`perfsprint` 328 and `exhaustive` 155. 6 were fixed in the PR that turned them on. The other
+5228 went into `Go/.golangci-baseline.txt`. Two more `gocritic` findings appeared in main
+before the final scan. The 89 package tasks under epic #9425 track the cleanup. New
+findings fail the check.
+
 ## No fixed wait in an agentsd test
 
 `go:lint` fails on `time.Sleep` and `time.After` in `Go/internal/agentsd/*_test.go` (forbidigo,
@@ -89,6 +112,14 @@ of #6126 take them out.
 
 ## What is left out, and why
 
+- **govet's `fieldalignment` is off (#6321).** It moves a struct's fields to save a few bytes
+  of memory, which makes the code harder to read and review for a cost this program does not
+  notice.
+- **govet's `shadow` is off (#6321).** It found 715 findings on main, almost all an `err`
+  declared inside an `if` or loop beside an outer one that is not used again, which is this
+  code's usual shape: noise, not a bug.
+- **gocritic's `style` and `opinionated` tags are off (#6321).** They report taste, not a bug
+  or a run-time cost.
 - **Biome's `noAssignInExpressions` is off.** `entry ??= make()` inside an expression is how this
   code gets or makes a map's entry, in 17 places when it was made to fail.
 - **A finding that is right on purpose** has a `biome-ignore` comment on its line, with the
