@@ -498,7 +498,7 @@ struct SectionPagesList: View {
 
     private func help(_ row: WorkSectionList.Row) -> String {
         switch row {
-        case .list(let kind): kind.sidebarHelp
+        case .list(let kind): kind.sidebarHelp(project: true)
         case .messages: MessagesList.sidebarHelp
         case .docs: "Every folder’s Markdown docs and your docs connectors’ pages, read only"
         }

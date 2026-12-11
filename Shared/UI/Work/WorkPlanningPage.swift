@@ -109,7 +109,6 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
     let machines: [MachineRef]
     let kind: WorkList.Kind
     let title: KeyPath<Item, String>
-    let empty: String
     let unavailable: String
     let problem: String
     let read: @MainActor @Sendable (String, MachineRef) async throws -> ([Item], Bool)
@@ -166,8 +165,11 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
                         WorkEmptyState(symbol: kind.sidebarIcon, title: "No project to show")
                     } else if hosts.isEmpty || failed {
                         WorkEmptyState(symbol: kind.sidebarIcon, title: unavailable)
-                    } else if !reading {
-                        WorkEmptyState(symbol: kind.sidebarIcon, title: empty)
+                    } else if !reading, let selected {
+                        // The #8767 empty state: what the page shows, and one action, the toolbar's New (#9472).
+                        WorkEmptyState(symbol: kind.sidebarIcon, title: WorkPlanningStart.emptyTitle(kind),
+                                       line: WorkPlanningStart.emptyLine(kind),
+                                       action: (WorkPlanningStart.title(kind), { offerProblem = startNew(selected, hosts) }))
                     }
                 }
                 .refreshable { refresh += 1 }

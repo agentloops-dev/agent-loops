@@ -111,10 +111,14 @@ extension WorkList.Kind {
         }
     }
 
-    var sidebarHelp: String {
-        switch self {
-        case .issue: "Every issue in your folders’ repos, and what agents spent on each"
-        case .pr: "Every pull request in your folders’ repos, and what agents spent on each"
+    var sidebarHelp: String { sidebarHelp(project: false) }
+
+    /// The row's hint; in a project's window, "this project's repos" (#9472).
+    func sidebarHelp(project: Bool) -> String {
+        let repos = project ? "this project’s repos" : "your folders’ repos"
+        return switch self {
+        case .issue: "Every issue in \(repos), and what agents spent on each"
+        case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
@@ -335,7 +339,7 @@ private struct WorkListPane: View {
         let set = WorkLook.setFilters(list.filter,
                                       board: list.filter.board.isEmpty ? nil : WorkList.boardName(list.filter.board, in: list.boards))
         return WorkEmptyState(symbol: kind.sidebarIcon, title: WorkLook.emptyTitle(kind, state: list.filter.state, filtered: filtered),
-                              line: filtered ? set : kind.fromForge ? WorkLook.emptyLine(kind, repos: Array(list.repos))
+                              line: filtered ? set : kind.fromForge ? WorkLook.emptyLine(kind, repos: Array(list.repos), project: model.isProjectWindow)
                                   : WorkList.lineageOnlyNote,
                               action: filtered ? (WorkLook.clearFilters, { list.filter = WorkLook.cleared(list.filter) }) : nil)
     }

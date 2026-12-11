@@ -33,6 +33,7 @@ final class ProjectWorkModel: WorkModelForwarding {
     }
 
     var workBase: any WorkModel { base }
+    var isProjectWindow: Bool { true }
 }
 
 /// The project window whose Work link opened another project's item (#9314): "Back to <name>".

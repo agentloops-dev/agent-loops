@@ -8,6 +8,19 @@ public enum WorkPlanningStart {
         kind == .lanes ? "New lane" : "New goal"
     }
 
+    /// The empty page's title (#9472): "No goals" or "No lanes".
+    public static func emptyTitle(_ kind: WorkList.Kind) -> String {
+        kind == .lanes ? "No lanes" : "No goals"
+    }
+
+    /// The empty page's line (#9472): what the page shows, and that the action starts an agent
+    /// that writes the first one.
+    public static func emptyLine(_ kind: WorkList.Kind) -> String {
+        kind == .lanes
+            ? "A lane puts this project’s issues in an order of their own. Start an agent to write the first one."
+            : "A goal says what this project’s work is for. Start an agent to write the first one."
+    }
+
     /// The prompt the new-session form opens with. It carries the document's format, so a
     /// project with no goal or lane yet can still make its first one. The agent asks the person
     /// for what the prompt does not say.
