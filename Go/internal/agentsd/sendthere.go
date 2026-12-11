@@ -179,10 +179,10 @@ func (d *Daemon) uploadThere(me *wire.Agent, machine string, id wire.UUID, sent 
 		return "", fileError(CodeFileNotReadable, err.Error())
 	}
 	upload, size := store.NewUUID(), fi.Size()
-	atOnce := 1
+	atOnce, partSize := 1, d.uploadPartSize()
 	part := func(ctx context.Context, n int64) error {
-		offset := n * sendThereParts
-		buf := make([]byte, min(sendThereParts, size-offset))
+		offset := n * partSize
+		buf := make([]byte, min(partSize, size-offset))
 		if _, err := f.ReadAt(buf, offset); err != nil && err != io.EOF {
 			return fileError(CodeFileNotReadable, err.Error())
 		}
@@ -195,11 +195,11 @@ func (d *Daemon) uploadThere(me *wire.Agent, machine string, id wire.UUID, sent 
 	}
 	done := func(n int64) {
 		if sent != nil {
-			sent(min(sendThereParts, size-n*sendThereParts))
+			sent(min(partSize, size-n*partSize))
 		}
 	}
 	// The first part alone: it makes the file there, and its answer says how many at once.
-	parts := (size + sendThereParts - 1) / sendThereParts
+	parts := (size + partSize - 1) / partSize
 	if err := d.inParts(0, min(parts, 1), 1, part, done); err != nil {
 		return "", err
 	}
