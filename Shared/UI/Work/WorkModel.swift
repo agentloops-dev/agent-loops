@@ -23,6 +23,8 @@ protocol WorkModel: AnyObject, Sendable {
     var workLists: WorkLists { get }
     /// The model of a Work page in a window of its own (#5475), not of the main window.
     var isOwnWindow: Bool { get }
+    /// The model of a project's window (#8762): its words say "this project", not "your folders" (#9472).
+    var isProjectWindow: Bool { get }
     /// Open Work at a place: a list, or an item's page.
     func showWork(_ place: WorkPlace)
     /// The machines that read their forges, the home one first.
@@ -68,6 +70,9 @@ protocol WorkModel: AnyObject, Sendable {
     func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn?
     /// Goes up on each `control/lineageChanged` (#4276): a machine sent new lineage.
     var lineageChanges: Int { get }
+    /// Goes up on each new issue, pull request or Autopilot event this app hears (#9468): Next and
+    /// Autopilot activity read again. 0 where the app hears none.
+    var workChanges: Int { get }
     /// What a node is linked to, `depth` links away (1 to 4).
     func lineageWalk(_ node: DaemonAPI.LineageNode, depth: Int, on host: MachineRef) async throws -> DaemonAPI.LineageGraph
     func lineageCost(_ node: DaemonAPI.LineageNode, on host: MachineRef) async -> DaemonAPI.LineageCostRollup?
@@ -110,6 +115,7 @@ protocol WorkModel: AnyObject, Sendable {
 
 extension WorkModel {
     var isOwnWindow: Bool { false }
+    var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
     var timelineProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
@@ -196,6 +202,7 @@ extension WorkModel {
     var deploysMachines: [(id: MachineRef, name: String)] { [] }
     func lineageSessionsOn(_ nodes: [DaemonAPI.LineageNode]) async -> DaemonAPI.LineageSessionsOn? { nil }
     var lineageChanges: Int { 0 }
+    var workChanges: Int { 0 }
 
     /// The boards of every machine's folders' projects (#3282), each once, by url, the first
     /// name kept; none from a machine that cannot be read. With a control plane, every machine's in

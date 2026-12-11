@@ -345,4 +345,25 @@ struct WorkNextTests {
         #expect(s.dollars == 49 && s.hours == 7)
         #expect(WorkNext.workTime(2700) == "45 min")
     }
+
+    /// Next and Autopilot activity read on an issue, pull request or Autopilot event (#9468), not on a tick.
+    @Test func issuePullRequestAndAutopilotEventsMoveWork() {
+        for name in ["issue.closed", "issue.labelled", "issue.parented", "pr.merged", "pr.opened", "autopilot.started"] {
+            #expect(WorkNext.movesWork(name), "\(name)")
+        }
+        for name in ["checks.passed", "pr.commented", "pr.reviewed", "agent.finished", "issuer.x", ""] {
+            #expect(!WorkNext.movesWork(name), "\(name)")
+        }
+        #expect(WorkNext.refreshEvery == .seconds(300))
+    }
+
+    /// The read after an event waits until the daemon's minute-long forge answer has aged out (#9468).
+    @Test func theReadAfterAnEventMissesTheForgeAnswerKept() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(WorkNext.afterChange(readAt: nil, now: now) == .seconds(2))
+        #expect(WorkNext.afterChange(readAt: now, now: now) == .seconds(61))
+        #expect(WorkNext.afterChange(readAt: now.addingTimeInterval(-40), now: now) == .seconds(21))
+        #expect(WorkNext.afterChange(readAt: now.addingTimeInterval(-600), now: now) == .seconds(2))
+        #expect(WorkNext.afterChange(readAt: now.addingTimeInterval(60), now: now) == .seconds(61))
+    }
 }

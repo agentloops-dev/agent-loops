@@ -445,11 +445,13 @@ public extension DaemonAPI {
         public var cursor: String?
         public var group: String?
         public var environment: MachineEnvironment?
+        /// Only the machines with a folder in this project (#9461): a project's window.
+        public var project: String?
 
         public init(query: String? = nil, state: String? = nil, labels: [String]? = nil, provider: String? = nil,
                     os: String? = nil, arch: String? = nil, version: String? = nil, sort: Sort? = nil, limit: Int? = nil,
                     cursor: String? = nil,
-                    group: String? = nil, environment: MachineEnvironment? = nil) {
+                    group: String? = nil, environment: MachineEnvironment? = nil, project: String? = nil) {
             self.query = query
             self.state = state
             self.labels = labels
@@ -462,6 +464,7 @@ public extension DaemonAPI {
             self.cursor = cursor
             self.group = group
             self.environment = environment
+            self.project = project
         }
     }
 

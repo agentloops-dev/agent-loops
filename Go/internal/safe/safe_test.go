@@ -21,7 +21,7 @@ func TestGoRecovers(t *testing.T) {
 }
 
 func TestFuncAndCatch(t *testing.T) {
-	Func("timer", func() { var m map[string]int; m["x"] = 1 })()
+	Func("timer", func() { var m map[string]int; m["x"] = 1 })() //nolint:govet // the nil map write is the panic this test recovers from
 	if v := Catch("catch", func() { panic(42) }); v != 42 {
 		t.Fatalf("Catch gave %v", v)
 	}

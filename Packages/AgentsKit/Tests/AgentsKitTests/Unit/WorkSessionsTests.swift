@@ -44,6 +44,14 @@ struct WorkSessionsTests {
         #expect(WorkSessions.workingSession(on: Node(kind: "pr", ref: "github:alexec/Agents#5453"), in: [old, pr])?.id == pr.id)
         let linear = agent(["ENG-5"], state: .running)
         #expect(WorkSessions.workingSession(on: Node(kind: "issue", ref: "linear:ENG-5"), in: [linear])?.id == linear.id)
+        // The list's index by label (#9469) finds the same session for each item, in one pass.
+        let all = [stopped, old, newer, asks, other, pr, linear]
+        let byLabel = WorkSessions.working(all)
+        for node in [issue, Node(kind: "pr", ref: "github:alexec/Agents#5453"), Node(kind: "issue", ref: "github:alexec/Agents#5454"),
+                     Node(kind: "issue", ref: "linear:ENG-5"), Node(kind: "issue", ref: "github:alexec/Agents#1")] {
+            #expect(byLabel[WorkSessions.itemLabel(node)]?.id == WorkSessions.workingSession(on: node, in: all)?.id)
+        }
+        #expect(byLabel["#5453"]?.id == asks.id)
         #expect(WorkSessions.itemLabel(Node(kind: "pr", ref: "gitlab:a/b!7")) == "P!7")
         #expect(WorkSessions.workingWords(.running) == "Working")
         #expect(WorkSessions.workingWords(.waitingOnUser) == "Needs you")

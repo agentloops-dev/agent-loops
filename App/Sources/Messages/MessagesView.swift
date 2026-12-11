@@ -10,9 +10,9 @@ final class MessagesListState {
     var project: WorkList.Project? {
         didSet { if project != oldValue { asked += 1 } }
     }
-    var lists: [MessagesList.HostConversations]?
+    var lists: [MessagesList.HostConversations]? { didSet { merge() } }
     /// A service's word (slack, email), or "" for All.
-    var source = ""
+    var source = "" { didSet { if source != oldValue { merge() } } }
     var unreadOnly = false
     /// The conversation open over the list.
     var open: MessagesList.Row?
@@ -54,9 +54,18 @@ final class MessagesListState {
     }
 
     var ask: [String] { [String(asked), String(unreadOnly)] }
-    var rows: [MessagesList.Row] { MessagesList.merged(lists ?? [], source: source) }
+    /// The rows the list shows (#9469): merged once when the lists or the source change, not in `body` on each redraw.
+    private(set) var rows: [MessagesList.Row] = []
+
+    private func merge() {
+        let merged = MessagesList.merged(lists ?? [], source: source)
+        // The same rows again (a Refresh that read alike) change nothing the list draws.
+        if merged != rows { rows = merged }
+    }
     /// Where the next page of messages/conversationsAll starts (#5571); none at the end.
     var nextCursor: String?
+    /// The pages the list keeps (#9470): at most `MessagesList.Pages.mostKept`; one more drops the oldest.
+    private var pages = MessagesList.Pages()
     var hasMore: Bool { lists != nil && nextCursor != nil }
 
     func load(model: AppModel) async {
@@ -76,6 +85,7 @@ final class MessagesListState {
             lists = (lists ?? []).filter { !$0.host.rawValue.isEmpty } + read
         } else {
             lists = read
+            pages.first(read)
             nextCursor = cursor
             readAt = .now
         }
@@ -135,7 +145,7 @@ final class MessagesListState {
         guard unread == unreadOnly, asked == self.asked else { return }
         moreProblem = read.last(where: { $0.host.rawValue.isEmpty })?.problem
         if moreProblem == nil {
-            self.lists = read
+            self.lists = pages.added(read, to: previous)
             nextCursor = next
         }
     }
@@ -169,6 +179,8 @@ final class MessagesListState {
 /// web page's is `Web/src/views/Messages.tsx`.
 struct MessagesView: View {
     @Bindable var list: MessagesListState
+    /// A project window's Back and Forward go along its conversations (#9471): no Back of its own here.
+    var windowBack = false
 
     private var next: MessagesList.Row? {
         list.open.flatMap { MessagesList.next(after: $0.id, in: list.rows) }
@@ -185,11 +197,13 @@ struct MessagesView: View {
         .navigationTitle(list.open?.conversation.title ?? MessagesList.title)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
-                Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
-                    .disabled(list.open == nil)
-                    .help("Back to Messages")
-                    .accessibilityLabel("Back")
-                    .paperToolbarButton()
+                if !windowBack {
+                    Button { list.open = nil } label: { Image(toolbarIcon: "chevron.left") }
+                        .disabled(list.open == nil)
+                        .help("Back to Messages")
+                        .accessibilityLabel("Back")
+                        .paperToolbarButton()
+                }
                 // Next (#5137): the next conversation in the list as it is filtered and sorted now.
                 Button { list.open = next } label: { Image(toolbarIcon: "chevron.down") }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option])
@@ -309,6 +323,11 @@ private struct MessagesListPane: View {
             }
         }
         .task(id: list.ask) { await list.load(model: model) }
+        // Refresh (⌘R) in the toolbar, as every Work page has it (#9471).
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { WorkRefreshButton(running: list.reading) { list.asked += 1 } }
+                .paperToolbarBackground()
+        }
     }
 
     /// The conversation here, or with ⌘ held in a window of its own (#5482).
@@ -339,8 +358,6 @@ private struct MessagesListPane: View {
                 .disabled(list.markingAll || !(MessagesList.hasUnread(list.lists ?? []) || list.hasMore))
                 .help(MessagesList.markAllHelp)
             }
-            Button("Refresh") { list.asked += 1 }
-                .linkStyle()
         }
     }
 

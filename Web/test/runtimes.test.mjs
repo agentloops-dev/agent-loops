@@ -71,6 +71,12 @@ test("runtimes: the Runtimes row counts working out of installed (#379)", () => 
   assert.deepEqual(r.runtimeTally([{ ...status("claude", "Claude"), isOut: true }, signedOut]), { working: 0, total: 2, low: [] });
 });
 
+test("runtimes: the Runtimes row's grey line counts the available ones (#8546)", () => {
+  assert.equal(r.availableWords(undefined), undefined, "not yet listed says nothing");
+  assert.equal(r.availableWords(r.runtimeTally([status("claude", "Claude"), status("codex", "Codex"), status("grok", "Grok")])), "3 available");
+  assert.equal(r.availableWords(r.runtimeTally([{ ...status("claude", "Claude"), isOut: true }])), "0 available");
+});
+
 // Less than 10% left (#3956), as RuntimeTallyTests: the grey line under Status ▸ Runtimes.
 test("runtimes: an allowance below 10% left is low, and the line names it (#3956)", () => {
   const at = Date.UTC(2026, 10, 10) / 1000 - 978307200;

@@ -52,6 +52,12 @@ final class FolderWindowState {
     /// Work's places as its page changed them (Previous and Next).
     func setWork(_ places: LineageHistory<WorkPlace>) { history.setWork(places) }
 
+    /// Docs' page changed (#9471): Back goes from a doc to the list.
+    func showDocs(_ place: DocsPlace) { history.showDocs(place) }
+
+    /// Messages opened a conversation or went to its list (#9471): Back goes from it to the list.
+    func showConversation(_ id: String?) { history.showConversation(id) }
+
     /// The other project's window Back goes to, while the page it opened is on show.
     var backToOther: CameFrom? {
         guard let cameFrom, history.pages.current == cameFrom.place else { return nil }
@@ -104,6 +110,8 @@ final class FolderWindowState {
     }
     /// Needs you's "N more requests" opened (#8566): every card shows, in this window only.
     var showsAllCards = false
+    /// The window is under 900 pt tall (#9332): at most 2 Needs you cards show.
+    var isShort = false
     /// The words in the rail's search field (#8739): kept when the section changes, so a
     /// click on another section that matches shows it with the same search.
     var search = ""
@@ -473,6 +481,10 @@ struct FolderWindowColumns: View {
         .environment(\.startIn, startIn)
         // The window's own width, not the pane's: only the pill's words follow it.
         .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { startInNarrow = $0 }
+        // Needs you shows fewer cards in a short window (#9332).
+        .onGeometryChange(for: Bool.self) { NeedsYouCards.isShort(windowHeight: Double($0.size.height)) } action: {
+            window.isShort = $0
+        }
         // Work ▸ Next lays its rows out for it (#8763).
         .environment(\.narrowWindow, startInNarrow)
         // The pages' tiles and meters follow it too (#8775): 2 across, each name above its meter.

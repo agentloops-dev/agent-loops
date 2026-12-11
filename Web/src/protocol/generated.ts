@@ -6726,6 +6726,12 @@ export interface EventsListRequest {
   limit: number;
   scope?: EventScope;
   groups?: EventGroup[];
+  /**
+   * Only these folders' events (#9462): a project's window asks for its own, so a quiet project
+   * still gets a full page. This machine's own events have no folder and are left out. Not said:
+   * every place.
+   */
+  folders?: URLString[];
 }
 
 export interface EventsPage {
@@ -11459,9 +11465,11 @@ export interface MachineList {
  * darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195).
  * `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider;
  * unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's
- * `next`.
+ * `next`. `project` (#9461) keeps the machines with a folder in that project, as each machine
+ * joined it: a project's window lists only its own.
  */
 export interface MachineListQuery {
+  project?: string;
   group?: string;
   environment?: MachineEnvironment;
   query?: string;
@@ -20117,6 +20125,12 @@ export interface UsageRollupRow {
   route?: string;
   /** The folder name, so the same repository on two machines adds up. */
   folder: string;
+  /**
+   * The project id of the row's folder when the machine added the row (#9460), so two folders with
+   * one name in two projects stay apart. Absent for a folder in no project and on rows from before
+   * #9460.
+   */
+  project?: string;
 }
 
 /**
@@ -23425,7 +23439,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   EventsChange: { required: ["waiting"], optional: ["project", "event"] },
   EventsListAll: { required: ["pages", "unreached", "notAsked"], optional: [] },
   EventsListAllRequest: { required: [], optional: ["project", "limit"] },
-  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups"] },
+  EventsListRequest: { required: ["limit"], optional: ["project", "before", "scope", "groups", "folders"] },
   EventsPage: { required: ["events", "waiting", "hasMore"], optional: ["producer"] },
   FeatureUsage: { required: ["days", "features"], optional: ["since"] },
   FeatureUsageAll: { required: ["usage", "unreached", "notAsked"], optional: [] },
@@ -23771,7 +23785,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLineageForecast: { required: ["machine", "machineName", "forecast"], optional: [] },
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
-  MachineListQuery: { required: [], optional: ["group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
+  MachineListQuery: { required: [], optional: ["project", "group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
@@ -24417,7 +24431,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   UsageReport: { required: ["range", "rows", "admin"], optional: ["spend", "scope", "budgetUSD", "monthSpentUSD", "budgets"] },
   UsageRollup: { required: ["hours", "days"], optional: ["work"] },
   UsageRollupPeriod: { required: ["at", "rows"], optional: [] },
-  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route"] },
+  UsageRollupRow: { required: ["runtime", "cost", "inputTokens", "outputTokens", "thoughtTokens", "cachedReadTokens", "cachedWriteTokens", "turns", "unpricedTurns", "workingSeconds", "waitingSeconds", "folder"], optional: ["charge", "workflow", "estimatedCost", "estimatedTurns", "counts", "limitTokens", "route", "project"] },
   UserAgentConfig: { required: [], optional: ["instructions", "personas", "skills"] },
   UserEnvironment: { required: ["text"], optional: [] },
   UserPartHere: { required: ["part", "value"], optional: ["leftOut"] },

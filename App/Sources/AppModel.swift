@@ -1262,7 +1262,10 @@ final class AppModel {
     }
 
     /// Worktrees and personas belong to one folder on one machine.
+    /// A persona picked by hand stays when the new folder has it (#9437): `loadDraftPersonas`
+    /// picks it again there, and clears it where it is not.
     func reloadDraftFolderChoices() {
+        if !draftPersonaAuto, let draftPersona { keptDraftPersona = draftPersona }
         draftWorktree = nil
         draftWorktrees = .notARepository
         draftPersona = nil
@@ -1324,6 +1327,9 @@ final class AppModel {
     /// only with both (#8888).
     @ObservationIgnored var draftWorktreesAnswered = false
     @ObservationIgnored var draftPersonasAnswered = false
+    /// The persona picked by hand before the draft's folder changed, to pick again in the new
+    /// folder when it has it (#9437).
+    @ObservationIgnored var keptDraftPersona: String?
     /// Each open agent's folder's worktrees, for the Worktree choice on its page (053).
     /// Asked when the page opens and after each move, never polled.
     var agentWorktrees: [URL: DaemonAPI.WorktreesListResponse] = [:]
@@ -2613,17 +2619,23 @@ final class AppModel {
         serverDisks[host] = state
     }
 
-    /// The newest local page and the control plane's events, narrowed by the page's filter.
+    /// The newest local page and the control plane's events for one feed (#9462), narrowed by
+    /// `filter` (the feed's own when nil). With no feed: the default feed and every window's,
+    /// each by its own filter, as a connect reads them again.
     @discardableResult
-    func refreshEvents(_ filter: EventFilter? = nil) async -> (local: String?, bus: String?) {
-        let filter = filter ?? work.eventsFilter
-        work.eventsFilter = filter
-        async let bus = refreshBusLog(filter)
+    func refreshEvents(_ filter: EventFilter? = nil, into feed: EventsFeed? = nil) async -> (local: String?, bus: String?) {
+        guard let feed else {
+            for feed in work.eventsFeeds { _ = await refreshEvents(filter, into: feed) }
+            return (nil, nil)
+        }
+        let filter = filter ?? feed.filter
+        feed.filter = filter
+        async let bus = refreshBusLog(filter, into: feed)
         let local: String?
         do {
             let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
                                                 returning: DaemonAPI.EventsPage.self)
-            work.takeEvents(page, for: filter)
+            work.takeEvents(page, for: filter, into: feed)
             local = nil
         } catch {
             local = Task.isCancelled ? nil : describe(error)
@@ -2631,13 +2643,14 @@ final class AppModel {
         return (local, await bus)
     }
 
-    /// The control plane adds events from other machines, when it supports the bus log.
-    func refreshBusLog(_ filter: EventFilter, before: String? = nil) async -> String? {
-        guard let control = controlRequests else { return nil }
+    /// The control plane adds events from other machines, when it supports the bus log. A
+    /// project's page (its filter names folders) shows none of them, so it does not ask (#9462).
+    func refreshBusLog(_ filter: EventFilter, before: String? = nil, into feed: EventsFeed) async -> String? {
+        guard filter.folders == nil, let control = controlRequests else { return nil }
         do {
             let page = try await control.call(DaemonAPI.Method.busLog, filter.busLogQuery(before: before),
                                               returning: DaemonAPI.BusLogPage.self)
-            work.takeBusLog(page, for: filter, appending: before != nil)
+            work.takeBusLog(page, for: filter, appending: before != nil, into: feed)
             return nil
         } catch let error as JSONRPCError where error.code == JSONRPCError.methodNotFound {
             return nil
@@ -2646,13 +2659,13 @@ final class AppModel {
         }
     }
 
-    /// The page before the oldest local event the window has.
-    func loadOlderEvents(filter: EventFilter) async -> String? {
-        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return nil }
+    /// The page before the oldest local event the feed has.
+    func loadOlderEvents(filter: EventFilter, into feed: EventsFeed) async -> String? {
+        guard feed.moreEvents, let oldest = feed.recentEvents.last?.position else { return nil }
         do {
             let page = try await macClient.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(before: oldest, filter),
                                                 returning: DaemonAPI.EventsPage.self)
-            work.takeEvents(page, for: filter, appending: true)
+            work.takeEvents(page, for: filter, appending: true, into: feed)
             return nil
         } catch {
             return Task.isCancelled ? nil : describe(error)
@@ -6106,6 +6119,9 @@ struct FolderGoneAsk: Identifiable, Equatable {
 
 /// Work (#3119) is drawn by `Shared/UI/Work`, for the window and the Remote (#3256).
 extension AppModel: WorkModel {
+    /// This Mac's daemon's issue, pull request and Autopilot events (#9468).
+    var workChanges: Int { work.workChanges }
+
     func askWorkConnectors() -> Bool {
         settingsPaneAsked = .connectors
         return true

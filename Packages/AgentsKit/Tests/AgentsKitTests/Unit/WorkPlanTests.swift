@@ -60,6 +60,14 @@ struct WorkPlanTests {
         #expect(WorkPlan.onHoldHelp == "On hold: not picked up next")
     }
 
+    /// #9473: a row with a priority chip does not draw its `priority:<p>` label again; other labels stay.
+    @Test func thePriorityChipDropsItsLabel() {
+        let labels: [DaemonAPI.ForgeLabel] = [.init(name: "Priority:High"), .init(name: "priority:low"), .init(name: "bug")]
+        #expect(WorkPlan.labels(labels, onHold: false).map(\.name) == ["Priority:High", "priority:low", "bug"])
+        #expect(WorkPlan.labels(labels, onHold: false, priority: "high").map(\.name) == ["priority:low", "bug"])
+        #expect(WorkPlan.labels(labels, onHold: false, priority: "none").map(\.name) == ["Priority:High", "priority:low", "bug"])
+    }
+
     @Test func thePROfAChildIsAnOpenOneFirstElseTheNewest() {
         let r = rollup(2, parts: [pr(10, outcome: "merged", at: 50), pr(11, at: 0), pr(12, outcome: "closed", at: 100)])
         #expect(WorkPlan.pr(r)?.node.ref == "github:alexec/Agents#11")

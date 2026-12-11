@@ -91,9 +91,18 @@ struct WorkNextPage: View {
             generation += 1
             await load(generation)
         }
+        // An issue, pull request or Autopilot event reads again (#9468), once the forge answer of the last
+        // read has aged out; the deadline holds across a burst, which is one read.
+        .task(id: model.workChanges) {
+            guard model.workChanges > 0 else { return }
+            try? await Task.sleep(for: WorkNext.afterChange(readAt: readAt))
+            guard !Task.isCancelled else { return }
+            asked += 1
+        }
+        // A fallback for what no event says, such as another machine's forge.
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: WorkNext.refreshEvery)
                 guard !Task.isCancelled else { return }
                 asked += 1
             }

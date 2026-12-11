@@ -95,9 +95,18 @@ struct WorkAutopilotPage: View {
         }
         .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
         .task(id: "\(asked) \(project) \(model.forgeMachines.map(\.id.rawValue).joined(separator: ","))") { await load() }
+        // An Autopilot run, or an issue or pull request it acts on, reads again (#9468). The log is the
+        // machine's own file, so only a moment's wait, which makes a burst one read.
+        .task(id: model.workChanges) {
+            guard model.workChanges > 0 else { return }
+            try? await Task.sleep(for: WorkNext.afterChange(readAt: nil))
+            guard !Task.isCancelled else { return }
+            asked += 1
+        }
+        // A fallback for what no event says, such as another machine's Autopilot.
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: WorkNext.refreshEvery)
                 guard !Task.isCancelled else { return }
                 asked += 1
             }

@@ -122,7 +122,7 @@ struct ArtifactsList: View {
                             } label: {
                                 row(artifact)
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .paperListRow()
                         } else {
                             NavigationLink {

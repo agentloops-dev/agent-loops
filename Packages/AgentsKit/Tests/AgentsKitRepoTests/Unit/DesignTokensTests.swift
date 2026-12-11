@@ -225,7 +225,7 @@ struct DesignTokensTests {
             }
             checked += 1
         }
-        #expect(checked == 24, "the scan found \(checked) size and motion tokens")
+        #expect(checked == 25, "the scan found \(checked) size and motion tokens")
     }
 
     /// The text style a step draws in on one platform, from TypeScale's `font` switch:

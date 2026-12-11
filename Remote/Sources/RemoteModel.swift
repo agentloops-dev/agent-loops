@@ -590,6 +590,14 @@ final class RemoteModel {
         }
     }
 
+    /// The iPhone's tabs are drawn (#9239): a pick of a page another tab holds (Work, a
+    /// machine, a Status or Reports page, a workflow) goes to that tab's stack through
+    /// `phoneOpen`, and the Sessions tab keeps what it has open.
+    var phoneTabs = false
+
+    /// A pick for another tab while the tabs are drawn: the tabs show it, then clear it.
+    var phoneOpen: SidebarItem?
+
     /// The sidebar's search field (#3898): the model's, so a label's chip in a card or the
     /// chat can ask it for that label.
     var sidebarSearch = ""

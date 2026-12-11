@@ -36,12 +36,20 @@ public final class AgentsModel {
     /// How many sessions work and wait on each machine (P20261117-1), kept as agents are
     /// filed and set only when a count moves: what the sidebar's Machines group and its rows
     /// read, through `sessionCounts(on:)`, rather than `agents` (#165). One entry per machine
-    /// with a session working or waiting; a machine with none is absent.
+    /// with a session working, waiting or queued; a machine with none is absent.
     public private(set) var sessionsByMachine: [MachineRef: MachineSessionCounts] = [:]
     /// Moves each time an agent held here becomes archived: what lets the window let go
     /// of that agent's draft without looking at everything (#176).
     public private(set) var archivals = 0
-    public private(set) var folders: [DaemonAPI.FolderSummary] = []
+    public private(set) var folders: [DaemonAPI.FolderSummary] = [] {
+        didSet {
+            let hosts = Set(folders.lazy.filter { $0.project?.isEmpty == false }.map(\.host))
+            if hosts != projectHosts { projectHosts = hosts }
+        }
+    }
+    /// The machines with a folder in a project, set only when one comes or goes: what a
+    /// machine's page reads, rather than `folders`, which moves on any session line (#9463).
+    public private(set) var projectHosts: Set<MachineRef> = []
     public private(set) var permissions: [PermissionRequest] = []
     public private(set) var elicitations: [ElicitationRequest] = []
     /// What wants a person and where each is showing, as the daemon last said (021).
@@ -291,7 +299,7 @@ public final class AgentsModel {
     @ObservationIgnored private var nextTrimAt = entriesTrimmedAt
     /// Each agent by id, and where it was filed: its folder and group as they were.
     @ObservationIgnored private var byID: [UUID: Agent] = [:]
-    @ObservationIgnored private var filedAs: [UUID: (folder: URL, host: MachineRef, group: AgentGroup)] = [:]
+    @ObservationIgnored private var filedAs: [UUID: (folder: URL, host: MachineRef, group: AgentGroup, queued: Bool)] = [:]
     /// The held sessions each session started (#835), by the starter's id.
     @ObservationIgnored private var started: [UUID: Set<UUID>] = [:]
     /// Each folder's agents, by folder and host, and again by folder alone (#165).
@@ -430,50 +438,58 @@ public final class AgentsModel {
     /// Each worktree's size as `worktrees/sized` last said, by host and root, newer than
     /// any list: a chooser or a page already drawn fills in from here.
     public private(set) var worktreeSizes: [MachineRef: [URL: DaemonAPI.WorktreeSize]] = [:]
-    /// The newest events (042), newest first, as far back as has been paged in. A new
-    /// or changed event from `events/changed` is put in by its position. Empty until a
-    /// page has been asked for, and on a daemon too old to have events.
-    public private(set) var recentEvents: [Event] = [] {
-        didSet { eventsRevision &+= 1 }
+    /// The events of a page that keeps none of its own: the Remote's Events list, and the
+    /// page a connect reads. Each Mac window's Events page has its own (#9462).
+    public let eventsFeed = EventsFeed()
+    /// The feeds the windows made (#9462), held weakly: each live event goes into every one.
+    @ObservationIgnored private var windowFeeds: [ObjectIdentifier: WeakEventsFeed] = [:]
+    /// A feed of its own for one window's Events page (#9462). Live events go into it while
+    /// the window keeps it.
+    public func makeEventsFeed(filter: EventFilter = EventFilter()) -> EventsFeed {
+        let feed = EventsFeed(filter: filter)
+        register(feed)
+        return feed
     }
-    /// The last `shownEvents` worked out, and for what (#137).
-    @ObservationIgnored private var eventsRevision = 0
-    @ObservationIgnored private var shownMemo: (revision: Int, filter: EventFilter, calendar: Calendar,
-                                                shown: ShownEvents)?
-    /// Whether the daemon has older events than `recentEvents` reaches.
-    public private(set) var moreEvents = false
-    /// The bus log's events (#4732), every machine's, newest first, as far back as has been
-    /// paged in, each with a position below zero; the Events page shows the ones this
-    /// machine's log does not have.
-    public private(set) var busEvents: [Event] = [] {
-        didSet { eventsRevision &+= 1 }
+    /// Live events go into `feed` too, while its window keeps it (#9462). Again is no change.
+    public func register(_ feed: EventsFeed) {
+        guard feed !== eventsFeed, windowFeeds[ObjectIdentifier(feed)]?.feed == nil else { return }
+        windowFeeds = windowFeeds.filter { $0.value.feed != nil }
+        windowFeeds[ObjectIdentifier(feed)] = WeakEventsFeed(feed: feed)
     }
-    /// Where the bus log's next page back starts; nil when there is none.
-    public private(set) var busNext: String?
-    /// When the bus log's newest page was last read (#5146): it is read every 30 s, so the
-    /// Events page says how old other machines' events are.
-    public private(set) var busReadAt: Date?
+    /// The default feed and every window's still kept.
+    public var eventsFeeds: [EventsFeed] { [eventsFeed] + windowFeeds.values.compactMap(\.feed) }
+    /// The default feed's events; see `EventsFeed.recentEvents`.
+    public var recentEvents: [Event] { eventsFeed.recentEvents }
+    /// The default feed's; see `EventsFeed.moreEvents`.
+    public var moreEvents: Bool { eventsFeed.moreEvents }
+    /// The default feed's; see `EventsFeed.busEvents`.
+    public var busEvents: [Event] { eventsFeed.busEvents }
+    /// The default feed's; see `EventsFeed.busNext`.
+    public var busNext: String? { eventsFeed.busNext }
+    /// The default feed's; see `EventsFeed.busReadAt`.
+    public var busReadAt: Date? { eventsFeed.busReadAt }
     /// This machine's producer ref, as `events/list` last said it (#4732).
     public private(set) var eventsProducer: String?
-    /// What `recentEvents` is narrowed to. Set by whoever asks for a page, before it
-    /// asks, so a page that comes back for a filter since left is dropped.
-    public var eventsFilter = EventFilter()
+    /// The default feed's filter; see `EventsFeed.filter`.
+    public var eventsFilter: EventFilter {
+        get { eventsFeed.filter }
+        set { eventsFeed.filter = newValue }
+    }
     /// The time of the newest event heard of, whatever the filter, for the sidebar's
     /// "Last 07:40".
     public private(set) var lastEventAt: Date?
+    /// Goes up on each new event that can move Work ▸ Next or Autopilot activity (#9468): an issue,
+    /// a pull request or Autopilot changed. Those pages read again on it, not on a short tick.
+    public private(set) var workChanges = 0
+    /// The newest event that moved `workChanges`: a repeat or a consequence added to it does not.
+    @ObservationIgnored private var workChangeAt: EventPosition?
     /// Every agent waiting on something, for the Waiting now strip.
     public private(set) var waitingAgents: [DaemonAPI.WaitingAgent] = []
-    /// Whether a page of events has arrived at all, so an empty list can say "nothing
-    /// yet" rather than "loading".
-    public private(set) var eventsLoaded = false
+    /// Whether the default feed has had a page; see `EventsFeed.loaded`.
+    public var eventsLoaded: Bool { eventsFeed.loaded }
     public func clearEvents() {
-        recentEvents = []
-        moreEvents = false
-        busEvents = []
-        busNext = nil
-        busReadAt = nil
+        eventsFeed.clear()
         lastEventAt = nil
-        eventsLoaded = false
     }
     /// The mode last chosen for each runtime, as the Mac holds it (029). A copy, kept
     /// current by `modes/changed`, so a start form can open on it without a round trip.
@@ -920,7 +936,10 @@ public final class AgentsModel {
 
         case .eventsChanged(let change):
             waitingAgents = change.waiting
-            if let event = change.event { takeEvent(event) }
+            if let event = change.event {
+                takeEvent(event)
+                noteWorkChange(event)
+            }
 
         case .modesChanged(let modes):
             rememberedModes = modes
@@ -1494,98 +1513,44 @@ public final class AgentsModel {
     /// The level a machine said as it connected (#4748).
     public func replaceCapacity(_ state: DaemonAPI.CapacityState, from host: MachineRef) { capacity[host] = state }
 
-    /// A page of events from `events/list`, asked for with `filter`. The first page
-    /// replaces what was there; a page from further back (`appending`) goes on the end.
-    /// A page for a filter other than the current one is too late, and dropped.
+    /// A page of events from `events/list`, asked for with `filter`, for `feed` (the default
+    /// feed when nil). The first page replaces what was there; a page from further back
+    /// (`appending`) goes on the end. A page for a filter other than the feed's is too late,
+    /// and dropped. The waiting list and the producer are the machine's, whatever the feed.
     public func takeEvents(_ page: DaemonAPI.EventsPage, for filter: EventFilter = EventFilter(),
-                           appending: Bool = false) {
-        guard filter == eventsFilter else { return }
+                           appending: Bool = false, into feed: EventsFeed? = nil) {
         noteEventAt(page.events.first?.latest)
-        if appending {
-            let known = Set(recentEvents.map(\.position))
-            recentEvents += page.events.filter { !known.contains($0.position) }
-        } else {
-            recentEvents = page.events
-        }
-        moreEvents = page.hasMore
-        // Paging back stops at eventsPagedMost (#3650): what is further back is still the
-        // daemon's, but this list does not take it.
-        if recentEvents.count >= Self.eventsPagedMost {
-            recentEvents.removeLast(recentEvents.count - Self.eventsPagedMost)
-            moreEvents = false
-        }
         waitingAgents = page.waiting
         if let producer = page.producer { eventsProducer = producer }
-        eventsLoaded = true
+        (feed ?? eventsFeed).take(page, for: filter, appending: appending)
     }
 
-    /// A page of the bus log (#4732), asked for with `filter`. The first page replaces what
-    /// was there; one from further back (`appending`) goes on the end. A page for a filter
-    /// other than the current one is too late, and dropped.
+    /// A page of the bus log (#4732), asked for with `filter`, for `feed` (the default feed
+    /// when nil); see `EventsFeed.takeBusLog`.
     public func takeBusLog(_ page: DaemonAPI.BusLogPage, for filter: EventFilter = EventFilter(),
-                           appending: Bool = false) {
-        guard filter == eventsFilter else { return }
-        let kept = appending ? busEvents : []
-        let known = Set(kept.compactMap(\.ref))
-        var next = (kept.map(\.position).min() ?? 0) - 1
-        var events = kept
-        for bus in page.events where !known.contains(bus.id) {
-            events.append(Event(bus: bus, position: next))
-            next -= 1
-        }
-        if events.count > Self.eventsPagedMost { events.removeLast(events.count - Self.eventsPagedMost) }
-        busEvents = events
-        busNext = page.hasMore && events.count < Self.eventsPagedMost ? page.next : nil
-        if !appending { busReadAt = Date() }
+                           appending: Bool = false, into feed: EventsFeed? = nil) {
+        (feed ?? eventsFeed).takeBusLog(page, for: filter, appending: appending)
     }
 
-    /// Whether the Events page has older events to page in, from this machine's log or the bus's.
-    public var moreEventsAnywhere: Bool { moreEvents || busNext != nil }
+    /// Whether the default feed has older events to page in; see `EventsFeed.moreAnywhere`.
+    public var moreEventsAnywhere: Bool { eventsFeed.moreAnywhere }
 
-    /// `recentEvents` narrowed to `filter` and cut into days, as an Events page draws
-    /// them. Worked out again only when the events, the filter or the calendar change,
-    /// not on every redraw of the page (#137). Reads `recentEvents` either way, so a page
-    /// asking is redrawn when they change.
+    /// The default feed's events narrowed to `filter` and cut into days; see `EventsFeed.shown`.
     public func shownEvents(_ filter: EventFilter, calendar: Calendar = .current) -> ShownEvents {
-        let events = recentEvents
-        let bus = busEvents
-        if let memo = shownMemo, memo.revision == eventsRevision, memo.filter == filter, memo.calendar == calendar {
-            return memo.shown
-        }
-        var shownEvents = events.filter(filter.matches)
-        // The bus's events this machine's log does not have (#4732): another machine's. They
-        // have no folder here, so a folder's page leaves them out.
-        if filter.scope == nil, filter.folders == nil, !bus.isEmpty {
-            let here = Set(events.compactMap(\.ref))
-            let others = bus.filter { !($0.ref.map(here.contains) ?? false) && filter.matches($0) }
-            if !others.isEmpty {
-                // By when each happened, as the days cut them; stable, so this machine's keep their order.
-                shownEvents = (shownEvents + others).enumerated()
-                    .sorted { $0.element.at != $1.element.at ? $0.element.at > $1.element.at : $0.offset < $1.offset }
-                    .map(\.element)
-            }
-        }
-        let shown = ShownEvents(shownEvents, calendar: calendar)
-        shownMemo = (eventsRevision, filter, calendar, shown)
-        return shown
+        eventsFeed.shown(filter, calendar: calendar)
     }
 
-    /// One event, new or changed, put in by its position so the list stays newest first.
+    /// One event, new or changed, put into every feed whose filter it matches (#9462): one
+    /// window's filter never drops it from another's.
     func takeEvent(_ event: Event) {
         noteEventAt(event.latest)
-        guard eventsFilter.matches(event) else { return }
-        if let index = recentEvents.firstIndex(where: { $0.position == event.position }) {
-            recentEvents[index] = event
-        } else if let index = recentEvents.firstIndex(where: { $0.position < event.position }) {
-            recentEvents.insert(event, at: index)
-        } else if !moreEvents || recentEvents.isEmpty {
-            recentEvents.append(event)
-        }
-        if recentEvents.count > Self.eventsKept {
-            recentEvents.removeLast(recentEvents.count - Self.eventsKept)
-            // What went is still the daemon's, and paging back brings it in.
-            moreEvents = true
-        }
+        for feed in eventsFeeds { feed.take(event) }
+    }
+
+    private func noteWorkChange(_ event: Event) {
+        guard WorkNext.movesWork(event.name), workChangeAt.map({ event.position > $0 }) ?? true else { return }
+        workChangeAt = event.position
+        workChanges &+= 1
     }
 
     private func noteEventAt(_ date: Date?) {
@@ -2654,8 +2619,8 @@ public final class AgentsModel {
             shelf(FolderKey(host: agent.host, folder: folder)).insert(agent, in: group)
             shelf(folder).insert(agent, in: group)
         }
-        filedAs[agent.id] = (folder, agent.host, group)
-        countSession(from: was.map { ($0.host, $0.group) }, to: (agent.host, group))
+        filedAs[agent.id] = (folder, agent.host, group, agent.state == .queued)
+        countSession(from: was.map { ($0.host, $0.group, $0.queued) }, to: (agent.host, group, agent.state == .queued))
         cells[agent.id]?.agent = agent
         if titles[agent.id] != agent.title {
             titles[agent.id] = agent.title
@@ -2690,27 +2655,42 @@ public final class AgentsModel {
         sessionsByMachine[host] ?? MachineSessionCounts()
     }
 
-    /// An agent out of one machine's count and into another's, as it is filed. Nothing is
-    /// set when it stays in the same count, so its readers draw only when one moves.
-    private func countSession(from was: (host: MachineRef, group: AgentGroup)?,
-                              to now: (host: MachineRef, group: AgentGroup)?) {
-        if let was, let now, was.host == now.host,
-           MachineSessions.Group(was.group) == MachineSessions.Group(now.group) { return }
-        if let was { countSession(was.host, was.group, by: -1) }
-        if let now { countSession(now.host, now.group, by: 1) }
+    /// The same for one project's folders only (#9461): what a project's window counts. Each of
+    /// `folders` on `host` adds its shelf's counts, so a reader redraws with those folders alone.
+    public func sessionCounts(on host: MachineRef, in folders: [FolderKey]) -> MachineSessionCounts {
+        var counts = MachineSessionCounts()
+        for key in Set(folders) where key.host == host {
+            for (group, count) in shelf(key).counts { counts.add(group, by: count) }
+        }
+        return counts
     }
 
-    private func countSession(_ host: MachineRef, _ group: AgentGroup, by: Int) {
+    /// An agent out of one machine's count and into another's, as it is filed. Nothing is
+    /// set when it stays in the same count, so its readers draw only when one moves.
+    private func countSession(from was: (host: MachineRef, group: AgentGroup, queued: Bool)?,
+                              to now: (host: MachineRef, group: AgentGroup, queued: Bool)?) {
+        if let was, let now, was.host == now.host, was.queued == now.queued,
+           MachineSessions.Group(was.group) == MachineSessions.Group(now.group) { return }
+        if let was { countSession(was.host, was.group, queued: was.queued, by: -1) }
+        if let now { countSession(now.host, now.group, queued: now.queued, by: 1) }
+    }
+
+    private func countSession(_ host: MachineRef, _ group: AgentGroup, queued: Bool, by: Int) {
         var counts = sessionsByMachine[host] ?? MachineSessionCounts()
-        guard counts.add(group, by: by) else { return }
-        sessionsByMachine[host] = counts.busy ? counts : nil
+        let grouped = counts.add(group, by: by)
+        if queued { counts.queued += by }
+        guard grouped || queued else { return }
+        sessionsByMachine[host] = counts.isEmpty ? nil : counts
     }
 
     /// Every machine's counts again, from the whole list: a refile's one pass.
     private func countSessions() {
         var counts: [MachineRef: MachineSessionCounts] = [:]
-        for (_, filed) in filedAs { counts[filed.host, default: MachineSessionCounts()].add(filed.group) }
-        let busy = counts.filter { $0.value.busy }
+        for (_, filed) in filedAs {
+            counts[filed.host, default: MachineSessionCounts()].add(filed.group)
+            if filed.queued { counts[filed.host, default: MachineSessionCounts()].queued += 1 }
+        }
+        let busy = counts.filter { !$0.value.isEmpty }
         if busy != sessionsByMachine { sessionsByMachine = busy }
     }
 
@@ -2776,7 +2756,7 @@ public final class AgentsModel {
             if started[starter]?.isEmpty == true { started[starter] = nil }
         }
         if let was = filedAs.removeValue(forKey: old.id) {
-            countSession(from: (was.host, was.group), to: nil)
+            countSession(from: (was.host, was.group, was.queued), to: nil)
             shelves[ShelfKey(folder: was.folder, host: was.host)]?.remove(old, from: was.group)
             folderShelves[was.folder]?.remove(old, from: was.group)
         }
@@ -2821,7 +2801,7 @@ public final class AgentsModel {
         for agent in agents {
             let folder = agent.folderPath
             let group = group(of: agent)
-            filedAs[agent.id] = (folder, agent.host, group)
+            filedAs[agent.id] = (folder, agent.host, group, agent.state == .queued)
             byKey[ShelfKey(folder: folder, host: agent.host), default: [:]][group, default: []].append(agent)
             byFolder[folder, default: [:]][group, default: []].append(agent)
         }
@@ -2962,6 +2942,11 @@ private extension Dictionary where Key == AgentGroup, Value == [Agent] {
         }
         return sorted
     }
+}
+
+/// A window's feed, held weakly so a closed window's goes (#9462).
+private struct WeakEventsFeed {
+    weak var feed: EventsFeed?
 }
 
 /// The events an Events page shows, and the same cut into days (#137).

@@ -6924,6 +6924,9 @@ type EventsListRequest struct {
 	Scope *EventScope `json:"scope,omitzero"`
 
 	Groups []EventGroup `json:"groups,omitzero"`
+
+	// Only these folders' events (#9462): a project's window asks for its own, so a quiet project still gets a full page. This machine's own events have no folder and are left out. Not said: every place.
+	Folders []URL `json:"folders,omitzero"`
 }
 
 type EventsPage struct {
@@ -11659,8 +11662,10 @@ type MachineList struct {
 	Counts MachineCounts `json:"counts"`
 }
 
-// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195). `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider; unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`.
+// machines/list (#5283): what to show, as the Machines page asks for it. Every field is optional; with none, the answer is the plain array of up to 200 machines, as before. `query` matches a name, id or label, any case. `state`, `provider`, `os`, `arch` and `version` each match one value; `labels` matches a machine that has every one. `os` is darwin, linux or windows (macos is darwin), `arch` arm64 or amd64; unknown matches a machine whose value is not known (#8195). `sort` is name (the default), state, lastSeen (latest first), version, os, arch or provider; unknown and none sort last. `limit` is 1 to 200 (default 200); `cursor` is the previous answer's `next`. `project` (#9461) keeps the machines with a folder in that project, as each machine joined it: a project's window lists only its own.
 type MachineListQuery struct {
+	Project *string `json:"project,omitzero"`
+
 	Group *string `json:"group,omitzero"`
 
 	Environment *MachineEnvironment `json:"environment,omitzero"`
@@ -20569,6 +20574,9 @@ type UsageRollupRow struct {
 
 	// The folder name, so the same repository on two machines adds up.
 	Folder string `json:"folder"`
+
+	// The project id of the row's folder when the machine added the row (#9460), so two folders with one name in two projects stay apart. Absent for a folder in no project and on rows from before #9460.
+	Project *string `json:"project,omitzero"`
 }
 
 // Legacy agentConfig snapshot (#1760); new agent configuration uses per-file state in AgentConfigFiles (#2129).

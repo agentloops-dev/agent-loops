@@ -14,7 +14,14 @@ struct WindowBackForward: View {
         Button { model.goBack(in: window) } label: {
             HStack(spacing: 4) {
                 Image(toolbarIcon: "chevron.left")
-                if let back { Text(back).lineLimit(1) }
+                if let back {
+                    // A long place name is cut in the middle (#9475); the tooltip and
+                    // VoiceOver say all of it.
+                    Text(back)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: Paper.Size.toolbarLabelWidthMax)
+                }
             }
         }
         .disabled(!window.canGoBack(isThere: isThere))
@@ -38,10 +45,27 @@ extension AppModel {
             return
         }
         window.step(back: true) { isThere($0) }
+        showPagePlace(in: window)
     }
 
     func goForward(in window: FolderWindowState) {
         window.step(back: false) { isThere($0) }
+        showPagePlace(in: window)
+    }
+
+    /// Docs and Messages show the place Back or Forward went to (#9471): a doc or the list, a
+    /// conversation or the list. A conversation no longer in the list shows the list.
+    private func showPagePlace(in window: FolderWindowState) {
+        switch window.pick {
+        case .docs?:
+            if (docsHistory.current ?? DocsPlace()) != window.history.docs { showDocs(window.history.docs) }
+        case .messages?:
+            let list = messagesList(for: window)
+            let id = window.history.conversation
+            if list.open?.id != id { list.open = id.flatMap(list.known) }
+        default:
+            break
+        }
     }
 
     /// The name of the place Back goes to in a project's window, nil when there is none.

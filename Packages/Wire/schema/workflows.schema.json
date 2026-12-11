@@ -1678,6 +1678,13 @@
           "items": {
             "$ref": "org.schema.json#/definitions/EventGroup"
           }
+        },
+        "folders": {
+          "type": "array",
+          "description": "Only these folders' events (#9462): a project's window asks for its own, so a quiet project still gets a full page. This machine's own events have no folder and are left out. Not said: every place.",
+          "items": {
+            "$ref": "core.schema.json#/definitions/URLString"
+          }
         }
       },
       "required": [

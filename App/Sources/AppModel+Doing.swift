@@ -209,6 +209,11 @@ extension AppModel {
         if let draftPersona, !listed.contains(where: { $0.id == draftPersona && $0.problem == nil }) {
             self.draftPersona = nil
         }
+        // The one picked by hand in the last folder, when this one has it (#9437).
+        if let kept = keptDraftPersona {
+            keptDraftPersona = nil
+            if answered != nil, let persona = BackgroundStart.keptPersona(kept, in: listed) { choosePersona(persona) }
+        }
         draftPromptChanged(draftPromptWords)
     }
 

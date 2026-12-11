@@ -111,10 +111,14 @@ extension WorkList.Kind {
         }
     }
 
-    var sidebarHelp: String {
-        switch self {
-        case .issue: "Every issue in your folders’ repos, and what agents spent on each"
-        case .pr: "Every pull request in your folders’ repos, and what agents spent on each"
+    var sidebarHelp: String { sidebarHelp(project: false) }
+
+    /// The row's hint; in a project's window, "this project's repos" (#9472).
+    func sidebarHelp(project: Bool) -> String {
+        let repos = project ? "this project’s repos" : "your folders’ repos"
+        return switch self {
+        case .issue: "Every issue in \(repos), and what agents spent on each"
+        case .pr: "Every pull request in \(repos), and what agents spent on each"
         case .release: "The releases lineage knows, and what went into each"
         case .deploy: "Every component in every environment: what is live, since when, and what goes next"
         case .timeline: "Your epics in time: when each started, what closed, and when it is forecast to close"
@@ -335,7 +339,7 @@ private struct WorkListPane: View {
         let set = WorkLook.setFilters(list.filter,
                                       board: list.filter.board.isEmpty ? nil : WorkList.boardName(list.filter.board, in: list.boards))
         return WorkEmptyState(symbol: kind.sidebarIcon, title: WorkLook.emptyTitle(kind, state: list.filter.state, filtered: filtered),
-                              line: filtered ? set : kind.fromForge ? WorkLook.emptyLine(kind, repos: Array(list.repos))
+                              line: filtered ? set : kind.fromForge ? WorkLook.emptyLine(kind, repos: Array(list.repos), project: model.isProjectWindow)
                                   : WorkList.lineageOnlyNote,
                               action: filtered ? (WorkLook.clearFilters, { list.filter = WorkLook.cleared(list.filter) }) : nil)
     }
@@ -378,14 +382,15 @@ private struct WorkRowsList: View {
     }
 
     var body: some View {
-        let several = list.repos.count > 1
-        let latest = kind == .release ? WorkReleaseLook.latest(list.all) : []
-        // The sessions this app knows, of every machine (#5453): a row shows the one that works on its item now.
-        let agents = kind == .release ? [] : model.workAgents
-        return rows(several: several, latest: latest, agents: agents)
+        // The list's state keeps each repo's latest release and the session that works on each item (#9469): the
+        // body reads them, and makes neither.
+        rows(several: list.repos.count > 1, latest: list.latest, working: list.working)
+            // The sessions this app knows, of every machine (#5453), read apart, so a session's change does not draw
+            // the rows again unless one of them shows it.
+            .background(WorkAgentsFeed(model: model) { list.agents = $0 })
     }
 
-    private func rows(several: Bool, latest: Set<String>, agents: [Agent]) -> some View {
+    private func rows(several: Bool, latest: Set<String>, working: [String: Agent]) -> some View {
         ScrollViewReader { reader in
             selectable {
                 // The first `drawn` rows (#6633); the footer draws 100 more as it shows.
@@ -394,7 +399,7 @@ private struct WorkRowsList: View {
                     // every row it diffs (#6633). The ForEach gives the row its id, which `scrollTo` finds; the row tags
                     // itself for the selection.
                     WorkListRow(model: model, row: row, several: several, compact: compact, latest: latest.contains(row.id), pick: pick,
-                                session: kind == .release ? nil : WorkSessions.workingSession(on: row.node, in: agents),
+                                session: kind == .release ? nil : working[WorkSessions.itemLabel(row.node)],
                                 selected: list.selected == row.id, open: open, menu: { rowMenu(row.id) })
                 }
                 WorkListFooter(model: model, list: list, kind: kind)

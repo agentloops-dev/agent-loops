@@ -5,7 +5,7 @@
 // by renderMarkdown, which draws no HTML, fetches no image and follows only http, https and mailto links.
 import { batch, signal, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import type { MessagingMessage } from "../protocol/generated";
+import type { MessagesConversationsAll, MessagingMessage } from "../protocol/generated";
 import type { Store } from "../model/store";
 import { Capability } from "../protocol/capabilities.generated";
 import { describe } from "../model/errors";
@@ -13,6 +13,7 @@ import { hostAnswers } from "../model/capabilities";
 import { channelName } from "../model/channelLinks";
 import { ago } from "../model/connectorSetup";
 import {
+  conversationMarkedRead, keepConversationPage,
   hasUnread, hostConversationsOf, inThread, lastConsequence, leaveThread, markAllHelp, markAllRead, markedRead, markingAllRead, markProblems, mergeConversations, mostPagesToFind, shownRow,
   messagesStatusLine, unreadTotal, messagesProblems, messagesSources, nextConversation, nextHelp, nextRow, noConnector, noConnectorIn,
   noConversations, noMachine, noMessages, noUnread, outside, replyInThread, replyLabel, replyPlaceholder, replyText, send, senderName,
@@ -27,6 +28,7 @@ import { Glyph } from "./Icon";
 
 /** The list's state, for the tab: a conversation's page goes back to it as it was left. */
 const lists = signal<HostConversations[] | null>(null);
+let conversationPages: MessagesConversationsAll[] = [];
 const source = signal("");
 const unreadOnly = signal(false);
 const asked = signal(0);
@@ -64,24 +66,33 @@ async function markAll(store: Store) {
 /** Where the next page of messages/conversationsAll starts (#5571); none at the end. */
 const nextCursor = signal<string | undefined>(undefined);
 
-interface ConversationsPage { lists: HostConversations[]; cursor: string | undefined }
+type ConversationsRead = { page: MessagesConversationsAll } | { problem: string };
 
-/** Every machine's conversations in one call to the control plane (#5571): the first page, or the one after `cursor`, added to `into`. */
-async function readLists(store: Store, cursor?: string, into: HostConversations[] = []): Promise<ConversationsPage> {
+/** Read the first page of conversations or the page after the cursor (#5571). */
+async function readLists(store: Store, cursor?: string): Promise<ConversationsRead> {
   try {
     const got = await store.link.call("messages/conversationsAll",
       { limit: 50, ...unreadOnly.value ? { unread: true } : {}, ...cursor ? { cursor } : {} });
-    return { lists: hostConversationsOf(got, into), cursor: got.cursor };
+    return { page: got };
   } catch (e) {
-    return { lists: [...into, { host: "", name: "Control plane", conversations: [], errors: [], problem: describe(e) }], cursor: undefined };
+    return { problem: describe(e) };
   }
 }
 
-/** The read itself failed: the list has only the control plane's line, and is no newer than before. */
-const controlFailed = (l: readonly HostConversations[]) => l.some((h) => h.host === "" && h.problem);
-
 /** A read's answer drawn, while no newer read started. */
-const take = (got: ConversationsPage) => { nextCursor.value = got.cursor; lists.value = got.lists; };
+function take(got: ConversationsRead, before: HostConversations[] | null = null) {
+  batch(() => {
+    if ("page" in got) {
+      conversationPages = keepConversationPage(before ? conversationPages : [], got.page);
+      lists.value = conversationPages.reduce<HostConversations[]>((into, page) => hostConversationsOf(page, into), []);
+      nextCursor.value = got.page.cursor;
+    } else {
+      if (!before) conversationPages = [];
+      lists.value = [...before ?? [], { host: "", name: "Control plane", conversations: [], errors: [], problem: got.problem }];
+      nextCursor.value = undefined;
+    }
+  });
+}
 
 /** Reads the lists when the machines or the Unread filter change, or on Refresh. */
 function useLists(store: Store) {
@@ -90,8 +101,8 @@ function useLists(store: Store) {
   const hostKey = messagesHosts(store).map((h) => h.id).join(",");
   useReadWhenUp(store, `${hostKey}|${asked.value}|${unreadOnly.value}`, {
     read: () => { listReading.value = true; return readLists(store); },
-    take: (got) => { batch(() => { take(got); if (!controlFailed(got.lists)) listReadAt.value = Date.now(); listReading.value = false; }); },
-    clear: () => { lists.value = null; },
+    take: (got) => { batch(() => { take(got); if ("page" in got) listReadAt.value = Date.now(); listReading.value = false; }); },
+    clear: () => { conversationPages = []; lists.value = null; },
   });
 }
 
@@ -137,8 +148,8 @@ export function MessagesList({ store }: { store: Store }) {
   const loadMore = async () => {
     if (!l || more.value) return;
     more.value = true;
-    const got = await readLists(store, nextCursor.value, l);
-    if (lists.value === l) take(got);
+    const got = await readLists(store, nextCursor.value);
+    if (lists.value === l) take(got, l);
     more.value = false;
   };
 
@@ -234,8 +245,8 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
     if (!looking) return;
     pages.value++;
     finding.value = true;
-    void readLists(store, nextCursor.value, l).then((got) => {
-      if (lists.value === l) take(got);
+    void readLists(store, nextCursor.value).then((got) => {
+      if (lists.value === l) take(got, l);
       finding.value = false;
     });
   }, [l, looking]);
@@ -283,6 +294,12 @@ export function ConversationPage({ store, conversationKey }: { store: Store; con
       problem.value = null;
       if (!older) readAt.value = Date.now();
       if (got.markedRead && lists.value) {
+        conversationPages = conversationPages.map((page) => ({
+          ...page,
+          conversations: page.conversations.map((entry) => ({
+            ...entry, conversation: conversationMarkedRead(entry.conversation, row.key),
+          })),
+        }));
         lists.value = markedRead(lists.value, row.key);
         marked.value++;
       }
