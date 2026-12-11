@@ -48,6 +48,12 @@ func fault(file string, appends bool, data []byte) error {
 // file beside it, synced, then renamed into place, so a crash leaves the old file or the
 // new one and never a torn one.
 func WriteAtomically(file string, data []byte, mode os.FileMode) error {
+	return WriteAtomicallyAt(file, data, mode, time.Time{})
+}
+
+// WriteAtomicallyAt sets the record's modification time before it becomes visible.
+// A zero time leaves the modification time set by the write.
+func WriteAtomicallyAt(file string, data []byte, mode os.FileMode, at time.Time) error {
 	if err := fault(file, false, data); err != nil {
 		return err
 	}
@@ -64,6 +70,9 @@ func WriteAtomically(file string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	_, err = f.Write(data)
+	if err == nil && !at.IsZero() {
+		err = os.Chtimes(tmp, at, at)
+	}
 	if err == nil && SyncWrites {
 		err = f.Sync()
 	}
