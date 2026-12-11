@@ -48,3 +48,32 @@ if scripts/build-cache.sh swift test --package-path "$package" \
 else
   cat "$scratch/changed.log"
 fi
+
+# Give the caller a new time. Its declaration names the new linker symbol
+# directly, so Swift can compile it even when the cached core module is stale.
+python3 - "$core" <<'PY'
+import os
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+before = path.stat()
+data = path.read_bytes()
+assert data.count(b"func moreWords(") == 1
+path.write_bytes(data.replace(b"func moreWords(", b"func moreWordz("))
+os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+PY
+cat >> "$caller" <<'SWIFT'
+
+@_silgen_name("$s13AgentsKitCore8WorkPlanO9moreWordzySSSgSiFZ")
+private func cacheProbe9503(_ count: Int) -> String?
+func cacheProbeCaller9503() -> String? { cacheProbe9503(20) }
+SWIFT
+
+if scripts/build-cache.sh swift test --package-path "$package" \
+  --experimental-maximum-parallelization-width 3 --filter ConsoleLinksTests > "$scratch/link.log" 2>&1; then
+  echo "The graph linked after the symbol rename."
+  awk '/Build complete!|Test run with/ { print }' "$scratch/link.log"
+else
+  awk '/Undefined symbols|moreWordz|linker command failed|^error:/ { print substr($0, 1, 300) }' "$scratch/link.log"
+fi
