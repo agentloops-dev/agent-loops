@@ -772,7 +772,9 @@ struct SectionPageDetail: View {
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
             case .allMachines: MachinesListPage()
-            case .spending, .tokens, .time: CostView()
+            case .spending, .tokens, .time:
+                // A project's window shows only its project (#8772); Welcome the app-wide Cost.
+                if let window { ProjectCostView(window: window) } else { CostView() }
             case .velocity:
                 if let project = reportProject { ProjectVelocityPage(project: project) } else { VelocityView() }
             case .cycletime:

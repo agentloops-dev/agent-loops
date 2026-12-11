@@ -101,6 +101,11 @@ public extension DaemonAPI {
     struct SpendTotal: Codable, Sendable, Hashable {
         public var key: String
         public var cost: [String: Decimal]
+
+        public init(key: String, cost: [String: Decimal]) {
+            self.key = key
+            self.cost = cost
+        }
     }
 
     struct ChargeAssignment: Codable, Sendable, Hashable {
@@ -136,6 +141,113 @@ public extension DaemonAPI {
         public var byFeature: [SpendTotal]
         public var byRuntime: [SpendTotal]?
         public var csv: String?
+    }
+
+    /// `usage/project` (#8772, #8952): the window's project, and what its Cost report filters by.
+    struct ProjectUsageRequest: Codable, Sendable, Hashable {
+        /// The project's id; the machine counts its folders that are in it.
+        public var project: String
+        /// Folder names the client counts in the project as well (a folder in no project).
+        public var folders: [String]?
+        public var range: ReportRange
+        /// Only this folder name, or every folder of the project.
+        public var folder: String?
+        /// Only this runtime, or every runtime.
+        public var runtime: String?
+        public var exportCSV: Bool?
+
+        public init(project: String, folders: [String]? = nil, range: ReportRange, folder: String? = nil,
+                    runtime: String? = nil, exportCSV: Bool? = nil) {
+            self.project = project
+            self.folders = folders
+            self.range = range
+            self.folder = folder
+            self.runtime = runtime
+            self.exportCSV = exportCSV
+        }
+    }
+
+    /// One UTC hour or day of a project's use on one machine (#8772).
+    struct ProjectUsagePeriod: Codable, Sendable, Hashable {
+        /// The UTC hour ("2026-12-10T15") or day ("2026-12-10"); empty for today.
+        public var at: String
+        /// Per currency, never added across.
+        public var cost: [String: Decimal]
+        public var inputTokens: Int
+        public var outputTokens: Int
+        public var thoughtTokens: Int
+        public var cachedReadTokens: Int
+        public var cachedWriteTokens: Int
+        public var turns: Int
+        public var unpricedTurns: Int
+        /// The agents' time: their own, their tools' and waiting on others.
+        public var workingSeconds: Double
+
+        public init(at: String, cost: [String: Decimal] = [:], inputTokens: Int = 0, outputTokens: Int = 0,
+                    thoughtTokens: Int = 0, cachedReadTokens: Int = 0, cachedWriteTokens: Int = 0,
+                    turns: Int = 0, unpricedTurns: Int = 0, workingSeconds: Double = 0) {
+            self.at = at
+            self.cost = cost
+            self.inputTokens = inputTokens
+            self.outputTokens = outputTokens
+            self.thoughtTokens = thoughtTokens
+            self.cachedReadTokens = cachedReadTokens
+            self.cachedWriteTokens = cachedWriteTokens
+            self.turns = turns
+            self.unpricedTurns = unpricedTurns
+            self.workingSeconds = workingSeconds
+        }
+
+        /// Add another machine's same period.
+        public mutating func add(_ other: ProjectUsagePeriod) {
+            for (currency, amount) in other.cost { cost[currency, default: 0] += amount }
+            inputTokens += other.inputTokens
+            outputTokens += other.outputTokens
+            thoughtTokens += other.thoughtTokens
+            cachedReadTokens += other.cachedReadTokens
+            cachedWriteTokens += other.cachedWriteTokens
+            turns += other.turns
+            unpricedTurns += other.unpricedTurns
+            workingSeconds += other.workingSeconds
+        }
+    }
+
+    /// `usage/project`'s answer (#8772): one project's use on one machine. Nothing of another
+    /// project is in it.
+    struct ProjectUsage: Codable, Sendable, Hashable {
+        public var range: ReportRange
+        /// Oldest first; a period with nothing used is absent.
+        public var periods: [ProjectUsagePeriod]
+        public var byFolder: [SpendTotal]
+        public var byRuntime: [SpendTotal]
+        public var byFeature: [SpendTotal]
+        public var byEpic: [SpendTotal]
+        /// Since the machine's local midnight, whatever the range and filters.
+        public var today: ProjectUsagePeriod
+        public var allTime: [String: Decimal]
+        /// The oldest kept UTC day with any use.
+        public var since: String?
+        public var folders: [String]
+        public var runtimes: [String]
+        public var csv: String?
+
+        public init(range: ReportRange, periods: [ProjectUsagePeriod] = [], byFolder: [SpendTotal] = [],
+                    byRuntime: [SpendTotal] = [], byFeature: [SpendTotal] = [], byEpic: [SpendTotal] = [],
+                    today: ProjectUsagePeriod = ProjectUsagePeriod(at: ""), allTime: [String: Decimal] = [:],
+                    since: String? = nil, folders: [String] = [], runtimes: [String] = [], csv: String? = nil) {
+            self.range = range
+            self.periods = periods
+            self.byFolder = byFolder
+            self.byRuntime = byRuntime
+            self.byFeature = byFeature
+            self.byEpic = byEpic
+            self.today = today
+            self.allTime = allTime
+            self.since = since
+            self.folders = folders
+            self.runtimes = runtimes
+            self.csv = csv
+        }
     }
 
     /// One hour or day of one machine's folder and runtime, with its person.

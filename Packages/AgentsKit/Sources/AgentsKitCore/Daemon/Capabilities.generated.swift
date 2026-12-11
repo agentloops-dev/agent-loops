@@ -291,6 +291,7 @@ public enum Capability {
     public static let storesSizes1 = "stores.sizes/1"
     public static let surface1 = "surface/1"
     public static let time1 = "time/1"
+    public static let usageProject1 = "usage-project/1"
     public static let usageSpend1 = "usage-spend/1"
     public static let usage1 = "usage/1"
     public static let user1 = "user/1"
@@ -742,6 +743,7 @@ public enum Capability {
         "surface/identify": "surface/1",
         "time/history": "time/1",
         "usage/history": "usage/1",
+        "usage/project": "usage-project/1",
         "usage/spend": "usage-spend/1",
         "velocity/history": "velocity/1",
         "views/call": "views/1",
