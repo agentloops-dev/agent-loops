@@ -774,9 +774,10 @@ private struct FolderWindowSidebar: View {
     }
 
     /// The new session being drafted in a project's window (#8736): a "New session" row at the
-    /// top of the list until it is sent.
+    /// top of the list until it is sent, only once its prompt has words (#9331).
     private var draft: DaemonAPI.FolderSummary? {
-        guard window.project != nil, case .folder(let key)? = window.pick else { return nil }
+        guard window.project != nil, case .folder(let key)? = window.pick,
+              ProjectWindowNewSession.showsDraftRow(prompt: model.draftPromptWords) else { return nil }
         return folders.first { $0.key == key }
     }
 
