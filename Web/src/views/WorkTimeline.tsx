@@ -546,7 +546,7 @@ function Plot({ timeline: t, drawn, reading, working, goals, lanes, grouping: gr
  * lines (Alex, 2026-11-10): the title; the label chips, where the wire has them; the prediction. */
 function Card({ hover, timeline: t, now, right }: { hover: Hover; timeline: Timeline; now: number; right: number }) {
   const row = cardRow(hover.line, t, now);
-  const labels = shownLabels(row.labels, false);
+  const labels = shownLabels(row.labels, false, row.priority);
   return (
     <div class="timeline-card" style={hover.x + 14 + 370 > right
       ? { left: `${hover.x - 14}px`, transform: "translateX(-100%)", top: `${hover.y + axisHeight + 14}px` }

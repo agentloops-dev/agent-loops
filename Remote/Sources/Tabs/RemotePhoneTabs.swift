@@ -160,7 +160,7 @@ private struct RemotePhonePage: View {
 // MARK: Work
 
 /// Work's root (#9124): its pages in the Mac's groups, Plan then Forge, each pushing its list.
-private struct RemoteWorkRoot: View {
+struct RemoteWorkRoot: View {
     @Environment(RemoteModel.self) private var model
     let open: (WorkList.Kind) -> Void
 
@@ -190,7 +190,7 @@ private struct RemoteWorkRoot: View {
 
 /// Machines' root (#9124): the machines of the project in view, each pushing its page, then the
 /// ones being made. Every machine when no project is shown yet.
-private struct RemoteMachinesRoot: View {
+struct RemoteMachinesRoot: View {
     @Environment(RemoteModel.self) private var model
 
     var body: some View {
@@ -198,7 +198,7 @@ private struct RemoteMachinesRoot: View {
         let making = model.machinesBeingMade + model.machinesMaking.count
         List {
             ForEach(hosts, id: \.self) { host in
-                NavigationLink(value: PhoneTabs.Place.page(.machine(host))) {
+                PlaceLink(place: .page(.machine(host))) {
                     RemoteMachineRow(host: host)
                 }
             }
@@ -268,20 +268,22 @@ private struct RemoteMoreRoot: View {
 }
 
 /// Status's or Reports' pages, a row each, as the sidebar drew them.
-private struct RemotePagesList: View {
+struct RemotePagesList: View {
     @Environment(RemoteModel.self) private var model
+    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
+    @Environment(\.onRail) private var onRail
     let section: PhoneTabs.Section
     let items: [SidebarItem]
 
     var body: some View {
         List {
             ForEach(items, id: \.self) { item in
-                NavigationLink(value: PhoneTabs.Place.page(item)) { row(item) }
+                PlaceLink(place: .page(item)) { row(item) }
             }
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
         .shows([.runtimes, .allowances])
     }
 
@@ -310,8 +312,10 @@ private struct RemotePagesList: View {
 
 /// More ▸ Workflows (#9124): the project's live workflows, a group for each folder, each pushing
 /// its page in this tab (`WorkflowsSectionList`, as the Mac's section).
-private struct RemoteWorkflowsList: View {
+struct RemoteWorkflowsList: View {
     @Environment(RemoteModel.self) private var model
+    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
+    @Environment(\.onRail) private var onRail
 
     var body: some View {
         let groups = WorkflowsSectionList.groups(model.shownFolders.map { (key: $0.key, label: $0.name) }) {
@@ -321,7 +325,7 @@ private struct RemoteWorkflowsList: View {
             ForEach(groups, id: \.folder) { group in
                 Section(group.title) {
                     ForEach(group.rows) { flow in
-                        NavigationLink(value: PhoneTabs.Place.page(.workflow(flow.id, in: group.folder))) {
+                        PlaceLink(place: .page(.workflow(flow.id, in: group.folder))) {
                             PhoneRow(title: flow.workflow.name, icon: PhoneTabs.icon(of: .workflows))
                         }
                     }
@@ -336,7 +340,7 @@ private struct RemoteWorkflowsList: View {
         }
         .phoneList()
         .navigationTitle(PhoneTabs.Section.workflows.rawValue)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
         .refreshable { await model.catchUp() }
         .shows([.workflows])
     }
