@@ -10,6 +10,8 @@ import SwiftUI
 /// the sidebar.
 struct MachinesListPage: View {
     @Environment(AppModel.self) private var model
+    /// The window's folder: a project's window lists and counts only its project (#9461).
+    @Environment(\.windowFolder) private var windowFolder
 
     @State private var adding: AddMachineSheet.Step?
     @State private var control: ControlSettingsModel?
@@ -36,6 +38,15 @@ struct MachinesListPage: View {
 
     private var showsGroups: Bool { groupNames != nil }
 
+    /// The project of the window this page is in; nil in Welcome, which shows every machine.
+    private var windowProject: ProjectWindowKey? { windowFolder.map(model.projectWindowKey(of:)) }
+    /// The project the list asks for: a project's id; a folder with no project asks for none.
+    private var projectID: String? {
+        if case .project(let id)? = windowProject { id } else { nil }
+    }
+    /// The window's folders, on every machine; nil in Welcome.
+    private var projectFolders: [FolderKey]? { windowProject.map(model.folders(of:)) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
@@ -61,7 +72,7 @@ struct MachinesListPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Typing waits a moment; a chip or a sort reads at once. A machine joining, leaving or
         // changing state reads again.
-        .task(id: ReadKey(choice: choice, machines: machinesKey)) {
+        .task(id: ReadKey(choice: choice, machines: machinesKey, project: projectID)) {
             if !choice.search.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             await read(choice)
@@ -309,7 +320,7 @@ struct MachinesListPage: View {
             TableColumn("Version") { row in Text(MachineListChoice.versionWords(row)).lineLimit(1) }
                 .width(min: 100, ideal: 150)
             TableColumn("Working") { row in
-                let running = model.work.sessionCounts(on: row.id).working
+                let running = workingCounts(on: row.id).working
                 Text(running == 0 ? "—" : "\(running)").monospacedDigit().lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 60, ideal: 70)
@@ -388,6 +399,7 @@ struct MachinesListPage: View {
     private struct ReadKey: Equatable {
         var choice: MachineListChoice
         var machines: String
+        var project: String?
     }
 
     /// Each machine and its state, so a join, a leave or a change of state reads the list again.
@@ -440,6 +452,11 @@ struct MachinesListPage: View {
         return row.id == .mac ? "This Mac" : row.name
     }
 
+    /// A machine's sessions that work and wait: in a project's window, the project's alone (#9461).
+    private func workingCounts(on host: MachineRef) -> MachineSessionCounts {
+        if let projectFolders { model.work.sessionCounts(on: host, in: projectFolders) } else { model.work.sessionCounts(on: host) }
+    }
+
     // MARK: Reading
 
     private func read(_ asked: MachineListChoice, cursor: String? = nil) async {
@@ -454,11 +471,16 @@ struct MachinesListPage: View {
         loading = true
         defer { if mine == serial { loading = false } }
         do {
-            let answer = try await control.call(DaemonAPI.Method.hostsList, asked.query(cursor: cursor))
+            let answer = try await control.call(DaemonAPI.Method.hostsList, asked.query(cursor: cursor, project: projectID))
             guard mine == serial, !Task.isCancelled else { return }
             if answer.arrayValue != nil {
                 // A control plane before machines/2: every machine, filtered and cut here.
-                let all = try answer.decode([DaemonAPI.ControlMachine].self)
+                var all = try answer.decode([DaemonAPI.ControlMachine].self)
+                // It knows no project (#9461): the project's machines are its folders' machines.
+                if projectID != nil, let folders = projectFolders {
+                    let hosts = Set(folders.map(\.host))
+                    all.removeAll { !hosts.contains($0.id) }
+                }
                 let shown = asked.filtered(all)
                 let from = cursor.flatMap(Int.init) ?? 0
                 let upTo = min(shown.count, from + MachineListChoice.pageSize)
