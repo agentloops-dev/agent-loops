@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 
@@ -16,9 +17,9 @@ import (
 // takes: no parent, and no standing epic's query matches it (the standing epics' leads start
 // those, #3659; two starters of one issue would race). It starts in the same room as a lead:
 // the folder's helper limits and the machine's capacity; at most one lane a
-// run; a ready child of an open epic with no lead gets a lane too when the epic needs no lead (#5944); in mode high only an issue of priority high. A linux-ok issue goes to a Linux machine
-// that is online, else the project's machine that Auto picks when it has several (#5876), else
-// this one; a start that fails there runs here. While the folder's main pause stands (the paused
+// run; a ready child can run when its epic needs no lead (#5944). In high mode only high priority
+// issues run. An os: label requires that OS. The linux-ok label gives Linux preference.
+// While the folder's main pause stands (the paused
 // "main" row that autopilotLeads writes, #5902), it starts no lane and waits with "main red"; a
 // stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
 // (#8111).
@@ -71,6 +72,10 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	// The recorded pause, not a fresh read of CI: it holds across a restart, as the leads read it.
 	room := autopilotRoom{limit: d.autopilotLimitRefusal(folder) != "", capacity: d.capacityLevel(),
 		mainRed: d.autopilotRowState(folder, autopilotMainRef) == wire.AutopilotRowStatePaused}
+	if os, _ := laneOS(top.Item); os != "" && d.askControl.Load() != nil {
+		// The destination makes the capacity decision for an OS-bound lane.
+		room.capacity = wire.CapacityLevelOk
+	}
 	row := wire.AutopilotRow{Ref: top.Item.Node.Ref, Kind: wire.AutopilotRowKindLane, State: wire.AutopilotRowStateWaiting, Reason: room.wait()}
 	if row.Reason != "" && why != "" {
 		row.Reason += "; " + why
@@ -196,17 +201,34 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 		start = detail.Start
 	}
 	r := autopilotLaneRequest(folder, issue, start)
-	if machine, there, ok := d.autopilotMachineFor(folder, hasLabel(issue, "linux-ok"), r.RuntimeID); ok {
-		moved := r
-		moved.Cwd = store.PathURL(there)
-		out, err := d.askWorkspaces("", sessionOnMachine, wire.MachineSessionStart{Host: machine, Start: moved})
-		var id wire.UUID
-		if err == nil && json.Unmarshal(out, &id) == nil && id != "" {
-			return &id, machine, nil
+	os, err := laneOS(issue)
+	if err != nil {
+		return nil, "", err
+	}
+	if os != "" {
+		if d.askControl.Load() == nil {
+			if err := d.checkLocalStartOS(os); err != nil {
+				return nil, "", err
+			}
+		} else {
+			machine, _, err := d.autoMachineIn(projectOfFolder(folder), "", r.RuntimeID, os)
+			if err != nil {
+				return nil, "", err
+			}
+			if !d.isLaneMachineHere(machine) {
+				there, err := d.findProjectFolderOn(folder, "", machine)
+				if err != nil {
+					return nil, "", err
+				}
+				return d.startLaneThere(machine, there, r)
+			}
 		}
-		if err != nil {
-			log.Printf("autopilot: %s: start on %s: %v", folder, machine, err)
+	} else if machine, there, ok := d.autopilotMachineFor(folder, hasLabel(issue, "linux-ok"), r.RuntimeID); ok {
+		id, _, err := d.startLaneThere(machine, there, r)
+		if err == nil {
+			return id, machine, nil
 		}
+		log.Printf("autopilot: %s: start on %s: %v", folder, machine, err)
 	}
 	id, err := d.startWithinLimits(folder, r)
 	if err != nil {
@@ -215,12 +237,49 @@ func (d *Daemon) autopilotStartLane(ctx context.Context, folder string, issue wi
 	return &id, "", nil
 }
 
+// laneOS reads the single required OS from the issue. Conflicting labels stop its start.
+func laneOS(issue wire.ForgeItem) (string, error) {
+	var os string
+	for _, label := range issue.Labels {
+		value, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(label.Name)), "os:")
+		if !ok {
+			continue
+		}
+		required := wire.NormalOS(value)
+		if required == "" {
+			return "", Invalid("Use os:macos, os:linux or os:windows on this issue.")
+		}
+		if os != "" && os != required {
+			return "", Invalid("Use one os: label on this issue.")
+		}
+		os = required
+	}
+	return os, nil
+}
+
+func (d *Daemon) isLaneMachineHere(machine string) bool {
+	return strings.EqualFold(machine, d.ownName()) || strings.EqualFold(machine, d.serverName())
+}
+
+func (d *Daemon) startLaneThere(machine, folder string, r wire.StartRequest) (*wire.UUID, string, error) {
+	r.Cwd = store.PathURL(folder)
+	out, err := d.askWorkspaces("", sessionOnMachine, wire.MachineSessionStart{Host: machine, Start: r})
+	if err != nil {
+		return nil, "", err
+	}
+	var id wire.UUID
+	if err := json.Unmarshal(out, &id); err != nil || id == "" {
+		return nil, "", Invalid("The control plane did not return the session ID from %s.", machine)
+	}
+	return &id, machine, nil
+}
+
 // autopilotMachineFor is the other machine a lane goes to, and the folder there: for a linux-ok
 // issue, an online Linux machine with the project's one folder and room; else, when the project
 // is on more than one machine, the one Auto picks, unless it is this one. ok is false for this machine.
-func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtime string) (machine, there string, ok bool) {
+func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtimeID string) (machine, there string, ok bool) {
 	project := projectOfFolder(folder)
-	if project == "" || d.askControl.Load() == nil {
+	if project == "" || d.askControl.Load() == nil || (!linux && goruntime.GOOS == wire.OSDarwin) {
 		return "", "", false
 	}
 	out, err := d.askWorkspaces("", projectFoldersMethod, wire.ProjectFoldersRequest{Project: project})
@@ -237,27 +296,24 @@ func (d *Daemon) autopilotMachineFor(folder string, linux bool, runtime string) 
 			folders[strings.ToLower(m.MachineName)] = m.Folders[0]
 		}
 	}
-	own, shown := strings.ToLower(d.ownName()), strings.ToLower(d.serverName())
 	pick := ""
 	if linux {
-		if machines, err := d.agentWorkspaces(""); err == nil {
-			for _, h := range machines.Hosts {
-				name := strings.ToLower(h.Name)
-				if name != own && name != shown && h.State == "online" && folders[name] != "" && h.Platform != nil &&
-					strings.Contains(strings.ToLower(*h.Platform), "linux") &&
-					(h.Capacity == nil || *h.Capacity == wire.CapacityLevelOk) {
-					pick = h.Name
-					break
-				}
-			}
+		pick, _, _ = d.autoMachineIn(project, "", runtimeID, wire.OSLinux)
+	}
+	if pick == "" {
+		if goruntime.GOOS == wire.OSDarwin {
+			return "", "", false
+		}
+		if len(listed.Machines) > 1 {
+			pick, _, _ = d.autoMachineIn(project, "", runtimeID, wire.OSDarwin)
 		}
 	}
 	if pick == "" && len(listed.Machines) > 1 {
-		if name, _, err := d.autoMachineIn(project, "", runtime, ""); err == nil {
+		if name, _, err := d.autoMachineIn(project, "", runtimeID, ""); err == nil {
 			pick = name
 		}
 	}
-	if pick == "" || strings.ToLower(pick) == own || folders[strings.ToLower(pick)] == "" {
+	if pick == "" || d.isLaneMachineHere(pick) || folders[strings.ToLower(pick)] == "" {
 		return "", "", false
 	}
 	return pick, folders[strings.ToLower(pick)], true
