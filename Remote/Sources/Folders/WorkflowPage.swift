@@ -81,9 +81,9 @@ struct WorkflowPage: View {
             if summary.showsFile { unreadableFile() }
             runs(workflow)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 32)
+        .paperPageEdge()
+        .padding(.top, Paper.Space.m)
+        .padding(.bottom, Paper.Space.xxxl)
         .frame(maxWidth: .infinity, alignment: .leading)
         .readableWidth()
     }
@@ -163,8 +163,8 @@ struct WorkflowPage: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(line.tint.style(or: .primary))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.horizontal, Paper.Space.l)
+        .padding(.vertical, Paper.Space.m)
     }
 
     /// Run now, full width under the title where a thumb finds it, or Unarchive when
@@ -259,7 +259,7 @@ struct WorkflowPage: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(14)
+                    .padding(Paper.Space.l)
                     .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
             } else {
                 note("The workflow file could not be read from the machine.")

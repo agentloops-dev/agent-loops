@@ -35,12 +35,19 @@ struct RuntimesView: View {
     @State private var expanded: Set<String> = []
     @State private var showsOthers = false
     @State private var refreshing = false
+    /// Each project's spend over the last day (#8774), for the daily limit's card.
+    @State private var byProject: [DaemonAPI.SpendTotal] = []
+
+    /// The daily limit for all projects (#8774), nil with none set.
+    private var daily: DailyLimitWords? {
+        DailyLimitWords(model.costState, byProject: byProject) { model.projectNames.name(of: $0) }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Runtimes").appText(.reading)
+                    Text(StatusSection.runtimes).appText(.reading)
                     Spacer(minLength: 16)
                     if let readAt { LastUpdateText(read: readAt) }
                     Button("Refresh") { Task { await reload() } }
@@ -54,6 +61,8 @@ struct RuntimesView: View {
                     .foregroundStyle(.secondary)
                     .help("An allowance that is spent is not a fault: a chat on it still takes a message, "
                           + "and the runtime says no until its plan comes back.")
+                // The daily limit for all projects is the first card (#8774).
+                if let daily { dailyLimitCard(daily) }
                 if !inUse.isEmpty { runtimeList(inUse) }
                 if !others.isEmpty {
                     DisclosureGroup("Other runtimes (\(others.count))", isExpanded: $showsOthers) {
@@ -64,7 +73,7 @@ struct RuntimesView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Runtimes")
+        .navigationTitle(StatusSection.runtimes)
         .overlay {
             if runtimes.isEmpty {
                 ContentUnavailableView("No runtimes known yet.", icon: SettingsPane.runtimes.symbol)
@@ -101,6 +110,21 @@ struct RuntimesView: View {
             Text(AccountWords.removeMessage(stopping: removing.map(model.agentsHolding(account:))?.count ?? 0,
                                             from: "this Mac"))
         }
+    }
+
+    /// The daily limit for all projects (#8774): "$34 of $40 · shop $14 · ops $20", and its meter.
+    /// It is the person's, across every project, so it is here and not in a project's Reports.
+    private func dailyLimitCard(_ daily: DailyLimitWords) -> some View {
+        VStack(alignment: .leading, spacing: Paper.Space.s) {
+            AllowanceMeter(daily.meter, width: nil)
+            Text(daily.line)
+                .appText(.supporting).monospacedDigit()
+                .foregroundStyle(Paper.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+        .accessibilityElement(children: .combine)
     }
 
     /// A card of runtimes, each a short row (#3744): its name, one line and its allowance bar,
@@ -170,6 +194,7 @@ struct RuntimesView: View {
         await model.refreshRuntimes()
         await model.refreshRuntimeAllowances()
         await model.refreshAccountProfiles()
+        byProject = await model.usageSpend(.day).flatMap(\.byProject)
         for host in model.hosts.servers where !model.hosts.isOffline(host) {
             await model.refreshServerRuntimes(host)
         }
@@ -403,6 +428,10 @@ private struct RuntimeStatusRow<Actions: View>: View {
 /// and a grey line (#3956).
 struct RuntimesRow: View {
     @Environment(AppModel.self) private var model
+    /// "Runtimes", or on Welcome's Status "Runtimes and allowances" (#8774).
+    var title = "Runtimes"
+    /// The daily limit for all projects, on Welcome's Status (#8774): its warning is this row's too.
+    var daily: DailyLimitWords?
 
     private var tally: RuntimeTally? {
         RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
@@ -411,22 +440,27 @@ struct RuntimesRow: View {
     var body: some View {
         // The title (#587): how many work is the tooltip's, and none working turns the
         // row's icon red (`activityIcon(_:warns:)`). An allowance nearly used up turns it
-        // orange, with a grey line that names the runtime (#3956).
+        // orange, with a grey line that names the runtime (#3956); the daily limit too (#8774).
+        let reason = SectionRail.statusDot(tally, daily: daily)?.words
+        // The daily limit is said only when it warns, as the dot does.
+        let limit = daily.flatMap { $0.level == .normal ? nil : $0.reason }
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Runtimes").foregroundStyle(.primary)
+                Text(title).foregroundStyle(.primary)
                 Spacer()
             }
             // None working says so too (#8565): the red icon and the Status dot are never alone.
-            if let words = tally?.rowWords {
-                Text(words).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+            if let reason {
+                Text(reason).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         // The detail ends in a full stop of its own (#5000): the join adds one.
-        .help(tally.map { [$0.lowDetail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }, "\($0.working) of \($0.total) runtimes working. Your runtimes and accounts, and where each machine has them"]
+        .help(tally.map { [$0.lowDetail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }, limit,
+                           "\($0.working) of \($0.total) runtimes working. Your runtimes and accounts, and where each machine has them"]
                     .compactMap { $0 }.joined(separator: ". ") }
               ?? "Your runtimes and accounts, and where each machine has them")
-        .accessibilityValue(tally.map { [$0.noneWorking ? "None of \($0.total) working" : "\($0.working) of \($0.total) working", $0.lowDetail]
+        .accessibilityValue(tally.map { [$0.noneWorking ? "None of \($0.total) working" : "\($0.working) of \($0.total) working",
+                                         $0.lowDetail, limit]
                                 .compactMap { $0 }.joined(separator: ", ") } ?? "")
     }
 }

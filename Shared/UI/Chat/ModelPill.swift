@@ -48,13 +48,14 @@ struct ModelPill: View {
             .padding(.horizontal, 10)
             .padding(.vertical, TouchTarget.capsuleVertical)
             .contentShape(Capsule())
+            .paperPill()
+            .paperHitArea()
         }
         .menuStyle(.button)
         .paperRowButton()
         .menuIndicator(.hidden)
         .appText(.fine)
         .fixedSize()
-        .paperPill()
         .help(options.map(\.name).joined(separator: ", "))
     }
 

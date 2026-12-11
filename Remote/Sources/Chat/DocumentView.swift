@@ -17,13 +17,14 @@ import SwiftUI
 /// app's own answer to the same question and the two agree on what they are for: a
 /// line no longer than the eye can find its way back along.
 struct DocumentView: View {
+    @Environment(RemoteModel.self) private var model
     let artifact: Artifact
 
     var body: some View {
         ScrollView(.vertical) {
             content
-                .padding(.horizontal, 20)
-                .padding(.vertical, 24)
+                .padding(.horizontal, Paper.Space.xl)
+                .padding(.vertical, Paper.Space.xxl)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .readableWidth()
         }
@@ -53,7 +54,7 @@ struct DocumentView: View {
             // too old to read files for the phone. One inside them never comes here;
             // the Exchanged list opens it live (034 FR-027).
             Elsewhere(name: artifact.name,
-                      detail: "It is a file on your Mac. Open it there.",
+                      detail: "It is a file on \(model.macName). Open it there.",
                       link: nil)
         case .nowhere:
             Elsewhere(name: artifact.name,

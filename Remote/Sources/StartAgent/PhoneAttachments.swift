@@ -172,8 +172,8 @@ struct AttachmentStrip: View {
                         }
                     }
                     .frame(maxWidth: 240, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, Paper.Space.m)
+                    .padding(.vertical, Paper.Space.s)
                     .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
                 }
             }

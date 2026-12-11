@@ -127,8 +127,8 @@ specs/8229-session-status/model/validate-trace.sh
 after each step, with the daemon's `Group(a)`. The validator replays the rows against
 `SessionTrace.tla`: the model reaches each row's record and group in at most three steps.
 
-| Run | Rows | `Trace` (the daemon as it is) | `TraceFixed` (`Group` fixed) |
+| Run | Rows | `TraceFixed` (the daemon with #8323 fixed) | `Trace` (before #8323) |
 | --- | --- | --- | --- |
 | `lifecycle`: start, finish, archive | 3 | Admitted (last row reached) | n/a |
-| `allowance`: start, spent allowance, wait, continue | 4 | Admitted | Rejected at row 2 (the daemon says `stopped`, the app Needs you) |
+| `allowance`: start, spent allowance, wait, continue | 4 | Admitted (last row reached) | Rejected at row 2 (the old model says `stopped` and the trace says Needs you) |
 | `restart`: working, crash, restart | 3 | Admitted | n/a |

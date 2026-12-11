@@ -137,21 +137,39 @@ public extension DaemonAPI {
         }
     }
 
-    /// One target: its live versions, the most traffic first, and its next deploys, oldest first.
+    /// One target: its live versions, the most traffic first, and its next deploys, oldest first; `failed` is
+    /// its newest deploy when that failed after the live one began (#8766).
     struct DeployTargetNow: Codable, Sendable, Hashable {
         public var target: DeployTarget
         public var live: [DeployOnTarget]
         public var next: [DeployOnTarget]
+        public var failed: DeployOnTarget?
 
-        public init(target: DeployTarget, live: [DeployOnTarget] = [], next: [DeployOnTarget] = []) {
+        public init(target: DeployTarget, live: [DeployOnTarget] = [], next: [DeployOnTarget] = [],
+                    failed: DeployOnTarget? = nil) {
             self.target = target
             self.live = live
             self.next = next
+            self.failed = failed
         }
     }
 
+    /// With the window's project (#8766), only the targets of the components of its repos.
     struct DeployTargetsRequest: Codable, Sendable, Hashable {
-        public init() {}
+        public var project: String?
+
+        public init(project: String? = nil) {
+            self.project = project
+        }
+    }
+
+    /// Try Again on a failed deploy (#8766): its ref, as `failed.deploy.ref` gave it.
+    struct DeployRerunRequest: Codable, Sendable, Hashable {
+        public var ref: String
+
+        public init(ref: String) {
+            self.ref = ref
+        }
     }
 
     /// `deploys/targets` (#5270): every target a host keeps deploys of; `at` is when it was read.
@@ -169,6 +187,8 @@ public extension DaemonAPI {
 public extension DaemonAPI.Method {
     /// `DeployTargetsRequest` → `DeployTargets` (#5270).
     static let deploysTargets = "deploys/targets"
+    /// `DeployRerunRequest` → `ForgeDone` (#8766): Try Again on a failed deploy.
+    static let deploysRerun = "deploys/rerun"
 }
 
 // MARK: - The page (#5270, spec 5239-deploy-model board 4)
@@ -223,22 +243,29 @@ public enum WorkDeploys {
     /// The newest time a target says: its newest live deploy's since, or a next deploy's start.
     static func newest(_ t: DaemonAPI.DeployTargetNow) -> Date {
         let times = t.live.compactMap { $0.since ?? $0.deploy.finished } + t.next.compactMap { $0.deploy.started }
+            + [t.failed?.deploy.finished ?? t.failed?.deploy.started].compactMap { $0 }
         return times.max() ?? .distantPast
     }
 
     /// Several machines' answers as one: a target that two machines keep is the one whose news
     /// is newer; the first machine's on a tie.
     public static func merge(_ answers: [[DaemonAPI.DeployTargetNow]]) -> [DaemonAPI.DeployTargetNow] {
+        mergeKeepingSource(answers).map(\.target)
+    }
+
+    /// `merge`, with the index of the answer each target was kept from: Try Again asks that machine (#8766).
+    public static func mergeKeepingSource(_ answers: [[DaemonAPI.DeployTargetNow]])
+        -> [(target: DaemonAPI.DeployTargetNow, answer: Int)] {
         var order: [String] = []
-        var byKey: [String: DaemonAPI.DeployTargetNow] = [:]
-        for answer in answers {
+        var byKey: [String: (target: DaemonAPI.DeployTargetNow, answer: Int)] = [:]
+        for (i, answer) in answers.enumerated() {
             for t in answer {
                 let k = key(t.target)
                 if let had = byKey[k] {
-                    if newest(t) > newest(had) { byKey[k] = t }
+                    if newest(t) > newest(had.target) { byKey[k] = (t, i) }
                 } else {
                     order.append(k)
-                    byKey[k] = t
+                    byKey[k] = (t, i)
                 }
             }
         }
@@ -312,6 +339,18 @@ public enum WorkDeploys {
         return String(format: "%d %@, %02d:%02d", c.day ?? 1, months[(c.month ?? 1) - 1], c.hour ?? 0, c.minute ?? 0)
     }
 
+    /// The failed card's line (#8766): "Failed: v0.19.0, 8 Nov, 10:51", when it ended (else began).
+    public static func failedWords(_ failed: DaemonAPI.DeployOnTarget, timeZone: TimeZone = .current) -> String {
+        let words = "Failed: " + versionWords(failed.deploy.version)
+        guard let when = failed.deploy.finished ?? failed.deploy.started else { return words }
+        return words + ", " + stamp(when, timeZone: timeZone)
+    }
+
+    public static let openJob = "Open Job"
+    public static let tryAgain = WorkLook.tryAgain
+    /// What the card says once Try Again started the job again.
+    public static let startedAgain = "Started again."
+
     /// "next: v0.20.0, waiting", for each next deploy.
     public static func nextWords(_ next: DaemonAPI.DeployOnTarget) -> String {
         "next: \(versionWords(next.deploy.version)), \(next.deploy.state == .waiting ? "waiting" : "running")"
@@ -330,6 +369,7 @@ public enum WorkDeploys {
             var words: [String] = []
             let labels = labelsLine(t.target)
             if !labels.isEmpty { words.append(labels) }
+            if let failed = t.failed { words.append(failedWords(failed, timeZone: timeZone)) }
             if t.live.isEmpty { words.append(noLive) }
             for l in t.live {
                 var w = "\(versionWords(l.deploy.version)) live"

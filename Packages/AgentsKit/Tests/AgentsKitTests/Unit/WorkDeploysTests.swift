@@ -75,4 +75,33 @@ struct WorkDeploysTests {
         #expect(WorkList.kind(of: .init(kind: "deploy", ref: "github:deploy:alexec/agents#1")) == nil)
         #expect(WorkList.Kind.deploy.title == "Deploys")
     }
+
+    /// #8766: a failed deploy says "Failed:", what and when, in the card and to a screen reader; a merge keeps the
+    /// machine each target came from, for Try Again.
+    @Test func aFailedDeployIsSaidAndKeepsItsMachine() throws {
+        var target = Self.target("web", "production", .production, live: [("v2.4.0", "aaa", 100, Self.t0)])
+        let failed = DaemonAPI.Deploy(system: "github", id: "4", ref: "github:deploy:shop/web#4", target: target.target,
+                                      version: .init(artifacts: [.init(kind: "commit", system: "github", id: "3b4bef9a")]),
+                                      state: .failed, finished: Self.t0.addingTimeInterval(600))
+        target.failed = .init(deploy: failed)
+        #expect(WorkDeploys.failedWords(try #require(target.failed), timeZone: Self.utc) == "Failed: 3b4bef9, 8 Nov, 11:01")
+        #expect(WorkDeploys.cellLabel(component: "web", environment: "production", [target], timeZone: Self.utc)
+            == "web in production: Failed: 3b4bef9, 8 Nov, 11:01, v2.4.0 live since 8 Nov, 10:51")
+        let other = Self.target("api", "production", .production, live: [("v1.9.2", "bbb", 100, Self.t0)])
+        let kept = WorkDeploys.mergeKeepingSource([[other], [target]])
+        #expect(kept.map(\.answer) == [0, 1])
+        #expect(kept.map(\.target) == WorkDeploys.merge([[other], [target]]))
+    }
+
+    /// #8766: a project's machines are its folders' hosts; a folder in no project has no id a call can name.
+    @Test func aProjectsHostsAndScope() {
+        let box = MachineRef(rawValue: "box")
+        let shop = WorkList.Project(id: "shop", name: "shop", folders: [WorkList.folderKey(host: .mac, path: "/w/web/"),
+                                                                     WorkList.folderKey(host: box, path: "/w/api")])
+        #expect(shop.hosts == [.mac, box])
+        #expect(shop.scope == "shop")
+        #expect(shop.has(folder: "/w/web", on: .mac))
+        #expect(!shop.has(folder: "/w/web", on: box))
+        #expect(WorkList.Project(id: "folder:mac|/w/x", name: "x", folders: []).scope == nil)
+    }
 }

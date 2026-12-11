@@ -5647,6 +5647,11 @@ type DeployOutcome string
 const DeployOutcomeFailed DeployOutcome = "failed"
 const DeployOutcomeCancelled DeployOutcome = "cancelled"
 
+// deploys/rerun (#8766, Try Again on a failed deploy): ref is the deploy's lineage ref, as deploys/targets gave it in failed.deploy.ref. The host runs the deploy's job again where its system can (GitHub Actions: the run's failed jobs).
+type DeployRerunRequest struct {
+	Ref string `json:"ref"`
+}
+
 // A deploy's or a check's state (#5262). Every system's states map to these five, and its own word is kept beside it as rawState: GitHub's queued and in_progress are running, success is succeeded, failure and error are failed. A deploy that a newer one replaced, or a rollback, is computed, not a state.
 type DeployState string
 
@@ -5678,6 +5683,9 @@ type DeployTargetNow struct {
 	Live []DeployOnTarget `json:"live"`
 
 	Next []DeployOnTarget `json:"next"`
+
+	// The target's newest deploy when it failed and began after the newest live one began (#8766): the page draws it as a failed card, with Open Job and Try Again. Absent when no failed deploy is newer than what is live.
+	Failed *DeployOnTarget `json:"failed,omitzero"`
 }
 
 // deploys/targets (#5270, Work ▸ Deploys): every target this host keeps deploys of, with its live and next versions, as lineage computes them (#5246). at is when it was read.
@@ -5687,8 +5695,10 @@ type DeployTargets struct {
 	At Date `json:"at"`
 }
 
-// deploys/targets (#5270): no parameters.
+// deploys/targets (#5270): with project (#8766), only the targets of the components of that project's repos; with none, every target, as before.
 type DeployTargetsRequest struct {
+	// The project (its ID) to answer for (#8952): a server with project.scope/1 reads and returns only that project's records. Optional for now; a server without it ignores the field.
+	Project *string `json:"project,omitzero"`
 }
 
 // The set of artifacts that go out together (#5262); one artifact is the simple case. name is set for a Release (v0.18.0), a Kargo alias, an Octopus release; system and id are set when the version is a thing of its own there (Kargo's Freight, Octopus's Release). ref is a Release's ref when it has a name, else its one artifact's.

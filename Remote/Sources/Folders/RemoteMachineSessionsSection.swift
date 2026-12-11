@@ -15,7 +15,8 @@ struct RemoteMachineSessionsSection: View {
     var body: some View {
         let sessions = MachineSessions(model.work.agents.filter { $0.host == host })
         Section {
-            if model.machineOffline(host), let read = model.lastReadAt {
+            // One "Last update" on the page (#9237): the stale banner says it while nothing answers.
+            if model.machineOffline(host), !model.isStale, let read = model.lastReadAt {
                 LastUpdateText(read: read)
             }
             if sessions.total == 0 {

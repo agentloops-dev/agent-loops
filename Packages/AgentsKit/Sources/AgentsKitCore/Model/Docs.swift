@@ -95,11 +95,14 @@ public extension DaemonAPI {
     }
 
     struct DocsListAllRequest: Codable, Sendable, Hashable {
+        /// The window's project (#8952, #8766): the control plane asks only its machines, and each only its folders.
+        public var project: String?
         public var source: String?
         public var limit: Int?
         public var cursor: String?
 
-        public init(source: String? = nil, limit: Int? = nil, cursor: String? = nil) {
+        public init(project: String? = nil, source: String? = nil, limit: Int? = nil, cursor: String? = nil) {
+            self.project = project
             self.source = source
             self.limit = limit
             self.cursor = cursor

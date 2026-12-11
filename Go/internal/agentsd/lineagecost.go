@@ -933,7 +933,10 @@ func (d *Daemon) registerLineageCost() {
 	On(d, wire.CallLineagePlan, func(_ context.Context, _ *Client, r wire.LineagePlanRequest) (wire.LineagePlan, error) {
 		return d.lineagePlan(r)
 	})
-	On(d, wire.CallMultiplierState, func(ctx context.Context, _ *Client, _ wire.Empty) (wire.Multiplier, error) {
+	On(d, wire.CallMultiplierState, func(ctx context.Context, _ *Client, r wire.ProjectScope) (wire.Multiplier, error) {
+		if project := projectAsked(r.Project); project != "" {
+			return d.projectMultiplier(project), nil
+		}
 		return d.multiplierState(ctx), nil
 	})
 	On(d, wire.CallLineageEstimate, func(ctx context.Context, _ *Client, r wire.LineageEstimateRequest) (wire.LineageEstimate, error) {

@@ -3,24 +3,25 @@ import SwiftUI
 
 /// Work in a project's window (#8762, epic #8761): Issues, Pull requests and Releases of this
 /// window's project only, never of every project (Alex, 2026-12-09). The window has lists of its
-/// own, fixed to its project, so two project windows never share a filter or a row; every other
-/// read, write and place is the app's, as before.
+/// own, fixed to its project. The window also keeps its Work place and history.
 @MainActor
 final class ProjectWorkModel: WorkModelForwarding {
     private let base: AppModel
+    private let window: FolderWindowState
     let workLists: WorkLists
 
-    init(base: AppModel, lists: WorkLists) {
+    init(base: AppModel, window: FolderWindowState, lists: WorkLists) {
         self.base = base
+        self.window = window
         workLists = lists
     }
 
     var workHistory: LineageHistory<WorkPlace> {
-        get { base.workHistory }
-        set { base.workHistory = newValue }
+        get { window.workHistory }
+        set { window.workHistory = newValue }
     }
 
-    func showWork(_ place: WorkPlace) { base.showWork(place) }
+    func showWork(_ place: WorkPlace) { window.showWork(place) }
 
     var workBase: any WorkModel { base }
 }
@@ -56,5 +57,23 @@ extension AppModel {
         let lists = WorkLists(project: project, sharing: workLists)
         projectWorkLists[project.id] = lists
         return lists
+    }
+
+    /// A project window's Docs (#8766): its folders' docs only, kept while the app runs, as its Work lists.
+    func docsList(for window: FolderWindowState) -> DocsListState {
+        let project = workProject(of: window)
+        if let list = projectDocsLists[project.id] { return list }
+        let list = DocsListState(project: project, app: docsList)
+        projectDocsLists[project.id] = list
+        return list
+    }
+
+    /// A project window's Messages (#8766): its folders' messaging connectors only.
+    func messagesList(for window: FolderWindowState) -> MessagesListState {
+        let project = workProject(of: window)
+        if let list = projectMessagesLists[project.id] { return list }
+        let list = MessagesListState(project: project)
+        projectMessagesLists[project.id] = list
+        return list
     }
 }

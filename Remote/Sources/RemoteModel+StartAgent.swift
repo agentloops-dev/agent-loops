@@ -77,7 +77,7 @@ extension RemoteModel {
     /// Open the New session page in a view's folder, filled in (#834), as New Session
     /// opens it. Why it did not open, or nil.
     func offerStart(_ start: AppViewStart, in key: FolderKey) -> String? {
-        guard let summary = work.folder(key) else { return "This folder isn’t one the phone knows." }
+        guard let summary = work.folder(key) else { return "This folder is not one the phone knows." }
         guard !isStarting else { return "An agent is starting. Try again once it has." }
         offeredStart = OfferedStart(folder: summary.key, start: start)
         offeredWorktree = start.worktreeChoice.map { (folder: summary.key, choice: $0) }

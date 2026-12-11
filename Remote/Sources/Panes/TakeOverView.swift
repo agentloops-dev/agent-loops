@@ -54,7 +54,7 @@ struct TakeOverView: View {
                         ScrollView {
                             ElicitationSheet(request: request)
                                 .id(request.id)
-                                .padding(12)
+                                .padding(Paper.Space.m)
                         }
                         .scrollBounceBehavior(.basedOnSize)
                         .fixedSize(horizontal: false, vertical: true)

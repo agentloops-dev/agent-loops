@@ -23,7 +23,7 @@ struct AgentBrowserPane: View {
         if let browser = model.machineBrowser(for: agent.id) {
             content(browser)
         } else {
-            ContentUnavailableView("The machine can't be reached", icon: "wifi.slash",
+            ContentUnavailableView("The machine cannot be reached", icon: "wifi.slash",
                                    description: Text("The browser shows here when the machine is back."))
         }
     }
@@ -49,8 +49,8 @@ struct AgentBrowserPane: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.xs)
                 .accessibilityHidden(browser.problem == nil)
         }
         // Inactive is still on screen (a notification over it, the app switcher): only the
@@ -99,8 +99,8 @@ struct AgentBrowserPane: View {
         }
         .appText(.fine)
         .lineLimit(1)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.xs)
     }
 
     private func bar(_ browser: MachineBrowser) -> some View {
@@ -141,8 +141,8 @@ struct AgentBrowserPane: View {
             .accessibilityHint("What you type goes to the page")
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.s)
     }
 
     @ViewBuilder
@@ -174,10 +174,10 @@ struct AgentBrowserPane: View {
         case .starting:
             BrowserWaiting(words: browser.state.detail ?? "Starting the browser")
         case .failed:
-            ContentUnavailableView("The browser didn't start", icon: "exclamationmark.triangle",
+            ContentUnavailableView("The browser did not start", icon: "exclamationmark.triangle",
                                    description: Text(browser.state.detail ?? "Try the address again."))
         case .stopped:
-            ContentUnavailableView("The browser isn't running", icon: "cursorarrow.rays",
+            ContentUnavailableView("The browser is not running", icon: "cursorarrow.rays",
                                    description: Text("When an agent opens a page on this machine, you see it here and can use it. To open one yourself, type an address above."))
         }
     }

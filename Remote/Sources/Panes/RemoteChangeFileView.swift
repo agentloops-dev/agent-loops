@@ -64,8 +64,8 @@ struct RemoteChangeFileView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.bottom, Paper.Space.s)
             }
             if file?.beyondReported == true {
                 beyondReported
@@ -104,7 +104,7 @@ struct RemoteChangeFileView: View {
     private func fetchWhole() async {
         do {
             whole = try await model.changeDetail(for: agent.id, path: path, whole: true).whole
-            wholeProblem = whole == nil ? "The whole file can't be shown." : nil
+            wholeProblem = whole == nil ? "The whole file cannot be shown." : nil
             wholeRows = whole.map { WholeRows($0, path: path) }
         } catch {
             if whole == nil { wholeProblem = "The whole file could not be read." }
@@ -150,8 +150,8 @@ struct RemoteChangeFileView: View {
                 .appText(.fine)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.vertical, Paper.Space.m)
     }
 
     /// The word after the name, as the window's row has it.
@@ -199,7 +199,7 @@ struct RemoteChangeFileView: View {
     /// The reported edits are not the whole story, and the file says so.
     private var beyondReported: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("This file has changed since the agent's last edit, in ways it didn't report.")
+            Text("This file has changed since the agent's last edit, in ways it did not report.")
                 .appText(.fine)
                 .foregroundStyle(Paper.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -210,8 +210,8 @@ struct RemoteChangeFileView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, Paper.Space.m)
+        .padding(.bottom, Paper.Space.s)
     }
 
     // MARK: Edits
@@ -257,7 +257,7 @@ struct RemoteChangeFileView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(Paper.Space.m)
             .readableWidth()
         }
     }
@@ -276,7 +276,7 @@ struct RemoteChangeFileView: View {
                         CodeRows(rows: wholeRows.rows, language: wholeRows.language,
                                  oldText: wholeRows.oldText, newText: wholeRows.newText,
                                  numbered: true, lazy: true)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, Paper.Space.s)
                     }
                     .onChange(of: scrollTarget) {
                         guard let scrollTarget else { return }
@@ -291,7 +291,7 @@ struct RemoteChangeFileView: View {
             Text(wholeProblem)
                 .appText(.supporting)
                 .foregroundStyle(Paper.secondary)
-                .padding(24)
+                .padding(Paper.Space.xxl)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ProgressView()
@@ -306,7 +306,7 @@ struct RemoteChangeFileView: View {
                 .foregroundStyle(Paper.secondary)
             Button("Show changes") { drawAnyway = true }
         }
-        .padding(24)
+        .padding(Paper.Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -14,7 +14,9 @@ import (
 // work, so this counts from it on each ask and keeps no ledger of its own.
 
 // velocityHistory is velocity/history at now: 168 hours and 90 days, in the host's time zone.
-func (d *Daemon) velocityHistory(now time.Time) wire.VelocityHistory {
+// A project (#8773) keeps only the PRs in its folders' repos; "" keeps every repo.
+func (d *Daemon) velocityHistory(now time.Time, project string) wire.VelocityHistory {
+	repos := d.projectRepos(project)
 	h := wire.VelocityHistory{Hours: map[string]map[string]wire.VelocityBucket{},
 		Days: map[string]map[string]wire.VelocityBucket{}, Now: hourStamp(now), TimeZone: zoneName()}
 	firstHour, firstDay := oldestHour(now, usageHoursKept), oldestDay(now, usageDaysKept)
@@ -23,9 +25,9 @@ func (d *Daemon) velocityHistory(now time.Time) wire.VelocityHistory {
 	defer d.workMu.Unlock()
 	nodes := d.costLedgerLocked().Nodes
 	for n, m := range d.multiplierMergesLocked() {
-		repo := lineage.RepoOf(n)
-		if c, ok := nodes[costKey(n)]; ok && c.Repo != nil {
-			repo = *c.Repo
+		repo := mergeRepo(nodes, n)
+		if !repos.has(repo) {
+			continue
 		}
 		at := m.At.Time()
 		if hour := hourStamp(at); hour >= firstHour && hour <= lastHour {
@@ -51,4 +53,36 @@ func addVelocity(buckets map[string]map[string]wire.VelocityBucket, stamp, repo 
 		b.Reverted++
 	}
 	byRepo[repo] = b
+}
+
+// mergeRepo is the repo a counted PR is in: its cost node's, else its ref's.
+func mergeRepo(nodes map[string]wire.LineageCostNode, n wire.LineageNode) string {
+	if c, ok := nodes[costKey(n)]; ok && c.Repo != nil {
+		return *c.Repo
+	}
+	return lineage.RepoOf(n)
+}
+
+// repoSet is the repos a report keeps (#8773), in the full form; nil keeps every repo.
+type repoSet map[string]bool
+
+// has says the set keeps repo, in either form.
+func (s repoSet) has(repo string) bool {
+	return s == nil || s[lineage.FullRepoText(repo)]
+}
+
+// projectRepos is the forge repos of project's folders on this host (#8773): Velocity, Cycle
+// time and the Multiplier in a project's window count only these. "" is nil, every repo. It
+// reads each folder's origin, so it is called with no lock held.
+func (d *Daemon) projectRepos(project string) repoSet {
+	if project == "" {
+		return nil
+	}
+	out := repoSet{}
+	for f := range d.projectFolders(project) {
+		if r := d.folderRepo(f); r.forge != "" && r.path != "" {
+			out[lineage.FullRepoText(lineage.RepoNode(wire.Ref{Provider: r.forge, Topic: r.path}).Ref)] = true
+		}
+	}
+	return out
 }

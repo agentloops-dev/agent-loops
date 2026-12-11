@@ -328,6 +328,8 @@ struct SectionPagesList: View {
     var words = ""
     @AppStorage("sectionRail.folded", store: WindowDefaults.store) private var foldedWords = ""
     @FocusState private var listFocused: Bool
+    /// The project's Autopilot, once Status has read it (#8774).
+    @State private var autopilot: DaemonAPI.AutopilotMode?
 
     private var pick: Binding<SidebarItem?> {
         Binding(get: { window.pick }, set: { if let item = $0, window.pick != item { window.pick = item } })
@@ -433,12 +435,11 @@ struct SectionPagesList: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            model.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
-            if window.pick != .work(kind) { window.pick = .work(kind) }
+            window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true))
         }
         .listRowInsets(EdgeInsets())
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true)) }
+        .accessibilityAction { window.showWork(WorkPlace(kind: kind, ref: item.node.ref, fromList: true)) }
     }
 
     private func workRow(_ row: WorkSectionList.Row) -> some View {
@@ -620,8 +621,8 @@ struct SectionPagesList: View {
         let finds = finds
         let cost = (model.costTab ?? .spend).item
         if finds.shows(page: "Cost") {
-            CostRow().activityIcon("dollarsign.circle",
-                                   warns: model.costState?.daySpendIsCloseToFull == true || model.costState?.dayTokensAreCloseToFull == true)
+            // No warning here: the daily limit is for all projects, so its warning is Welcome's Status dot (#8774).
+            CostRow().activityIcon("dollarsign.circle")
                 .appText(.supporting).sidebarInk(cost).tag(cost)
         }
         if finds.shows(page: "Velocity") {
@@ -640,18 +641,61 @@ struct SectionPagesList: View {
 
     // MARK: Status
 
-    /// The project's group: Events (its connectors have a section of their own, #8909). The
-    /// App-wide pages (Runtimes, Secrets, Accounts, Environment) are on Welcome's Status (#9218).
+    /// The project's group, under its name (#8774): Autopilot (opens Work ▸ Next, with the
+    /// Autopilot card), Connectors (opens the project's connectors, red when one does not
+    /// answer) and Events. The App-wide pages (Runtimes and allowances, Secrets, Accounts,
+    /// Environment, Your connectors) and the daily limit are on Welcome's Status (#9218).
     @ViewBuilder
     private var status: some View {
-        if finds.shows(page: "Events") {
+        let finds = finds
+        let pages = StatusSection.projectPages.filter(finds.shows(page:))
+        if !pages.isEmpty {
             Section {
-                EventsRow().activityIcon("list.bullet.rectangle")
-                    .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
+                if pages.contains(StatusSection.autopilot) {
+                    statusRow(StatusSection.autopilot, detail: StatusSection.autopilotWords(autopilot) ?? "Not read yet",
+                              icon: "paperplane", item: .work(.next),
+                              help: "Whether Autopilot starts this project’s ready work. Opens Next, with its card")
+                }
+                if pages.contains(StatusSection.connectors), let place = connectorsPlace {
+                    let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
+                    statusRow(StatusSection.connectors, detail: StatusSection.connectorWords(tally?.words),
+                              icon: "bolt.horizontal.circle", item: .folderMCPServers(place),
+                              warns: tally?.failing == true, help: "This project’s connectors and their health")
+                }
+                if pages.contains(StatusSection.events) {
+                    EventsRow().activityIcon("list.bullet.rectangle")
+                        .appText(.supporting).sidebarInk(.events).tag(SidebarItem.events)
+                }
             } header: {
-                Text("This project").appText(.label).foregroundStyle(Paper.secondary)
+                Text(model.workProject(of: window).name).appText(.label).foregroundStyle(Paper.secondary)
+            }
+            // The project's Autopilot, read once Status is on show and again when its main folder changes.
+            .task(id: autopilotPlace) {
+                guard let autopilotPlace else { return }
+                autopilot = try? await model.autopilotStatus(in: autopilotPlace).mode
             }
         }
+    }
+
+    /// Where the project's connectors are read: this Mac's folder first, then one on a machine
+    /// that answers, as the Connectors section reads them.
+    private var connectorsPlace: FolderKey? {
+        (folders.first { $0.host == .mac } ?? folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
+    }
+
+    /// Where the project's Autopilot is read: its first folder that answers.
+    private var autopilotPlace: FolderKey? {
+        (folders.first { !model.hostUnreachable($0.host) } ?? folders.first)?.key
+    }
+
+    /// A row of the project's Status group: its name, a grey line, and its icon (red when it warns).
+    private func statusRow(_ title: String, detail: String, icon: String, item: SidebarItem, warns: Bool = false,
+                           help: String) -> some View {
+        PaperRow(title, detail: detail, icon: icon, tint: warns ? StateTint.failure.color : nil, time: nil)
+            .paperRowSelected(window.pick == item)
+            .help(help)
+            .listRowInsets(EdgeInsets())
+            .tag(item)
     }
 
     // MARK: Folds
@@ -689,6 +733,14 @@ struct SectionPageDetail: View {
     /// The window it is drawn in: Work shows only its project (#8762). Nil in Welcome, which has no project.
     var window: FolderWindowState?
 
+    /// The project the window's reports count (#8773): nil in Welcome, which has no project.
+    private var reportProject: ReportProject? {
+        guard let window else { return nil }
+        let project = model.workProject(of: window)
+        if case .project(let id)? = window.project { return ReportProject(id: id, name: project.name) }
+        return ReportProject(id: nil, name: project.name)
+    }
+
     /// Whether a pick is one of these pages.
     static func shows(_ pick: SidebarItem?) -> Bool {
         switch pick {
@@ -703,35 +755,53 @@ struct SectionPageDetail: View {
     var body: some View {
         Group {
             switch pick {
-            case .events: EventsView()
+            // A project's window shows its folders' events and what its sessions wait for (#8774).
+            case .events: EventsView(folders: window.map { Set(($0.project.map(model.folders(of:)) ?? [$0.key]).map(\.folder)) })
             case .runtimes: RuntimesView()
             case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
             case .allMachines: MachinesListPage()
             case .spending, .tokens, .time: CostView()
-            case .velocity: VelocityView()
-            case .cycletime: CycleTimeView()
+            case .velocity:
+                if let project = reportProject { ProjectVelocityPage(project: project) } else { VelocityView() }
+            case .cycletime:
+                if let project = reportProject { ProjectCycleTimePage(project: project) } else { CycleTimeView() }
             case .achievements:
-                AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
+                if let project = reportProject {
+                    ProjectAchievementsPage(project: project)
+                } else {
+                    AchievementsPage(multiplier: model.work.multiplier, read: model.work.multiplierReadAt,
                                  achievements: model.work.achievements,
                                  agentsWorking: model.agents.count { $0.state == .starting || $0.state == .running },
                                  hints: "⌘N new session · ↑↓ move · ⌘K find",
                                  refresh: { await model.refreshMultiplier() })
+                }
             case .work:
                 if let window {
                     ProjectWorkPage(window: window)
                 } else {
                     WorkView(model: model).webPlaceLinks()
                 }
-            case .docs: DocsView()
-            case .messages: MessagesView(list: model.messagesList)
+            case .docs:
+                if let window {
+                    ProjectDocsPage(window: window)
+                } else {
+                    DocsView()
+                }
+            case .messages:
+                if let window {
+                    ProjectMessagesPage(window: window)
+                } else {
+                    MessagesView(list: model.messagesList)
+                }
             default: EmptyView()
             }
         }
         .paperGround()
         // The page reads the app's page state: the pick sets it, as the main window's sidebar does.
         .onChange(of: pick, initial: true) { _, pick in
+            if window != nil, case .work = pick { return }
             if model.sidebarItem != pick { model.sidebarItem = pick }
         }
     }
@@ -745,10 +815,39 @@ private struct ProjectWorkPage: View {
 
     var body: some View {
         let lists = model.workLists(for: window)
-        WorkView(model: ProjectWorkModel(base: model, lists: lists))
+        WorkView(model: ProjectWorkModel(base: model, window: window, lists: lists), showsHistory: true)
             .webPlaceLinks()
             .onChange(of: model.workProject(of: window), initial: true) { _, project in
                 if lists.project != project { lists.project = project }
+            }
+    }
+}
+
+/// Docs in a project's window (#8766): the window's own list, of its project's folders only, which follows the
+/// project's folders as they are added or go.
+private struct ProjectDocsPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let list = model.docsList(for: window)
+        DocsView(list: list)
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if list.project != project { list.project = project }
+            }
+    }
+}
+
+/// Messages in a project's window (#8766): the window's own list, of its project's folders' connectors only.
+private struct ProjectMessagesPage: View {
+    @Environment(AppModel.self) private var model
+    let window: FolderWindowState
+
+    var body: some View {
+        let list = model.messagesList(for: window)
+        MessagesView(list: list)
+            .onChange(of: model.workProject(of: window), initial: true) { _, project in
+                if list.project != project { list.project = project }
             }
     }
 }
@@ -860,8 +959,8 @@ struct SectionSearchFinds {
         let groups = WorkflowsSectionList.groups(folders.map { ($0.key, $0.name) }) { model.work.workflows(in: $0.folder) }
         return groups.reduce(0) { $0 + $1.rows.count(where: shows) }
     }
-    /// Status's pages in a project's window: the App-wide ones are on Welcome (#9218).
-    static let statusPages = ["Events"]
+    /// Status's pages in a project's window (#8774): the App-wide ones are on Welcome (#9218).
+    static let statusPages = StatusSection.projectPages
 
     // MARK: Every section
 

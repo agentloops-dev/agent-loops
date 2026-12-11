@@ -242,9 +242,13 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
     Auto machine picks for it). The badge counts only this project's machines' needs. + opens
     app Settings ▸ Machines. Every other machine, and All Machines, are on Welcome ▸ Machines.
   - **Reports:** Cost, Velocity, Cycle time, Achievements.
-  - **Status:** a project group (Autopilot, Events), with no badge. The **App-wide** group
-    (Runtimes and allowances, Secrets, Accounts, Environment, Your connectors, Your
-    workflows) is on Welcome ▸ Status, with the runtimes' dot.
+  - **Status:** the project's group, under its name (Autopilot, Connectors, Events; #8774),
+    with no badge. Events has only the project's folders and what its sessions wait for. The
+    **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
+    connectors, Your workflows) is on Welcome ▸ Status, with the Status dot: a runtime that
+    does not work, a low allowance or the daily limit, its reason on the Runtimes and
+    allowances row. The daily limit for all projects ("$34 of $40 · shop $14 · ops $20") is
+    that page's first card, with an allowance meter.
 - **Search** searches only the section on show. When nothing matches, it lists the other
   sections that match. ⌘K searches everything in the project.
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail
@@ -333,6 +337,12 @@ Remote's values. The Mac and the web use the token without `-touch`.
 | Row radius | 6 | **10** | `radius.row-touch` |
 | Rail (iPad) | 56, items 40 × 44 | **72**, items **60 × 56** | `size.rail.width-touch`, `size.rail.item-width-touch`, `size.rail.item-height-touch` |
 | Section's list (iPad) | 290 (240–360) | **320** | `size.list.width-touch` |
+
+In code (#9233): shared views read `Paper.Metrics.current` (`pointer` on the Mac, `touch` on
+iPhone and iPad) for a row's height and radius, a pill's height and a button's size. A pill or
+a small button that you press takes `paperHitArea()` inside its label, so the space round it
+takes the press. A Remote page puts `paperPageEdge()` on its content. A padding is a
+`Paper.Space` step, not a number of the screen's own.
 
 ### Navigation
 
@@ -510,7 +520,8 @@ lets one use through.
 | Start in picker | Where a new session in a project's window starts (#8746): the folder pill, and its list of the project's folders and the machines that have them. | `StartInList` (`Chat/StartInPicker.swift`). `StartInPillLabel` in the prompt bar's tools, `StartInList` in its popover (⌃⌘P). The App's `StartInPill` gives them the window's project; `StartIn` (AgentsKitCore) groups the folders and says the words. | Not yet: the port epic of #8741. | one place, pill, narrow, open | Mac only |
 | Chat line | A tool call, its result, a diff or a plan in the chat, on the approved design (#8582). | `ResultWell` (`Chat/ChatLineViews.swift`). On the Mac (#8743): a run's counts by kind and "Failed:" with the exit code (`TranscriptRow`), the `ResultWell` of 260, the `ChatDiff` box folded at 40 lines and the plan's `PlanSteps`. | Not yet: the port epic of #8741. | tool run, failed call, result well, diff, plan | Mac only |
 | Stat tile | One figure on a page (#8770): Reports, a machine page, Status. A key, the value and a detail. | `StatTile` (`PageFigures.swift`). `StatTile(key:value:detail:)`: the value 22, semibold, tabular figures; VoiceOver reads it as one sentence (`StatTileWords`, AgentsKitCore). Put tiles in a `StatTileGrid`: one line, 2 across under 860 pt. | Not yet: the port epic of #8769. | one line, two across | Mac only |
-| Bar chart | The one bar chart shape on a page (#8770): one series over days, weeks or items. | `BarChart` (`PageFigures.swift`). `BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. | Not yet: the port epic of #8769. | average, P85, tip, table | Mac only |
+| Bar chart | The one bar chart shape on a page (#8770): one series over days, weeks or items. | `BarChart` (`PageFigures.swift`). `BarChart(BarSeries, format:)`: `chart.1` bars, a 2 pt gap, `radius.bar`, a dashed average or P85 rule with its value, a tip on hover, ← → between bars, and Show as Table (⌥⌘T while it has focus). One VoiceOver element with a summary; each bar a child. With `selection:` a click picks a bar, drawn with an accent outline, so the page's tiles can show it (#8773); a second click puts it down. | Not yet: the port epic of #8769. | average, P85, tip, table, picked | Mac only |
+| Report project chip | The window's project, locked, first in a report's filter bar (#8588, #8773): the report counts only that project. | `ReportProjectChip` (`ReportParts.swift`). `ReportProjectChip(name:)`: a pill with the folder icon, the name and a lock; its help tag says another project's reports are in its own window. `ReportHead(title:scope:)` is a report's title and scope line. | Not yet: the port epic of #8769. | locked | Mac only |
 | Allowance meter | How much of an allowance is used and what is left (#8770): a plan window, a daily limit. | `AllowanceMeter` (`PageFigures.swift`). `AllowanceMeter(AllowanceMeterWords)`: it fills with what is used, and the words say what is left. The accent, `tint.warning` from 80 %, `tint.failure` when out, always with an icon and words. | Not yet: the port epic of #8769. | normal, nearly out, out | Mac only |
 <!-- /design.sh gen -->
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -321,7 +322,7 @@ func TestDeployTargets(t *testing.T) {
 	d.lineageEvent(deployEvent(t, "deploy.waiting", 4, "production", "ccc", "v0.20.0", 13, wire.DeployStateWaiting, at(30), time.Time{}))
 	d.lineageSettle(5 * time.Second)
 
-	got := d.deployTargets()
+	got := d.deployTargets("")
 	var lines []string
 	for _, tn := range got.Targets {
 		line := tn.Target.Environment.Name + " " + string(tn.Target.Environment.Tier) + ":"
@@ -393,5 +394,57 @@ func TestDeployReleaseKeepsPinnedArtifactOnReplay(t *testing.T) {
 		if len(got) != 3 || got[0].ID != "abc" || *got[1].Ref != "testflight:artifact:com.example.app#42" || *got[2].Ref != want {
 			t.Errorf("deploy %d: got %+v, want commit, TestFlight and %s", id, got, want)
 		}
+	}
+}
+
+// #8766: a target whose newest deploy failed after its live one began says it in failed, with
+// its ref, for Try Again; one a later deploy put right does not. With a project, only the
+// targets of its folders' repos; deploys/rerun runs the failed Actions run again.
+func TestDeployTargetsFailedAndProject(t *testing.T) {
+	t.Parallel()
+
+	d, c, gh, _ := forgeDaemon(t)
+	t0 := time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	d.lineageEvent(deployEvent(t, "deploy.failed", 1, "staging", "aaa", "v0.18.0", 10, wire.DeployStateFailed, at(0), at(1)))
+	d.lineageEvent(deployEvent(t, "deploy.succeeded", 2, "staging", "bbb", "v0.18.1", 11, wire.DeployStateSucceeded, at(5), at(6)))
+	d.lineageEvent(deployEvent(t, "deploy.succeeded", 3, "production", "bbb", "v0.18.1", 12, wire.DeployStateSucceeded, at(10), at(11)))
+	d.lineageEvent(deployEvent(t, "deploy.failed", 4, "production", "ccc", "v0.19.0", 13, wire.DeployStateFailed, at(20), at(21)))
+	d.lineageSettle(5 * time.Second)
+
+	failed := map[string]string{}
+	for _, tn := range d.deployTargets("").Targets {
+		if tn.Failed != nil {
+			failed[tn.Target.Environment.Name] = *tn.Failed.Deploy.Ref + " " + *tn.Failed.Deploy.Version.Name
+		}
+	}
+	if want := map[string]string{"production": "github:deploy:alexec/agents#4 v0.19.0"}; !maps.Equal(failed, want) {
+		t.Fatalf("failed %v, want %v", failed, want)
+	}
+
+	shop, ops := wire.NewProjectID(), wire.NewProjectID()
+	for _, f := range d.folderPaths() {
+		project := ops
+		if d.folderRepo(f) == (forgeRepo{"github", "alexec/agents"}) {
+			project = shop
+		}
+		must(t, setFolderConfig(f, "project", project))
+	}
+	if got := len(d.deployTargets(shop).Targets); got != 2 {
+		t.Fatalf("shop has %d targets, want 2", got)
+	}
+	for _, p := range []string{ops, wire.NewProjectID()} {
+		if got := d.deployTargets(p).Targets; len(got) != 0 {
+			t.Fatalf("project %s has %d targets, want none", p, len(got))
+		}
+	}
+
+	var done wire.ForgeDone
+	mustUnmarshal(t, c.call(t, 1, "deploys/rerun", wire.DeployRerunRequest{Ref: "github:deploy:alexec/agents#4"}), &done)
+	if done.Reran == nil || *done.Reran != 1 || !slices.Contains(gh.writes(), "rerun alexec/agents 13") {
+		t.Fatalf("rerun %+v, writes %v", done, gh.writes())
+	}
+	if e := c.callError(t, 2, "deploys/rerun", wire.DeployRerunRequest{Ref: "github:deploy:alexec/agents#99"}); e == nil {
+		t.Fatal("a deploy this machine does not keep was run again")
 	}
 }

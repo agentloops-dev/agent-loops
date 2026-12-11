@@ -104,4 +104,85 @@ struct SessionsRailListTests {
         let none = SessionsRailList(keys, in: model, query: "nothing like it")
         #expect(none.isEmpty)
     }
+
+    // MARK: The tree (#9288)
+
+    private func under(_ lead: Agent, _ child: Agent) -> Agent {
+        var moved = child
+        moved.parent = SessionParent(id: lead.id, setAt: t0)
+        return moved
+    }
+
+    @Test func aLeadsSessionsAreUnderItFoldedUntilItsFoldIsOpen() {
+        let model = AgentsModel()
+        let older = agent(api, .finished, "older", started: 1, active: 1)
+        let lead = agent(api, .running, "lead", started: 2, active: 2)
+        let first = under(lead, agent(api, .running, "first", started: 3, active: 30))
+        let second = under(lead, agent(web, .finished, "second", started: 4, active: 4))
+        let third = under(lead, agent(api, .running, "third", started: 5, active: 5))
+        let newer = agent(web, .finished, "newer", started: 6, active: 6)
+        model.replaceAgents([older, lead, first, second, third, newer])
+
+        // Folded: one row for the lead, its three under its fold; the top newest created first.
+        let folded = SessionsRailList(keys, in: model)
+        #expect(folded.recent == [newer.id, lead.id, older.id])
+        #expect(folded.recentRows.map(\.id) == [newer.id, lead.id, older.id])
+        let leadRow = folded.recentRows.first { $0.id == lead.id }
+        #expect(leadRow?.children == 3 && leadRow?.isUnfolded == false)
+        #expect(folded.count == 6)
+
+        // Open: the three indented under it, oldest started first, as the tree draws them.
+        let open = SessionsRailList(keys, in: model) { $0 == lead.id }
+        #expect(open.recentRows.map(\.id) == [newer.id, lead.id, first.id, second.id, third.id, older.id])
+        #expect(open.recentRows.map(\.depth) == [0, 0, 1, 1, 1, 0])
+        #expect(open.recentRows.first { $0.id == lead.id }?.isUnfolded == true)
+    }
+
+    @Test func aChildThatNeedsYouIsInNeedsYouAndUnderItsLead() {
+        let model = AgentsModel()
+        let lead = agent(api, .running, "lead", started: 1, active: 1)
+        let asking = under(lead, agent(api, .waitingOnUser, "asking", started: 2, active: 20))
+        let quiet = under(lead, agent(api, .finished, "quiet", started: 3, active: 3))
+        model.replaceAgents([lead, asking, quiet])
+
+        let list = SessionsRailList(keys, in: model) { _ in true }
+        #expect(list.waiting == [asking.id])
+        // In Needs you alone, with no tree; under its lead too.
+        #expect(list.waitingRows == [SidebarTree.Row(id: asking.id, depth: 0, children: 0, isUnfolded: false)])
+        #expect(list.recent == [lead.id])
+        #expect(list.recentRows.map(\.id) == [lead.id, asking.id, quiet.id])
+        #expect(list.count == 3)
+    }
+
+    @Test func aLeadThatNeedsYouTakesItsTreeIntoNeedsYou() {
+        let model = AgentsModel()
+        let lead = agent(api, .waitingOnUser, "lead", started: 1, active: 10)
+        let asking = under(lead, agent(api, .waitingOnUser, "asking", started: 2, active: 20))
+        let busy = under(lead, agent(api, .running, "busy", started: 3, active: 3))
+        model.replaceAgents([lead, asking, busy])
+
+        // The child is under its lead in the band, so it has no second row there.
+        let list = SessionsRailList(keys, in: model) { _ in true }
+        #expect(list.waiting == [asking.id, lead.id])
+        #expect(list.waitingRows.map(\.id) == [lead.id, asking.id, busy.id])
+        #expect(list.recent.isEmpty && list.recentRows.isEmpty)
+    }
+
+    @Test func aPinnedLeadKeepsItsTreeAndAPinMovesWithIt() {
+        let model = AgentsModel()
+        let pinA = agent(api, .finished, "pin a", started: 1, active: 1)
+        let pinB = agent(api, .finished, "pin b", started: 2, active: 2)
+        let child = under(pinA, agent(api, .running, "child", started: 3, active: 3))
+        model.replaceAgents([pinA, pinB, child])
+        model.replacePins([FolderPins(folder: api, pins: [], sessions: [pinA.id, pinB.id])])
+
+        let list = SessionsRailList(keys, in: model) { _ in true }
+        let rows = list.pinnedRows[keys[0]] ?? []
+        #expect(rows.map(\.id) == [pinA.id, child.id, pinB.id])
+        #expect(list.recent.isEmpty)
+        // pin b dragged to the top; the child's row is not a pin and moves with its lead.
+        #expect(SessionsRailList.movedPins([pinA.id, pinB.id], rows: rows, from: [2], to: 0) == [pinB.id, pinA.id])
+        #expect(SessionsRailList.movedPins([pinA.id, pinB.id], rows: rows, from: [0], to: 3) == [pinB.id, pinA.id])
+        #expect(SessionsRailList.movedPins([pinA.id, pinB.id], rows: rows, from: [1], to: 3) == [pinA.id, pinB.id])
+    }
 }

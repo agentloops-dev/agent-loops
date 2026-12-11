@@ -19,7 +19,28 @@ final class FolderWindowState {
     /// The project, when this is a project's window (#8729) and not a folder's own.
     let project: ProjectWindowKey?
     /// What its sidebar has picked: a session, the new session, a workflow or a page.
-    var pick: SidebarItem?
+    var pick: SidebarItem? {
+        didSet {
+            if case .work(let kind) = pick, workHistory.current?.kind != kind {
+                workHistory.go(WorkPlace(kind: kind))
+            }
+        }
+    }
+
+    /// The Work place and the places before and after it belong to this window.
+    var workHistory = LineageHistory<WorkPlace>() {
+        didSet {
+            if case .work = pick, let kind = workHistory.current?.kind, pick != .work(kind) {
+                pick = .work(kind)
+            }
+        }
+    }
+
+    func showWork(_ place: WorkPlace) {
+        if place.fromList, workHistory.current == nil { workHistory.go(WorkPlace(kind: place.kind)) }
+        workHistory.go(place)
+        if pick != .work(place.kind) { pick = .work(place.kind) }
+    }
     /// A session just started here: its chat opens without the inspector (#358).
     var justStarted: UUID?
     /// The folder last used in a project's window (#8736): of the session last picked, or the
@@ -126,12 +147,22 @@ extension AppModel {
     }
 
     /// A project's window has opened (#8729): one state per project, its main folder `main`.
-    func openProjectWindowState(_ project: ProjectWindowKey, main: FolderKey) -> FolderWindowState {
+    func openProjectWindowState(_ project: ProjectWindowKey, main: FolderKey,
+                                section: SectionRail.Section = SectionRail.first) -> FolderWindowState {
         let window = projectWindows[project] ?? FolderWindowState(key: main, project: project)
         window.windows += 1
-        if projectWindows[project] == nil { projectWindows[project] = window }
+        if projectWindows[project] == nil {
+            window.section = section
+            projectWindows[project] = window
+        }
         // A notification clicked while it was closed (#8735).
-        if let pick = projectWindowPicks.removeValue(forKey: project) { window.pick = pick }
+        let pick = projectWindowPicks.removeValue(forKey: project)
+        if let place = projectWindowWorkPlaces.removeValue(forKey: project), pick == .work(place.kind) {
+            window.section = .work
+            window.showWork(place)
+        } else if let pick {
+            window.pick = pick
+        }
         return window
     }
 
@@ -184,10 +215,8 @@ extension AppModel {
             WorkList.folderKey(host: k.host == .mac ? mine : k.host, path: k.folder.path(percentEncoded: false))
         }
         let want = named(key)
-        guard let summary = liveFolders.first(where: { named($0.key) == want }),
-              show(.work(place.kind), inProjectWindow: ProjectWindowKey(summary)) else { return false }
-        showWork(place)
-        return true
+        guard let summary = liveFolders.first(where: { named($0.key) == want }) else { return false }
+        return show(.work(place.kind), inProjectWindow: ProjectWindowKey(summary), work: place)
     }
 
     /// The last-used project window, at `pick` when given (#8735): where a machine's or an
@@ -211,10 +240,21 @@ extension AppModel {
 
     /// Opens a project's window, or brings it forward, at `pick`: kept for the window's
     /// state when the window is closed.
-    private func show(_ pick: SidebarItem?, inProjectWindow key: ProjectWindowKey) -> Bool {
+    private func show(_ pick: SidebarItem?, inProjectWindow key: ProjectWindowKey, work place: WorkPlace? = nil) -> Bool {
         guard let openProjectWindow else { return false }
         if let pick {
-            if let window = projectWindows[key] { window.pick = pick } else { projectWindowPicks[key] = pick }
+            if let window = projectWindows[key] {
+                if let place {
+                    window.section = .work
+                    window.listOverPage = false
+                    window.showWork(place)
+                } else {
+                    window.pick = pick
+                }
+            } else {
+                projectWindowPicks[key] = pick
+                projectWindowWorkPlaces[key] = place
+            }
         }
         openProjectWindow(key)
         return true
@@ -614,23 +654,35 @@ struct FolderWindowColumns: View {
         switch window.pick {
         case .session:
             if let chat {
+                let showsInspector = window.frame.isOpen && SidebarFrame.fits(inWindowOf: width)
+                // The inspector with its resize handle, beside the chat or over it.
+                let inspectorWidth = SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8
                 HStack(spacing: 0) {
                     ChatView()
                         .frame(maxWidth: .infinity)
-                    if !overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
-                        SidebarView(windowWidth: width)
-                            .transition(.move(edge: .trailing))
+                    // From 1060 pt the chat leaves the inspector its room.
+                    if showsInspector, !overChat {
+                        Color.clear
+                            .frame(width: inspectorWidth)
+                            .accessibilityHidden(true)
                     }
                 }
-                // Under 1060 pt (#8748): over the chat at level 1; Esc puts it away.
+                // One inspector, in one place in the tree at every width (#9205): only its
+                // room beside the chat, its shadow and Esc change at 1060 pt, so crossing it
+                // does not build every pane again. Under 1060 pt (#8748) it is over the chat
+                // at level 1 and Esc puts it away.
                 .overlay(alignment: .trailing) {
-                    if overChat, window.frame.isOpen, SidebarFrame.fits(inWindowOf: width) {
+                    if showsInspector {
                         AboveAppKit {
                             SidebarView(windowWidth: width)
-                                .onExitCommand { window.frame.isOpen = false }
+                                .onExitCommand(perform: overChat ? { window.frame.isOpen = false } : nil)
                         }
-                        .frame(width: SidebarFrame.drawnWidth(window.frame.width, inWindowOf: width) + 8)
-                        .paperShadow(.floating)
+                        .frame(width: inspectorWidth)
+                        .background {
+                            Paper.ground
+                                .paperShadow(.floating)
+                                .opacity(overChat ? 1 : 0)
+                        }
                         .transition(.move(edge: .trailing))
                     }
                 }
@@ -804,7 +856,7 @@ private struct FolderWindowSidebar: View {
                 // Needs you at the top of Sessions (#8566), with no header (#9131).
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
-                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft)
+                RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in

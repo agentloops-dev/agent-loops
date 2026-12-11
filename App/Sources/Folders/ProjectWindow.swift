@@ -103,10 +103,10 @@ struct ProjectWindow: View {
                 // The "project-window-open" signpost (#8960): from its state until its folders
                 // are drawn, with the control plane's `projects/list` reads so far (#8886).
                 let interval = Perf.begin("project-window-open")
-                let opened = model.openProjectWindowState(key, main: main)
+                let opened = model.openProjectWindowState(key, main: main,
+                                                          section: SectionRail.section(stored: storedSection))
                 // Restored at start-up: at the section and page it was left at (#8730).
                 if opened.pick == nil, let pick = ProjectWindowPick.item(stored: storedPick) { opened.pick = pick }
-                opened.section = SectionRail.section(stored: storedSection)
                 window = opened
                 Perf.endWhenDrawn(interval, "\(key.stored) projects/list reads \(model.projectNames.reads)"
                                     + " watching \(model.watchedProjects?.count ?? 0)")
