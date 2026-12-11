@@ -888,6 +888,11 @@ jobs:
         if: ${{ always() && steps.checkout.outcome == 'success' && !cancelled() && env.SWIFTLINT != 'skip' }}
         timeout-minutes: 3
         run: scripts/nx.sh run swift-lint:lint --output-style=stream
+      # Temporary reproduction for #9503. Run after the ordinary tests.
+      - name: Probe restored AgentsKit graph with changed sources
+        if: ${{ github.event_name == 'pull_request' && steps.nx.outcome == 'success' }}
+        timeout-minutes: 3
+        run: bash scripts/probe-agentskit-cache-9503.sh
       - name: Save the Nx cache
         if: ${{ (always() && !cancelled()) && !inputs.sha }}
         uses: actions/cache/save@v5
