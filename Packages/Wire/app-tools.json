@@ -987,6 +987,10 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "check_machine_setup": {
+          "description": "After retry_machine_setup, check current set-up state before waiting. Use with machine.ready and machine.setup_failed and one machine name in where. Answers at once if set-up is ready or has failed.",
+          "type": "boolean"
+        },
         "events": {
           "type": "array",
           "items": {

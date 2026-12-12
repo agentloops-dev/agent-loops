@@ -1075,6 +1075,18 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 	d.eventMu.Lock()
 	from := d.eventHead()
 	d.eventMu.Unlock()
+	// Take the event position before reading state. A result that arrives during
+	// the read can still answer the wait.
+	if req.checkMachineSetup {
+		result, err := d.currentMachineSetupResult(agent, req.filters["machine"][0])
+		if err != nil {
+			return "", err
+		}
+		if result != "" {
+			d.endWait(agent, "agent", true)
+			return warning + result, nil
+		}
+	}
 	at := now()
 	wait := newEventWait(from, at, req.minutes, patterns, serverNames, servers)
 
@@ -1149,12 +1161,13 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 
 // eventWaitRequest is what a wait_for_event call asks for, after its checks.
 type eventWaitRequest struct {
-	names    []string
-	minutes  int
-	timeOnly bool
-	filters  map[string][]string
-	bus      busFilter
-	wakeOn   string
+	checkMachineSetup bool
+	names             []string
+	minutes           int
+	timeOnly          bool
+	filters           map[string][]string
+	bus               busFilter
+	wakeOn            string
 }
 
 // eventWaitNames is the events a wait_for_event call names, each once.
@@ -1210,6 +1223,11 @@ func readEventWaitRequest(args map[string]json.RawMessage) (eventWaitRequest, er
 		return req, eventRefused(problem + " Nothing is waiting.")
 	}
 	req.bus = bus
+	req.checkMachineSetup = argBool(args, "check_machine_setup")
+	if req.checkMachineSetup && (len(req.names) != 2 || !contains(req.names, machineReady) ||
+		!contains(req.names, machineSetupFailed) || len(filters) != 1 || len(filters["machine"]) != 1 || bus.wide()) {
+		return req, eventRefused("check_machine_setup needs machine.ready and machine.setup_failed, with one machine name in where. Nothing is waiting.")
+	}
 	if req.timeOnly && (len(filters) > 0 || bus.wide() || argString(args, "wake_on") != "") {
 		return req, eventRefused("time.reached takes no where, provider, topic, subject or wake_on: it is a time, not an event. Nothing is waiting.")
 	}
