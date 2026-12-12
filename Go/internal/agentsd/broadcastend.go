@@ -333,7 +333,7 @@ func (d *Daemon) endBroadcastsOfStoppedWorkflows() {
 // recheckDiskBroadcasts is the first disk look after the daemon starts: a disk_low broadcast
 // with until: whose volume is no longer low ended while the daemon was away. Other events rely
 // on for:.
-func (d *Daemon) recheckDiskBroadcasts(alarms []wire.DiskAlarm) {
+func (d *Daemon) recheckDiskBroadcasts(low map[string]bool) {
 	if d.broadcastFile == nil {
 		return
 	}
@@ -344,10 +344,6 @@ func (d *Daemon) recheckDiskBroadcasts(alarms []wire.DiskAlarm) {
 	}
 	d.diskRechecked = true
 	d.broadcastMu.Unlock()
-	low := map[string]bool{}
-	for _, a := range alarms {
-		low[a.Reading.Volume] = true
-	}
 	d.endBroadcastsWhere(func(b *broadcast) string {
 		if b.HasUntil && b.StartEvent == "machine.disk_low" && (b.Volume == "" && len(low) == 0 || b.Volume != "" && !low[b.Volume]) {
 			return endedByState
