@@ -285,56 +285,7 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 		return d.statusOf(rt), nil
 	}
 	if s.runtimeID == "claude" {
-		code := ""
-		if r.Code != nil {
-			code = strings.TrimSpace(*r.Code)
-		}
-		if code == "" {
-			return wire.RuntimeStatus{}, Invalid("Paste the code the sign-in page gave.")
-		}
-		before := len(s.out.text())
-		// The code, then Enter by itself once Claude shows the code (#5202). Ink takes a
-		// long write as a paste and drops an Enter in it: with code+"\r" in one write, a
-		// real code (92 characters) waited at the prompt until the sign-in ran out.
-		_, err := io.WriteString(s.tty, code)
-		if err == nil {
-			s.await(ctx, 2*time.Second, func(text string) bool { return len(text) > before })
-			_, err = io.WriteString(s.tty, "\r")
-		}
-		if err != nil {
-			d.dropHeadless(s)
-			return wire.RuntimeStatus{}, &Error{Code: CodeServer, Message: "Claude's sign-in has stopped. Start it again."}
-		}
-		var token, refused string
-		s.await(ctx, 90*time.Second, func(text string) bool {
-			token = claudeToken.FindString(text)
-			// A code it does not take is said, and then it waits for Enter to start again.
-			refused = signInError.FindString(text[min(before, len(text)):])
-			return token != "" || refused != ""
-		})
-		if token == "" && refused != "" {
-			s.end()
-			d.dropHeadless(s)
-			return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not take that code: " +
-				strings.TrimSpace(refused)}
-		}
-		if token == "" {
-			select {
-			case <-s.done:
-				d.dropHeadless(s)
-				return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not sign in" + lastLine(s.out.text()[min(before, len(s.out.text())):])}
-			default:
-				return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not take that code" + lastLine(s.out.text()[min(before, len(s.out.text())):])}
-			}
-		}
-		if !d.dropHeadless(s) {
-			return wire.RuntimeStatus{}, Invalid("That sign-in has stopped. Start it again.")
-		}
-		s.end()
-		if err := d.keepClaudeSignIn("CLAUDE_CODE_OAUTH_TOKEN", token); err != nil {
-			return wire.RuntimeStatus{}, err
-		}
-		return d.signedInHere(rt), nil
+		return d.finishClaudeSignIn(ctx, s, rt, r.Code)
 	}
 	// A device code (Codex, Grok) waits for the person to type it. The process ends when they have.
 	name := s.runtimeID
@@ -354,6 +305,59 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 	}
 	if s.waitErr != nil || !d.deviceSignInKept(s.runtimeID) {
 		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: name + " did not sign in" + lastLine(s.out.text())}
+	}
+	return d.signedInHere(rt), nil
+}
+
+func (d *Daemon) finishClaudeSignIn(ctx context.Context, s *headlessSignIn, rt *runtimeDef, pasted *string) (wire.RuntimeStatus, error) {
+	code := ""
+	if pasted != nil {
+		code = strings.TrimSpace(*pasted)
+	}
+	if code == "" {
+		return wire.RuntimeStatus{}, Invalid("Paste the code the sign-in page gave.")
+	}
+	before := len(s.out.text())
+	// The code, then Enter by itself once Claude shows the code (#5202). Ink takes a
+	// long write as a paste and drops an Enter in it: with code+"\r" in one write, a
+	// real code (92 characters) waited at the prompt until the sign-in ran out.
+	_, err := io.WriteString(s.tty, code)
+	if err == nil {
+		s.await(ctx, 2*time.Second, func(text string) bool { return len(text) > before })
+		_, err = io.WriteString(s.tty, "\r")
+	}
+	if err != nil {
+		d.dropHeadless(s)
+		return wire.RuntimeStatus{}, &Error{Code: CodeServer, Message: "Claude's sign-in has stopped. Start it again."}
+	}
+	var token, refused string
+	s.await(ctx, 90*time.Second, func(text string) bool {
+		token = claudeToken.FindString(text)
+		// A code it does not take is said, and then it waits for Enter to start again.
+		refused = signInError.FindString(text[min(before, len(text)):])
+		return token != "" || refused != ""
+	})
+	if token == "" && refused != "" {
+		s.end()
+		d.dropHeadless(s)
+		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not take that code: " +
+			strings.TrimSpace(refused)}
+	}
+	if token == "" {
+		select {
+		case <-s.done:
+			d.dropHeadless(s)
+			return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not sign in" + lastLine(s.out.text()[min(before, len(s.out.text())):])}
+		default:
+			return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not take that code" + lastLine(s.out.text()[min(before, len(s.out.text())):])}
+		}
+	}
+	if !d.dropHeadless(s) {
+		return wire.RuntimeStatus{}, Invalid("That sign-in has stopped. Start it again.")
+	}
+	s.end()
+	if err := d.keepClaudeSignIn("CLAUDE_CODE_OAUTH_TOKEN", token); err != nil {
+		return wire.RuntimeStatus{}, err
 	}
 	return d.signedInHere(rt), nil
 }
