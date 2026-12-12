@@ -11,7 +11,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 )
 
-// A ready-made skill (#5559), with a workflow or without one (start-a-new-app), is written to
+// A ready-made skill (#5559), with or without a workflow, is written to
 // ~/.agents/skills/<id>/SKILL.md when it is missing, and the digest of what was written is kept
 // in madeReadyMadeSkillsPath. A later pin writes its version over a copy the person did not
 // edit: one the same as the copy the daemon made, or as an earlier ready-made version. A copy
@@ -135,16 +135,6 @@ var earlierReadyMadeSkills = map[string]map[string]bool{
 		"3b4a937f4d67b5eab0c2b395849cef43769834c59de3af13efe547a1d4ec1188": true,
 		"507ee7983505a4d3958c66a61a31179d06610aa38daf5cffd810011910c93bad": true,
 	},
-	"start-a-new-app": {
-		"3cf042214ba4b599dc7d1e4c58c09f06c9d6202722aaabe8ca2fa27e8eb35557": true,
-		"3ea634d6cd9880d7059d629cd545d2b36a886160a7d014cbc07fb1794b3456d0": true,
-		"4f6688efd367b483ff62d5daa82ced85614c5c2c3257b00c7692d5f8d81e98aa": true,
-		"6aa4401cc0a1bec844fe87f12ce9cc98a4ea3bb5ed39b9f7ff52446e17a78da5": true,
-		"728511892a9b9d0c4fb25c20e45cdced715518ffc0f4d677fbd792b8c467f9e3": true,
-		"9699d58910a66cd58f9b83627352431fb3dec84f1449bb7bb360433c9d6dbc08": true,
-		"b77518ecfec4e767746dad53e573048d6d401bb0cf621b4d9187964778456935": true,
-		"f3ec19ddc033bb03ca9048f0cfb9ab0842f96f35a4d3eb3bb101febc21c18359": true,
-	},
 	"work-a-jira-issue": {
 		"0e001e45a6e80d983799ba45d2817ea4f7b19956b93a2509b80154a699527808": true,
 		"687a5a7f04e10987b659ab6ca1dc34cc8064829f257644657683114af7bee84f": true,
@@ -166,4 +156,20 @@ var earlierReadyMadeSkills = map[string]map[string]bool{
 		"c62ac0ccbe6326073b86cccf8f7f1d3e575fd946257df17cab91bc45ae45e636": true,
 		"ee2a41644d580b185452874de3136004d10570536786e92cd9bfe2aa48ffc525": true,
 	},
+}
+
+const retiredNewAppSkill = "start-a-new-app"
+
+// Digests of the retired skill shipped before the daemon recorded installs, and of
+// the last pinned copy. Keep these to recognize unedited copies on upgrade.
+var retiredNewAppSkillDigests = map[string]bool{
+	"3cf042214ba4b599dc7d1e4c58c09f06c9d6202722aaabe8ca2fa27e8eb35557": true,
+	"3ea634d6cd9880d7059d629cd545d2b36a886160a7d014cbc07fb1794b3456d0": true,
+	"4f6688efd367b483ff62d5daa82ced85614c5c2c3257b00c7692d5f8d81e98aa": true,
+	"6aa4401cc0a1bec844fe87f12ce9cc98a4ea3bb5ed39b9f7ff52446e17a78da5": true,
+	"728511892a9b9d0c4fb25c20e45cdced715518ffc0f4d677fbd792b8c467f9e3": true,
+	"9699d58910a66cd58f9b83627352431fb3dec84f1449bb7bb360433c9d6dbc08": true,
+	"b77518ecfec4e767746dad53e573048d6d401bb0cf621b4d9187964778456935": true,
+	"f3ec19ddc033bb03ca9048f0cfb9ab0842f96f35a4d3eb3bb101febc21c18359": true,
+	"f8c798cf9bc060259aa216954da49c5846be70b3f9b50c972cfc9f81a04d29f0": true,
 }

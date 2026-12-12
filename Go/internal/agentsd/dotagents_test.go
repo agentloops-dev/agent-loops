@@ -96,7 +96,7 @@ func TestReadyMadeWorkflowsComeFromThePinnedTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if set.Tag != "v9" || set.Commit != commit || !slices.Equal(set.ids(), readyMadeIDs()) || !slices.Equal(set.skillIDs(), []string{"map-a-docs-server", "start-a-new-app"}) {
+	if set.Tag != "v9" || set.Commit != commit || !slices.Equal(set.ids(), readyMadeIDs()) || !slices.Equal(set.skillIDs(), []string{"map-a-docs-server"}) {
 		t.Fatalf("%+v", set)
 	}
 	if w, s := set.text("work-an-issue"); w == "" || !strings.Contains(s, "\nname: work-an-issue\n") {

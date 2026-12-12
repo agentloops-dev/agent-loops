@@ -49,27 +49,19 @@ plane on this Mac is an option for a person who wants nothing remote.
 
 ### Open it
 
-1. Open Dragon Rider.
+Open Dragon Rider. On first open, Dragon Rider:
 
-   The window shows **Let's build your idea.** with one box, and sets Dragon Rider up behind it.
-   In these steps, Dragon Rider:
+- makes the control plane's key;
+- registers two login items with macOS, the control plane and this Mac's host, and
+  starts them;
+- joins this Mac's host to the control plane;
+- pairs the window with the control plane;
+- links the `dragon` command to `~/.local/bin/dragon`, with no administrator password. It
+  does not edit your shell's files. When the link fails, set-up continues, and you can
+  install it later in **Settings ▸ Machines ▸ This Mac ▸ Command line** (see
+  [Start or continue a session from a terminal](use-dragon-in-a-terminal.md)).
 
-   - makes the control plane's key;
-   - registers two login items with macOS, the control plane and this Mac's host, and
-     starts them;
-   - joins this Mac's host to the control plane;
-   - pairs the window with the control plane;
-   - links the `dragon` command to `~/.local/bin/dragon`, with no administrator password. It
-     does not edit your shell's files. When the link fails, set-up continues, and you can
-     install it later in **Settings ▸ Machines ▸ This Mac ▸ Command line** (see
-     [Start or continue a session from a terminal](use-dragon-in-a-terminal.md)).
-
-   You copy and paste no code, and you can type at once. A line shows under the box only
-   when a step is slow or fails.
-2. Type an idea for an app and press **Submit**. The plan page shows the tasks to your first
-   deploy, and an agent does them with you; see
-   [Build your first app](build-your-first-app.md). **Open Dragon Rider**, at the top right of the
-   plan page, shows the session list.
+When set-up is complete, the window opens on the session list.
 
 If macOS asks you to allow Dragon Rider in **Login Items**, the window says so and shows
 **Open Login Items**. Click it, turn on **Dragon Rider** under **Allow in the Background**, and
