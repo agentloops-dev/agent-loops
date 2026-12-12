@@ -38,56 +38,100 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
   const [byKey, setByKey] = useState(false);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const receiving = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const startingNow = useRef(false);
+  const currentStep = useRef<RuntimeSignInStep>(undefined);
+  const attempt = useRef(0);
+  const receiving = useRef<string>(undefined);
   const left = useRef(false);
   const [problem, setProblem] = useState<string>();
   const [copied, setCopied] = useState<"link" | "code">();
   const [copies, setCopies] = useState(0);
   const [pasteRefused, setPasteRefused] = useState(false);
 
-  const start = () => {
+  const cancel = (previous: RuntimeSignInStep) =>
+    store.signInFinish(host, previous.signInID, { cancel: true }).catch(() => {});
+  const start = async () => {
+    if (startingNow.current || left.current) return;
+    startingNow.current = true;
+    setStarting(true);
+    attempt.current += 1;
+    const previous = currentStep.current;
+    currentStep.current = undefined;
     setStep(undefined);
+    setBusy(false);
+    setCopied(undefined);
     setPasteRefused(false);
     setProblem(undefined);
-    store.signInStart(host, runtimeID).then(setStep, (e: unknown) => setProblem(describe(e)));
+    try {
+      if (previous) await cancel(previous);
+      if (left.current) return;
+      const next = await store.signInStart(host, runtimeID);
+      if (left.current) {
+        await cancel(next);
+        return;
+      }
+      currentStep.current = next;
+      setStep(next);
+    } catch (e) {
+      if (!left.current) setProblem(describe(e));
+    } finally {
+      startingNow.current = false;
+      setStarting(false);
+    }
   };
-  useEffect(() => { if (!byKey) start(); }, [byKey]);
+  useEffect(() => { if (!byKey) void start(); }, [byKey]);
 
   // A sign-in left waiting is stopped on the machine.
+  const cancelOpen = () => {
+    const previous = currentStep.current;
+    currentStep.current = undefined;
+    if (previous) void cancel(previous);
+  };
   const leave = () => {
     left.current = true;
-    if (step) void store.signInFinish(host, step.signInID, { cancel: true }).catch(() => {});
+    cancelOpen();
     close();
   };
+  useEffect(() => () => {
+    left.current = true;
+    cancelOpen();
+  }, []);
   const run = async (work: Promise<void>, codeStep?: RuntimeSignInStep) => {
+    const finishing = attempt.current;
     setBusy(true);
     setProblem(undefined);
     try {
       await work;
-      if (!left.current) close();
+      if (!left.current && attempt.current === finishing) {
+        currentStep.current = undefined;
+        close();
+      }
     } catch (e) {
+      if (left.current || attempt.current !== finishing) return;
       setProblem(codeStep ? words.codeFailed : describe(e));
       if (codeStep) {
         setStep(undefined);
-        void store.signInFinish(host, codeStep.signInID, { cancel: true }).catch(() => {});
+        cancelOpen();
       }
     } finally {
-      setBusy(false);
+      if (!left.current && attempt.current === finishing) setBusy(false);
     }
   };
   const finish = () => {
-    if (step && !step.wantsCode) void run(store.signInFinish(host, step.signInID, {}));
+    if (step && step === currentStep.current && !step.wantsCode) void run(store.signInFinish(host, step.signInID, {}));
   };
   const useKey = () => run(store.signInKey(host, runtimeID, key));
   const switchWay = () => {
-    if (receiving.current) return;
-    if (step) void store.signInFinish(host, step.signInID, { cancel: true }).catch(() => {});
+    if (startingNow.current || (step && receiving.current === step.signInID)) return;
+    cancelOpen();
     setStep(undefined);
     setProblem(undefined);
     setByKey(!byKey);
   };
   const copy = (text: string, what: "link" | "code") => {
     void navigator.clipboard?.writeText(text).then(() => {
+      if (step !== currentStep.current) return;
       setCopied(what);
       setCopies((n) => n + 1);
     }).catch(() => {});
@@ -100,17 +144,17 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
   }, [copied, copies]);
   // The code cannot be typed, only pasted: with the icon, or with ⌘V when the browser refuses the icon.
   const paste = async (read: () => string | Promise<string>) => {
-    if (!step?.wantsCode || receiving.current || left.current) return;
-    receiving.current = true;
+    if (!step?.wantsCode || step !== currentStep.current || receiving.current === step.signInID) return;
+    receiving.current = step.signInID;
     try {
       const code = (await read()).trim();
-      if (left.current) return;
+      if (step !== currentStep.current) return;
       setPasteRefused(false);
       if (code) await run(store.signInFinish(host, step.signInID, { code }), step);
     } catch {
-      if (!left.current) setPasteRefused(true);
+      if (step === currentStep.current) setPasteRefused(true);
     } finally {
-      receiving.current = false;
+      if (receiving.current === step.signInID) receiving.current = undefined;
     }
   };
   const linkLabel = copied === "link" ? words.copied : words.copyLink;
@@ -164,14 +208,16 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
                 {pasteRefused && <p class="sheet-note failure" role="alert">{words.pasteRefused}</p>}
               </div>
             )}
+            {(step.userCode !== undefined || step.wantsCode) &&
+              <p><button type="button" onClick={() => void start()}>{words.newCode}</button></p>}
           </>
         ) : !problem && <p class="sheet-note" role="status">{words.asking(runtimeName)}</p>}
         {problem && <p class="sheet-note failure" role="alert">{problem}</p>}
         <div class="sheet-actions">
-          {words.offersKey(runtimeID) && <button type="button" class="link" onClick={switchWay} disabled={busy}>{byKey ? words.useAccount : words.useKey}</button>}
+          {words.offersKey(runtimeID) && <button type="button" class="link" onClick={switchWay} disabled={busy || starting}>{byKey ? words.useAccount : words.useKey}</button>}
           <button type="button" onClick={leave}>Cancel</button>
           {!byKey && !step && problem
-            ? <button type="button" class="prominent" onClick={start}>Try Again</button>
+            ? <button type="button" class="prominent" onClick={() => void start()}>Try Again</button>
             : <button type="submit" class="prominent" disabled={!ready || busy}>
               {busy ? words.signingIn : byKey || step?.wantsCode ? words.signIn : words.done}
             </button>}
