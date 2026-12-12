@@ -46,9 +46,10 @@ func (d *Daemon) autopilotRoomOf(folder string) wire.AutopilotRoom {
 	kept := d.helpersIn(folder)
 	reserved := d.reservedInLocked(limitScope(folder))
 	d.queueMu.Unlock()
-	var running []wire.Agent
-	for _, a := range kept {
-		if helperRunning(&a) {
+	var running []*wire.Agent
+	for i := range kept {
+		a := &kept[i]
+		if helperRunning(a) {
 			running = append(running, a)
 		}
 	}
@@ -65,7 +66,7 @@ func (d *Daemon) autopilotRoomOf(folder string) wire.AutopilotRoom {
 			room.MostTotal = new(d.helperTotalIn(folder))
 		}
 	}
-	slices.SortStableFunc(running, func(a, b wire.Agent) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+	slices.SortStableFunc(running, func(a, b *wire.Agent) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
 	for _, a := range running {
 		if len(room.Places) == autopilotMostPlaces {
 			break
@@ -130,12 +131,14 @@ func autopilotBudgetOf(nodes []wire.LineageCostNode, epic wire.LineageNode) (wir
 // its label fix-main (.agents/workflows/fix-main.md).
 func (d *Daemon) fixMainSession(folder string) (wire.UUID, bool) {
 	var best *wire.Agent
-	for _, a := range d.Store.LiveAgents() {
-		if a.State == wire.AgentStateArchived || folderPath(&a) != folder || !slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "fix-main" }) {
+	agents := d.Store.LiveAgents()
+	for i := range agents {
+		a := &agents[i]
+		if a.State == wire.AgentStateArchived || folderPath(a) != folder || !slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "fix-main" }) {
 			continue
 		}
 		if best == nil || a.CreatedAt > best.CreatedAt {
-			best = &a
+			best = a
 		}
 	}
 	if best == nil {
