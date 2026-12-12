@@ -852,6 +852,19 @@ private struct OtherProjectLink: View {
     let open: () -> Void
 
     var body: some View {
+        #if os(iOS)
+        Button(action: open) {
+            Text(verbatim: "\(other.words(ref)) ↗")
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: Paper.Size.hit, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .paperLink()
+        .appText(.fine)
+        .accessibilityLabel("\(other.words(ref)), in the project \(other.name)")
+        .accessibilityHint("Switches to the \(other.name) project")
+        #else
         HStack(spacing: 0) {
             Text(verbatim: "blocked by ").foregroundStyle(.secondary)
             Button(action: open) {
@@ -864,6 +877,7 @@ private struct OtherProjectLink: View {
         }
         .appText(.fine)
         .lineLimit(1)
+        #endif
     }
 }
 
