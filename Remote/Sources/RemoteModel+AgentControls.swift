@@ -204,8 +204,13 @@ extension RemoteModel {
 
     @discardableResult
     func archiveOne(_ agentID: UUID, andLeave: Bool) async -> Bool {
+        guard work.acting[agentID] == nil else { return false }
         let archived = await act(.archive, on: agentID, DaemonAPI.Method.agentsArchive,
                                  DaemonAPI.AgentRequest(agentID: agentID))
+        if !archived, let failure = problem {
+            problem = nil
+            reportedProblem = .sessionChange(failure, .archive(agentID, andLeave), UUID())
+        }
         // Not when it failed: the chat stays in front, under the reason why.
         if archived, andLeave {
             if selection == agentID { selection = nil }

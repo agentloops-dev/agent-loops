@@ -162,7 +162,7 @@ extension RemoteModel {
     /// agents, its label suggestions, and the live agents beyond the first page that it
     /// filled in.
     func letGoOfFolders(keeping folder: URL?) {
-        work.forget(archivedToLetGo(work.agents, folders: archivedHeld(keeping: folder), chat: selection)
+        work.forget(archivedToLetGo(work.agents, folders: folder.map { [Folder.standardize($0)] } ?? [], chat: selection)
             .filter { !searched.contains($0) })
         labelVocabularies = labelVocabularies.filter { $0.key == folder.map(Folder.standardize) }
         if let folder { Task { await fillFolder(folder) } }
@@ -177,44 +177,8 @@ extension RemoteModel {
             .filter { !searched.contains($0) })
     }
 
-    /// The folders whose archived sessions a screen can show: the open folder, and
-    /// every open Archived fold.
-    var archivedHeldFor: Set<URL> { archivedHeld(keeping: selectedFolder) }
-
-    func archivedHeld(keeping folder: URL?) -> Set<URL> {
-        openArchivedFolds.union(folder.map { [Folder.standardize($0)] } ?? [])
-    }
-
-    /// A folder's Archived page has opened: a page of its newest archived sessions, from
-    /// the folder's own host (#533). Answers whether the host did (#664).
-    @discardableResult
-    func loadArchived(in key: FolderKey, limit: Int = SidebarFolderFold.archivedShown) async -> Bool {
-        openArchivedFolds.insert(Folder.standardize(key.folder))
-        return await loadArchivedAgents(in: key, limit: limit)
-    }
-
-    /// The archived sessions of a folder that hold `words`, for the Archived Sessions page's
-    /// filter (#4448), as the window asks, so one older than the page held is found too.
-    /// Let go with the rest when the page closes. Answers whether the host did.
-    @discardableResult
-    func searchArchived(in key: FolderKey, words: String) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedCommands: false, archivedOnly: true, folder: key.folder,
-                                            limit: Self.searchShown, lean: true, query: words)
-        guard let target = hostClient(key.host),
-              let listed = try? await target.call(DaemonAPI.Method.agentsList, request,
-                                                  returning: [Agent].self) else { return false }
-        work.takeListed(listed.map { var agent = $0; agent.host = key.host; return agent })
-        return true
-    }
-
-    /// A folder's Archived fold has closed: what it held is let go, but for the chat open
-    /// and whatever the open folder's pages still show.
-    func letGoOfArchived(in folder: URL) {
-        let folder = Folder.standardize(folder)
-        guard openArchivedFolds.remove(folder) != nil else { return }
-        work.forget(archivedToLetGo(work.agents, folders: archivedHeldFor, chat: selection)
-            .filter { !searched.contains($0) })
-    }
+    /// The open folder can still show an archived chat.
+    var archivedHeldFor: Set<URL> { selectedFolder.map { [Folder.standardize($0)] } ?? [] }
 
     /// Whether a host has more matches than it has sent: More matches… asks for them.
     var searchHasMore: Bool { !searchNext.isEmpty }
@@ -260,19 +224,6 @@ extension RemoteModel {
         work.takeListed(page.agents)
         SessionSearch.noteFound(page.agents, words: request.query, into: work)
         searchNext[host] = page.next
-    }
-
-    /// A folder's newest archived sessions, asked of the folder's own host and stamped
-    /// as its own, as the window's (#533). Answers whether the host did (#664).
-    @discardableResult
-    func loadArchivedAgents(in key: FolderKey, limit: Int) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedCommands: false, archivedOnly: true,
-                                            folder: key.folder, limit: limit, lean: true)
-        guard let target = hostClient(key.host),
-              let listed = try? await target.call(DaemonAPI.Method.agentsList, request,
-                                                  returning: [Agent].self) else { return false }
-        work.takeListed(listed.map { var agent = $0; agent.host = key.host; return agent })
-        return true
     }
 
     /// The client for `host`: the Mac's own, or a server's while it answers.

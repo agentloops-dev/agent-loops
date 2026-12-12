@@ -49,6 +49,10 @@ final class RemoteModel {
     /// while live, when it is true now (#1163, #5141).
     var needsYouUpdatedAt: Date? { isConnected ? nil : lastReadAt }
     var lastHeardFrom: Date?
+    enum SessionsSnapshot { case waiting, loading, ready, failed }
+    var sessionsSnapshot = SessionsSnapshot.waiting
+    var sessionsLastRead: Date?
+    @ObservationIgnored var changingSessionPins: Set<UUID> = []
     var problem: String?
     var reportedProblem: RemoteToast?
     /// Words for one chat's prompt bar, from elsewhere in the chat: an edit to a queued
@@ -76,7 +80,6 @@ final class RemoteModel {
             selection = nil
             openWorkflow = nil
             openPin = nil
-            openArchive = nil
             if selectedKey != nil { openActivity = nil }
             letGoOfFolders(keeping: selectedFolder)
         }
@@ -565,10 +568,6 @@ final class RemoteModel {
     /// The folder's pinned page (#159) pushed over the folder page, by its path in it.
     var openPin: String?
 
-    /// Which of the folder's archive pages is open (#495, #4448), Archived Sessions or
-    /// Archived Workflows, each from its own row in the sidebar; nil when neither is.
-    var openArchive: ArchiveKind?
-
     /// A change waiting for an OK, on its Review page (#1472), by its `Approval.id`: from
     /// Needs You, the detail's own page; from Review… on a chat's card, pushed over the chat.
     var openReview: String?
@@ -981,13 +980,6 @@ final class RemoteModel {
         DaemonAPI.Notification.requestsChanged,
     ]
 
-    /// The newest `limit` archived agents in a folder, for its Archived section when
-    /// it is opened. Without their slash commands: an archived chat has no prompt bar
-    /// here to use them.
-    /// The folders whose Archived fold is open in the sidebar (#226): each holds a page
-    /// of its archived sessions while it is, as on the Mac (#165).
-    var openArchivedFolds: Set<URL> = []
-
     /// The most a search brings back from each host, a page at a time: the sidebar holds
     /// the live sessions and filters those itself (#165, #176).
     static let searchShown = 200
@@ -1069,9 +1061,3 @@ extension RemoteModel: WorkModel {}
 
 /// Status ▸ Secrets ▸ For One Session (#4032), through the Mac's host.
 extension RemoteModel: LocalSecretsSource {}
-
-/// Which of a folder's two archive pages (#4448): its archived sessions or its archived workflows.
-enum ArchiveKind: Hashable {
-    case sessions
-    case workflows
-}

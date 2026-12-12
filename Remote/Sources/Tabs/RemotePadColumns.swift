@@ -31,7 +31,6 @@ struct RemotePadColumns<Detail: View>: View {
     @Environment(RemoteModel.self) private var model
     @ViewBuilder let detail: () -> Detail
     @SceneStorage("remote.padSection") private var section = SectionRail.first
-    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     @State private var list = PadColumns.ListState()
     @State private var width: Double = 0
     @State private var showsSettings = false
@@ -49,7 +48,7 @@ struct RemotePadColumns<Detail: View>: View {
         let listIsColumn = layout.showsList && !list.hidden
         HStack(spacing: 0) {
             RemoteRail(sections: PadColumns.railSections(), chosen: section,
-                       badges: model.projectBadges(smartOff: smartOff),
+                       badges: model.projectBadges(),
                        press: { press($0, listIsColumn: listIsColumn) },
                        settings: { showsSettings = true })
             if listIsColumn {
