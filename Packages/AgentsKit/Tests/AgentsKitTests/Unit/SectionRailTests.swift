@@ -159,6 +159,8 @@ struct SectionRailTests {
     @Test func voiceOverSaysTheNameAndCount() {
         #expect(SectionRail.label(of: .sessions, badge: .count(2)) == "Sessions, 2 need you")
         #expect(SectionRail.label(of: .machines, badge: .count(1)) == "Machines, 1 needs you")
+        #expect(SectionRail.label(of: .machines, badge: .count(1), countsAllMachines: true) == "Machines, 1 machine")
+        #expect(SectionRail.label(of: .machines, badge: .count(2), countsAllMachines: true) == "Machines, 2 machines")
         #expect(SectionRail.label(of: .status, badge: .dot(.init(tone: .failure, words: "None of 3 runtimes working")))
             == "Status, None of 3 runtimes working")
         #expect(SectionRail.label(of: .work, badge: nil) == "Work")

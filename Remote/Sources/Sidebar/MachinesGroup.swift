@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// New Machine's items in the sidebar's + (#5447; was the Machines group's last row, #4034): New
+/// New Machine's items in the + menu (#9261): New
 /// Machine opens its sheet on the default provider (#4634), with the options used last; New
 /// Machine on ▸ picks another when there are two or more providers (#3979). Adding a provider
 /// needs its token, so that stays on the Mac and the web page: with none, there are no items.
@@ -35,6 +35,7 @@ struct NewMachineItems: View {
 /// press start, stop, delete or remove it; a tap opens its page.
 struct RemoteMachineRow: View {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let host: MachineRef
     @State private var deleting = false
     /// What Delete loses: the worktrees on it with work not pushed (#3979), asked as it opens.
@@ -69,13 +70,13 @@ struct RemoteMachineRow: View {
                     .frame(width: 20)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).lineLimit(1)
+                Text(name).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .foregroundStyle(offline == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Paper.secondary))
                 if let words {
                     Text(words)
                         .appText(.fine)
                         .foregroundStyle(offline == nil ? Paper.secondary : Paper.tertiary)
-                        .lineLimit(3)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 }
             }
             Spacer(minLength: 0)

@@ -96,27 +96,15 @@ struct RemoteSettings: View {
         }
     }
 
-    /// The project's machines, each opening its page; offline in words (#9236). Then a
-    /// machine's image hosts (#7140), as the Mac's Settings ▸ Machines ▸ Image Hosts.
+    /// Image hosts (#7140), as in Settings on the Mac.
     @ViewBuilder private var machines: some View {
-        let shown = RemoteSettingsWords.projectMachines(model.folders, project: model.shownProject)
-        if !shown.isEmpty || !model.imageHostMachines.isEmpty {
+        if !model.imageHostMachines.isEmpty {
             PaperSettingsSection(SettingsScope.machines.title) {
-                ForEach(shown, id: \.host) { machine in
-                    let offline = model.machineOffline(machine.host)
-                    PaperSettingsLink(model.machineName(machine.host),
-                                      icon: offline ? OfflineRowWords.icon : "server.rack",
-                                      help: RemoteSettingsWords.machineHelp(offline: offline, folders: machine.folders)) {
-                        RemoteMachinePage(host: machine.host).staleBanner().paperGround()
-                    }
-                }
-                if !model.imageHostMachines.isEmpty {
-                    PaperSettingsLink(ImageHostsWords.title, icon: ImageHostsWords.symbol) {
-                        RemoteImageHostsPage()
-                            .staleBanner()
-                            .navigationTitle(ImageHostsWords.title)
-                            .navigationBarTitleDisplayMode(.inline)
-                    }
+                PaperSettingsLink(ImageHostsWords.title, icon: ImageHostsWords.symbol) {
+                    RemoteImageHostsPage()
+                        .staleBanner()
+                        .navigationTitle(ImageHostsWords.title)
+                        .navigationBarTitleDisplayMode(.inline)
                 }
             }
         }

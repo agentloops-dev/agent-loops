@@ -345,6 +345,7 @@ final class RemoteModel {
     @ObservationIgnored var controlPlane: DaemonClient?
     /// True after the watch lists the machines on this connection.
     var machineRowsLive = false
+    var failedMachinesProject: ProjectWindowKey?
     /// The organisation's cost centres, for Charge to (#8970): nil before they are read,
     /// with no control plane, or for a person who is not an admin.
     var costCentres: DaemonAPI.CostCentres?
