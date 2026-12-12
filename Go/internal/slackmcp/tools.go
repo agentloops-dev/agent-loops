@@ -6,12 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/coder/chat/adapters/slack/slackapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/slack-go/slack"
 )
 
 // The Slack server's tools (#1351): list the bot's channels, the messaging contract's
@@ -101,8 +102,7 @@ func (w *Workspace) listChannels(ctx context.Context, _ struct{}) (*mcp.CallTool
 	if err != nil {
 		return nil, err
 	}
-	channels, _, err := api.GetConversationsForUserContext(ctx, &slack.GetConversationsForUserParameters{
-		Types: []string{"public_channel", "private_channel", "im", "mpim"}, Limit: 200, ExcludeArchived: true})
+	channels, _, err := listSlackConversations(ctx, api, 200, "")
 	if err != nil {
 		return nil, said(err)
 	}
@@ -118,11 +118,11 @@ func (w *Workspace) listChannels(ctx context.Context, _ struct{}) (*mcp.CallTool
 }
 
 // channelKind is a channel's kind as list_channels says it: channel, private, im or group.
-func channelKind(c slack.Channel) string {
+func channelKind(c slackConversation) string {
 	switch {
 	case c.IsIM:
 		return "im"
-	case c.IsMpIM:
+	case c.IsMPIM:
 		return "group"
 	case c.IsPrivate:
 		return "private"
@@ -140,12 +140,11 @@ func (w *Workspace) sendMessage(ctx context.Context, in sendArgs) (*mcp.CallTool
 	if err != nil {
 		return nil, err
 	}
-	options := inThread([]slack.MsgOption{slack.MsgOptionText(text, false)}, in.Thread)
-	channel, ts, err := api.PostMessageContext(ctx, strings.TrimSpace(in.Channel), options...)
+	r, err := api.PostMessage(ctx, slackapi.PostMessageRequest{Channel: strings.TrimSpace(in.Channel), Text: text, ThreadTS: strings.TrimSpace(in.Thread)})
 	if err != nil {
 		return nil, said(err)
 	}
-	return structured(map[string]any{"channel": channel, "ts": ts, "threadTs": strings.TrimSpace(in.Thread)}), nil
+	return structured(map[string]any{"channel": r.Channel, "ts": r.TS, "threadTs": strings.TrimSpace(in.Thread)}), nil
 }
 
 // askQuestion is the ask_question tool.
@@ -163,42 +162,66 @@ func (w *Workspace) askQuestion(ctx context.Context, in askArgs) (*mcp.CallToolR
 	if err != nil {
 		return nil, err
 	}
-	blocks := []slack.Block{
-		slack.NewSectionBlock(slack.NewTextBlockObject(slack.MarkdownType, text, false, false), nil, nil),
-		slack.NewActionBlock(questionBlock+id, buttons...),
+	blocks := []slackapi.Block{
+		slackBlock{"type": "section", "text": markdown(text)},
+		slackapi.ActionsBlock{BlockID: questionBlock + id, Elements: buttons},
 	}
-	options := inThread([]slack.MsgOption{slack.MsgOptionText(text, false), slack.MsgOptionBlocks(blocks...)}, in.Thread)
-	channel, ts, err := api.PostMessageContext(ctx, strings.TrimSpace(in.Channel), options...)
+	r, err := api.PostMessage(ctx, slackapi.PostMessageRequest{
+		Channel: strings.TrimSpace(in.Channel), Text: text, ThreadTS: strings.TrimSpace(in.Thread), Blocks: blocks,
+	})
 	if err != nil {
 		return nil, said(err)
 	}
-	return structured(map[string]any{"question": id, "channel": channel, "ts": ts, "threadTs": strings.TrimSpace(in.Thread)}), nil
+	return structured(map[string]any{"question": id, "channel": r.Channel, "ts": r.TS, "threadTs": strings.TrimSpace(in.Thread)}), nil
 }
 
 // answerButtons is a question's options as buttons, refused when there are too few or too
 // many, or one is empty or too long.
-func answerButtons(options []string) ([]slack.BlockElement, error) {
+func answerButtons(options []string) ([]slackapi.ButtonElement, error) {
 	if len(options) < 2 || len(options) > maxOptions {
 		return nil, fmt.Errorf("options are 2 to %d answers", maxOptions)
 	}
-	buttons := []slack.BlockElement{}
+	buttons := []slackapi.ButtonElement{}
 	for i, o := range options {
 		o = strings.TrimSpace(o)
 		if o == "" || len([]rune(o)) > maxOptionChars {
 			return nil, fmt.Errorf("option %d must have 1 to %d characters", i+1, maxOptionChars)
 		}
-		buttons = append(buttons, slack.NewButtonBlockElement("answer-"+strconv.Itoa(i), strconv.Itoa(i),
-			slack.NewTextBlockObject(slack.PlainTextType, o, false, false)))
+		buttons = append(buttons, slackapi.ButtonElement{ActionID: "answer-" + strconv.Itoa(i), Value: strconv.Itoa(i), Text: o})
 	}
 	return buttons, nil
 }
 
-// inThread is options with the thread's ts added, when thread is not empty.
-func inThread(options []slack.MsgOption, thread string) []slack.MsgOption {
-	if t := strings.TrimSpace(thread); t != "" {
-		options = append(options, slack.MsgOptionTS(t))
+// slackBlock holds a Block Kit block the SDK does not model.
+type slackBlock map[string]any
+
+func (b slackBlock) BlockType() string { return b["type"].(string) }
+
+func markdown(text string) map[string]string {
+	return map[string]string{"type": "mrkdwn", "text": text}
+}
+
+type slackConversation struct {
+	slackapi.Conversation
+	User string `json:"user"`
+}
+
+func listSlackConversations(ctx context.Context, api *slackapi.Client, limit int, cursor string) ([]slackConversation, string, error) {
+	form := url.Values{
+		"types": {"public_channel,private_channel,im,mpim"},
+		"limit": {strconv.Itoa(limit)}, "exclude_archived": {"true"},
 	}
-	return options
+	if cursor != "" {
+		form.Set("cursor", cursor)
+	}
+	var page struct {
+		Channels []slackConversation `json:"channels"`
+		Metadata struct {
+			NextCursor string `json:"next_cursor"`
+		} `json:"response_metadata"`
+	}
+	err := api.Call(ctx, "users.conversations", form, &page)
+	return page.Channels, page.Metadata.NextCursor, err
 }
 
 // checkText is a message's text, refused when it is empty, too long, or pings everyone.

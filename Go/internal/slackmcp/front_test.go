@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/chat/adapters/slack/slackapi"
 )
 
 // The front as the Agents daemon talks to it, over the fake Slack: initialize carries the
@@ -187,7 +189,7 @@ func TestNoTokensSaysHowToConnect(t *testing.T) {
 	}
 	f := newFakeSlack(t)
 	f.answers["chat.postMessage"] = map[string]any{"ok": false, "error": "not_in_channel"}
-	_, _, err = mustClient(t, f.workspace()).PostMessageContext(context.Background(), "C1")
+	_, err = mustClient(t, f.workspace()).PostMessage(context.Background(), slackapi.PostMessageRequest{Channel: "C1"})
 	if !strings.Contains(said(err).Error(), "/invite") {
 		t.Fatal(said(err))
 	}
