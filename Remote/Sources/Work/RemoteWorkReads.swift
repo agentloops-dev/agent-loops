@@ -9,6 +9,7 @@ extension RemoteModel {
         switch row {
         case .docs, .messages:
             let answer = try await readWorkTeam(row, project: project)
+            guard answer.problems.isEmpty else { throw WorkReadFailure.unavailable }
             return row == .docs ? answer.count : "\(answer.unread) unread\(answer.more ? " in this page" : "")"
         case .list(.issue), .list(.pr):
             guard case .list(let kind) = row else { throw WorkReadFailure.unavailable }
@@ -80,68 +81,64 @@ extension RemoteModel {
     }
 
     func readWorkTeam(_ row: WorkSectionList.Row, project: WorkList.Project) async throws -> WorkTeamAnswer {
+        guard shownWorkProject == project else { throw CancellationError() }
+        syncWorkProject()
+        let started = Date.now
+        let answer = try await fetchWorkTeam(row, project: project)
+        guard shownWorkProject == project, !Task.isCancelled else { throw CancellationError() }
+        let previous = workTeamAnswers[row]
+        if let previous, previous.started > started { return previous }
+        let merged = answer.keepingOfflineRows(from: previous, started: started)
+        workTeamAnswers[row] = merged
+        return merged
+    }
+
+    private func fetchWorkTeam(_ row: WorkSectionList.Row, project: WorkList.Project) async throws -> WorkTeamPage {
+        let scope = project.scope
         switch row {
         case .docs:
-            let docs: [DaemonAPI.Doc]
-            let more: Bool
-            if let scope = project.scope, let controlPlane {
+            if let scope, let controlPlane {
                 let answer = try await controlPlane.call(DaemonAPI.Method.docsListAll,
                                                          DaemonAPI.DocsListAllRequest(project: scope, limit: 100),
                                                          returning: DaemonAPI.DocsListAll.self)
-                guard answer.unreached.isEmpty, answer.sources.allSatisfy({ $0.source.state != .failed }) else {
-                    throw WorkReadFailure.unavailable
-                }
-                docs = answer.docs.map(\.doc)
-                more = answer.cursor != nil
-            } else {
-                let folder = try projectFolder(project)
-                let answer = try await forge(DaemonAPI.Method.docsList, DaemonAPI.DocsListRequest(folder: folder.path, limit: 100),
-                                             returning: DaemonAPI.DocsList.self, on: folder.host)
-                guard answer.sources.allSatisfy({ $0.state != .failed }) else { throw WorkReadFailure.unavailable }
-                docs = answer.docs
-                more = answer.cursor != nil
+                return WorkTeamPage(docs: answer)
             }
-            var seen: Set<String> = []
-            let entries = docs.filter { seen.insert($0.ref).inserted }.map {
-                WorkTeamAnswer.Entry(id: $0.ref, title: $0.title, url: $0.url.flatMap(URL.init(string:)))
-            }
-            return WorkTeamAnswer(entries: entries, unread: 0, more: more)
+            let host = try teamHost(project)
+            let answer = try await statusRead(DaemonAPI.Method.docsList,
+                                              DaemonAPI.DocsListRequest(folder: project.folder(on: host), limit: 100),
+                                              project: scope.map(ProjectWindowKey.project), on: host,
+                                              returning: DaemonAPI.DocsList.self)
+            return WorkTeamPage(docs: .init(
+                docs: answer.docs.map { .init(machine: host, machineName: hostLabel(host), doc: $0) },
+                sources: answer.sources.map { .init(machine: host, machineName: hostLabel(host), source: $0) },
+                cursor: answer.cursor
+            ))
         case .messages:
-            let conversations: [DaemonAPI.MessagesConversation]
-            let more: Bool
-            if let scope = project.scope, let controlPlane {
+            if let scope, let controlPlane {
                 let answer = try await controlPlane.call(DaemonAPI.Method.messagesConversationsAll,
                                                          DaemonAPI.MessagesConversationsAllRequest(project: scope, limit: 100),
                                                          returning: DaemonAPI.MessagesConversationsAll.self)
-                guard answer.unreached.isEmpty, answer.errors.isEmpty else { throw WorkReadFailure.unavailable }
-                conversations = answer.conversations.map(\.conversation)
-                more = answer.cursor != nil
-            } else {
-                let folder = try projectFolder(project)
-                let answer = try await forge(DaemonAPI.Method.messagesConversations,
-                                             DaemonAPI.MessagesConversationsRequest(folder: folder.path, limit: 100),
-                                             returning: DaemonAPI.MessagesConversations.self, on: folder.host)
-                guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
-                conversations = answer.conversations
-                more = answer.cursor != nil
+                return WorkTeamPage(messages: answer)
             }
-            var seen: Set<[String]> = []
-            let distinct = conversations.filter { seen.insert([$0.server, $0.conversation.source, $0.conversation.id]).inserted }
-            let entries = distinct.map { row in
-                let id = [row.server, row.conversation.source, row.conversation.id]
-                    .map { "\($0.utf8.count):\($0)" }.joined()
-                return WorkTeamAnswer.Entry(id: id, title: row.conversation.title,
-                                     url: row.conversation.link.flatMap(URL.init(string:)))
-            }
-            return WorkTeamAnswer(entries: entries, unread: distinct.reduce(0) { $0 + ($1.conversation.unread ?? 0) }, more: more)
+            let host = try teamHost(project)
+            let answer = try await statusRead(DaemonAPI.Method.messagesConversations,
+                                              DaemonAPI.MessagesConversationsRequest(folder: project.folder(on: host), limit: 100),
+                                              project: scope.map(ProjectWindowKey.project), on: host,
+                                              returning: DaemonAPI.MessagesConversations.self)
+            return WorkTeamPage(messages: .init(
+                conversations: answer.conversations.map { .init(machine: host, machineName: hostLabel(host), conversation: $0) },
+                errors: (answer.errors ?? []).map { .init(machine: host, machineName: hostLabel(host), error: $0) },
+                cursor: answer.cursor
+            ))
         default:
             throw WorkReadFailure.unavailable
         }
     }
 
-    private func projectFolder(_ project: WorkList.Project) throws -> (host: MachineRef, path: String) {
-        guard let host = project.hosts.first, let path = project.folder(on: host) else { throw WorkReadFailure.unavailable }
-        return (host, path)
+    private func teamHost(_ project: WorkList.Project) throws -> MachineRef {
+        guard project.hosts.count == 1, let host = project.hosts.first,
+              project.scope != nil || project.folder(on: host) != nil else { throw WorkReadFailure.unavailable }
+        return host
     }
 }
 
