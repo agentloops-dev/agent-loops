@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,10 +57,8 @@ func (r *Reporter) signInShouldYield() bool {
 	return err == nil && attempt == setupAttempt(state.Steps[wire.MachineSetupStepIDSignIn].Attempt)
 }
 
-// SignIn is step 7 (#5361, epic #5353): each runtime is signed in, and the step says which
-// are not. The installer does not sign anything in itself: it holds no key. The person's own
-// client does, on this machine's daemon (runtimes/signInKey with a key from Secrets, or the
-// runtime's device-code sign-in), and the runtime then says it is available.
+// SignIn is step 7 (#5361, epic #5353): wait for one runtime that can run. The client's
+// sign-in uses a key from Secrets or the runtime's own device-code flow on this machine.
 //
 // The step is running for KeyWait, which is the time a client takes to write a key it has,
 // and needs-you after it, with the runtimes that wait, so the person is told only when the
@@ -69,12 +66,11 @@ func (r *Reporter) signInShouldYield() bool {
 func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
-	chosen, err := runtimeIDs(o, d)
+	ids, err := runtimeIDs(o, d)
 	if err != nil {
 		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
 		return err
 	}
-	ids := slices.DeleteFunc(chosen, func(id string) bool { return id == "opencode" })
 	if len(ids) == 0 {
 		rep.Say(step, wire.MachineSetupStateDone, "No runtimes to sign in", "")
 		say("Sign in to runtimes: none")
@@ -83,6 +79,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 	// The person signs in on this machine. A login on the Mac is left where it is.
 	begun := time.Now()
 	last := ""
+	var lastState wire.MachineSetupState
 	var asked bool
 	var instructions string
 	wake := rep.retryWake(step)
@@ -100,8 +97,8 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 			return signInFailure(ctx, rep, err, instructions)
 		}
 		mine := installedOf(all, ids)
-		waiting, ready := splitSignedIn(all, mine)
-		if len(waiting) == 0 {
+		waiting, ready, out := splitSignedIn(all, mine)
+		if len(ready) > 0 {
 			line := strings.Join(ready, ", ") + " signed in"
 			rep.Say(step, wire.MachineSetupStateDone, line, "")
 			say("Sign in to runtimes: %s", line)
@@ -109,11 +106,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		}
 		// The states go in order, also when an answer is slow (#6340): the first pass says
 		// running, and needs-you comes only after running was said.
-		elapsed := time.Since(begun)
-		state, line := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "+strings.Join(waiting, ", ")
-		if asked || last != "" && elapsed > d.KeyWait {
-			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
-		}
+		state, line := signInWaitStatus(waiting, out, asked || last != "" && time.Since(begun) > d.KeyWait)
 		if state == wire.MachineSetupStateNeedsYou && !asked {
 			asked = true
 			var cancel context.CancelFunc
@@ -123,22 +116,38 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		if state == wire.MachineSetupStateNeedsYou {
 			instructions = line
 		}
-		if line != last {
+		if line != last || state != lastState {
 			rep.Say(step, state, line, "")
-			last = line
+			last, lastState = line, state
 		}
 		select {
 		case <-ctx.Done():
 			if errors.Is(context.Cause(ctx), errPersonWait) {
 				return signInFailure(ctx, rep, ctx.Err(), instructions)
 			}
-			problem := fmt.Sprintf("The installer stopped before %s signed in. Run it again to finish the set-up.", strings.Join(waiting, ", "))
+			problem := "The installer stopped before a runtime could run. Run it again to finish the set-up."
 			rep.Say(step, wire.MachineSetupStateFailed, "", problem)
 			say("%s: %s", step, problem)
 			return ctx.Err()
 		case <-time.After(d.Poll):
 		}
 	}
+}
+
+func signInWaitStatus(waiting, out []string, needsYou bool) (wire.MachineSetupState, string) {
+	state, prefix := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "
+	if needsYou {
+		state, prefix = wire.MachineSetupStateNeedsYou, "Waiting for you: "
+	}
+	line := prefix + strings.Join(waiting, ", ")
+	if len(out) == 0 {
+		return state, line
+	}
+	allowance := "Wait for allowance to reset for " + strings.Join(out, ", ") + "."
+	if len(waiting) == 0 {
+		return state, allowance
+	}
+	return state, line + ". " + allowance
 }
 
 func signInFailure(ctx context.Context, rep *Reporter, err error, instructions string) error {
@@ -178,7 +187,7 @@ func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, shouldYield 
 
 // signedInOn says whether a runtime on this machine is signed in: available, and, for the
 // runtimes the host can tell for (Claude and Codex), signed in on that machine.
-func signedInOn(r wire.RuntimeStatus) bool {
+func signedInOn(r *wire.RuntimeStatus) bool {
 	if r.Availability.Available == nil {
 		return false
 	}
@@ -186,6 +195,11 @@ func signedInOn(r wire.RuntimeStatus) bool {
 		return true
 	}
 	return r.SignIn.SignedIn
+}
+
+// RuntimeCanRun checks the runtime status from the target machine.
+func RuntimeCanRun(r *wire.RuntimeStatus) bool {
+	return signedInOn(r) && (r.IsOut == nil || !*r.IsOut)
 }
 
 // installedOf is ids without the runtimes that are not installed on this machine: step 5 went on
@@ -210,23 +224,26 @@ func installedOf(all []wire.RuntimeStatus, ids []string) []string {
 	return out
 }
 
-// splitSignedIn names the runtimes that still need sign-in and those that are ready.
-func splitSignedIn(all []wire.RuntimeStatus, ids []string) (waiting, ready []string) {
+// splitSignedIn groups the runtimes by what they need before the smoke session can start.
+func splitSignedIn(all []wire.RuntimeStatus, ids []string) (waiting, ready, out []string) {
 	for _, id := range ids {
-		name, signedIn := id, false
+		name, signedIn, canRun := id, false, false
 		for _, r := range all {
 			if r.Runtime.ID == id {
 				if r.Runtime.Name != "" {
 					name = r.Runtime.Name
 				}
-				signedIn = signedInOn(r)
+				signedIn, canRun = signedInOn(&r), RuntimeCanRun(&r)
 			}
 		}
-		if signedIn {
+		switch {
+		case canRun:
 			ready = append(ready, name)
-		} else {
+		case signedIn:
+			out = append(out, name)
+		default:
 			waiting = append(waiting, name)
 		}
 	}
-	return waiting, ready
+	return waiting, ready, out
 }

@@ -383,3 +383,13 @@ test("runtimes: the page's Last update is its oldest read (#5145)", () => {
   assert.equal(r.runtimesReadAt([[at(600)], [at(60)]]), reference + 60_000, "an offline machine's older list");
   assert.equal(r.runtimesReadAt([[at(600)]], [{ rows: [], at: 300 }]), reference + 300_000, "the allowances' read");
 });
+
+test("device sign-in uses the provider link unchanged and copies only the current separate code", () => {
+  const codex = { url: "https://auth.openai.com/codex/device", userCode: "ABCD-EFGH" };
+  assert.equal(r.separateRuntimeSignInCode(codex), "ABCD-EFGH");
+  assert.equal(r.separateRuntimeSignInCode({ ...codex, userCode: "IJKL-MNOP" }), "IJKL-MNOP");
+  const grok = { url: "https://accounts.x.ai/oauth2/device?user_code=2XA5-5PJM", userCode: "2XA5-5PJM" };
+  assert.equal(r.separateRuntimeSignInCode(grok), undefined);
+  assert.equal(r.separateRuntimeSignInCode({ ...grok, userCode: "FRESH-CODE" }), "FRESH-CODE");
+  assert.equal(r.separateRuntimeSignInCode({ url: "https://example.com/authorize", wantsCode: true }), undefined);
+});

@@ -20,7 +20,10 @@ final class FolderWindowState {
     let project: ProjectWindowKey?
     /// What its sidebar has picked: a session, the new session, a workflow or a page.
     var pick: SidebarItem? {
-        didSet { history.show(pick) }
+        didSet {
+            history.show(pick)
+            if pick != oldValue { listOverPage = false }
+        }
     }
     /// Its Back and Forward along every page it showed, and Work's place in it (#9314).
     private(set) var history = WindowHistory()
@@ -93,8 +96,47 @@ final class FolderWindowState {
     /// The last page picked in each section (#9500): a section change shows that section's own
     /// page, or none, never the page of the section left (Achievements under Machines).
     var sectionPicks: [SectionRail.Section: SidebarItem] = [:]
-    /// In a narrow window, the list shown over the page from the rail (#8564).
+    /// The person's choice for the docked list. A resize only changes how the list can open.
+    private(set) var sidebarDocked = true
+    private(set) var sidebarIsNarrow = false
+    /// In a narrow window, the list shown over the page (#8564).
     var listOverPage = false
+
+    var sidebarIsShown: Bool { sidebarIsNarrow ? listOverPage : sidebarDocked }
+    var sidebarToggleTitle: String { sidebarIsShown ? "Hide Sidebar" : "Show Sidebar" }
+
+    func setSidebarNarrow(_ narrow: Bool) {
+        guard sidebarIsNarrow != narrow else { return }
+        sidebarIsNarrow = narrow
+        listOverPage = false
+    }
+
+    func toggleSidebar() {
+        withAnimation(Paper.Motion.standard) {
+            if sidebarIsNarrow {
+                listOverPage.toggle()
+            } else {
+                sidebarDocked.toggle()
+            }
+        }
+    }
+
+    /// Switch the page before opening the list. Picking the section's old page can close
+    /// an overlay, so open it after that pick.
+    func showSection(_ section: SectionRail.Section, togglesOverlay: Bool) {
+        let closesOverlay = togglesOverlay && self.section == section && listOverPage
+        withAnimation(Paper.Motion.standard) {
+            self.section = section
+            if SectionRail.home(of: pick) != section, pick != sectionPicks[section] {
+                pick = sectionPicks[section]
+            }
+            if sidebarIsNarrow {
+                listOverPage = !closesOverlay
+            } else {
+                sidebarDocked = true
+            }
+        }
+    }
     /// A section asked for by its key (#8740): ⌘1–⌘8, Find Session or ⌃Tab. Taken (and
     /// cleared) by the window, which shows it with its list.
     var sectionAsked: SectionRail.Section?
@@ -455,10 +497,6 @@ struct FolderWindowColumns: View {
     var others: [DaemonAPI.FolderSummary] = []
     let chat: PoppedChat?
     @State private var columns = NavigationSplitViewVisibility.all
-    /// Under 860 pt with the rail (#8564): the list hides on its own and comes over the page.
-    @State private var isNarrow = false
-    /// The list as it was before the window went narrow, to put it back as it was.
-    @State private var columnsBeforeNarrow: NavigationSplitViewVisibility?
     /// How far the card toast floats over a chat's prompt bar (#8951), as the main window's does.
     @State private var toastLift: CGFloat = 0
     /// The window is under 1060 pt (#8748): the inspector opens over the chat rather than
@@ -550,7 +588,9 @@ struct FolderWindowColumns: View {
     private func railed(_ content: some View) -> some View {
         if hasRail {
             HStack(spacing: 0) {
-                SectionRailView(window: window, folders: [summary] + others, press: press)
+                SectionRailView(window: window, folders: [summary] + others) {
+                    window.showSection($0, togglesOverlay: true)
+                }
                 // The list and the page start under the title bar, with a rule (#9005): the
                 // list's glass ran up under the title bar from the rail's edge and hid the zoom
                 // button, as the three buttons are wider than the rail.
@@ -562,11 +602,10 @@ struct FolderWindowColumns: View {
                         .overlay(alignment: .leading) { listOverPage }
                 }
             }
-            .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { narrow($0) }
+            .onGeometryChange(for: Bool.self) { SectionRail.isNarrow($0.size.width) } action: { window.setSidebarNarrow($0) }
             // The mouse's back and forward buttons (#9314), as the toolbar's ‹ ›.
             .pageBackForward(back: { model.goBack(in: window) }, forward: { model.goForward(in: window) })
-            // A pick from outside the list (a notification, a menu, a link) shows its section;
-            // any pick puts the list over the page away.
+            // A pick from outside the list (a notification, a menu, a link) shows its section.
             .onChange(of: window.pick) { _, pick in
                 if let pick, let home = SectionRail.home(of: pick) {
                     window.sectionPicks[home] = pick
@@ -574,18 +613,18 @@ struct FolderWindowColumns: View {
                         withAnimation(Paper.Motion.standard) { window.section = home }
                     }
                 }
-                window.listOverPage = false
             }
             // A section change clears the detail (#9500): the new section's last page, else none.
             .onChange(of: window.section) { _, section in
-                guard SectionRail.home(of: window.pick) != section else { return }
-                window.pick = window.sectionPicks[section]
+                if SectionRail.home(of: window.pick) != section, window.pick != window.sectionPicks[section] {
+                    window.pick = window.sectionPicks[section]
+                }
             }
             // A section's key (#8740): its section, with the list.
             .onChange(of: window.sectionAsked, initial: true) { _, asked in
                 guard let asked else { return }
                 window.sectionAsked = nil
-                show(asked)
+                window.showSection(asked, togglesOverlay: false)
             }
         } else {
             content
@@ -596,7 +635,7 @@ struct FolderWindowColumns: View {
     /// pick, Escape or a click on the page puts it away.
     @ViewBuilder
     private var listOverPage: some View {
-        if isNarrow, window.listOverPage {
+        if window.sidebarIsNarrow, window.listOverPage {
             ZStack(alignment: .leading) {
                 Color.clear
                     .contentShape(Rectangle())
@@ -613,46 +652,17 @@ struct FolderWindowColumns: View {
         }
     }
 
-    /// A press on a rail item: its section, and the list when it is hidden or the window is narrow.
-    private func press(_ section: SectionRail.Section) {
-        let same = window.section == section
-        withAnimation(Paper.Motion.standard) {
-            window.section = section
-            if isNarrow {
-                window.listOverPage = !(same && window.listOverPage)
-            } else if columns == .detailOnly {
-                columns = .all
-            }
+    /// The project owns sidebar visibility so a native collapse cannot change the saved
+    /// wide-window choice or open a docked column under the narrow overlay.
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        if hasRail {
+            return .constant(!window.sidebarIsNarrow && window.sidebarIsShown ? .all : .detailOnly)
         }
-    }
-
-    /// A section from its key (#8740): as a press, but the list stays out when it is out.
-    private func show(_ section: SectionRail.Section) {
-        withAnimation(Paper.Motion.standard) {
-            window.section = section
-            if isNarrow {
-                window.listOverPage = true
-            } else if columns == .detailOnly {
-                columns = .all
-            }
-        }
-    }
-
-    /// The window crossed 860 pt: under it the list hides, over it the list is as it was.
-    private func narrow(_ narrow: Bool) {
-        guard narrow != isNarrow else { return }
-        isNarrow = narrow
-        if narrow {
-            columnsBeforeNarrow = columns
-            columns = .detailOnly
-        } else {
-            columns = columnsBeforeNarrow ?? .all
-            window.listOverPage = false
-        }
+        return $columns
     }
 
     private var split: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: columnVisibility) {
             FolderWindowSidebar(window: window, summary: summary, others: others)
                 .columnFloor()
                 .navigationSplitViewColumnWidth(min: hasRail ? Paper.Size.sidebarWidthMin : 220,
@@ -679,6 +689,7 @@ struct FolderWindowColumns: View {
                 FolderWindowToolbar(window: window, summary: summary, others: others, showsChat: chat != nil,
                                      agent: chatAgent)
             }
+            .modifier(ProjectSidebarToolbar(window: window))
         }
     }
 
@@ -1077,6 +1088,28 @@ private struct FolderNewSessionButton: View {
         }
         .help(window.project == nil ? "Start a new session in this folder (⌘N)" : "Start a new session in this project (⌘N)")
         .paperToolbarButton()
+    }
+}
+
+/// Use the same sidebar action as the View menu in a project's window.
+private struct ProjectSidebarToolbar: ViewModifier {
+    let window: FolderWindowState
+
+    func body(content: Content) -> some View {
+        if window.project != nil {
+            content
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarItem(placement: .navigation) {
+                        Button(action: window.toggleSidebar) {
+                            Label(window.sidebarToggleTitle, toolbarIcon: "sidebar.left")
+                        }
+                            .help(window.sidebarToggleTitle)
+                    }
+                }
+        } else {
+            content
+        }
     }
 }
 

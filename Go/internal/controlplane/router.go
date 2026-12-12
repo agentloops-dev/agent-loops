@@ -18,6 +18,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/fastjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinelock"
+	"github.com/agentloops-dev/agent-loops/Go/internal/machinesmap"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 	"github.com/coder/websocket"
 )
@@ -104,12 +105,13 @@ type Router struct {
 	reading sync.WaitGroup
 	waited  bool
 
-	handler  Handler
-	homeHost string
-	clients  map[string]*clientSession
-	hosts    map[string]*hostSession
-	known    map[string]bool
-	states   map[string]hostState
+	handler    Handler
+	homeHost   string
+	clients    map[string]*clientSession
+	hosts      map[string]*hostSession
+	mapReports latestMapReports
+	known      map[string]bool
+	states     map[string]hostState
 	// The clients connected to this copy, as last said to the other copies.
 	toldLinks map[string]bool
 	// Requests of a host on its channel 0 (#1122), by their id, until it answers.
@@ -205,7 +207,11 @@ type hostSession struct {
 	channels map[int]target
 	// Tells this uplink from the one it replaced, so the old one ending does not take the
 	// new one down with it.
-	gen int64
+	gen        int64
+	mapSeq     int64
+	mapEnd     wire.Date
+	mapLimited bool
+	attachedAt time.Time
 	// The host's real uplink is here. Otherwise it is a stream to the copy that holds it.
 	local bool
 	// A peer's stream "peer/channel" to the channel it was given here.
@@ -553,7 +559,7 @@ func (r *Router) attachHost(host string, conn Uplink, local bool) {
 	r.known[host] = true
 	r.generation++
 	gen := r.generation
-	r.hosts[host] = &hostSession{conn: conn, next: 1, channels: map[int]target{}, gen: gen, local: local,
+	r.hosts[host] = &hostSession{conn: conn, next: 1, channels: map[int]target{}, gen: gen, local: local, attachedAt: time.Now(),
 		proxied: map[string]int{}}
 	r.setStateLocked(host, hostState{State: "online"})
 	for id := range r.clients {
@@ -859,6 +865,7 @@ func (r *Router) dropHostLocked(host string, gen int64, newState *hostState) {
 		return
 	}
 	delete(r.hosts, host)
+	r.mapReports.delete(host)
 	h.conn.Close()
 	var bareGone []string
 	for _, t := range h.channels {
@@ -1246,23 +1253,27 @@ func (r *Router) channelZero(msg, host string, gen int64, calls *hostCalls) {
 	if !m.isRequest() {
 		return
 	}
+	if m.Method == wire.CallMachineMapReport.Name && len(m.Params) > machinesmap.ReportBytes {
+		r.replyHostCallError(host, gen, m.ID, fail(invalidParams, "The Machines map report exceeds 16 KiB."))
+		return
+	}
 	call := hostCall{id: m.ID, method: m.Method, params: m.Params}
 	if ok, older := calls.take(call); ok {
 		calls.noteTaken()
 		if older != nil {
-			r.mu.Lock()
-			if h := r.hosts[host]; h != nil && h.gen == gen {
-				h.conn.Send(channelFrame(0, replyError(older.id, hostSuperseded)))
-			}
-			r.mu.Unlock()
+			r.replyHostCallError(host, gen, older.id, hostSuperseded)
 		}
 	} else {
 		calls.noteRefused(m.Method)
-		r.mu.Lock()
-		if h := r.hosts[host]; h != nil && h.gen == gen {
-			h.conn.Send(channelFrame(0, replyError(m.ID, hostBusy)))
-		}
-		r.mu.Unlock()
+		r.replyHostCallError(host, gen, m.ID, hostBusy)
+	}
+}
+
+func (r *Router) replyHostCallError(host string, gen int64, id json.RawMessage, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if h := r.hosts[host]; h != nil && h.gen == gen {
+		h.conn.Send(channelFrame(0, replyError(id, err)))
 	}
 }
 

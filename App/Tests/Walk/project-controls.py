@@ -74,6 +74,71 @@ def screenshot(walk, directory, name):
             raise AssertionError(result)
 
 
+def test_sidebar(walk, _shots):
+    def action(command, **args):
+        return perform(walk, command, window=PROJECT, **args)
+
+    def sidebar(section="Sessions", shown=True):
+        # The rail label is a button. The heading appears only in the sidebar.
+        deadline = time.monotonic() + 5
+        heading = f"AXHeading · {section} @"
+        expected_count = int(shown)
+        while time.monotonic() < deadline:
+            tree = action("tree")["text"]
+            if tree.count(heading) == expected_count:
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"Expected {expected_count} {section} sidebar headings")
+
+    def resize(width):
+        frame = action("size", width=width, height=720)["frame"]
+        assert frame["width"] == width, f"Could not resize the project window to {width}"
+
+    resize(1250)
+    sidebar()
+    action("key", key="0", modifiers=["cmd", "option"])
+    assert walk.wait("=Inspector", window=PROJECT), "The inspector did not open"
+    for width in (1061, 1059, 900):
+        resize(width)
+        sidebar()
+        assert walk.wait("=Inspector", window=PROJECT), f"The inspector disappeared at {width}"
+
+    resize(800)
+    sidebar(shown=False)
+    assert walk.wait("=Inspector", window=PROJECT), "The inspector disappeared on narrowing"
+    action("press", text="Show Sidebar")
+    sidebar()
+    assert walk.wait("=Inspector", window=PROJECT), "The toolbar docked the sidebar over the inspector"
+    action("key", key="s", modifiers=["cmd", "control"])
+    sidebar(shown=False)
+    action("press", text="tab 2 of 8")
+    sidebar("Work")
+    action("key", key="1", modifiers=["cmd"])
+    sidebar()
+    action("press", text="tab 1 of 8")
+    sidebar(shown=False)
+
+    resize(860)
+    sidebar()
+    resize(1250)
+    sidebar()
+    assert walk.wait("=Inspector", window=PROJECT), "The inspector did not return with the session"
+    action("press", text="Hide Sidebar")
+    sidebar(shown=False)
+    resize(800)
+    action("key", key="s", modifiers=["cmd", "control"])
+    sidebar()
+    resize(1250)
+    sidebar(shown=False)
+    action("press", text="tab 1 of 8")
+    sidebar()
+    action("key", key="s", modifiers=["cmd", "control"])
+    sidebar(shown=False)
+    action("key", key="s", modifiers=["cmd", "control"])
+    sidebar()
+    action("menu", path=["View", "Hide Inspector"])
+
+
 def test_command_menu(walk, shots):
     perform(walk, "menu", path=["Go", "Command Menu…"])
     assert walk.wait(COMMAND_FIELD, window=PROJECT), "Go ▸ Command Menu did not open the command menu"
@@ -119,7 +184,7 @@ def main():
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
     open_meeting(walk, args.root)
-    for test in (test_meeting_picker, test_command_menu, test_file_search):
+    for test in (test_sidebar, test_meeting_picker, test_command_menu, test_file_search):
         test(walk, args.screenshots)
         print(f"PASS {test.__name__}", flush=True)
 

@@ -27,7 +27,7 @@ func TestCapacityDue(t *testing.T) {
 		{"old", last, wire.CapacityLevelOk, 0.5, capacityResend, true},
 	}
 	for _, c := range cases {
-		if got := capacityDue(c.last, c.level, c.load, now.Add(c.after)); got != c.want {
+		if got := capacityDue(&c.last, c.level, c.load, now.Add(c.after)); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}

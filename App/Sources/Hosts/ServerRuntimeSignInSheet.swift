@@ -49,6 +49,11 @@ struct ServerRuntimeSignInSheet: View {
                 Button("Cancel") { leave() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(.paper)
+                if !byKey, step?.canRequestNewCode == true {
+                    Button(RuntimeSignInWords.newCode) { Task { await start() } }
+                        .buttonStyle(.paper)
+                        .disabled(busy)
+                }
                 Button(busy ? RuntimeSignInWords.signingIn
                        : byKey || step?.wantsCode == true ? RuntimeSignInWords.signIn : RuntimeSignInWords.done) {
                     Task { await finish() }
@@ -81,16 +86,16 @@ struct ServerRuntimeSignInSheet: View {
                 Text(RuntimeSignInWords.keyNote(runtime.id)).appText(.fine).foregroundStyle(.secondary)
             }
         } else if let step {
-            Section(RuntimeSignInWords.openLink) {
-                SignInLinkRow(url: step.url)
+            Section {
+                SignInLinkRow(step: step)
                     .id(step.signInID)
             }
-            if let userCode = step.userCode {
+            if let userCode = step.separateUserCode {
                 Section {
                     LabeledContent(RuntimeSignInWords.codeLabel) {
                         HStack {
                             Text(userCode).monospaced().textSelection(.enabled)
-                            Button(copied ? RuntimeSignInWords.copied : "Copy") { copy(userCode) }
+                            Button(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyCode) { copy(userCode) }
                                 .controlSize(.small)
                         }
                     }
@@ -114,11 +119,6 @@ struct ServerRuntimeSignInSheet: View {
                     ProgressView().controlSize(.small)
                     Text(RuntimeSignInWords.asking(runtime.name)).foregroundStyle(.secondary)
                 }
-            }
-        }
-        if let step, step.userCode != nil || step.wantsCode {
-            Section {
-                Button(RuntimeSignInWords.newCode) { Task { await start() } }
             }
         }
         if let problem {

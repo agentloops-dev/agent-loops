@@ -8,12 +8,9 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { RuntimeSignInStep } from "../protocol/generated";
 import type { RuntimeSignInTarget, Store } from "../model/store";
 import { describe } from "../model/errors";
-import { machineSignInWords as words } from "../model/runtimes";
+import { machineSignInWords as words, separateRuntimeSignInCode } from "../model/runtimes";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
-
-/** How many letters of the link's end always show: its middle is cut when it is long. */
-const linkTail = 12;
 
 /** Opens the sign-in panel for a runtime on a machine (#5203). */
 export function signInRuntime(store: Store, target: RuntimeSignInTarget): void {
@@ -45,8 +42,7 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
   const receiving = useRef<string>(undefined);
   const left = useRef(false);
   const [problem, setProblem] = useState<string>();
-  const [copied, setCopied] = useState<"link" | "code">();
-  const [copies, setCopies] = useState(0);
+  const [copied, setCopied] = useState(false);
   const [pasteRefused, setPasteRefused] = useState(false);
 
   const cancel = (previous: RuntimeSignInStep) =>
@@ -60,7 +56,7 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
     currentStep.current = undefined;
     setStep(undefined);
     setBusy(false);
-    setCopied(undefined);
+    setCopied(false);
     setPasteRefused(false);
     setProblem(undefined);
     try {
@@ -129,19 +125,12 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
     setProblem(undefined);
     setByKey(!byKey);
   };
-  const copy = (text: string, what: "link" | "code") => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      if (step !== currentStep.current) return;
-      setCopied(what);
-      setCopies((n) => n + 1);
+  const copyCode = (code: string) => {
+    if (step !== currentStep.current) return;
+    void navigator.clipboard?.writeText(code).then(() => {
+      if (step === currentStep.current) setCopied(true);
     }).catch(() => {});
   };
-  // The link's checkmark stays 2 s after the last copy.
-  useEffect(() => {
-    if (copied !== "link") return undefined;
-    const timer = setTimeout(() => setCopied(undefined), 2000);
-    return () => clearTimeout(timer);
-  }, [copied, copies]);
   // The code cannot be typed, only pasted: with the icon, or with ⌘V when the browser refuses the icon.
   const paste = async (read: () => string | Promise<string>) => {
     if (!step?.wantsCode || step !== currentStep.current || receiving.current === step.signInID) return;
@@ -157,7 +146,7 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
       if (receiving.current === step.signInID) receiving.current = undefined;
     }
   };
-  const linkLabel = copied === "link" ? words.copied : words.copyLink;
+  const userCode = step && separateRuntimeSignInCode(step);
   const title = words.title(runtimeName, machine);
   const ready = byKey ? key.trim() !== "" : step?.wantsCode === false;
 
@@ -175,19 +164,17 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
           </div>
         ) : step ? (
           <>
-            <p>{words.openLink}</p>
             <div class="sign-in-field">
-              <a href={step.url} target="_blank" rel="noopener noreferrer" title={step.url}><span class="head">{step.url.slice(0, -linkTail)}</span><span>{step.url.slice(-linkTail)}</span></a>
-              <button type="button" class="icon" title={linkLabel} aria-label={linkLabel} onClick={() => copy(step.url, "link")}>
-                <Icon name={copied === "link" ? "check" : "copy"} />
-              </button>
+              <a href={step.url} target="_blank" rel="noopener noreferrer"
+                onClick={() => { if (userCode) copyCode(userCode); }}
+                onAuxClick={(event) => { if (event.button === 1 && userCode) copyCode(userCode); }}>{words.openSignInPage}</a>
             </div>
-            {step.userCode !== undefined ? (
+            {userCode ? (
               <>
                 <p>{words.typeCode}</p>
                 <p class="sign-in-code">
-                  <code class="code-text" aria-label={words.codeLabel}>{step.userCode}</code>{" "}
-                  <button type="button" onClick={() => copy(step.userCode!, "code")}>{copied === "code" ? words.copied : "Copy"}</button>
+                  <code class="code-text" aria-label={words.codeLabel}>{userCode}</code>{" "}
+                  <button type="button" onClick={() => copyCode(userCode)}>{copied ? words.copied : words.copyCode}</button>
                 </p>
                 {words.deviceNote(runtimeID) && <p class="sheet-note">{words.deviceNote(runtimeID)}</p>}
               </>
@@ -208,14 +195,14 @@ function RuntimeSignInDialog({ store, host, runtimeID, runtimeName, machine, clo
                 {pasteRefused && <p class="sheet-note failure" role="alert">{words.pasteRefused}</p>}
               </div>
             )}
-            {(step.userCode !== undefined || step.wantsCode) &&
-              <p><button type="button" onClick={() => void start()}>{words.newCode}</button></p>}
           </>
         ) : !problem && <p class="sheet-note" role="status">{words.asking(runtimeName)}</p>}
         {problem && <p class="sheet-note failure" role="alert">{problem}</p>}
         <div class="sheet-actions">
           {words.offersKey(runtimeID) && <button type="button" class="link" onClick={switchWay} disabled={busy || starting}>{byKey ? words.useAccount : words.useKey}</button>}
           <button type="button" onClick={leave}>Cancel</button>
+          {!byKey && step && (step.userCode !== undefined || step.wantsCode) &&
+            <button type="button" disabled={busy} onClick={() => void start()}>{words.newCode}</button>}
           {!byKey && !step && problem
             ? <button type="button" class="prominent" onClick={() => void start()}>Try Again</button>
             : <button type="submit" class="prominent" disabled={!ready || busy}>

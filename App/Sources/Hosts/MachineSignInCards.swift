@@ -48,13 +48,15 @@ private struct MachineSignInCard: View {
                 Text(note).appText(.fine).foregroundStyle(.secondary)
             }
             if let step = card.step {
-                if let userCode = step.userCode {
+                SignInLinkRow(step: step).id(step.signInID)
+                if let userCode = step.separateUserCode {
                     Text(RuntimeSignInWords.typeCode).appText(.fine)
-                    Text(userCode)
-                        .appText(.code)
-                        .textSelection(.enabled)
+                    HStack {
+                        Text(userCode).appText(.code).textSelection(.enabled)
+                        Button(RuntimeSignInWords.copyCode) { Clipboard.copy(userCode) }
+                            .buttonStyle(.paper)
+                    }
                 }
-                SignInLinkRow(url: step.url).id(step.signInID)
                 if step.wantsCode {
                     Text(RuntimeSignInWords.pasteCode)
                     PastedCodeField(busy: card.busy) { code in
@@ -71,12 +73,14 @@ private struct MachineSignInCard: View {
                                                              signInID: step.signInID, model: model)
                         }
                     }
+                    .buttonStyle(.paperProminent)
                     .disabled(card.busy || step.wantsCode)
-                    if step.userCode != nil || step.wantsCode {
+                    if step.canRequestNewCode {
                         Button(RuntimeSignInWords.newCode) {
                             Task { await model.machineSignIn.restart(card.runtimeID, on: host, model: model) }
                         }
                         .buttonStyle(.paper)
+                        .disabled(card.busy)
                     }
                     if card.busy { ProgressView().controlSize(.small) }
                 }
