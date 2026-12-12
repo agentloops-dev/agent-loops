@@ -246,6 +246,11 @@ struct WelcomeView: View {
                 }
                 needsYou
             }
+            if model.showsGetStarted {
+                ScrollView {
+                    GetStartedCard(addProject: newProject)
+                }
+            }
             Spacer(minLength: 0)
             footer
         }

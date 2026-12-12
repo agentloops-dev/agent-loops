@@ -1622,41 +1622,6 @@ struct WebFixturesTests {
     /// A Swift-encoded sample of every case of each type whose Swift encoder is written by
     /// hand, so `Web/test/shapes.test.mjs`, `WireSchemaTests` and `Go/wire` can hold the
     /// schema's shape to real JSON (T020, T042, #1135).
-    /// The question page's ideas and their starters (#5050): the web page's list is the
-    /// same, in the same order (`Web/src/model/`, #5051).
-    @Test func firstBuildIdeas() throws {
-        try pin("first-build/ideas.json", [Case(name: "the ideas, in order", input: .null)]) { _ in
-            try Self.encode(FirstBuild.ideas)
-        }
-    }
-
-    /// The plan page's starter from the words (#5053, section 3): the web page's
-    /// `firstBuildStarter` is held to the same cases (#5054).
-    @Test func firstBuildStarters() throws {
-        let typed = FirstBuild.ideas.map(\.words) + [
-            "an iOS thing for my cat", "Something in the App Store", "an API for my recipes",
-            "a site, then an iPhone app", "an app for my dog", "a game about frogs",
-            "a Mac app with a web page", "web pages",
-        ]
-        try pin("first-build/starters.json", typed.map { Case(name: $0, input: .string($0)) }) { input in
-            let pick = FirstBuild.starter(for: input.stringValue ?? "")
-            switch pick {
-            case .starter(let starter): return .string(starter.rawValue)
-            case .unknown: return .string("unknown")
-            case .neither: return .string("neither")
-            }
-        }
-    }
-
-    /// The plan page's two task lists, in the skill's words (#5053, section 6).
-    @Test func firstBuildTasks() throws {
-        try pin("first-build/tasks.json", FirstBuild.Starter.allCases.map {
-            Case(name: $0.rawValue, input: .string($0.rawValue))
-        }) { input in
-            try Self.encode(FirstBuild.tasks(for: FirstBuild.Starter(rawValue: input.stringValue ?? "") ?? .iphoneApp))
-        }
-    }
-
     @Test func overrideSamples() throws {
         let stamp = FileStamp(size: 12, modifiedAt: Self.base)
         let text = Data("hi".utf8)

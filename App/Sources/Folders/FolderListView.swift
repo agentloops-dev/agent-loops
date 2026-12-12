@@ -1245,7 +1245,7 @@ struct FolderOnMenus: View {
 
 /// New in the window's toolbar (#7903; was the + over the sidebar, #5447): a split button.
 /// A click starts a session, in the folder last started in or the one selected (#628), as ⌘N
-/// does; its arrow lists New Session, New Meeting… (behind its flag), New App… and New Machine.
+/// does; its arrow lists New Session, New Meeting… (behind its flag) and New Machine.
 /// Add Folder… and Clone Folder from Git URL… are in File only: they are set-up, not daily work.
 /// First in the toolbar, with a high visibility priority, so a narrow window overflows it last.
 struct NewItemsMenu: View {
@@ -1262,10 +1262,6 @@ struct NewItemsMenu: View {
                 Button(MeetingLines.sheetTitle + "…") { requests.newMeeting = true }
                     .disabled(model.foldersInListOrder.isEmpty)
             }
-            Divider()
-            // Let's build your idea, again (#5132), as File ▸ New App….
-            Button(FirstBuild.newAppItem) { model.newApp() }
-                .disabled(model.needsFirstRun || model.asksFirstBuild)
             // A machine is made by a machine provider of the control plane: with none, no item.
             if ControlConfig.endpoint != nil {
                 Divider()
@@ -1277,7 +1273,7 @@ struct NewItemsMenu: View {
             newSession()
         }
         .help("New session (⌘N). The arrow has "
-              + (meetingModeOn ? "New meeting…, " : "") + "New app… and New Machine…")
+              + (meetingModeOn ? "New meeting… and New Machine…" : "New Machine…"))
         .accessibilityLabel("New")
         .task { await model.loadMachineProviders() }
     }

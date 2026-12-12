@@ -96,7 +96,6 @@ the folders column. It holds:
 - **New Session.** It starts a session in the folder that you last started one in, or in
   the folder that you chose. It puts the cursor in the prompt.
 - **Add Folder…** and **Clone Folder from Git URL…**, for this Mac or a server.
-- **New App…**, on the Mac and the web page.
 - **New Machine…**. With two or more machine providers, **New Machine on** lets you
   choose the provider.
 

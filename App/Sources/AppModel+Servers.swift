@@ -621,8 +621,9 @@ extension AppModel {
                                                newSessionProjects: newSessionProjectFoldersDefault) + [
             .keys("client.achievements", ["achievements.seen"], records: .items),
             .keys("client.browser-sites", [BrowserPaneStore.sitesKey], records: .items),
-            .keys("client.first-build", ["firstBuild.idea"]),
             .init("client.folder-windows") { $0.hasPrefix("sidebar.") && ($0.hasSuffix(".width") || $0.hasSuffix(".pane")) },
+            .keys("client.get-started-card", [GetStartedStore.cardKey]),
+            .keys("client.get-started-ran-agent", [GetStartedStore.ranAgentKey]),
             .keys("client.install-offers", [InstallOffer.defaultsKey], records: .items),
             // The projects opened last (#8732): one key, at most `RecentProjects.limit` of them.
             .keys("client.recent-projects", [RecentProjects.defaultsKey]),

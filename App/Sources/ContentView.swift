@@ -47,25 +47,13 @@ struct ContentView: View {
         // The organisation stopped all agent work, or this Mac follows no policy it can trust (#998).
         OrgPolicyStrip(state: model.policyState)
         Group {
-            if let firstOpen = HostScenes.firstOpen, firstOpen.step != .elsewhere,
-               model.needsFirstRun || model.asksFirstBuild {
-                // A newcomer's first open in the one app: the question page, with the
-                // set-up behind it (#5050, spec 5048 section 8).
-                FirstBuildQuestionView(firstOpen: firstOpen)
-            } else if model.needsFirstRun {
+            if model.needsFirstRun {
                 // No control plane yet: the first open sets one up on this Mac and pairs
                 // the window, with no sidebar or toolbar until it has (#4226).
                 FirstOpenView()
             } else if model.signIn.suspended {
                 // The organisation turned this person's access off: only that (#1002, FR-029).
                 SuspendedPage(device: "Mac")
-            } else if model.asksFirstBuild, model.firstBuildAnother {
-                // New App… (#5132): the question page, with Cancel, for a person who is set up.
-                FirstBuildQuestionView(firstOpen: nil)
-            } else if model.firstBuildPlanning {
-                // After Submit: the plan page, with the first-build session's chat, until
-                // Open Agents (#5053, spec 5048 section 5).
-                FirstBuildPlanView()
             } else {
                 // One window per project (#8728): this window is Welcome to Dragon Rider, the
                 // no-project window (#8733). A project's sessions are in its own window.
