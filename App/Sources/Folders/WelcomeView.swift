@@ -18,6 +18,10 @@ struct WelcomeView: View {
     let requests: WindowRequests
     @State private var query = ""
     @State private var selection: ProjectWindowKey?
+    @State private var deleteTarget: DaemonAPI.Project?
+    @State private var deleteProblem: String?
+    @State private var deleting = false
+    @AppStorage("welcomeArchivedProjects", store: WindowDefaults.store) private var archivedIDs = ""
     @State private var isCloning = false
     @State private var isChoosingServerFolder = false
     @State private var targetHost: MachineRef = .mac
@@ -38,12 +42,25 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        let rows = allRows
-        let state = WelcomeWindow.state(foldersLoaded: model.hasLoadedFolders, rows: rows.count)
+        let all = allRows
+        let archived = Set(archivedIDs.split(separator: "\n").map(String.init))
+        let rows = all.filter { !archived.contains($0.key.stored) }
+        let archivedRows = all.filter { archived.contains($0.key.stored) }
+        let projectIDs = Set(all.compactMap { row -> String? in
+            if case .project(let id) = row.key { return id }
+            return nil
+        })
+        let emptyProjects = model.projectNames.projects.filter { $0.folders.isEmpty && !projectIDs.contains($0.id) }
+        let state = WelcomeWindow.state(foldersLoaded: model.hasLoadedFolders,
+                                        rows: all.count + emptyProjects.count)
         railed(HStack(spacing: 0) {
             Group {
                 switch rail.section {
-                case .projects: list(rows, state: state)
+                case .projects:
+                    list(rows, archived: archivedRows, emptyProjects: emptyProjects, state: state)
+                        .task(id: projectIDs) {
+                            await model.projectNames.load(projectIDs, from: model.controlRequests, every: true)
+                        }
                 case .workflows: WelcomeWorkflowsList(pick: $pick)
                 case .machines: WelcomeMachinesList(pick: $pick)
                 case .status: WelcomeStatusList(pick: $pick)
@@ -88,6 +105,13 @@ struct WelcomeView: View {
                 addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
             }
         }
+        .heldAlert({ "Delete “\($0.name)”?" }, item: { deleteTarget }, dismiss: { _ in deleteTarget = nil }) { project in
+            Button("Delete", role: .destructive) { Task { await deleteProject(project) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This removes the project record and its settings. Source folders, worktrees and Git repositories stay on disk.")
+        }
+        .heldProblem("Project Menu", problem: { deleteProblem }, dismiss: { deleteProblem = nil })
         .sheet(isPresented: $isCloning) { CloneSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: $isChoosingServerFolder) { RemoteFolderSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
@@ -156,20 +180,23 @@ struct WelcomeView: View {
     // MARK: Recent projects
 
     @ViewBuilder
-    private func list(_ rows: [WelcomeWindow.Row], state: WelcomeWindow.State) -> some View {
+    private func list(_ rows: [WelcomeWindow.Row], archived: [WelcomeWindow.Row],
+                      emptyProjects: [DaemonAPI.Project], state: WelcomeWindow.State) -> some View {
         if state == .firstRun {
             ContentUnavailableView(WelcomeWindow.noProjects, icon: "folder.badge.questionmark",
                                    description: Text(WelcomeWindow.noProjectsDetail))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let shown = WelcomeWindow.filter(rows, query: query)
+            let shownArchived = WelcomeWindow.filter(archived, query: query)
+            let shownEmpty = emptyProjects.filter { OpenProjectList.matches(name: $0.name, detail: "", query: query) }
             let shownKeys = Set(shown.map(\.key))
             let groups = model.allProjectGroups.filter { shownKeys.contains(ProjectWindowKey($0.main)) }
             VStack(spacing: 0) {
                 TextField(WelcomeWindow.search, text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($searching)
-                    .onSubmit { open(selection ?? shown.first?.key) }
+                    .onSubmit { openListed(selection ?? shown.first?.key, active: shownKeys) }
                     .padding(.horizontal, Paper.Space.m)
                     .padding(.top, Paper.Space.m)
                     .padding(.bottom, Paper.Space.s)
@@ -177,25 +204,33 @@ struct WelcomeView: View {
                     Section {
                         if state == .loading {
                             WorkPlaceholderRows()
-                        } else if shown.isEmpty {
+                        } else if shown.isEmpty, shownArchived.isEmpty, shownEmpty.isEmpty {
                             Text(WelcomeWindow.noMatch(query))
                                 .appText(.supporting)
                                 .foregroundStyle(Paper.secondary)
                                 .selectionDisabled()
                         } else {
-                            ForEach(shown) { row in
-                                let words = words(of: row)
-                                PaperRow(row.title, detail: words.detail,
-                                         availability: row.offline.map { .offline(machine: $0) } ?? .available,
-                                         icon: "folder", time: words.time)
-                                    .paperRowSelected(selection == row.key)
-                                    .tag(row.key)
-                                    .listRowInsets(EdgeInsets())
-                            }
+                            ForEach(shown) { projectRow($0) }
                         }
                     } header: {
                         PaperGroupHeader(WelcomeWindow.recent, kind: .smart, isExpanded: .constant(true),
                                          count: state == .loading ? nil : rows.count) {}
+                    }
+                    if !shownArchived.isEmpty {
+                        Section("Archived") {
+                            ForEach(shownArchived) { projectRow($0) }
+                        }
+                    }
+                    if !shownEmpty.isEmpty {
+                        Section("Projects Without Folders") {
+                            ForEach(shownEmpty) { project in
+                                let key = ProjectWindowKey.project(project.id)
+                                PaperRow(project.name, icon: "folder", time: nil)
+                                    .paperRowSelected(selection == key)
+                                    .tag(key)
+                                    .listRowInsets(EdgeInsets())
+                            }
+                        }
                     }
                     if !groups.isEmpty { WelcomeProjectHealthRows(groups: groups) }
                 }
@@ -205,11 +240,88 @@ struct WelcomeView: View {
                 .scrollContentBackground(.hidden)
                 .disabled(state == .loading)
                 // A double-click or Return opens the project's window.
-                .contextMenu(forSelectionType: ProjectWindowKey.self) { _ in } primaryAction: { keys in
-                    open(keys.first)
+                .contextMenu(forSelectionType: ProjectWindowKey.self) { keys in
+                    if keys.count == 1, let key = keys.first {
+                        projectMenu(key, active: shownKeys, archived: shownArchived.contains { $0.key == key })
+                    }
+                } primaryAction: { keys in
+                    openListed(keys.first, active: shownKeys)
                 }
             }
         }
+    }
+
+    private func projectRow(_ row: WelcomeWindow.Row) -> some View {
+        let words = words(of: row)
+        return PaperRow(row.title, detail: words.detail,
+                        availability: row.offline.map { .offline(machine: $0) } ?? .available,
+                        icon: "folder", time: words.time)
+            .paperRowSelected(selection == row.key)
+            .tag(row.key)
+            .listRowInsets(EdgeInsets())
+    }
+
+    @ViewBuilder
+    private func projectMenu(_ key: ProjectWindowKey, active: Set<ProjectWindowKey>, archived: Bool) -> some View {
+        if archived {
+            Button("Restore Project") { setArchived(key, false) }
+        } else if active.contains(key) {
+            Button("Archive Project") {
+                guard let project = manageableProject(key) else { return }
+                setArchived(.project(project.id), true)
+            }
+        }
+        Button("Delete Project…", role: .destructive) {
+            guard let project = manageableProject(key) else { return }
+            guard key.group(in: model.allProjectGroups) == nil, project.folders.isEmpty else {
+                deleteProblem = "Move all folders in “\(project.name)” to another project before you delete it."
+                return
+            }
+            deleteTarget = project
+        }
+        .disabled(deleting)
+    }
+
+    private func manageableProject(_ key: ProjectWindowKey) -> DaemonAPI.Project? {
+        guard case .project(let id) = key, let project = model.projectNames.project(id) else {
+            deleteProblem = "The project record is unavailable. Check the control plane connection."
+            return nil
+        }
+        guard project.mayChange else {
+            deleteProblem = "Only the project’s owner or an admin can change it."
+            return nil
+        }
+        return project
+    }
+
+    private func setArchived(_ key: ProjectWindowKey, _ archive: Bool) {
+        var ids = Set(archivedIDs.split(separator: "\n").map(String.init))
+        if archive { ids.insert(key.stored) } else { ids.remove(key.stored) }
+        archivedIDs = ids.sorted().joined(separator: "\n")
+        if selection == key { selection = nil }
+    }
+
+    private func deleteProject(_ project: DaemonAPI.Project) async {
+        guard !deleting else { return }
+        guard let control = model.controlRequests else {
+            deleteProblem = ProjectWords.noControlPlane
+            return
+        }
+        deleting = true
+        defer { deleting = false }
+        do {
+            _ = try await control.call(DaemonAPI.Method.projectsRemove, DaemonAPI.ProjectRequest(id: project.id),
+                                       returning: DaemonAPI.Empty.self)
+            setArchived(.project(project.id), false)
+            await model.projectNames.load([], from: control, force: true, every: true)
+        } catch {
+            deleteProblem = model.describe(error)
+        }
+    }
+
+    private func openListed(_ key: ProjectWindowKey?, active: Set<ProjectWindowKey>) {
+        guard let key, active.contains(key) else { return }
+        open(key)
     }
 
     // MARK: The app, the ways to start, Needs you
