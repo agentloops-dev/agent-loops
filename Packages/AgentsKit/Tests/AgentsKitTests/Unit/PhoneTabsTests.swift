@@ -42,6 +42,17 @@ struct PhoneTabsTests {
         #expect(PhoneTabs.open(flow)?.path == [.section(.workflows), .page(flow)])
     }
 
+    @Test func statusSeparatesProjectPagesFromAppWidePages() {
+        #expect(PhoneTabs.projectStatusPages == [.autopilotStatus, .projectConnectorsStatus, .events])
+        #expect(PhoneTabs.appStatusPages == [
+            .runtimes, .secretsStatus, .accountsStatus, .environmentStatus, .personalConnectorsStatus,
+        ])
+        for page in PhoneTabs.projectStatusPages + PhoneTabs.appStatusPages {
+            #expect(ProjectWindowTitle.section(of: page) == .status)
+            #expect(PhoneTabs.open(page)?.path == [.section(.status), .page(page)])
+        }
+    }
+
     @Test func theSessionsTabKeepsItsOwnPicks() {
         #expect(PhoneTabs.open(.session(UUID())) == nil)
         #expect(PhoneTabs.open(.folder(harbor)) == nil)

@@ -40,7 +40,7 @@ struct RemoteNoProjectView: View {
         case .projects: RemoteNoProjectProjects(isRoot: true)
         case .machines: RemoteMachinesRoot(allProjects: true)
         // The App-wide pages: the same in every project.
-        case .status: RemotePagesList(section: .status, items: PhoneTabs.statusPages, isRoot: true).projectTitleMenu()
+        case .status: RemotePagesList(section: .status, items: PhoneTabs.appStatusPages, isRoot: true).projectTitleMenu()
         }
     }
 }

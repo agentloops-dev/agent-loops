@@ -11,8 +11,36 @@ import SwiftUI
 struct RuntimesView: View {
     @Environment(RemoteModel.self) private var model
 
+    @State private var reading = false
+    @State private var read = false
+    @State private var allowancesFailed = false
+    @State private var byProject: [DaemonAPI.SpendTotal] = []
+
     var body: some View {
         List {
+            if let daily = DailyLimitWords(model.costState, byProject: byProject, projectName: { model.projectNames.name(of: $0) }) {
+                VStack(alignment: .leading, spacing: Paper.Space.s) {
+                    AllowanceMeter(daily.meter, width: nil)
+                    Text(daily.line).appText(.supporting).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if model.isConnected, !read, model.runtimes.isEmpty, model.runtimeAllowances == nil {
+                PageFirstLoad(.rows, reading: "Reading runtimes and allowances…")
+            } else if reading {
+                PageUpdating()
+            } else if model.isConnected, model.runtimesFailure[.mac] != nil || allowancesFailed {
+                PaneBanner(tone: .failure, "Could not read all runtimes and allowances.") {
+                    Button("Try Again") { Task { await reload() } }.buttonStyle(.paper)
+                }
+            } else if read, model.runtimeAllowances?.rows.isEmpty != false, model.runtimes.isEmpty {
+                PageEmpty("No runtimes yet", icon: "cpu", line: "Available runtimes show here.")
+            }
+            if model.runtimeAllowances?.rows.isEmpty != false {
+                ForEach(model.runtimes) { runtime in
+                    PaperRow(runtime.runtime.name, detail: runtime.unavailableReason, icon: "cpu", time: nil)
+                }
+            }
             if let allowances = model.runtimeAllowances {
                 // The line at the top, when StaleBanner does not say it (#5145).
                 if !model.isStale, let read = readAt(allowances) {
@@ -21,6 +49,12 @@ struct RuntimesView: View {
                 ForEach(allowances.rows) { row in
                     VStack(alignment: .leading, spacing: 6) {
                         RuntimeAllowanceRow(row: row, at: allowances.at, setBy: setBy(of: row))
+                        if row.state.isOut {
+                            Button("Mark Available") {
+                                Task { await model.markRuntimeAvailable(row.credentialKey) }
+                            }
+                            .buttonStyle(.paper)
+                        }
                         if row.accountID == nil, let choices = choices(of: row), choices.shows {
                             ReachesTheModelByMenu(choices: choices)
                         }
@@ -83,24 +117,31 @@ struct RuntimesView: View {
         .removeAccountAlert($removing, stopping: { model.agentsHolding(account: $0).count }, from: "the Mac") { account in
             Task { await model.removeAccount(account) }
         }
-        .navigationTitle("Runtimes")
+        .phoneList()
+        .navigationTitle(StatusSection.runtimes)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .top, spacing: 0) { StaleBanner() }
         .markedStale(model.isStale)
-        .overlay {
-            if model.runtimeAllowances?.rows.isEmpty != false {
-                Text("No runtimes on the Mac yet.").foregroundStyle(Paper.secondary)
-            }
-        }
-        .task { await reload() }
+        .task(id: model.isConnected) { await reload() }
         .refreshable { await reload() }
     }
 
     /// The list, the allowances and the names passed through. Pull to refresh does the same.
     private func reload() async {
-        await model.refreshRuntimes()
-        await model.refreshRuntimeAllowances()
-        await model.refreshPassThrough()
+        guard model.isConnected, !reading else { return }
+        reading = true
+        defer { reading = false }
+        await DaemonClient.$patience.withValue(.seconds(8)) {
+            async let runtimes: Void = model.refreshRuntimes()
+            async let allowances = model.refreshRuntimeAllowances()
+            async let passThrough: Void = model.refreshPassThrough()
+            async let cost: Void = model.refreshCostState()
+            async let spend = model.dailySpendByProject()
+            let (_, gotAllowances, _, _, totals) = await (runtimes, allowances, passThrough, cost, spend)
+            guard !Task.isCancelled else { return }
+            allowancesFailed = !gotAllowances
+            if let totals { byProject = totals }
+            read = true
+        }
     }
 
     @State private var addingTo: Runtime?

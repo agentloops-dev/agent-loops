@@ -644,11 +644,13 @@ struct NewSessionButton: View {
 struct RuntimesRow: View {
     @Environment(RemoteModel.self) private var model
 
+    var title = "Runtimes"
+
     var body: some View {
         let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("Runtimes")
+                Text(title)
                 Spacer()
             }
             // An allowance nearly used up (#3956): the runtime, in grey under the title.

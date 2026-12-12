@@ -51,6 +51,9 @@ public enum SidebarItem: Hashable, Sendable {
     case resources
     /// What happened, and what came of it (042), under **Status** (#3998).
     case events
+    case autopilotStatus
+    case projectConnectorsStatus
+    case personalConnectorsStatus
     /// Each runtime and where its allowance stands (065). Status, not a control, so it
     /// is here rather than in Settings: under **Status** (#3998), each runtime once, with the
     /// accounts, and a line per machine (#3631). The person's connectors, secrets and outside

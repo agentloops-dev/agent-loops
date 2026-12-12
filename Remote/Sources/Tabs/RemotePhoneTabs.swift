@@ -143,7 +143,7 @@ private struct RemotePhonePage: View {
     var body: some View {
         switch place {
         case .section(.workflows): RemoteWorkflowsList()
-        case .section(.status): RemotePagesList(section: .status, items: PhoneTabs.statusPages)
+        case .section(.status): RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)
         case .section(.reports): RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .section: NothingPickedPage().paperGround()
         case .page(.workflow(let id, let folder)): WorkflowPage(workflowID: id, folder: folder).paperGround()
@@ -226,8 +226,6 @@ private struct RemoteMoreRoot: View {
 /// Status's or Reports' pages, a row each, as the sidebar drew them.
 struct RemotePagesList: View {
     @Environment(RemoteModel.self) private var model
-    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
-    @Environment(\.onRail) private var onRail
     let section: PhoneTabs.Section
     let items: [SidebarItem]
     /// The root of a tab (the view with no project, #9241): a large title.
@@ -235,19 +233,33 @@ struct RemotePagesList: View {
 
     var body: some View {
         List {
-            if section == .reports, let name = model.shownProjectName {
-                ReportProjectChip(name: name)
-            }
-            ForEach(items, id: \.self) { item in
-                PlaceLink(place: .page(item)) { row(item) }
+            if section == .status {
+                if !isRoot, let project = model.shownProjectName {
+                    Section(project) { links(PhoneTabs.projectStatusPages) }
+                }
+                Section {
+                    links(items)
+                } header: {
+                    Text("App-wide")
+                } footer: {
+                    Text("Same in every project")
+                }
+            } else {
+                if let name = model.shownProjectName { ReportProjectChip(name: name) }
+                links(items)
             }
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(onRail || isRoot || section == .reports ? .large : .inline)
-        // A section's root beside an iPad's rail has the project title menu (#9241).
-        .projectTitleMenu(onRail || section == .reports)
+        .navigationBarTitleDisplayMode(.large)
+        .projectTitleMenu(!isRoot)
         .shows(section == .reports ? [] : [.runtimes, .allowances])
+    }
+
+    private func links(_ pages: [SidebarItem]) -> some View {
+        ForEach(pages, id: \.self) { item in
+            PlaceLink(place: .page(item)) { row(item) }
+        }
     }
 
     @ViewBuilder
@@ -255,10 +267,13 @@ struct RemotePagesList: View {
         switch item {
         case .runtimes:
             let tally = RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
-            RuntimesRow().activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
+            RuntimesRow(title: StatusSection.runtimes).activityIcon("cpu", warns: tally.map { $0.noneWorking || $0.isLow } ?? false,
                                        tint: tally?.isLow == true ? .warning : .failure)
         case .events:
-            EventsRow().activityIcon("list.bullet.rectangle")
+            PhoneRow(title: StatusSection.events, icon: "list.bullet.rectangle")
+        case .autopilotStatus: PhoneRow(title: StatusSection.autopilot, icon: "clock.arrow.circlepath")
+        case .projectConnectorsStatus: PhoneRow(title: StatusSection.connectors, icon: "bolt.horizontal.circle")
+        case .personalConnectorsStatus: PhoneRow(title: WelcomeRail.yourConnectors, icon: "bolt.horizontal.circle")
         case .secretsStatus, .accountsStatus, .environmentStatus:
             let kind: StatusSecretsKind = item == .secretsStatus ? .secrets : item == .accountsStatus ? .accounts : .environment
             StatusSecretsRow(kind: kind, state: model.userScope) { model.work.agent($0)?.title }

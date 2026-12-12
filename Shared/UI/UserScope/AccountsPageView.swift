@@ -35,6 +35,7 @@ struct AccountsPageView: View {
     @State private var removing: DaemonAPI.OutsideAccount?
     @State private var editing: String?
     @State private var problem: String?
+    @State private var reading = false
     /// The control plane's `control/status`, for its capabilities (#4190); nil until it comes.
     @State private var status: DaemonAPI.ControlStatus?
 
@@ -171,9 +172,14 @@ struct AccountsPageView: View {
         let groups = AccountsPage.groups(items, search: search, chip: chip, project: project, service: service, sort: sort)
         let shown = groups.flatMap(\.items)
         return List(selection: $selection) {
-            if let problem = problem ?? state.problem {
-                Text(problem).appText(.supporting).tinted(.failure)
-                    .fixedSize(horizontal: false, vertical: true)
+            if reading, state.readAt == nil {
+                PageFirstLoad(.rows, reading: "Reading accounts…").selectionDisabled()
+            } else if reading {
+                PageUpdating().selectionDisabled()
+            } else if let problem = problem ?? state.problem {
+                PaneBanner(tone: .failure, "Could not read accounts.", detail: problem) {
+                    Button("Try Again") { Task { await reload() } }.buttonStyle(.paper)
+                }
             }
             if let only = SecretInfoWords.onlyMachine(secrets), state.accounts.contains(where: { AccountsWords.secretName($0) != nil }) {
                 Label(SecretInfoWords.onlyMachineLine(only, names: machineNames), icon: "exclamationmark.triangle")
@@ -203,7 +209,7 @@ struct AccountsPageView: View {
 
     @ViewBuilder private func emptyList(_ items: [AccountsPage.Item]) -> some View {
         if items.isEmpty {
-            if status != nil {
+            if !reading, state.readAt != nil, state.problem == nil {
                 Text(AccountsPage.none).appText(.supporting).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .selectionDisabled()
@@ -311,6 +317,9 @@ struct AccountsPageView: View {
 
     /// The control plane's capabilities first, then the person's settings.
     private func reload() async {
+        guard !reading else { return }
+        reading = true
+        defer { reading = false }
         if let control {
             status = try? await control.call(DaemonAPI.Method.controlStatus, returning: DaemonAPI.ControlStatus.self)
         }

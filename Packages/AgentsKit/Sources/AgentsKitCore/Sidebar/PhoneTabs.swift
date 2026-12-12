@@ -81,9 +81,10 @@ public enum PhoneTabs {
         case allProjects
     }
 
-    /// Status's pages on the Remote, in the Mac's order (#5454): Runtimes, Events, then the
-    /// person's secrets, accounts and plain variables (#4161, #5260).
-    public static let statusPages: [SidebarItem] = [.runtimes, .events, .secretsStatus, .accountsStatus, .environmentStatus]
+    public static let projectStatusPages: [SidebarItem] = [.autopilotStatus, .projectConnectorsStatus, .events]
+    public static let appStatusPages: [SidebarItem] = [
+        .runtimes, .secretsStatus, .accountsStatus, .environmentStatus, .personalConnectorsStatus,
+    ]
 
     /// The Reports root (#9263): Cost, Velocity, Cycle time and Achievements.
     public static let reportPages: [SidebarItem] = [.spending, .velocity, .cycletime, .achievements]
@@ -103,7 +104,7 @@ public enum PhoneTabs {
             return (.machines, [.page(.machine(.mac))])
         case .workflow:
             return (.more, [.section(.workflows), .page(pick)])
-        case _ where statusPages.contains(pick):
+        case _ where projectStatusPages.contains(pick) || appStatusPages.contains(pick):
             return (.more, [.section(.status), .page(pick)])
         case _ where reportPages.contains(pick):
             return (.more, [.section(.reports), .page(pick)])
