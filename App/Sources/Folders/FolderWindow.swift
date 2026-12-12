@@ -764,7 +764,6 @@ struct FolderWindowColumns: View {
                     if showsInspector {
                         AboveAppKit {
                             SidebarView(windowWidth: width)
-                                .onExitCommand(perform: overChat ? { window.frame.isOpen = false } : nil)
                         }
                         .frame(width: inspectorWidth)
                         .background {
@@ -775,6 +774,7 @@ struct FolderWindowColumns: View {
                         .transition(.move(edge: .trailing))
                     }
                 }
+                .onExitCommand(perform: showsInspector && overChat ? { window.frame.isOpen = false } : nil)
                 .environment(\.poppedChat, chat)
                 .opensMeetingPane(for: chat.id, in: window.frame)
                 .paperGround()

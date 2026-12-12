@@ -32,6 +32,7 @@ struct SidebarView: View {
             // inspector each keep their third whatever was stored (#8903).
             content
                 .frame(width: SidebarFrame.drawnWidth(frame.width, inWindowOf: windowWidth))
+                .clipped()
         }
         .background(Paper.ground)
         .environment(\.chatSharpened, true)
@@ -151,7 +152,7 @@ struct SidebarView: View {
 
 /// The approved pane row (#8582, #8748): 44 high, an icon-only button of 30 × 28 (icon 16) per
 /// pane with its name and a help tag with its key, the chosen one on `selection` with a 2 pt
-/// accent line under it, and Hide Inspector at the right. A pane whose flag is off is not in it.
+/// accent line under it. Scroll the row when the tabs need more room.
 /// VoiceOver reads it as a tab group: "Changes, tab 2 of 8, selected".
 private struct InspectorPaneRow: View {
     @Environment(SidebarFrame.self) private var frame
@@ -160,21 +161,17 @@ private struct InspectorPaneRow: View {
     var badges: [SidebarPane: String] = [:]
 
     var body: some View {
-        HStack(spacing: 2) {
+        ScrollView(.horizontal) {
             HStack(spacing: 2) {
                 ForEach(Array(panes.enumerated()), id: \.element) { index, pane in
                     tab(pane, at: index)
                 }
             }
+            .padding(.horizontal, Paper.Space.s)
+            .frame(height: 44)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Panes")
-            Spacer(minLength: Paper.Space.s)
-            Button(InspectorWords.hide, icon: "sidebar.trailing") { frame.isOpen = false }
-                .labelStyle(.iconOnly)
-                .paperIconButton()
-                .help("\(InspectorWords.hide) (\(MenuKeys.inspector.glyphs))")
         }
-        .padding(.horizontal, Paper.Space.s)
         .frame(height: 44)
     }
 
