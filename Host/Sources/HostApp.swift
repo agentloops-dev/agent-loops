@@ -42,6 +42,10 @@ struct HostScenes: Scene {
     /// from a build in a checkout, nor draw a second menu bar item; unless the walk gives
     /// it a scratch root of its own (`AGENTS_ROOT`), whose jobs are that root's.
     @MainActor static let model: HostModel? = ControlConfig.walk == nil || HostPaths.current.scratch ? HostModel() : nil
+    @MainActor static var recoveryModel: HostModel? {
+        guard let model, model.settings.role != .none, !model.removed else { return nil }
+        return model
+    }
     /// The first open (#4226), which the window runs while it has no control plane.
     @MainActor static let firstOpen: FirstOpen? = model.map { FirstOpen(host: $0) }
 

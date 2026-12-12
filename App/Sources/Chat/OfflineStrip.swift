@@ -21,11 +21,19 @@ struct OfflineStrip: View {
     /// strip, above everything.
     @MainActor
     static func isShown(_ host: MachineRef, model: AppModel) -> Bool {
-        line(host, model: model) != nil
+        repairHost(host, model: model) != nil || line(host, model: model) != nil
+    }
+
+    private static func repairHost(_ host: MachineRef, model: AppModel) -> HostModel? {
+        guard model.isOnThisMac(host), let local = HostScenes.model,
+              MacHostRepairBanner.isShown(local, model: model) else { return nil }
+        return local
     }
 
     var body: some View {
-        if let text = Self.line(host, model: model) {
+        if let local = Self.repairHost(host, model: model) {
+            MacHostRepairBanner(host: local)
+        } else if let text = Self.line(host, model: model) {
             PaneBanner(tone: .neutral, symbol: MessageTone.offlineSymbol, busy: starting, line: text,
                   primary: primary, second: second) {
                 VStack(alignment: .leading, spacing: 2) {

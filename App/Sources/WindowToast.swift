@@ -10,6 +10,7 @@ import SwiftUI
 /// the work, as Delete archived agents now? (`heldAlert`).
 enum WindowToast: Identifiable, Equatable {
     case problem(AlertWords)
+    case macRepaired(String)
     case archived(ArchiveUndo)
     /// Undo after Unarchive, Rename, the labels, Mute or Later (#4793).
     case changed(SessionUndo)
@@ -17,6 +18,7 @@ enum WindowToast: Identifiable, Equatable {
     var id: String {
         switch self {
         case .problem(let words): "problem-\(words.id)"
+        case .macRepaired: "mac-repaired"
         case .archived(let undo): "archived-\(undo.id)"
         case .changed(let undo): "changed-\(undo.id)"
         }
@@ -27,6 +29,7 @@ enum WindowToast: Identifiable, Equatable {
         switch self {
         // A line that says already what could not be done is not said twice (#7539).
         case .problem(let words): words.text.hasPrefix("Could not ") ? words.text : "Could not finish that. \(words.text)"
+        case .macRepaired(let result): result
         case .archived(let undo): undo.line
         case .changed(let undo): undo.line
         }
@@ -38,6 +41,7 @@ enum WindowToast: Identifiable, Equatable {
     func closed(in model: AppModel) {
         switch self {
         case .problem(let words): if model.problem == words.text { model.dismissProblem() }
+        case .macRepaired(let result): if model.macRepairSuccess == result { model.macRepairSuccess = nil }
         case .archived(let undo): model.dismissArchiveUndo(undo)
         case .changed(let undo): model.dismissSessionUndo(undo)
         }
@@ -66,6 +70,9 @@ struct WindowToasts: ViewModifier {
             .animation(ResponseMotion.response, value: toast?.id)
             .onChange(of: model.problem, initial: true) { _, problem in
                 if let problem { show(.problem(AlertWords(text: problem))) }
+            }
+            .onChange(of: model.macRepairSuccess) { _, result in
+                if let result { show(.macRepaired(result)) }
             }
             .onChange(of: model.archiveUndo?.id, initial: true) {
                 if let undo = model.archiveUndo {
@@ -112,6 +119,8 @@ struct WindowToasts: ViewModifier {
                              dismiss: { close(shown) })
         case .problem:
             Toast(tone: .failure, text: shown.text, id: shown.id, dismiss: { close(shown) })
+        case .macRepaired:
+            Toast(tone: .success, text: shown.text, id: shown.id, dismiss: { close(shown) })
         }
     }
 }

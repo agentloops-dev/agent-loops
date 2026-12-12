@@ -40,6 +40,11 @@ struct ContentView: View {
         // under an inset and hide their first rows behind it.
         VStack(spacing: 0) {
         if model.controlPlaneAway { ControlAwayStrip() }
+        if !model.needsFirstRun, let host = HostScenes.model, MacHostRepairBanner.isShown(host, model: model) {
+            MacHostRepairBanner(host: host)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+        }
         // The control plane near or at capacity, for an admin (#6591).
         ControlCapacityStrip()
         // The control plane moving to another machine, or just moved, for an admin (#6614).
@@ -67,6 +72,7 @@ struct ContentView: View {
             try await PolicyLayersWords.askForMore(on: model.controlRequests, ask)
         })
         .windowFloor(height: 420)
+        .hostLooking(model.needsFirstRun ? nil : HostScenes.recoveryModel)
         // A label's chip, in a row or the chat, filters the sidebar by it (#3898).
         .environment(\.labelFilter, LabelFilter(query: model.sidebarSearch) { query in
             model.sidebarSearch = query

@@ -311,22 +311,25 @@ enum HostSettingsLinks {
 extension View {
     /// The host's loop while this view is on screen (#134): out of sight it looks at nothing;
     /// in sight, mostly without starting a process.
-    func hostLooking(_ host: HostModel) -> some View { modifier(HostLooking(host: host)) }
+    func hostLooking(_ host: HostModel?) -> some View { modifier(HostLooking(host: host)) }
 }
 
 private struct HostLooking: ViewModifier {
-    let host: HostModel
+    let host: HostModel?
     @State private var window: NSWindow?
 
     func body(content: Content) -> some View {
         content
             .background(WindowReader(window: $window))
-            .task {
+            .task(id: host != nil) {
+                guard let host else { return }
+                await host.refresh()
                 while !Task.isCancelled {
-                    // Before the window is known, as if seen and key: the first look is a full one.
-                    let visible = !NSApp.isHidden && (window?.occlusionState.contains(.visible) ?? true)
-                    await host.tick(visible: visible, key: window?.isKeyWindow ?? true)
                     try? await Task.sleep(for: HostRefreshPolicy.tick)
+                    guard !Task.isCancelled else { return }
+                    // Before the window is known, as if seen and key: the first look is a full one.
+                    let visible = host.paths.scratch || (!NSApp.isHidden && (window?.occlusionState.contains(.visible) ?? true))
+                    await host.tick(visible: visible, key: window?.isKeyWindow ?? true)
                 }
             }
     }

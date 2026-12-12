@@ -47,6 +47,10 @@ final class HostModel {
     private(set) var otherCopies: [URL] = []
     /// What the last Repair came to, in words.
     private(set) var repaired: String?
+    /// The last repair failure, shared by the offline notices and Settings.
+    private(set) var repairProblem: String?
+    private static let repairingText = "Repairing…"
+    var repairing: Bool { busy == Self.repairingText }
 
     /// The host code `runHere` made last: what the move tells devices, with its address,
     /// pin and key (T085).
@@ -100,6 +104,7 @@ final class HostModel {
     /// One tick of the window's loop (#134): nothing while it can't be seen, else a cheap
     /// look, or a full one when the policy says.
     func tick(visible: Bool, key: Bool) async {
+        guard !repairing else { return }
         let lost = [controlPID, daemonPID].contains { pid in pid.map { kill($0, 0) != 0 && errno == ESRCH } ?? false }
         switch looking.look(at: Date(), visible: visible, key: key, lost: lost, missing: jobMissing) {
         case .none: return
@@ -141,6 +146,7 @@ final class HostModel {
         let daemon = daemonState.running ? daemonState.pid : nil
         daemonRunning = daemon != nil
         daemonPID = daemon
+        if daemonRunning, controlFailure == nil, !repairing { repairProblem = nil }
         hostJoin = daemon.flatMap { HostJoinFile.read(paths.hostLocations.controlJoinStatus, pid: $0) }
         // Read again whenever the process is another one: a restart, say.
         if let control, control != controlPID { runningSince = Self.started(control) }
@@ -244,7 +250,7 @@ final class HostModel {
 
     /// A job the role wants that isn't running, and launchd or macOS says why.
     var controlFailure: HostJobFailure? {
-        guard settings.role == .runHere, !controlRunning, let controlJob, let controlLogin else { return nil }
+        guard repairsControl, !controlRunning, let controlJob, let controlLogin else { return nil }
         return HostJobFailure.diagnose(controlJob, login: controlLogin)
     }
 
@@ -267,20 +273,34 @@ final class HostModel {
 
     /// Repair is offered: something it can fix is in the way.
     var canRepair: Bool {
-        [controlFailure, daemonFailure].contains { $0?.repairable == true }
+        guard daemonLogin != .requiresApproval, !repairsControl || controlLogin != .requiresApproval else { return false }
+        return [controlFailure, daemonFailure].contains { $0?.repairable == true }
     }
+
+    private var repairsControl: Bool { settings.role == .runHere && settings.movedTo == nil }
 
     /// **Repair**: both login items unregistered, registered again from this copy, and
     /// started afresh; then, running here, this Mac's host is given a fresh code if it never
     /// joined. Distinct from Restart (a kickstart) and Try Again (a join). Not a way past a
     /// Mac's management software: when that blocks it, the reason stays and so do the logs.
     func repair() async {
-        guard busy == nil, settings.role != .none else { return }
+        guard busy == nil, canRepair else { return }
         problem = nil
         repaired = nil
-        busy = "Repairing…"
-        defer { busy = nil }
-        let jobs: [LocalServices.Job] = settings.role == .runHere && settings.movedTo == nil ? [.control, .daemon] : [.daemon]
+        repairProblem = nil
+        busy = Self.repairingText
+        defer {
+            repairProblem = problem
+            busy = nil
+        }
+        await refresh()
+        guard canRepair else { return }
+        let jobs: [LocalServices.Job] = repairsControl ? [.control, .daemon] : [.daemon]
+        guard jobs.allSatisfy({ services.loginStatus($0) != .requiresApproval }) else {
+            problem = "Allow Dragon Rider in System Settings ▸ General ▸ Login Items."
+            await refresh()
+            return
+        }
         for job in jobs { await services.unregister(job) }
         for job in jobs {
             for _ in 0..<20 where await services.state(job).loaded { try? await Task.sleep(for: .milliseconds(250)) }
@@ -303,11 +323,13 @@ final class HostModel {
             await refresh()
         }
         if let failureReason {
-            problem = "Repair didn’t fix it. \(failureReason) Copy Diagnostics and send them with what you see."
+            problem = "Repair didn’t fix it. \(failureReason)"
         } else if daemonRunning, !jobs.contains(.control) || controlRunning {
             repaired = jobs.contains(.control)
                 ? "Repaired: the control plane is running at \(controlURL), and this Mac is running as a machine."
                 : "Repaired: this Mac is running as a machine."
+        } else {
+            problem = "Repair finished, but the services did not start."
         }
     }
 
@@ -315,6 +337,7 @@ final class HostModel {
 
     /// **Copy Diagnostics**: the redacted report on the pasteboard.
     func copyDiagnostics() async {
+        guard busy == nil else { return }
         busy = "Gathering diagnostics…"
         defer { busy = nil }
         let text = await HostDiagnostics(paths: paths).report()
@@ -325,11 +348,12 @@ final class HostModel {
 
     /// **Save Diagnostics…**: the same report, to a file the person picks.
     func saveDiagnostics() async {
+        guard busy == nil else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = HostDiagnostics.suggestedName
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         panel.allowedContentTypes = [.plainText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url, busy == nil else { return }
         busy = "Gathering diagnostics…"
         defer { busy = nil }
         let text = await HostDiagnostics(paths: paths).report()
@@ -448,7 +472,7 @@ final class HostModel {
     /// *Try Again* on a join that failed (#113): a fresh code if it hasn't joined the
     /// control plane here (the one it has may have run out), then SIGUSR1 to dial now.
     func retryJoin() async {
-        guard let daemonPID else { return }
+        guard busy == nil, let daemonPID else { return }
         busy = "Trying again…"
         defer { busy = nil }
         if settings.role == .runHere, controlRunning, !services.hostJoined, let code = await makeOwnHostCode() {
@@ -462,6 +486,7 @@ final class HostModel {
 
     /// Only this Mac's host, for a control plane elsewhere: a host code from it (US9).
     func joinElsewhere(code: String) async {
+        guard busy == nil else { return }
         let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = ControlCode(text: code), parsed.purpose == .host else {
             problem = "That isn't a machine code. Ask the other control plane for one: Settings ▸ Machines ▸ Add a Mac."
@@ -706,7 +731,7 @@ final class HostModel {
     /// Asks the running control plane to bind the page's port again, keeping every
     /// connection it has: SIGUSR1 to `agents-control serve` (071 R3).
     func retryWebRemote() async {
-        guard let controlPID else { return }
+        guard busy == nil, let controlPID else { return }
         busy = "Trying again…"
         defer { busy = nil }
         kill(controlPID, SIGUSR1)
@@ -745,6 +770,7 @@ final class HostModel {
     }
 
     func restartControl() async {
+        guard busy == nil else { return }
         busy = "Restarting…"
         defer { busy = nil }
         _ = await services.restart(.control)
