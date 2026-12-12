@@ -291,63 +291,79 @@ extension RemoteModel {
     @discardableResult
     func answer(_ request: PermissionRequest, optionID: String) async -> Bool {
         // The card goes at once, and comes back if the answer did not go (#4786).
-        await work.answering(request) { await sendAnswer(request, optionID: optionID) }
+        await work.answering(request) {
+            let failure = await sendAnswer(request, optionID: optionID)
+            if let failure { problem = failure }
+            return failure == nil
+        }
     }
 
-    func sendAnswer(_ request: PermissionRequest, optionID: String) async -> Bool {
+    func answerInCard(_ request: PermissionRequest, optionID: String) async -> String? {
+        let failure = await sendAnswer(request, optionID: optionID)
+        if failure == nil {
+            work.apply(.permission(.init(agentID: request.agentID, request: nil, requestID: request.id)))
+        }
+        return failure
+    }
+
+    private func sendAnswer(_ request: PermissionRequest, optionID: String) async -> String? {
         let host = work.agent(request.agentID)?.host ?? .mac
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that could not be sent.")
-            return false
-        }
+        guard !isStale(on: host) else { return notAnswering(host, "that could not be sent.") }
         do {
+            let params = DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID, sendID: UUID())
             try await sendOnce(DaemonAPI.Method.permissionsAnswer,
-                               DaemonAPI.AnswerRequest(permissionID: request.id, optionID: optionID,
-                                                       sendID: UUID()))
-            return true
+                               askAnswerParams(params, agentID: request.agentID, host: host), on: host)
+            return nil
         } catch {
-            problem = away(error, "that could not be sent.") ?? "That question could not be answered."
-            return false
+            return away(error, "that could not be sent.") ?? "That question could not be answered."
         }
     }
 
-    /// Answer the form the agent is blocked on.
-    ///
-    /// Refused here when the Mac is not answering, exactly as a permission is: an
-    /// answer that cannot be delivered is not an answer, and an agent left waiting
-    /// while the person believes they replied is the worst of both.
+    /// A banner answer removes the question while it sends and restores it on failure.
     @discardableResult
     func answer(_ request: ElicitationRequest,
                 action: DaemonAPI.AnswerElicitationRequest.Action,
                 content: [String: JSONValue] = [:], reason: String? = nil) async -> Bool {
-        // The card goes at once, and comes back if the answer did not go (#4786).
         await work.answering(request) {
-            await sendAnswer(request, action: action, content: content, reason: reason)
+            let failure = await sendAnswer(request, action: action, content: content, reason: reason)
+            if let failure { problem = failure }
+            return failure == nil
         }
     }
 
-    func sendAnswer(_ request: ElicitationRequest, action: DaemonAPI.AnswerElicitationRequest.Action,
-                            content: [String: JSONValue], reason: String?) async -> Bool {
+    func answerInCard(_ request: ElicitationRequest, action: DaemonAPI.AnswerElicitationRequest.Action,
+                      content: [String: JSONValue], reason: String?) async -> String? {
+        let failure = await sendAnswer(request, action: action, content: content, reason: reason)
+        if failure == nil {
+            work.apply(.elicitation(.init(agentID: request.agentID, requestID: request.id, request: nil)))
+        }
+        return failure
+    }
+
+    private func sendAnswer(_ request: ElicitationRequest, action: DaemonAPI.AnswerElicitationRequest.Action,
+                            content: [String: JSONValue], reason: String?) async -> String? {
         let host = work.agent(request.agentID)?.host ?? .mac
-        // An empty reason is No thanks (#4039).
         let reason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that could not be sent.")
-            return false
-        }
+        guard !isStale(on: host) else { return notAnswering(host, "that could not be sent.") }
         do {
+            let params = DaemonAPI.AnswerElicitationRequest(requestID: request.id, action: action, content: content,
+                                                            sendID: UUID(), reason: reason?.isEmpty == false ? reason : nil)
             try await sendOnce(DaemonAPI.Method.elicitationsAnswer,
-                               DaemonAPI.AnswerElicitationRequest(requestID: request.id, action: action,
-                                                                  content: content, sendID: UUID(),
-                                                                  reason: reason?.isEmpty == false ? reason : nil))
-            return true
+                               askAnswerParams(params, agentID: request.agentID, host: host), on: host)
+            return nil
         } catch {
-            // The daemon refuses an answer that does not fit the shape the agent asked
-            // for, and says why. Its words, not ours: it knows which field was wrong.
-            problem = (error as? JSONRPCError)?.message ?? away(error, "that could not be sent.")
+            return (error as? JSONRPCError)?.message ?? away(error, "that could not be sent.")
                 ?? "That question could not be answered."
-            return false
         }
+    }
+
+    /// Answer RPCs name the ask ID. Use its session to find the project, also for banners.
+    private func askAnswerParams(_ params: some Encodable, agentID: UUID, host: MachineRef) throws -> JSONValue {
+        let encoded = try JSONValue.encoding(params)
+        guard case .object(var object) = encoded,
+              let project = project(ofCall: ["agentID": .string(agentID.uuidString)], on: host) else { return encoded }
+        object["project"] = .string(project)
+        return .object(object)
     }
 
     /// An answer pressed on a banner (#1170): the card's own answer, the same call to the

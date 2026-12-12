@@ -9,11 +9,12 @@ struct RemoteTabLabel: View {
     let iconName: String
     let isSelected: Bool
     let badge: SectionRail.Badge?
+    var spokenTitle: String?
 
     var body: some View {
         Label {
             Text(title)
-                .accessibilityLabel(badge.map { "\(title), \($0.words)" } ?? title)
+                .accessibilityLabel(spokenTitle ?? badge.map { "\(title), \($0.words)" } ?? title)
         } icon: {
             tabIcon
         }
