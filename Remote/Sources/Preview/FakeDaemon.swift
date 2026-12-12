@@ -241,6 +241,14 @@ private actor FakeState {
     }
 
     private func workAnswer(_ method: String, params: JSONValue?) throws -> JSONValue? {
+        if method == DaemonAPI.Method.docsRead {
+            let asked = try params?.decode(DaemonAPI.DocsReadRequest.self)
+            guard asked?.ref == "doc:scratch/runbook" else {
+                throw JSONRPCError(code: -32602, message: "Expected the Harbor runbook")
+            }
+            let doc = DaemonAPI.Doc(ref: "doc:scratch/runbook", title: "Harbor runbook", source: "Harbor")
+            return try JSONValue.encoding(DaemonAPI.DocsReading(doc: doc, text: "Check the tide API first.", to: 1, lines: 1))
+        }
         if method == DaemonAPI.Method.deploysRerun {
             let rerun = try params?.decode(DaemonAPI.DeployRerunRequest.self)
             guard rerun?.ref == "github:deploy:example/harbor#42" else {
@@ -249,7 +257,8 @@ private actor FakeState {
             return try JSONValue.encoding(DaemonAPI.ForgeDone(reran: 1))
         }
         guard [DaemonAPI.Method.deploysTargets, DaemonAPI.Method.workTimeline, DaemonAPI.Method.workGoalStrip, DaemonAPI.Method.workLaneBoard,
-               DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls].contains(method) else { return nil }
+               DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls, DaemonAPI.Method.docsList,
+               DaemonAPI.Method.messagesConversations].contains(method) else { return nil }
         let scope = try params?.decode(DaemonAPI.ProjectScope.self)
         guard scope?.project == reportProject else {
             throw JSONRPCError(code: -32602, message: "Expected the Work project")
@@ -264,6 +273,19 @@ private actor FakeState {
                                         title: "Add a summary of open requests", state: "open", folder: folder,
                                         labels: [.init(name: "enhancement")], assignees: ["sam"], updatedAt: now)
         switch method {
+        case DaemonAPI.Method.docsList:
+            let doc = DaemonAPI.Doc(ref: "doc:scratch/runbook", title: "Harbor runbook", source: "Harbor",
+                                    folder: folder, path: "docs/runbook.md", updated: now)
+            return try JSONValue.encoding(DaemonAPI.DocsList(docs: empty ? [] : [doc]))
+        case DaemonAPI.Method.messagesConversations:
+            let thread = DaemonAPI.MessagingConversation(source: "slack", id: "dev", title: "#harbor-dev",
+                                                          kind: .channel, unread: 2)
+            let mail = DaemonAPI.MessagingConversation(source: "email", id: "mail", title: "App Store review",
+                                                        kind: .thread)
+            return try JSONValue.encoding(DaemonAPI.MessagesConversations(conversations: empty ? [] : [
+                .init(server: "harbor-chat", folder: folder ?? "", conversation: thread),
+                .init(server: "releases", folder: folder ?? "", conversation: mail),
+            ]))
         case DaemonAPI.Method.deploysTargets:
             let targets: [DaemonAPI.DeployTargetNow] = ["testing", "production"].map { name in
                 let production = name == "production"

@@ -50,6 +50,7 @@ extension RemoteModel {
     func syncWorkProject() {
         let project = shownWorkProject
         guard project != workLists.project else { return }
+        workTeamAnswers.removeAll()
         if project?.id == workLists.project?.id {
             workLists.project = project
         } else {
