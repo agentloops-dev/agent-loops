@@ -99,8 +99,8 @@ func (d *Daemon) autopilotSetQuiet(folder string, lane bool, quiet string) {
 	d.autopilotPass[folder] = p
 }
 
-// autopilotFinish records one skip when the pass started nothing and logged nothing, and only
-// when that reason differs from the newest entry. The lane's reason wins when it has one.
+// autopilotFinish records a skip when the pass started nothing and logged nothing.
+// The lane's reason wins when it has one.
 func (d *Daemon) autopilotFinish(folder string) {
 	d.autopilotRunMu.Lock()
 	p := d.autopilotPass[folder]
@@ -230,25 +230,34 @@ func (d *Daemon) autopilotRecord(folder string, e wire.AutopilotLogEntry) {
 	}
 }
 
-// autopilotSkip records one skip for this run, unless the run already has an entry or the
-// newest entry already gives this reason.
+// autopilotSkip counts one skip per run and groups consecutive skips with the same reason.
 func (d *Daemon) autopilotSkip(folder string, run wire.Date, reason string) {
 	if d.autopilotLogFile == nil {
 		return
 	}
 	reason = cutJSON(reason, autopilotWhyBytes)
-	at := autopilotDiskDate(now())
 	run = autopilotDiskDate(run)
 	err := d.autopilotLogFile.update(folder, func(rec *autopilotLogRecord) bool {
 		if autopilotRunHas(rec.Entries, run) {
 			return false
 		}
-		if len(rec.Entries) > 0 && rec.Entries[0].Reason == reason {
-			return false
+		if len(rec.Entries) > 0 {
+			latest := &rec.Entries[0]
+			if latest.Kind == wire.AutopilotLogKindSkipped && latest.Reason == reason {
+				count := int64(1)
+				if latest.Count != nil {
+					count = *latest.Count
+				}
+				latest.At, latest.Run, latest.Count = run, run, autopilotI64(count+1)
+				rec.Updated = run
+				return true
+			}
 		}
-		e := wire.AutopilotLogEntry{At: at, Run: run, Kind: wire.AutopilotLogKindSkipped, Reason: reason}
+		e := wire.AutopilotLogEntry{
+			At: run, Run: run, Kind: wire.AutopilotLogKindSkipped, Reason: reason, Count: autopilotI64(1),
+		}
 		rec.Entries = autopilotTrimLog(append([]wire.AutopilotLogEntry{e}, rec.Entries...))
-		rec.Updated = at
+		rec.Updated = run
 		return true
 	})
 	if err != nil {

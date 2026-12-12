@@ -1936,7 +1936,7 @@ type AutopilotLog struct {
 }
 
 type AutopilotLogEntry struct {
-	// When this decision was recorded.
+	// When this decision was recorded, or the latest run time for a repeated skip.
 	At Date `json:"at"`
 
 	Kind AutopilotLogKind `json:"kind"`
@@ -1946,6 +1946,9 @@ type AutopilotLogEntry struct {
 
 	// The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together.
 	Run Date `json:"run"`
+
+	// Consecutive skips with this reason, including the newest run. An older skip with no count represents one occurrence. Absent for other decisions.
+	Count *int64 `json:"count,omitzero"`
 
 	// The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent when a skip names no item.
 	Ref *string `json:"ref,omitzero"`

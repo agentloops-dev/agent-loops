@@ -96,7 +96,11 @@ export function WorkAutopilot({ store }: { store: Store }) {
     : pageFooterState(log !== null, reading.value, false, problem ? [problem] : failed && !held.value ? [activityNotRead] : []);
   const columns: Column<AutopilotLogEntry>[] = [
     { id: "when", title: "When", cell: (e) => <span title={activityClock(fromWireDate(e.at).getTime(), Date.now())}>{lastUpdateAge(fromWireDate(e.at).getTime())}</span> },
-    { id: "what", title: "What", cell: (e) => e.kind === "skipped" ? activityWhat(e) : <strong>{activityWhat(e)}</strong> },
+    { id: "what", title: "What", cell: (e) => {
+      if (e.kind !== "skipped") return <strong>{activityWhat(e)}</strong>;
+      const count = e.count ?? 1;
+      return `${activityWhat(e)} · ${count.toLocaleString()} ${count === 1 ? "run" : "runs"}`;
+    } },
     {
       id: "epic", title: "Epic", cell: (e) => {
         const words = activityItem(e);
@@ -156,7 +160,7 @@ export function WorkAutopilot({ store }: { store: Store }) {
             rowKey={(e) => `${e.run}-${e.at}-${e.kind}-${e.ref ?? ""}`} order={{ column: "", dir: "desc" }} empty={activityEmpty} />
         )}
       <WorkFooter state={footer} retry={refresh} at={log ? held.value?.logRead : undefined}
-        count={log ? pageCount(shown.length, "run") : undefined} />
+        count={log ? pageCount(shown.length, "row") : undefined} />
     </div>
   );
 }
