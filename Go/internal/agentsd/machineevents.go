@@ -190,6 +190,11 @@ type machineSeen struct {
 	power []wire.MachinePowerChange
 }
 
+// provisional identifies the row that the control plane adds while a make is in progress.
+func (m *machineSeen) provisional() bool {
+	return m.state == "starting" && m.id == "making-"+m.name
+}
+
 // machinesSeen is a list's machines, by provider and the provider's id for them.
 func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	out := map[string]machineSeen{}
@@ -271,8 +276,8 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 			}
 			continue
 		}
-		// A make that failed never made a machine: its row is no machine.
-		if was != nil && !before && n.state != "failed" {
+		// A pending or failed make has no provider inventory ID.
+		if was != nil && !before && n.state != "failed" && !n.provisional() {
 			out = append(out, lifecycleChange{name: machineCreated, machine: n.name, change: n.id,
 				sentence: n.provider + " made the machine " + n.name + ".",
 				details:  with(map[string]string{"id": n.id, "provider": n.provider, "addresses": strings.Join(n.addresses, ", ")})})
@@ -288,7 +293,7 @@ func lifecycleChanges(was, seen map[string]machineSeen, keys map[string]int64, a
 	}
 	for _, key := range slices.Sorted(maps.Keys(was)) {
 		w := was[key]
-		if _, still := seen[key]; !machinestate.DeletedOnLook(true, true, w.state == "failed", false, !still) {
+		if _, still := seen[key]; w.provisional() || !machinestate.DeletedOnLook(true, true, w.state == "failed", false, !still) {
 			continue
 		}
 		out = append(out, deleted(w))
