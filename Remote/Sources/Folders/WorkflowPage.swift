@@ -19,9 +19,14 @@ struct WorkflowPage: View {
     /// Whether the Mac has runs past the ones shown. Archived runs are not in the
     /// phone's list until this page asks for them, so it cannot count them itself.
     @State private var moreRuns = false
+    @State private var runsReadID: UUID?
+    @State private var runsReadAt: Date?
+    @State private var runsFailed = false
 
     private static let runsAtFirst = 3
     private static let runsPerMore = 6
+
+    private var runFolder: FolderKey? { folder ?? model.selectedKey }
 
     private var summary: WorkflowSummary? {
         let shown = folder.map { model.work.workflows(in: $0.folder) } ?? model.workflows
@@ -33,10 +38,8 @@ struct WorkflowPage: View {
             if let summary {
                 content(summary)
             } else {
-                ContentUnavailableView("This workflow is no longer there",
-                                       icon: "clock.badge.questionmark",
-                                       description: Text("Its file has been removed or renamed."))
-                    .padding(.top, 60)
+                PageEmpty("Workflow unavailable", icon: "flowchart",
+                          line: "The workflow file may have moved or been removed.")
             }
         }
         .navigationTitle(summary?.workflow.name ?? "Workflow")
@@ -44,7 +47,10 @@ struct WorkflowPage: View {
         .safeAreaInset(edge: .top, spacing: 0) { StaleBanner() }
         .markedStale(model.isStale)
         .shows([.workflows])
-        .refreshable { await model.catchUp() }
+        .refreshable {
+            await model.catchUp()
+            await readRuns()
+        }
         .toolbar {
             if let summary {
                 // Pin or Unpin (#432), beside Archive, as the Mac's page has it.
@@ -54,12 +60,9 @@ struct WorkflowPage: View {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(summary) }
             }
         }
-        .onChange(of: workflowID) { shownRuns = Self.runsAtFirst }
-        // Its runs, archived ones too, a page at a time; again when one starts.
-        .task(id: RunsAsk(workflowID: workflowID, shown: shownRuns)) {
-            guard let summary else { return }
-            moreRuns = await model.loadRuns(of: summary.workflowID, in: summary.workflow.folder,
-                                            limit: shownRuns)
+        .task(id: RunsAsk(workflowID: summary?.workflowID, folder: runFolder,
+                          shown: shownRuns, lastRun: summary?.lastFiredAt)) {
+            await readRuns()
         }
         .task(id: summary.flatMap { $0.showsFile ? $0.workflow : nil }) {
             guard let summary, summary.showsFile else {
@@ -78,7 +81,7 @@ struct WorkflowPage: View {
     /// The agents it started that the phone holds, newest first.
     private func content(_ summary: WorkflowSummary) -> some View {
         let workflow = summary.workflow
-        return VStack(alignment: .leading, spacing: 22) {
+        return VStack(alignment: .leading, spacing: Paper.Space.xl) {
             heading(summary)
             runButton(summary)
             // What it has done. How it is set up is Mac + web (#2798).
@@ -131,7 +134,8 @@ struct WorkflowPage: View {
                     statusRow(line)
                 }
             }
-            .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Paper.Radius.card).strokeBorder(Paper.rule))
             if summary.newerReadyMade != nil {
                 ReadyMadeChoice(take: { await model.answerReadyMade(summary, take: true) },
                                 keep: { await model.answerReadyMade(summary, take: false) })
@@ -279,20 +283,57 @@ struct WorkflowPage: View {
     /// tap from its conversation, and back comes here. Three to begin with.
     private func runs(_ workflow: Workflow) -> some View {
         let started = model.work.workflowRuns(workflow.workflowID, in: workflow.folder)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: Paper.Space.s) {
             sectionTitle("Recent runs")
+            if runsFailed {
+                if let runsReadAt {
+                    ChartReadFailureBanner(read: runsReadAt, message: "Could not read runs", retry: retryRuns)
+                } else {
+                    PaneBanner(tone: .failure, "Could not read runs.") {
+                        Button("Try Again", action: retryRuns)
+                    }
+                }
+            }
             if started.isEmpty {
-                note("Nothing has run yet.")
+                if runsReadAt == nil, !runsFailed {
+                    PageFirstLoad(.rows, reading: "Reading runs…")
+                } else if runsReadAt != nil {
+                    PageEmpty("No runs yet", icon: "clock", line: "Runs appear here after the workflow starts them.")
+                }
             }
             ForEach(started.prefix(shownRuns)) { agent in
                 AgentCard(agent: agent)
+                    .background(Paper.raised, in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+            }
+            if runsReadID != nil, runsReadAt != nil || !started.isEmpty {
+                PageUpdating()
             }
             if started.count > shownRuns || moreRuns {
-                Button("Show more") {
-                    shownRuns += Self.runsPerMore
-                }
-                .appText(.reading)
+                Button("Show more") { shownRuns += Self.runsPerMore }
+                    .buttonStyle(.paper)
+                    .disabled(runsReadID != nil)
             }
+        }
+    }
+
+    private func retryRuns() {
+        Task { await readRuns() }
+    }
+
+    private func readRuns() async {
+        guard let summary, let runFolder else { return }
+        let id = UUID()
+        runsReadID = id
+        defer { if runsReadID == id { runsReadID = nil } }
+        do {
+            let more = try await model.loadRuns(of: summary.workflowID, in: runFolder, limit: shownRuns)
+            guard runsReadID == id else { return }
+            moreRuns = more
+            runsReadAt = .now
+            runsFailed = false
+        } catch {
+            guard !Task.isCancelled, runsReadID == id else { return }
+            runsFailed = true
         }
     }
 
@@ -314,8 +355,10 @@ struct WorkflowPage: View {
 
 /// When a workflow page fetches its runs: opened, paged, or a run arrived.
 private struct RunsAsk: Equatable {
-    var workflowID: Workflow.ID
+    var workflowID: String?
+    var folder: FolderKey?
     var shown: Int
+    var lastRun: Date?
 }
 
 private extension WorkflowSummary {

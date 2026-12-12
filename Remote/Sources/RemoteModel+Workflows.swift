@@ -6,6 +6,30 @@ import UIKit
 
 /// The remote's state, part of `RemoteModel` (#5383): see `RemoteModel.swift`.
 extension RemoteModel {
+    func refreshWorkflows(in project: ProjectWindowKey) async throws {
+        let folders = shownFolders
+        let hosts = Dictionary(grouping: folders, by: \.host)
+        let method = DaemonAPI.Method.workflowsList
+        let wireProject = ProjectPick.wireProject(project)
+        var refreshed: [WorkflowSummary] = []
+        for (host, summaries) in hosts {
+            guard let client = hostClient(host) else { throw URLError(.notConnectedToInternet) }
+            let urls = Set(summaries.map { $0.key.folder })
+            let folder = wireProject == nil ? summaries.first?.key.folder : nil
+            let request = try JSONValue.encoding(DaemonAPI.WorkflowsListRequest(folder: folder))
+            let params = ProjectPick.withProject(method, request, project: wireProject)
+            let rows = try await DaemonClient.$patience.withValue(.seconds(8)) {
+                try await client.call(method, params, returning: [WorkflowSummary].self)
+            }
+            try Task.checkCancellation()
+            refreshed += rows.filter { urls.contains($0.folder) && $0.scope != "user" }
+        }
+        guard project == shownProject else { throw CancellationError() }
+        let urls = Set(folders.map { $0.key.folder })
+        let other = work.workflows.filter { !urls.contains($0.folder) || $0.scope == "user" }
+        work.replaceWorkflows(other + refreshed)
+    }
+
     // MARK: Driving a workflow
 
     /// Run one now. The Mac still applies the in-flight, ceiling and archive rules and

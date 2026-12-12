@@ -418,7 +418,7 @@ struct RemoteView: View {
         switch route {
         case .agent:
             RemoteChatView().paperGround()
-        case .workflow(let id): WorkflowPage(workflowID: id).paperGround()
+        case .workflow(let id): WorkflowPage(workflowID: id).id(id).paperGround()
         case .review(let id):
             if let summary = model.selectedSummary {
                 RemoteReviewDestination(id: id, folder: summary.key).paperGround()

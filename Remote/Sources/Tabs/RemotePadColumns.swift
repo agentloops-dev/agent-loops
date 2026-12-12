@@ -136,7 +136,7 @@ struct RemotePadColumns<Detail: View>: View {
                 if case .work(let kind) = item { model.openWorkList(kind) }
                 model.sidebarItem = item
             }
-        case .workflows: RemoteWorkflowsList()
+        case .workflows: RemoteWorkflowsList().id(model.shownProject)
         case .machines: RemoteMachinesRoot()
         case .reports: RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .status: RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)

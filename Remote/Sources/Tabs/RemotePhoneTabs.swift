@@ -145,11 +145,12 @@ extension RemoteModel {
 
 /// A page of a tab's stack: one of More's sections, a page about the work, or All Projects.
 private struct RemotePhonePage: View {
+    @Environment(RemoteModel.self) private var model
     let place: PhoneTabs.Place
 
     var body: some View {
         switch place {
-        case .section(.workflows): RemoteWorkflowsList()
+        case .section(.workflows): RemoteWorkflowsList().id(model.shownProject)
         case .section(.status): RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)
         case .section(.reports): RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .section: NothingPickedPage().paperGround()
@@ -263,43 +264,6 @@ struct RemotePagesList: View {
         case .cycletime: PhoneRow(title: "Cycle time", icon: "hourglass")
         default: EmptyView()
         }
-    }
-}
-
-/// More ▸ Workflows (#9124): the project's live workflows, a group for each folder, each pushing
-/// its page in this tab (`WorkflowsSectionList`, as the Mac's section).
-struct RemoteWorkflowsList: View {
-    @Environment(RemoteModel.self) private var model
-    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
-    @Environment(\.onRail) private var onRail
-
-    var body: some View {
-        let groups = WorkflowsSectionList.groups(model.shownFolders.map { (key: $0.key, label: $0.name) }) {
-            model.work.workflows(in: $0.folder)
-        }
-        List {
-            ForEach(groups, id: \.folder) { group in
-                Section(group.title) {
-                    ForEach(group.rows) { flow in
-                        PlaceLink(place: .page(.workflow(flow.id, in: group.folder))) {
-                            PhoneRow(title: flow.workflow.name, icon: PhoneTabs.icon(of: .workflows))
-                        }
-                    }
-                }
-            }
-        }
-        .overlay {
-            if groups.isEmpty {
-                ContentUnavailableView("No workflows", icon: PhoneTabs.icon(of: .workflows),
-                                       description: Text("This project's workflows show here."))
-            }
-        }
-        .phoneList()
-        .navigationTitle(PhoneTabs.Section.workflows.rawValue)
-        .navigationBarTitleDisplayMode(onRail ? .large : .inline)
-        .projectTitleMenu(onRail)
-        .refreshable { await model.catchUp() }
-        .shows([.workflows])
     }
 }
 

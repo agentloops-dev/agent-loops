@@ -42,6 +42,7 @@ private actor FakeState {
     private let lighthouseRef = "github:issue:example/lighthouse#88"
     private var promptBarWalk: Bool { UserDefaults.standard.bool(forKey: "fakePromptBar") }
     private var workMode: String? { UserDefaults.standard.string(forKey: "fakeWork") }
+    private var workflowsMode: String? { UserDefaults.standard.string(forKey: "fakeWorkflows") }
     private var reportsMode: String? { UserDefaults.standard.string(forKey: "fakeReports") }
 
     private func checkReportProject(_ params: JSONValue?) throws {
@@ -70,18 +71,42 @@ private actor FakeState {
                 return .success(.object([:]))
 
             case DaemonAPI.Method.agentsList:
+                if workflowsMode != nil,
+                   let request = try? params?.decode(DaemonAPI.ListRequest.self),
+                   request.startedByWorkflow != nil {
+                    guard request.project == reportProject, request.folder == Canned.agentsFolder else {
+                        throw JSONRPCError(code: -32602, message: "Expected the workflow’s project and folder")
+                    }
+                    if workflowsMode == "runs-failed" {
+                        throw JSONRPCError(code: -32603, message: "Runs are unavailable")
+                    }
+                    return .success(try JSONValue.encoding([Agent]()))
+                }
                 return .success(try JSONValue.encoding(agents))
 
             case DaemonAPI.Method.workflowsList:
+                if let workflowsMode {
+                    let project = try? params?.decode(DaemonAPI.ProjectScope.self)
+                    if project?.project == reportProject {
+                        if workflowsMode == "failed" {
+                            throw JSONRPCError(code: -32603, message: "Workflows are unavailable")
+                        }
+                        let flow = Workflow(workflowID: "dependency-check", folder: Canned.agentsFolder,
+                                            name: "Nightly dependency check")
+                        let rows = workflowsMode == "empty" ? [] : [WorkflowSummary(workflow: flow)]
+                        return .success(try JSONValue.encoding(rows))
+                    }
+                    return .success(try JSONValue.encoding([WorkflowSummary]()))
+                }
                 let request = try? params?.decode(DaemonAPI.WorkflowsListRequest.self)
                 return .success(try JSONValue.encoding(Canned.workflows(in: request?.folder)))
 
             case DaemonAPI.Method.foldersList:
                 var folders = Canned.folders(for: agents)
-                if reportsMode != nil || promptBarWalk || workMode != nil {
+                if reportsMode != nil || promptBarWalk || workMode != nil || workflowsMode != nil {
                     for index in folders.indices { folders[index].project = reportProject }
                 }
-                if workMode == "project-link", let index = folders.firstIndex(where: { $0.name == "marketing/api" }) {
+                if workMode == "project-link" || workflowsMode != nil, let index = folders.firstIndex(where: { $0.name == "marketing/api" }) {
                     folders[index].project = lighthouseProject
                     folders[index].name = "Lighthouse"
                 }
