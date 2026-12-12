@@ -107,6 +107,35 @@ struct MachinePageWordsTests {
         #expect(MachinePageWords.foldersTitle(project: "shop", isThisMac: false) == "Folders of shop on this machine")
     }
 
+    @Test func onlyTheProjectsFoldersOnThisMachineHaveNames() {
+        let server = MachineRef(rawValue: "server")
+        func folder(_ name: String, project: String?, host: MachineRef = .mac) -> DaemonAPI.FolderSummary {
+            var summary = DaemonAPI.FolderSummary(
+                folder: Folder(folder: URL(filePath: "/work/\(name)")), name: name,
+                exists: true, lastActivityAt: .distantPast, counts: [:])
+            summary.project = project
+            summary.host = host
+            return summary
+        }
+
+        let folders = [
+            folder("app", project: "shop"),
+            folder("docs", project: "shop", host: server),
+            folder("tools", project: "tools"),
+            folder("scratch", project: nil)
+        ]
+        let shop = MachinePageWords.folders(folders, on: .mac, project: .project("shop"))
+        #expect(shop.named.map(\.name) == ["app"])
+        #expect(shop.otherCount == 2)
+        let tools = MachinePageWords.folders(folders, on: .mac, project: .project("tools"))
+        #expect(tools.named.map(\.name) == ["tools"])
+        #expect(tools.otherCount == 2)
+        let elsewhere = MachinePageWords.folders(folders, on: server, project: .project("tools"))
+        #expect(elsewhere.named.isEmpty)
+        #expect(elsewhere.otherCount == 1)
+        #expect(MachinePageWords.folders(folders, on: .mac, project: nil).named.isEmpty)
+    }
+
     @Test func aMeterCanTakeTheLevelItsOwnerSets() {
         #expect(AllowanceMeterWords(title: "Disk", used: 0.5, left: "Low", level: .nearlyOut).level == .nearlyOut)
         #expect(AllowanceMeterWords(title: "Claude", used: 0.85, left: "15% left").level == .nearlyOut)

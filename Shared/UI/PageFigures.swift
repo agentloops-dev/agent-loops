@@ -9,6 +9,7 @@ import SwiftUI
 /// A stat tile: the key, the value (22, semibold, tabular figures) and a detail. VoiceOver
 /// reads it as one sentence. Put tiles in a `StatTileGrid`.
 struct StatTile: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let words: StatTileWords
     /// A meter under the value, only for a value with a limit (#8584): a machine's disk.
     var meter: AllowanceMeterWords?
@@ -30,10 +31,11 @@ struct StatTile: View {
                 .fontWeight(.semibold)
                 .monospacedDigit()
                 .foregroundStyle(Paper.ink)
-                .lineLimit(1)
+                .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                 .minimumScaleFactor(0.7)
             if let detail = words.detail {
-                Text(detail).appText(.fine).foregroundStyle(Paper.tertiary).lineLimit(2)
+                Text(detail).appText(.fine).foregroundStyle(Paper.tertiary)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
             }
             if let meter {
                 MeterTrack(words: meter, width: nil)

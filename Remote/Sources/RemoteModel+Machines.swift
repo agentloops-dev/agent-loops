@@ -332,8 +332,12 @@ extension RemoteModel {
     }
 
     /// A machine's runtimes, asked again as its page opens (#3629).
-    func refreshMachineRuntimes(_ host: MachineRef) async {
-        if host == .mac { await refreshRuntimes() } else { await refreshServerRuntimes(host) }
+    func refreshMachineRuntimes(_ host: MachineRef, project: String? = nil) async {
+        if host == .mac {
+            await refreshRuntimes(project: project)
+        } else {
+            await refreshServerRuntimes(host, project: project)
+        }
     }
 
     /// Sign In… on a server's Claude or Codex (#4035), as the web page's (#3349): the machine
@@ -373,9 +377,10 @@ extension RemoteModel {
     }
 
     /// A machine's CPU, memory and disks for its page (#3626), asked of the machine itself.
-    func machineUsage(_ host: MachineRef) async throws -> DaemonAPI.MachineUsageState {
-        try await client(for: DaemonAPI.Empty(), on: host)
-            .call(DaemonAPI.Method.machineUsage, DaemonAPI.Empty(), returning: DaemonAPI.MachineUsageState.self)
+    func machineUsage(_ host: MachineRef, project: String?) async throws -> DaemonAPI.MachineUsageState {
+        let params = project.map { ["project": $0] } ?? [:]
+        return try await client(for: params, on: host)
+            .call(DaemonAPI.Method.machineUsage, params, returning: DaemonAPI.MachineUsageState.self)
     }
 
     /// Ask whether a control plane is on the other end, and follow its other hosts if so.

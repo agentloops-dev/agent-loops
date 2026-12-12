@@ -217,11 +217,12 @@ extension RemoteModel {
         }
     }
 
-    func refreshRuntimes() async {
+    func refreshRuntimes(project: String? = nil) async {
         let read = runtimeReads.ask(.mac)
+        let params = project.map { ["project": $0] }
         do {
             let listed = try await client.call(DaemonAPI.Method.runtimesList,
-                                               Optional<String>.none,
+                                               params,
                                                returning: [RuntimeStatus].self)
             // An older read answered after a newer one is dropped (#8012).
             if runtimeReads.keeps(read, for: .mac) {

@@ -484,7 +484,7 @@ struct RemoteActivityPage: View {
         case .secretsStatus: RemoteStatusSecretsPage(kind: .secrets).staleBanner().paperGround()
         case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()
         case .environmentStatus: RemoteEnvironmentPage().staleBanner().paperGround()
-        case .machine(let host): RemoteMachinePage(host: host).staleBanner().paperGround()
+        case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
         case .achievements: RemoteAchievementsPage().paperGround()
         case .velocity: RemoteVelocityPage().paperGround()
         case .cycletime: RemoteCycleTimePage().paperGround()
