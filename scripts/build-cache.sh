@@ -27,6 +27,8 @@
 #   cas/            Xcode's compilation cache (COMPILATION_CACHE_CAS_PATH): compiler
 #                   outputs keyed by their inputs, with source and build paths mapped
 #                   out, so a second worktree replays them. Bounded by Xcode itself.
+#                   AGENTS_XCODE_COMPILATION_CACHE=NO disables this cache for xcodebuild.
+#                   Package caches and the incremental build graph still work.
 #   packages/       remote package repositories, fetched once (-packageCachePath)
 #   checkouts/<k>/  the packages checked out (-clonedSourcePackagesDirPath), one folder
 #                   per set of Package.resolved files, so lanes on the same pins share
@@ -128,7 +130,7 @@ xcode() {
 	local flags=(
 		-packageCachePath "$CACHE/packages"
 		-clonedSourcePackagesDirPath "$co"
-		COMPILATION_CACHE_ENABLE_CACHING=YES
+		COMPILATION_CACHE_ENABLE_CACHING="${AGENTS_XCODE_COMPILATION_CACHE:-YES}"
 		COMPILATION_CACHE_CAS_PATH="$CACHE/cas"
 		COMPILATION_CACHE_LIMIT_SIZE="${CAS_LIMIT_GB}G"
 		# Keys without the worktree's own paths in them (its source and its DerivedData),
