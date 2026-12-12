@@ -74,7 +74,7 @@ export const runtimesAccountsMethods = {
    * Mac's permissions) and the reads of its own pages (`loadHostExtras`). `detail` is false
    * for a host no page shows: a refresh makes 4 calls there, not 9 and 4 more.
    */
-  async loadRuntimes(this: Store, host: string, detail = true): Promise<void> {
+  async loadRuntimes(this: Store, host: string, detail = true): Promise<string | null> {
     const macHost = this.macHostID.peek();
     // Auto's cells, for the pills' words on every runtime (#2658): the Mac's host keeps them.
     if (!this.autoMappings.peek()[macHost]) void this.loadAuto(macHost);
@@ -83,8 +83,11 @@ export const runtimesAccountsMethods = {
       this.loadHostExtras(host);
     }
     const asked = this.runtimesHeardCount(host);
-    const [runtimes, accounts, modes, sandbox, allowances, profiles, policy, passThrough, permissions] = await Promise.all([
-      this.link.call("runtimes/list", {}, host).catch(() => null),
+    const [runtimeRead, accounts, modes, sandbox, allowances, profiles, policy, passThrough, permissions] = await Promise.all([
+      this.link.call("runtimes/list", {}, host).then(
+        (runtimes) => ({ runtimes, problem: null }),
+        (error: unknown) => ({ runtimes: null, problem: error instanceof Error ? error.message : String(error) }),
+      ),
       detail ? this.link.call("runtimes/accounts", {}, host).catch(() => null) : null,
       detail ? this.link.call("modes/remembered", {}, host).catch(() => null) : null,
       // A host on an older build is not asked by the page: every runtime then follows its own.
@@ -104,7 +107,7 @@ export const runtimesAccountsMethods = {
         const { [host]: _, ...rest } = this.sandboxSetBy.value;
         this.sandboxSetBy.value = sandbox.setBy ? { ...rest, [host]: sandbox.setBy } : rest;
       }
-      if (runtimes) this.keepRuntimeList(host, runtimes, asked);
+      if (runtimeRead.runtimes) this.keepRuntimeList(host, runtimeRead.runtimes, asked);
       if (allowances) this.runtimeAllowances.value = { ...this.runtimeAllowances.value, [host]: allowances };
       if (accounts) this.accounts.value = { ...this.accounts.value, [host]: accounts };
       if (profiles) this.accountProfiles.value = { ...this.accountProfiles.value, [host]: profiles };
@@ -115,6 +118,7 @@ export const runtimesAccountsMethods = {
         this.clientPermissions.value = { ...this.clientPermissions.value, [macHost]: permissions };
       }
     });
+    return runtimeRead.problem;
   },
   /** Set the Mac-wide permission choice, even when this chat belongs to a server. */
   /** Auto's settings and every cell on a host (#2658); an older host has none. */
