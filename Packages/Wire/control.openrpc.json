@@ -3693,6 +3693,27 @@
       }
     },
     {
+      "name": "machine/mapReport",
+      "x-capability": "machines-map/1",
+      "description": "Replace the latest live Machines map report on this authenticated host uplink.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": true,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineMapReport"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineMapAccepted"
+        }
+      }
+    },
+    {
       "name": "machine/offerSecret",
       "x-capability": "machine.agent-secrets/1",
       "description": "A machine, on its channel 0 (#5308): a secret an agent saved on it, sealed to its person's clients only. The control plane keeps the envelopes, writes an audit entry (An agent saved a secret: the name, the machine and the session, never the value), and tells the person's clients (control/sealingWanted). A client of the person's makes it one of theirs.",
@@ -4966,6 +4987,27 @@
         "name": "result",
         "schema": {
           "$ref": "schema/workflows.schema.json#/definitions/KeptList"
+        }
+      }
+    },
+    {
+      "name": "machines/map",
+      "x-capability": "machines-map/1",
+      "description": "Read a page of visible machines and connected clients with live map reports.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "params",
+          "required": false,
+          "schema": {
+            "$ref": "schema/machines.schema.json#/definitions/MachineMapQuery"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "schema/machines.schema.json#/definitions/MachineMapPage"
         }
       }
     },

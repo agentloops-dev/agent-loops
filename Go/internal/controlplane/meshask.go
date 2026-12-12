@@ -79,6 +79,10 @@ func (m *mesh) askHolder(ctx context.Context, host, method string, params any) (
 	if link == nil {
 		return nil, false
 	}
+	return m.askPeer(ctx, link, host, method, params)
+}
+
+func (m *mesh) askPeer(ctx context.Context, link *peerLink, host, method string, params any) (json.RawMessage, bool) {
 	raw, err := json.Marshal(params)
 	if err != nil {
 		return nil, false
@@ -110,12 +114,15 @@ func (m *mesh) askHolder(ctx context.Context, host, method string, params any) (
 // answerPeer answers a peer's ask, with no result when it is not for a host held here.
 func (m *mesh) answerPeer(ask peerAsk, link *peerLink) {
 	out := peerAnswer{ID: ask.ID}
-	if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
-		if result, ok := f(context.Background(), m.s, ask.Host, ask.Params); ok {
-			if raw, err := json.Marshal(result); err == nil {
-				out.Result = raw
-			}
-		}
+	var result any
+	var ok bool
+	if ask.Method == mapPeerRead {
+		result, ok = m.s.mapReportsForPeer(ask.Params)
+	} else if f := peerMethods[ask.Method]; f != nil && m.s.router.Holds(ask.Host) {
+		result, ok = f(context.Background(), m.s, ask.Host, ask.Params)
+	}
+	if ok {
+		out.Result, _ = json.Marshal(result)
 	}
 	link.conn.Send(encodePeer("answer", out))
 }

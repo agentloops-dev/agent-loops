@@ -124,6 +124,7 @@ func (s *Service) startCapacityMonitor() {
 			case <-s.stop:
 				return
 			case <-t.C:
+				s.purgeMapReports(s.now())
 				look()
 			}
 		}
