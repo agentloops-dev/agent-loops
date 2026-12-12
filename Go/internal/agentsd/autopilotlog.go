@@ -168,7 +168,7 @@ func (d *Daemon) autopilotRecordStart(folder string, kind wire.AutopilotLogKind,
 	if machine != "" {
 		e.Machine = autopilotStr(machine)
 	}
-	d.autopilotRecord(folder, e)
+	d.autopilotRecord(folder, &e)
 }
 
 // autopilotRecordRepair records a lane whose start was saved and whose note was not (#8113).
@@ -178,13 +178,13 @@ func (d *Daemon) autopilotRecordRepair(folder, ref string, id wire.UUID) {
 		return
 	}
 	role := wire.AutopilotRowKindLane
-	d.autopilotRecord(folder, wire.AutopilotLogEntry{
+	d.autopilotRecord(folder, &wire.AutopilotLogEntry{
 		Kind: wire.AutopilotLogKindStartedLane, Ref: autopilotStr(ref), Role: &role, Session: autopilotUUID(id),
 	})
 }
 
 func (d *Daemon) autopilotRecordPause(folder, ref string, kind wire.AutopilotRowKind, why string) {
-	d.autopilotRecord(folder, wire.AutopilotLogEntry{
+	d.autopilotRecord(folder, &wire.AutopilotLogEntry{
 		Kind: wire.AutopilotLogKindPaused, Reason: why, Ref: autopilotStr(ref), Role: autopilotKind(kind),
 	})
 }
@@ -198,10 +198,10 @@ func (d *Daemon) autopilotRecordResume(folder, ref string, kind wire.AutopilotRo
 	if at != 0 {
 		e.At, e.Run = at, at
 	}
-	d.autopilotRecord(folder, e)
+	d.autopilotRecord(folder, &e)
 }
 
-func (d *Daemon) autopilotRecord(folder string, e wire.AutopilotLogEntry) {
+func (d *Daemon) autopilotRecord(folder string, e *wire.AutopilotLogEntry) {
 	if d.autopilotLogFile == nil {
 		return
 	}
@@ -221,7 +221,7 @@ func (d *Daemon) autopilotRecord(folder string, e wire.AutopilotLogEntry) {
 		e.Machine = autopilotStr(cutJSON(*e.Machine, autopilotRefBytes))
 	}
 	err := d.autopilotLogFile.update(folder, func(rec *autopilotLogRecord) bool {
-		rec.Entries = autopilotTrimLog(append([]wire.AutopilotLogEntry{e}, rec.Entries...))
+		rec.Entries = autopilotTrimLog(append([]wire.AutopilotLogEntry{*e}, rec.Entries...))
 		rec.Updated = e.At
 		return true
 	})

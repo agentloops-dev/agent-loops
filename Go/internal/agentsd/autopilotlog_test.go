@@ -95,7 +95,7 @@ func TestAutopilotLogDecisions(t *testing.T) {
 	start := now()
 	for i := 1; i <= autopilotLogRuns+1; i++ {
 		at := start - wire.Date(autopilotLogRuns+2-i)
-		d.autopilotRecord(dir, wire.AutopilotLogEntry{
+		d.autopilotRecord(dir, &wire.AutopilotLogEntry{
 			At: at, Run: at, Kind: wire.AutopilotLogKindSkipped, Reason: fmt.Sprintf("run %d", i),
 		})
 	}
@@ -139,7 +139,7 @@ func TestAutopilotRepeatedSkipsSurviveRestart(t *testing.T) {
 	const reason = "mode high"
 
 	// An old row has no count. A repeat updates its time and counts the old run once.
-	d.autopilotRecord(dir, wire.AutopilotLogEntry{
+	d.autopilotRecord(dir, &wire.AutopilotLogEntry{
 		At: first, Run: first, Kind: wire.AutopilotLogKindSkipped, Reason: reason,
 	})
 	d.autopilotSkip(dir, second, reason)
@@ -155,7 +155,7 @@ func TestAutopilotRepeatedSkipsSurviveRestart(t *testing.T) {
 	}
 
 	// A decision between skips starts a new group even when its reason text is identical.
-	d.autopilotRecord(dir, wire.AutopilotLogEntry{
+	d.autopilotRecord(dir, &wire.AutopilotLogEntry{
 		At: first + 2, Run: first + 2, Kind: wire.AutopilotLogKindPaused, Reason: reason,
 	})
 	d.autopilotSkip(dir, first+3, reason)
