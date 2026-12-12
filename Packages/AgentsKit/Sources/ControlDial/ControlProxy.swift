@@ -1,5 +1,4 @@
 import Foundation
-import NIOCore
 #if canImport(CFNetwork)
 import CFNetwork
 #endif
@@ -81,67 +80,4 @@ public struct ControlProxy: Sendable, Equatable {
         return nil
     }
     #endif
-}
-
-/// Opens an HTTP CONNECT tunnel through the proxy, then hands the channel to `then`, which
-/// adds TLS and the WebSocket upgrade as if connected straight to the control plane.
-final class ProxyTunnel: ChannelInboundHandler, RemovableChannelHandler, @unchecked Sendable {
-    typealias InboundIn = ByteBuffer
-    typealias OutboundOut = ByteBuffer
-    let target: String
-    let then: (any Channel) throws -> Void
-    let failed: @Sendable (any Error) -> Void
-    private var answer: ByteBuffer?
-
-    init(target: String, then: @escaping (any Channel) throws -> Void, failed: @escaping @Sendable (any Error) -> Void) {
-        self.target = target
-        self.then = then
-        self.failed = failed
-    }
-
-    func channelActive(context: ChannelHandlerContext) {
-        var request = context.channel.allocator.buffer(capacity: 128)
-        request.writeString("CONNECT \(target) HTTP/1.1\r\nHost: \(target)\r\n\r\n")
-        context.writeAndFlush(wrapOutboundOut(request), promise: nil)
-        context.fireChannelActive()
-    }
-
-    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-        var bytes = unwrapInboundIn(data)
-        if answer == nil { answer = bytes } else { answer!.writeBuffer(&bytes) }
-        guard var buffered = answer,
-              let text = buffered.getString(at: buffered.readerIndex, length: buffered.readableBytes),
-              let end = text.range(of: "\r\n\r\n") else {
-            if (answer?.readableBytes ?? 0) > 16 << 10 { fail(context, "the proxy's answer is too long") }
-            return
-        }
-        let head = text[..<end.lowerBound]
-        let status = head.split(separator: "\r\n").first.map(String.init) ?? ""
-        let code = status.split(separator: " ").dropFirst().first.map(String.init) ?? ""
-        guard code == "200" else {
-            return fail(context, "the proxy refused the tunnel to \(target): \(status)")
-        }
-        buffered.moveReaderIndex(forwardBy: text.utf8.distance(from: text.startIndex, to: end.upperBound))
-        answer = nil
-        let channel = context.channel
-        channel.pipeline.syncOperations.removeHandler(context: context, promise: nil)
-        do {
-            try then(channel)
-        } catch {
-            failed(error)
-            return channel.close(promise: nil)
-        }
-        // Anything the control plane already said, behind the proxy's answer.
-        if buffered.readableBytes > 0 { channel.pipeline.syncOperations.fireChannelRead(NIOAny(buffered)) }
-    }
-
-    func errorCaught(context: ChannelHandlerContext, error: any Error) {
-        failed(error)
-        context.close(promise: nil)
-    }
-
-    private func fail(_ context: ChannelHandlerContext, _ why: String) {
-        failed(ControlDial.Failure(why))
-        context.close(promise: nil)
-    }
 }
