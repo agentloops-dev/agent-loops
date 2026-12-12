@@ -145,7 +145,7 @@ func briefOutOfPrompt(runtimeID string) bool {
 func (d *Daemon) brief(a *wire.Agent) string {
 	parts := []string{d.namingBrief(a), leasesWithDeclared(d.declaredResources()), eventsBriefFor(a.RuntimeID),
 		endingBrief(a.RuntimeID), liveDocumentBrief, escalationBrief(a.RuntimeID),
-		workflowsBrief(a.RuntimeID), helpersBrief, sessionsBrief, memoryBrief,
+		workflowsBrief(a.RuntimeID), helpersBrief, sessionsBrief, memoryBriefFor(a),
 		toolsBrief(d.offersBrowser(), d.offersDriveScreen(), d.isBot(), d.hasGitHub()), issuePlanningBrief}
 	if appToolServed("move_worktree") && runtimeCanMove(a.RuntimeID) {
 		parts = append(parts, worktreesBrief)
@@ -325,6 +325,13 @@ const memoryBrief = "Keep what you must remember after this session as one fact 
 	"ways) goes in ~/.agents/memory/. Never keep it in your runtime's own memory folder or files: " +
 	"other agents never read them. Read both MEMORY.md files before the first step of a task. Update " +
 	"or delete a file that is wrong rather than add a second one."
+
+func memoryBriefFor(a *wire.Agent) string {
+	if a.StartedByWorkflow != nil && *a.StartedByWorkflow == recoveryWorkflow {
+		return "Use the app's machine and session tools for recovery. Leave personal memory files alone."
+	}
+	return memoryBrief
+}
 
 // toolsBrief names the rest of the app's tools, each with when to use it (#3608). Claude
 // defers MCP tools, so a tool no paragraph names is one it does not know it has; and a

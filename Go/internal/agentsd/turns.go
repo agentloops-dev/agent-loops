@@ -342,6 +342,10 @@ type startedBy struct {
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
+	return d.startForWorkflow(r, by, nil)
+}
+
+func (d *Daemon) startForWorkflow(r wire.StartRequest, by startedBy, workflow *string) (wire.UUID, error) {
 	original := r
 
 	// The same start sent again (a window retrying) is the agent it made.
@@ -398,11 +402,11 @@ func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) 
 	if err != nil {
 		return "", err
 	}
-	return d.materializeStart(r, original, by, pick, client, policyNote, path)
+	return d.materializeStart(r, original, by, pick, client, policyNote, path, workflow)
 }
 
 func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, pick *wire.AutoPick,
-	client *wire.ClientPermissionMode, policyNote, path string) (wire.UUID, error) {
+	client *wire.ClientPermissionMode, policyNote, path string, workflow *string) (wire.UUID, error) {
 	edit := wire.SetRefsRequest{Add: r.WorksOn}
 	if len(edit.Add) == 0 && by.agent == nil && by.owner == wire.SessionLabelOwnerPerson {
 		edit.Add = d.promptChargeRefs(r.Prompt, r.Labels)
@@ -430,6 +434,7 @@ func (d *Daemon) materializeStart(r, original wire.StartRequest, by startedBy, p
 	}()
 	t := now()
 	a := d.newStartedAgent(r, by, path, options, pick, client, t)
+	a.StartedByWorkflow = workflow
 	a.Worktree = wt
 	// An attached owned document is checked out in the final folder before the session
 	// is saved (#7995); the Brief names it once it is there.
@@ -480,7 +485,7 @@ func firstPrompt(r wire.StartRequest, at wire.Date) wire.QueuedPrompt {
 		attachments = []wire.Attachment{}
 	}
 	return wire.QueuedPrompt{ID: store.NewUUID(), Text: r.Prompt, Attachments: attachments,
-		QueuedAt: at, From: wire.PromptOriginPerson, Preface: startVoicePreface(r)}
+		QueuedAt: at, From: wire.PromptOriginPerson, Preface: startVoicePreface(r.Voice)}
 }
 
 // prepareStartedRefs sets the refs before admission and the new session's durable save.
@@ -662,8 +667,8 @@ func (d *Daemon) recordStartNotes(id wire.UUID, r wire.StartRequest, wt *wire.Ag
 }
 
 // startVoicePreface is the preface of a start from voice mode (#2375), or nil.
-func startVoicePreface(r wire.StartRequest) *string {
-	if r.Voice != nil && *r.Voice {
+func startVoicePreface(voice *bool) *string {
+	if voice != nil && *voice {
 		p := voicePreface
 		return &p
 	}
@@ -2695,6 +2700,9 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	sandbox, why := d.resolveSandbox(a.RuntimeID, a.SandboxOverride, a.StartedByAgent)
 	launch, meta := withSandbox(launch, agentSessionMeta(a), a.RuntimeID, sandbox)
 	launch, meta = withToolLevels(launch, meta, a.RuntimeID, d.offTools(a))
+	for _, tool := range recoveryToolRules(a) {
+		launch.Args = append(launch.Args, "--allow-tool="+tool)
+	}
 	brief := d.briefFor(a)
 	compatibilityMeta := withSystemPrompt(meta, a.RuntimeID, brief)
 	if launch, err = withBriefFile(launch, a.RuntimeID, d.Store.Loc.Agent(string(l.id)), brief); err != nil {

@@ -155,6 +155,26 @@ func named(args map[string]json.RawMessage, key, what string) (string, error) {
 	return "", Invalid("Nothing was done: say which %s.", what)
 }
 
+const recoveryWorkflow = "recover-stopped-machine"
+
+// recoveryToolRules lets Copilot use the recovery workflow's app tools without cards.
+// Copilot matches the MCP server and tool. The control plane still checks machine access.
+func recoveryToolRules(a *wire.Agent) []string {
+	if a.RuntimeID != "copilot" || a.StartedByWorkflow == nil || *a.StartedByWorkflow != recoveryWorkflow ||
+		a.Levels == nil || a.Levels.Permission == nil || *a.Levels.Permission != wire.PermissionLevelApproveForMe {
+		return nil
+	}
+	return []string{
+		appServerName + "(list_machines)",
+		appServerName + "(list_sessions)",
+		appServerName + "(read_session)",
+		appServerName + "(start_machine)",
+		appServerName + "(wait_for_event)",
+		appServerName + "(message_session)",
+		appServerName + "(need_user_help)",
+	}
+}
+
 // listMachines is list_machines.
 func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (string, error) {
 	listed, err := d.agentWorkspaces(agent)
