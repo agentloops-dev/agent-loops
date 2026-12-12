@@ -132,6 +132,10 @@ func TestAutopilotStartUnderProjectAdmission(t *testing.T) {
 	if !strings.Contains(why, "already has 1 of 1 sessions not yet archived (helpers.mostNotArchived)") {
 		t.Fatalf("refusal %q", why)
 	}
+	room := d.autopilotRoomOf(dir)
+	if room.Total == nil || *room.Total != 1 || room.MostTotal == nil || *room.MostTotal != 1 {
+		t.Fatalf("room does not match admission: %+v", room)
+	}
 	if _, _, err := d.autopilotStartLane(t.Context(), dir, item); err == nil || !strings.Contains(err.Error(), "1 of 1 sessions") {
 		t.Fatalf("at the total: %v", err)
 	}

@@ -204,7 +204,7 @@ export function stateDetail(state: NextState | null, row: ForgeNextRow, rows: re
     const b = autopilotRowOf(st, row.item.node.ref)?.budget;
     return b && b.estimate > 0 ? `spent ${times(b.spent / b.estimate)} its estimate` : undefined;
   }
-  if (state?.kind === "waits" && state.why === limitRunning) return st?.room ? `${st.room.working} of ${st.room.mostWorking} places` : undefined;
+  if (state?.kind === "waits" && state.why === limitRunning) return st?.room ? sessionPlaces(st.room) : undefined;
   if (state?.kind !== "waits" || !state.why.startsWith("blocked by")) return undefined;
   const first = row.waitsFor?.[0];
   if (!first) return undefined;
@@ -227,7 +227,7 @@ export function rowLine(row: ForgeNextRow): string {
  * Work ▸ Autopilot activity. */
 export interface NextSummary {
   head: string; paused: boolean; starts?: string; lastRun?: string;
-  /** "5 of 5 places working · capacity OK" (#8278); absent from an older machine. */
+  /** The project session totals and machine capacity. */
   room?: string;
   /** Autopilot is off: the summary offers Turn on… (wireframes v2). */
   off?: boolean;
@@ -247,11 +247,14 @@ export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | u
   return out;
 }
 
-/** "5 of 5 places working · capacity OK" (#8278). */
 export function roomWords(room: AutopilotRoom): string {
-  const parts = [`${room.working} of ${room.mostWorking} ${room.mostWorking === 1 ? "place" : "places"} working`];
-  parts.push(capacityWords(room.capacity));
-  return parts.join(" · ");
+  return `${placesHead(room)} · ${capacityWords(room.capacity)}`;
+}
+
+function sessionPlaces({ total, mostTotal }: AutopilotRoom): string | undefined {
+  if (total === undefined || mostTotal === undefined) return undefined;
+  const available = Math.max(0, mostTotal - total);
+  return `${total} of ${mostTotal} sessions · ${available} ${available === 1 ? "place" : "places"} available`;
 }
 
 export const capacityWords = (level: CapacityLevel) => level === "ok" ? "capacity OK" : `capacity ${level}`;
@@ -571,6 +574,6 @@ export function workTime(seconds: number): string {
 
 // Show places (#8278)
 
-export const placesTitle = "Places working";
-export const noPlaces = "No session started by a session runs now.";
-export const placesHead = (room: AutopilotRoom) => `${room.working} of ${room.mostWorking} places working`;
+export const placesTitle = "Project session totals unavailable";
+export const noPlaces = "No sessions are working.";
+export const placesHead = (room: AutopilotRoom) => sessionPlaces(room) ?? placesTitle;

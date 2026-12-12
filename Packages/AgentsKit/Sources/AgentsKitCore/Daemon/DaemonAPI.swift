@@ -935,6 +935,8 @@ public enum DaemonAPI {
     public struct AutopilotRoom: Codable, Hashable, Sendable {
         public var working: Int
         public var mostWorking: Int
+        public var total: Int?
+        public var mostTotal: Int?
         /// The running sessions that use the places, the oldest first; at most 20.
         public var places: [UUID]
         /// Absent when the forge could not be read.
@@ -942,9 +944,11 @@ public enum DaemonAPI {
         public var mostOpenPRs: Int
         public var capacity: CapacityLevel
         public init(working: Int, mostWorking: Int, places: [UUID] = [], openPRs: Int? = nil, mostOpenPRs: Int,
-                    capacity: CapacityLevel = .ok) {
+                    capacity: CapacityLevel = .ok, total: Int? = nil, mostTotal: Int? = nil) {
             self.working = working
             self.mostWorking = mostWorking
+            self.total = total
+            self.mostTotal = mostTotal
             self.places = places
             self.openPRs = openPRs
             self.mostOpenPRs = mostOpenPRs

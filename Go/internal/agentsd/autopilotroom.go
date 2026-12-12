@@ -36,22 +36,37 @@ func (d *Daemon) autopilotStatusFor(r wire.AutopilotRequest) (wire.AutopilotStat
 	return st, nil
 }
 
-// autopilotRoomOf is what the folder and the machine allow now: the running sessions started by
-// sessions or by Autopilot, and the machine's capacity.
+// autopilotRoomOf reports project session totals, running sessions, and machine capacity.
 // The other machines' count is asked again when it is old, as for a start (#8477): a session
 // archived on another machine must not stay in places until the next start asks.
 func (d *Daemon) autopilotRoomOf(folder string) wire.AutopilotRoom {
 	d.countProject(folder)
-	running := d.runningHelpers(folder)
+	answer, active, err := d.admissionSnapshot(folder)
 	d.queueMu.Lock()
+	kept := d.helpersIn(folder)
 	reserved := d.reservedInLocked(limitScope(folder))
 	d.queueMu.Unlock()
+	var running []*wire.Agent
+	for i := range kept {
+		a := &kept[i]
+		if helperRunning(a) {
+			running = append(running, a)
+		}
+	}
 	// Older clients expect mostWorking. Keep the old default as display metadata.
 	room := wire.AutopilotRoom{
 		Working: int64(len(running) + reserved), MostWorking: int64(sessionadmission.DefaultLimits().Working),
 		Places: []wire.UUID{}, Capacity: d.capacityLevel(),
 	}
-	slices.SortStableFunc(running, func(a, b wire.Agent) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+	if err == nil {
+		if active {
+			room.Total, room.MostTotal = new(int64(answer.Total)), new(int64(answer.Limits.Total))
+		} else {
+			room.Total = new(int64(len(kept) + reserved))
+			room.MostTotal = new(d.helperTotalIn(folder))
+		}
+	}
+	slices.SortStableFunc(running, func(a, b *wire.Agent) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
 	for _, a := range running {
 		if len(room.Places) == autopilotMostPlaces {
 			break
@@ -116,12 +131,14 @@ func autopilotBudgetOf(nodes []wire.LineageCostNode, epic wire.LineageNode) (wir
 // its label fix-main (.agents/workflows/fix-main.md).
 func (d *Daemon) fixMainSession(folder string) (wire.UUID, bool) {
 	var best *wire.Agent
-	for _, a := range d.Store.LiveAgents() {
-		if a.State == wire.AgentStateArchived || folderPath(&a) != folder || !slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "fix-main" }) {
+	agents := d.Store.LiveAgents()
+	for i := range agents {
+		a := &agents[i]
+		if a.State == wire.AgentStateArchived || folderPath(a) != folder || !slices.ContainsFunc(a.Labels, func(l wire.SessionLabel) bool { return l.Value == "fix-main" }) {
 			continue
 		}
 		if best == nil || a.CreatedAt > best.CreatedAt {
-			best = &a
+			best = a
 		}
 	}
 	if best == nil {

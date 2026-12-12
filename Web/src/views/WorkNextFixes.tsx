@@ -61,7 +61,7 @@ function PlacesPopover({ store, room, close }: { store: Store; room: AutopilotRo
     return () => { removeEventListener("keydown", onEscape); removeEventListener("pointerdown", away); };
   }, []);
   return (
-    <div class="popover next-places" role="dialog" aria-label={placesTitle} ref={at}>
+    <div class="popover next-places" role="dialog" aria-label="Project session places" ref={at}>
       <p class="next-places-head"><strong>{room ? placesHead(room) : placesTitle}</strong></p>
       {room && room.places.length > 0 ? (
         <ul>

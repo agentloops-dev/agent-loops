@@ -253,7 +253,7 @@ struct WorkNextTests {
             DaemonAPI.AutopilotRow(ref: "main", kind: .lead, state: .paused, reason: "main has been red since 10:42.",
                                    session: fixMain, since: now, url: "https://github.com/o/r/actions/runs/1"),
         ]
-        let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, places: [UUID()], openPRs: 3, mostOpenPRs: 7, capacity: .ok)
+        let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, places: [UUID()], openPRs: 3, mostOpenPRs: 7, capacity: .ok, total: 12, mostTotal: 50)
         let st = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: now, rows: rows, room: room)
         func fixes(_ number: Int, ready: Bool? = nil, onHold: Bool = false, waitsFor: [DaemonAPI.ForgeNextWait]? = nil) -> [WorkNext.Fix] {
             let r = row(number, 1, onHold: onHold, ready: ready, waitsFor: waitsFor)
@@ -269,7 +269,7 @@ struct WorkNextTests {
         #expect(fixes(701, ready: false, waitsFor: [blocker]) == [.goTo(ref: blocker.ref)])
         #expect(fixes(733, onHold: true) == [.takeOffHold(ref: "github:issue:alexec/agents#733")])
         #expect(fixes(4208) == [.showPlaces, .limits])
-        #expect(WorkNext.stateDetail(.waits("limit running"), row(4208, 1), in: [], status: st) == "5 of 5 places")
+        #expect(WorkNext.stateDetail(.waits("limit running"), row(4208, 1), in: [], status: st) == "12 of 50 sessions · 38 places available")
         #expect(fixes(11) == [])
         #expect(WorkNext.stateDetail(.waits("limit open-prs"), row(11, 1), in: [], status: st) == nil)
         #expect(fixes(12) == [.machineUse])
@@ -312,18 +312,18 @@ struct WorkNextTests {
 
     @Test func theSummarySaysTheRoom() {
         let now = Date(timeIntervalSince1970: 1_764_158_400)
-        let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, openPRs: 3, mostOpenPRs: 7, capacity: .ok)
+        let room = DaemonAPI.AutopilotRoom(working: 5, mostWorking: 5, openPRs: 3, mostOpenPRs: 7, capacity: .ok, total: 12, mostTotal: 50)
         let on = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: now, room: room)
-        #expect(WorkNext.summary(on, starts: nil, log: nil, now: now)?.room == "5 of 5 places working · capacity OK")
+        #expect(WorkNext.summary(on, starts: nil, log: nil, now: now)?.room == "12 of 50 sessions · 38 places available · capacity OK")
         var unread = room
         unread.openPRs = nil
         unread.capacity = .full
-        #expect(WorkNext.roomWords(unread) == "5 of 5 places working · capacity full")
+        #expect(WorkNext.roomWords(unread) == "12 of 50 sessions · 38 places available · capacity full")
         let off = WorkNext.summary(.init(mode: .off), starts: nil, log: nil, now: now)
         #expect(off?.off == true && off?.room == nil)
         // An older machine sends no room.
         #expect(WorkNext.summary(.init(mode: .on, lastRunAt: now), starts: nil, log: nil, now: now)?.room == nil)
-        #expect(WorkNext.placesHead(room) == "5 of 5 places working")
+        #expect(WorkNext.placesHead(room) == "12 of 50 sessions · 38 places available")
         // An epic's own pause is on its row, not the strip.
         let over = DaemonAPI.AutopilotRow(ref: "#655", kind: .lead, state: .paused, reason: "over budget: $48 spent", since: now)
         #expect(WorkNext.strip(.init(mode: .on, lastRunAt: now, rows: [over]), now: now)?.paused == false)

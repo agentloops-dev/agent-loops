@@ -29,12 +29,12 @@ struct WorkNextCardTests {
 
     @Test func theCardHasFourStates() {
         let ran = now.addingTimeInterval(-300)
-        let room = DaemonAPI.AutopilotRoom(working: 3, mostWorking: 4, mostOpenPRs: 7, capacity: .ok)
+        let room = DaemonAPI.AutopilotRoom(working: 3, mostWorking: 4, mostOpenPRs: 7, capacity: .ok, total: 12, mostTotal: 50)
         let on = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: ran, rows: [], room: room)
         let card = WorkNext.card(on, starts: row(840, title: "Saved cards"), log: nil, now: now)
         #expect(card?.kind == .on)
         #expect(card?.head == "Autopilot: On")
-        #expect(card?.line == "Last run 5 min ago · starts #840 Saved cards next, when a place is free · 3 of 4 places working · capacity OK.")
+        #expect(card?.line == "Last run 5 min ago · starts #840 Saved cards next, when a place is free · 12 of 50 sessions · 38 places available · capacity OK.")
         #expect(card?.action == nil)
 
         let high = WorkNext.card(.init(mode: .high, rows: []), starts: nil, log: nil, now: now)
