@@ -131,9 +131,9 @@ struct RemoteProjectCostPage: View {
             if let read { LastUpdateText(read: read) }
         } else {
             ChartReadHead(read: read, failed: failed, updating: loading, hasHistory: cost != nil,
-                          message: "Couldn’t read cost for \(name)") { attempt += 1 }
+                          message: "Could not read cost for \(name)") { attempt += 1 }
             if failed, cost == nil {
-                PaneBanner(tone: .failure, symbol: "xmark.circle", "Couldn’t read cost for \(name).") {
+                PaneBanner(tone: .failure, symbol: "xmark.circle", "Could not read cost for \(name).") {
                     Button("Try Again") { attempt += 1 }
                 }
             }
