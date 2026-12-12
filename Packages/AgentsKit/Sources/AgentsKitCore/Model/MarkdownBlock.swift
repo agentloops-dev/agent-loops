@@ -530,7 +530,7 @@ public final class MarkdownCache: Sendable {
         init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
     }
 
-    private let readings = NSCache<NSString, Reading>()
+    private let readings = Mutex(NSCache<NSString, Reading>())
     private struct Counts: Sendable {
         var reads = 0
         var characters = 0
@@ -538,13 +538,15 @@ public final class MarkdownCache: Sendable {
     private let counts = Mutex(Counts())
 
     public init(countLimit: Int = 2_000, characterLimit: Int = 8_000_000) {
-        readings.countLimit = countLimit
-        readings.totalCostLimit = characterLimit
+        readings.withLock { cache in
+            cache.countLimit = countLimit
+            cache.totalCostLimit = characterLimit
+        }
     }
 
     public func blocks(for markdown: String) -> [MarkdownBlock] {
         let key = markdown as NSString
-        if let reading = readings.object(forKey: key) { return reading.blocks }
+        if let reading = readings.withLock({ $0.object(forKey: key) }) { return reading.blocks }
         let parts = MarkdownBlock.parts(markdown)
         let blocks: [MarkdownBlock]
         if parts.count == 1 {
@@ -557,7 +559,7 @@ public final class MarkdownCache: Sendable {
             blocks = MarkdownBlock.parse(markdown)
             counted(key.length)
         }
-        readings.setObject(Reading(blocks), forKey: key, cost: key.length)
+        readings.withLock { $0.setObject(Reading(blocks), forKey: key, cost: key.length) }
         return blocks
     }
 
@@ -570,11 +572,11 @@ public final class MarkdownCache: Sendable {
             let source = (part.head ?? "") + part.text
             let partKey = ("\u{1}" + source) as NSString
             var read: [MarkdownBlock]
-            if let reading = readings.object(forKey: partKey) {
+            if let reading = readings.withLock({ $0.object(forKey: partKey) }) {
                 read = reading.blocks
             } else {
                 read = MarkdownBlock.parse(source, frontMatter: false)
-                readings.setObject(Reading(read), forKey: partKey, cost: partKey.length)
+                readings.withLock { $0.setObject(Reading(read), forKey: partKey, cost: partKey.length) }
                 counted(partKey.length - 1)
             }
             if part.head != nil {
