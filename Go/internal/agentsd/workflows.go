@@ -320,12 +320,14 @@ func (d *Daemon) scanLocked() {
 	d.ensureReadyMadeUserWorkflowsLocked()
 	home := d.personalHome()
 	if home != "" {
+		retireReadyMadeSkill(home, retiredNewAppSkill, madeReadyMadeSkills(home)[retiredNewAppSkill], retiredNewAppSkillDigests)
 		scanUserWorkflowFiles(home, files)
 	}
 	for _, folder := range d.folderPaths() {
 		if folder == home {
 			continue // The home workflows were read above with user scope.
 		}
+		retireReadyMadeSkill(folder, retiredNewAppSkill, "", retiredNewAppSkillDigests)
 		scanFolderWorkflowFiles(folder, files)
 		if home == "" || !pushesToForge(folder) {
 			continue

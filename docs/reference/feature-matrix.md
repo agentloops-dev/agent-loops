@@ -327,7 +327,7 @@ Dragon Rider has none of these at all:
 
 | App | Task board | Starts agents from issues | Trackers beyond GitHub | Scheduled or triggered runs | Agents start agents | The app's own tools for agents | Leases on shared resources | Wait for an event without polling | Workflows as files in the repository | From an idea to a first deploy | Score |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|--:|
-| **Dragon Rider** | ● | ● | ● | ● | ● | ● | ● | ● | ● | ● | 100% |
+| **Dragon Rider** | ● | ● | ● | ● | ● | ● | ● | ● | ● | ○ | 90% |
 | Codeg | ● | ● | ● | ● | ● | ● | ○ | ◐ | ○ | ◐ | 70% |
 | Cursor | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
 | OpenAI Codex | ?⃝ | ● | ● | ● | ● | ● | ?⃝ | ?⃝ | ● | ◐ | 65% |
@@ -569,7 +569,7 @@ has the page that did not say.
 This feature was added on 2026-11-12, at Alex's request (#5055), from each app's own docs,
 changelog, releases and README. A ?⃝ has the page that did not say.
 
-- **Dragon Rider:** ● the first open, **Let's build your idea.**, and its plan page, on the Mac and the web page (#5048; [source](../how-to/build-your-first-app.md)).
+- **Dragon Rider:** ○ the guided first deploy was removed (#9100).
 - **Agentastic:** ○ work starts from a prompt, spec or issue in an existing repository ([source](https://www.agentastic.dev/)).
 - **Ace:** ○ no new project, template or deploy in its release notes ([source](https://github.com/flazouh/ace-releases/releases)).
 - **Atelier (was Acepe):** ?⃝; its repository is gone ([source](https://github.com/flazouh/atelier)).

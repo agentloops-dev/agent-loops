@@ -1744,48 +1744,6 @@
     }
   },
   {
-    "name": "make_app_repository",
-    "title": "Make an app's repository",
-    "annotations": {
-      "destructiveHint": false,
-      "openWorldHint": true
-    },
-    "description": "Make a new app's GitHub repository from a starter, with the person's GitHub connection, and clone it on this machine as a folder, so it shows in the session list on every client. The repository is private. The app pushes the starter as its first commit on main, with the values filled in. When GitHub does not let the connection make it (the GitHub App cannot make repositories), nothing is made and the answer says the person's step: a hand_to_person card on github.com/new from the template, then the GitHub App installed on the new repository; call it again after that, and it fills in the values over the template's files. A step that is done already is skipped: a repository that is there is used, one with commits keeps them, and a clone already in place becomes the folder. So after a step fails, call it again. For an iPhone app and a web service, make two repositories.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "description": {
-          "description": "Why you are making this call, in one short sentence for the person.",
-          "type": "string"
-        },
-        "name": {
-          "type": "string",
-          "description": "The repository's name: letters, digits, '.', '-' and '_', e.g. tide-log. The folder has the same name."
-        },
-        "starter": {
-          "type": "string",
-          "description": "The starter, a GitHub template repository: iphone-app (agentloops-dev/iphone-app-starter: TestFlight, then the App Store), web-service (agentloops-dev/web-service-starter: Cloud Run), or another template repository as owner/name, such as the person's fork. The app takes its default branch."
-        },
-        "values": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "The starter's placeholders. iphone-app takes APP_NAME and BUNDLE_ID; web-service takes APP_NAME, SERVICE, GCP_PROJECT and GCP_REGION; another starter says its own in its .github/README.md, and a missing one is refused with their names. The app fills GITHUB_REPO itself."
-        },
-        "owner": {
-          "type": "string",
-          "description": "A GitHub organisation to make it in. Leave it out for the person's own account."
-        }
-      },
-      "required": [
-        "name",
-        "starter",
-        "values"
-      ]
-    }
-  },
-  {
     "name": "make_public_repository",
     "title": "Make a public repository",
     "annotations": {
@@ -1814,7 +1772,7 @@
         },
         "template": {
           "type": "boolean",
-          "description": "Make it a template repository, as a starter for make_app_repository is."
+          "description": "Make it a GitHub template repository."
         },
         "owner": {
           "type": "string",
