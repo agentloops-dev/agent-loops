@@ -34,6 +34,7 @@ struct RailSessionRows: View {
     /// The folds the window's search made for `query` (#9327): the list takes them, not
     /// making each folder's again.
     var made: [SidebarFolderFold] = []
+    let showsOffer: (DaemonAPI.SecretOffer) -> Bool
     @State private var pinTargeted = false
     @State private var showsAllMatches = false
 
@@ -55,6 +56,7 @@ struct RailSessionRows: View {
     var body: some View {
         let list = list
         let places = folders.count > 1 ? labels : [:]
+        let firstAfterNeedsYou = firstRowAfterNeedsYou(in: list)
         if let draft {
             DraftSessionRow(folder: draft, place: places[draft.key])
         }
@@ -68,7 +70,8 @@ struct RailSessionRows: View {
         ForEach(list.pinned, id: \.folder) { pins in
             let rows = list.pinnedRows[pins.folder] ?? []
             ForEach(FoldedRow.rows(rows, in: .smart(.pinned))) { row in
-                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
+                TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
+                               showsTopRule: row.item.id == firstAfterNeedsYou && row.item.depth == 0)
             }
             // The whole order, which a search shows only some of. A pin at the top moves.
             .onMove { from, to in
@@ -80,11 +83,12 @@ struct RailSessionRows: View {
             }
         }
         ForEach(FoldedRow.rows(list.recentRows, in: .sessions)) { row in
-            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places)
+            TreeSessionRow(tree: row.item, folds: folds, places: places.isEmpty ? nil : places,
+                           showsTopRule: row.item.id == firstAfterNeedsYou && row.item.depth == 0)
         }
         let archived = showsAllMatches ? list.archived[...] : list.archived.prefix(SidebarFolderFold.matchesShown)
         ForEach(FoldedRow.rows(archived.map(RailRowID.init), in: .archivedSessions)) { row in
-            RailSessionRow(id: row.item.id, places: places)
+            RailSessionRow(id: row.item.id, places: places, showsTopRule: row.item.id == firstAfterNeedsYou)
         }
         if list.archived.count > archived.count {
             Button("Show all \(list.archived.count)") { showsAllMatches = true }
@@ -98,6 +102,16 @@ struct RailSessionRows: View {
                 .appText(.fine)
                 .foregroundStyle(Paper.secondary)
         }
+    }
+
+    private func firstRowAfterNeedsYou(in list: SessionsRailList) -> UUID? {
+        let first = list.pinned.lazy.compactMap { list.pinnedRows[$0.folder]?.first?.id }.first
+            ?? list.recentRows.first?.id ?? list.archived.first
+        guard let first else { return nil }
+        let hasNeedsYou = !list.waitingRows.isEmpty
+            || SidebarSmartRow.needsYou.isShown(in: model.work, folders: keys, query: query)
+            || !NeedsYouCard.all(in: model, showsOffer: showsOffer).isEmpty
+        return hasNeedsYou ? first : nil
     }
 
     /// "Drop here to pin", at the top while a session that is not pinned is dragged (#9131).
@@ -134,10 +148,12 @@ private struct RailSessionRow: View {
     var place: String? = nil
     /// Each folder's name by its key, when the project has more than one.
     var places: [FolderKey: String] = [:]
+    var showsTopRule = false
 
     var body: some View {
         if let agent = model.work.agent(id, pace: pace) {
-            SessionSidebarRow(agent: agent, place: place ?? places[FolderKey(host: agent.host, folder: agent.folderPath)])
+            SessionSidebarRow(agent: agent, place: place ?? places[FolderKey(host: agent.host, folder: agent.folderPath)],
+                              showsTopRule: showsTopRule)
         }
     }
 }

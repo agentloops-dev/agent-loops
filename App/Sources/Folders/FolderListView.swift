@@ -891,10 +891,12 @@ struct TreeSessionRow: View {
     /// Under a smart row (#495): each folder's name, said after the title. A folder not
     /// in it goes by its own label.
     var places: [FolderKey: String]? = nil
+    var showsTopRule = false
 
     var body: some View {
         if let agent = model.work.agent(tree.id, pace: pace) {
-            SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested)
+            SessionSidebarRow(agent: agent, place: mark(agent), tree: tree, folds: folds, isNested: isNested,
+                              showsTopRule: showsTopRule)
         }
     }
 
@@ -926,6 +928,7 @@ struct SessionSidebarRow: View {
     var isNested = false
     /// On the Archived Sessions page (#4448): its time is when it was archived.
     var showsArchivedTime = false
+    var showsTopRule = false
     /// The row's own id: a session a smart group lists has another in its folder (#5917).
     @State private var rowID = UUID()
     @Environment(\.paperSessionList) private var paperList
@@ -946,6 +949,16 @@ struct SessionSidebarRow: View {
             // The rail's `PaperRow` has its own padding, indent and selection (#8738).
             .padding(.leading, paperList || !isNested ? 0 : 22)
             .padding(.vertical, paperList ? 0 : 2)
+            // Draw the boundary on the session row so it has no list item of its own.
+            .overlay(alignment: .top) {
+                if showsTopRule {
+                    Rectangle()
+                        .fill(Paper.rule)
+                        .frame(height: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             // Onto a lead, and a lead taking a drop (#7539).
             .sessionParentDrag(agent, tree: tree, folds: folds)
             .sidebarRowGround(.session(agent.id))
