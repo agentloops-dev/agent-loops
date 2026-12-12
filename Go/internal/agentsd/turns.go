@@ -339,6 +339,7 @@ type startedBy struct {
 	// lead started through work/start-lead (#8105).
 	id         *wire.UUID
 	leadTarget *wire.LeadTarget
+	workflow   *string
 }
 
 func (d *Daemon) startFor(r wire.StartRequest, by startedBy) (wire.UUID, error) {
@@ -600,7 +601,7 @@ func (d *Daemon) newStartedAgent(r wire.StartRequest, by startedBy, path string,
 		StartOptions:      options,
 		AdvertisedOptions: []wire.ConfigOption{}, AvailableCommands: []wire.SlashCommand{},
 		CreatedAt: t, LastActivityAt: t, MadeInRoot: &d.Store.RootID, StartRequestID: r.RequestID,
-		StartedByAgent: by.agent, SandboxOverride: r.Sandbox, Persona: r.Persona, AccountID: r.AccountID,
+		StartedByAgent: by.agent, StartedByWorkflow: by.workflow, SandboxOverride: r.Sandbox, Persona: r.Persona, AccountID: r.AccountID,
 		Auto: pick, ClientPermission: client, PrioritySet: r.Priority, LeadTarget: by.leadTarget,
 	}
 	if by.id != nil {
@@ -2695,6 +2696,9 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	sandbox, why := d.resolveSandbox(a.RuntimeID, a.SandboxOverride, a.StartedByAgent)
 	launch, meta := withSandbox(launch, agentSessionMeta(a), a.RuntimeID, sandbox)
 	launch, meta = withToolLevels(launch, meta, a.RuntimeID, d.offTools(a))
+	for _, tool := range recoveryToolRules(a) {
+		launch.Args = append(launch.Args, "--allow-tool="+tool)
+	}
 	brief := d.briefFor(a)
 	compatibilityMeta := withSystemPrompt(meta, a.RuntimeID, brief)
 	if launch, err = withBriefFile(launch, a.RuntimeID, d.Store.Loc.Agent(string(l.id)), brief); err != nil {

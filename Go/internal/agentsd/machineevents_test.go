@@ -5,10 +5,17 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	sdk "github.com/coder/acp-go-sdk"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/acp"
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -378,6 +385,139 @@ func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
 	triggers, _ := json.Marshal(wf.Triggers)
 	if len(wf.Triggers) != 1 || !strings.Contains(string(triggers), `"machine.stopped"`) || !strings.Contains(string(triggers), `"provider"`) {
 		t.Fatalf("triggers %s", triggers)
+	}
+}
+
+func TestCopilotRecoveryOnProviderStop(t *testing.T) {
+	t.Parallel()
+
+	fakeRuntimes(t)
+	type turn struct {
+		args   []string
+		prompt sdk.PromptRequest
+	}
+	turns := make(chan turn, 1)
+	finish := make(chan struct{})
+	testHooksOf(t).change(func(h *testHooks) {
+		h.opts.attach = func(l acp.Launch) (acp.Attached, error) {
+			return attachObservedFakeRuntime(l, func(p sdk.PromptRequest) {
+				turns <- turn{l.Args, p}
+				<-finish
+			})
+		}
+	})
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	defer close(finish)
+	dir := folder(t, c, 1)
+	repoRoot := filepath.Join("..", "..", "..")
+	workflow, err := os.ReadFile(filepath.Join(repoRoot, ".agents", "workflows", recoveryWorkflow+".md"))
+	must(t, err)
+	skillPath := skillChangePath(recoveryWorkflow)
+	skill, err := os.ReadFile(filepath.Join(repoRoot, skillPath))
+	must(t, err)
+	scratchSkill := filepath.Join(dir, skillPath)
+	must(t, os.MkdirAll(filepath.Dir(scratchSkill), 0o755))
+	must(t, os.WriteFile(scratchSkill, skill, 0o644))
+	// Select Copilot as the recorded scratch run did. Keep the shipped trigger and mode.
+	scratch := strings.Replace(string(workflow), "agent: new\n", "agent: new\nruntime: copilot\n", 1)
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))
+	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), recoveryWorkflow+".md"), []byte(scratch), 0o644))
+	approveAll(t, c, store.FolderURL(dir))
+
+	event := d.raise(wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
+		Sentence: "The provider stopped scratch-box.",
+		Details:  map[string]string{"machine": "scratch-box", "by": "provider"}})
+	select {
+	case got := <-turns:
+		var allowed []string
+		for _, arg := range got.args {
+			if rule, ok := strings.CutPrefix(arg, "--allow-tool="); ok {
+				allowed = append(allowed, rule)
+			}
+		}
+		want := []string{"agents(list_machines)", "agents(list_sessions)", "agents(read_session)",
+			"agents(start_machine)", "agents(wait_for_event)", "agents(message_session)", "agents(need_user_help)"}
+		if !slices.Equal(allowed, want) || slices.Contains(got.args, "--allow-all-paths") || slices.Contains(got.args, "--allow-all") {
+			t.Fatalf("unexpected Copilot arguments: %q", got.args)
+		}
+		task, before := fakePromptWords(got.prompt.Prompt)
+		if !strings.Contains(task, "scratch-box") || strings.Contains(strings.Join(before, "\n"), "MEMORY.md") {
+			t.Fatal("the recovery turn needs the scratch event and must leave personal memory alone")
+		}
+	case <-time.After(5 * time.Second):
+		got, err := d.oneWorkflow(dir, recoveryWorkflow)
+		t.Fatalf("the provider stop did not start Copilot: problem %s, outcome %s, error %v",
+			mustJSON(got.Workflow.Problem), mustJSON(got.LastOutcome), err)
+	}
+	var id wire.UUID
+	waitFor(t, "the recovery run", func() bool {
+		got := d.event(event.Position)
+		if got == nil || len(got.Consequences) == 0 || got.Consequences[0].Fired == nil || got.Consequences[0].Fired.AgentID == nil {
+			return false
+		}
+		id = *got.Consequences[0].Fired.AgentID
+		return true
+	})
+
+	// The control plane lists a stopped fixture and permits a start only for its host.
+	var running atomic.Bool
+	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		call, ok := params.(wire.MachineWorkspaceCall)
+		if !ok {
+			return json.RawMessage(`{}`), nil
+		}
+		switch call.Method {
+		case machinesForAgent:
+			state := "stopped"
+			if running.Load() {
+				state = "running"
+			}
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+				ID: "scratch", Name: "Scratch provider", Workspaces: []wire.AgentMachinesMachine{{
+					ID: "box", Name: "scratch-box", State: state, Host: new("scratch-host"),
+				}},
+			}}})
+		case hostsStart:
+			if argString(objectOf(call.Params), "host") == "scratch-host" {
+				running.Store(true)
+				return json.RawMessage(`{"state":"starting"}`), nil
+			}
+		}
+		return nil, &controllink.AskError{Code: wire.FailureNotPermitted, Message: "Outside scratch scope."}
+	})
+	m := appClient(t, d, id)
+	m.post("initialize", map[string]any{}, 1)
+	if out, failed := m.tool(2, "list_sessions", map[string]any{}); failed {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(3, "list_machines", map[string]any{}); failed || !strings.Contains(out, "scratch-box: stopped") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(4, "start_machine", map[string]any{"host": "scratch-box"}); failed || !strings.HasPrefix(out, "Starting scratch-host.") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(5, "list_machines", map[string]any{}); failed || !strings.Contains(out, "scratch-box: running") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(6, "start_machine", map[string]any{"host": "other-host"}); !failed || out != "Outside scratch scope." {
+		t.Fatal(out)
+	}
+
+	file := wire.PermissionRequest{ToolCall: wire.ToolCall{Title: "Read personal MEMORY.md"},
+		Options: []wire.PermissionOption{{OptionID: "allow", Kind: wire.PermissionOptionKindAllowOnce}}}
+	if _, answered := d.live(id).permissionAnswerWithoutCard(file); answered {
+		t.Fatal("personal file permission was answered without a card")
+	}
+	a := d.Store.Agent(id)
+	a.Levels = &wire.Levels{Permission: new(wire.PermissionLevelAsk)}
+	if rules := recoveryToolRules(a); len(rules) != 0 {
+		t.Fatalf("Ask received recovery rules: %q", rules)
+	}
+	a.Levels.Permission = new(wire.PermissionLevelApproveForMe)
+	a.StartedByWorkflow = nil
+	if rules := recoveryToolRules(a); len(rules) != 0 {
+		t.Fatalf("a regular session received recovery rules: %q", rules)
 	}
 }
 
