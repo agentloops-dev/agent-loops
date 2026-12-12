@@ -357,8 +357,10 @@ func (d *Daemon) autoRuntimeRefusal(id string, weight int64, excluded []string, 
 	if path, _, _ := d.locate(runtimeByID(id)); path == "" {
 		return "not installed"
 	}
-	if d.needsSignIn(id) != nil {
-		return "not signed in"
+	if d.joinedControl.Load() || macToolsHome != "" || !headlessRuntimes[id] {
+		if signIn := d.runtimeSignIn(id); signIn != nil && !signIn.SignedIn {
+			return "not signed in"
+		}
 	}
 	if (weighted && d.runtimeRefusal(policy, id) != nil) || d.accountRefusal(id, d.defaultAccount(id)) != nil {
 		return "not allowed"

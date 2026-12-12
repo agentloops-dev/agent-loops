@@ -237,6 +237,47 @@ func TestAutoPicksTheRuntime(t *testing.T) {
 	}
 }
 
+func TestAutoUsesSignInAndAllowanceOnTheTargetServer(t *testing.T) {
+	fakeRuntimes(t)
+	t.Setenv("HOME", t.TempDir())
+	for _, key := range []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY"} {
+		t.Setenv(key, "")
+	}
+	d, c := start(t, t.TempDir())
+	defer d.Shutdown()
+	asAServer(t)
+	d.SetJoinedControl()
+
+	settings := wire.AutoSettings{Order: []string{"claude", "codex"}}
+	for _, rt := range catalog {
+		if rt.ID != "claude" && rt.ID != "codex" {
+			settings.Excluded = append(settings.Excluded, rt.ID)
+		}
+	}
+	check := func(want string, reasons ...string) {
+		t.Helper()
+		id, _, skipped := d.pickRuntime(d.autoLevels(nil), nil, wire.ACPPromptCapabilities{}, "", settings, false, nil)
+		if id != want {
+			t.Fatalf("Auto picked %q, want %q: %+v", id, want, skipped)
+		}
+		for _, reason := range reasons {
+			if text := noRuntime(skipped).Error(); !strings.Contains(text, reason) {
+				t.Fatalf("missing %q in %q", reason, text)
+			}
+		}
+	}
+	check("", "Claude: not signed in", "Codex: not signed in")
+	must(t, d.keepClaudeSignIn("ANTHROPIC_API_KEY", "test-key"))
+	check("claude")
+	out(d, "claude", false)
+	check("", "Claude: out", "Codex: not signed in")
+	if status := statusFor(t, c, 1, "claude"); status.IsOut == nil || !*status.IsOut {
+		t.Fatalf("Claude's status did not report its exhausted allowance: %+v", status)
+	}
+	d.markSignedOut("claude", true)
+	check("", "Claude: not signed in")
+}
+
 func TestAutoWhenNoRuntimeCan(t *testing.T) {
 	t.Parallel()
 

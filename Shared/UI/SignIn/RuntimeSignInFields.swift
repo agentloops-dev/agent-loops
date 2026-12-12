@@ -3,44 +3,36 @@ import AppKit
 #else
 import UIKit
 #endif
+import AgentsKitCore
 import SwiftUI
 
-/// The link of a runtime's sign-in (#5866): a click or a tap opens it in the browser, and the copy
-/// icon copies it. The web page's RuntimeSignInDialog draws the same.
-struct SignInLinkRow: View {
-    let url: URL
+extension DaemonAPI.RuntimeSignInStep {
+    /// Grok supplies a link with the code already in it. Keep the provider's URL as given.
+    var separateUserCode: String? {
+        guard let userCode else { return nil }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        return query?.contains { $0.name == "user_code" && $0.value == userCode } == true ? nil : userCode
+    }
 
-    @State private var copied = false
-    /// Counts the copies, so a second copy starts the 2 s again.
-    @State private var copies = 0
+    var canRequestNewCode: Bool { userCode != nil || wantsCode }
+}
+
+/// Opens a runtime sign-in link and copies the code if the page needs it separately.
+struct SignInLinkRow: View {
+    @Environment(\.openURL) private var openURL
+    let step: DaemonAPI.RuntimeSignInStep
 
     var body: some View {
-        HStack(spacing: 8) {
-            Link(destination: url) {
-                Text(url.absoluteString)
-                    .underline()
-                    .foregroundStyle(.tint)
-                    .lineLimit(1).truncationMode(.middle)
-            }
-            .help(url.absoluteString)
-            Spacer(minLength: 0)
-            Button {
-                Clipboard.copy(url.absoluteString)
-                copied = true
-                copies += 1
-            } label: {
-                Image(icon: copied ? "checkmark" : "doc.on.doc")
-            }
-            .help(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyLink)
-            .accessibilityLabel(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyLink)
+        Link(destination: step.url) {
+            Text(RuntimeSignInWords.openSignInPage)
+                .underline()
+                .foregroundStyle(.tint)
         }
-        // In a form's row on the phone, a tap on one must not press the other.
-        .paperIconButton(.borderless)
-        .task(id: copies) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { copied = false }
-        }
+        .environment(\.openURL, OpenURLAction { _ in
+            if let code = step.separateUserCode { Clipboard.copy(code) }
+            openURL(step.url)
+            return .handled
+        })
     }
 }
 

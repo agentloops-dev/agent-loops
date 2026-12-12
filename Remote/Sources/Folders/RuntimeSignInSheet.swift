@@ -40,16 +40,16 @@ struct RuntimeSignInSheet: View {
                         Text(RuntimeSignInWords.keyNote(runtime.id))
                     }
                 } else if let step {
-                    Section(RuntimeSignInWords.openLink) {
-                        SignInLinkRow(url: step.url)
+                    Section {
+                        SignInLinkRow(step: step)
                             .id(step.signInID)
                     }
-                    if let userCode = step.userCode {
+                    if let userCode = step.separateUserCode {
                         Section {
                             LabeledContent(RuntimeSignInWords.codeLabel) {
                                 Text(userCode).monospaced().textSelection(.enabled)
                             }
-                            Button(copied ? RuntimeSignInWords.copied : "Copy") { copy(userCode) }
+                            Button(copied ? RuntimeSignInWords.copied : RuntimeSignInWords.copyCode) { copy(userCode) }
                         } header: {
                             Text(RuntimeSignInWords.typeCode)
                         } footer: {
@@ -70,11 +70,6 @@ struct RuntimeSignInSheet: View {
                             ProgressView()
                             Text(RuntimeSignInWords.asking(runtime.name)).foregroundStyle(Paper.secondary)
                         }
-                    }
-                }
-                if let step, step.userCode != nil || step.wantsCode {
-                    Section {
-                        Button(RuntimeSignInWords.newCode) { Task { await start() } }
                     }
                 }
                 if let problem {
@@ -98,7 +93,11 @@ struct RuntimeSignInSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { leave() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    if !byKey, step?.canRequestNewCode == true {
+                        Button(RuntimeSignInWords.newCode) { Task { await start() } }
+                            .disabled(busy)
+                    }
                     Button(busy ? RuntimeSignInWords.signingIn
                            : byKey || step?.wantsCode == true ? RuntimeSignInWords.signIn : RuntimeSignInWords.done) {
                         Task { await finish() }

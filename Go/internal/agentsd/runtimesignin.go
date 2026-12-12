@@ -678,22 +678,25 @@ func ownGrokSignIn() bool {
 	return os.Getenv("XAI_API_KEY") != "" || grokSessionSignIn()
 }
 
-// noteSignIn says on a server's Claude, Codex or Grok whether it is signed in on the machine.
-func (d *Daemon) noteSignIn(s *wire.RuntimeStatus) {
-	if macToolsHome != "" || s.Availability.Available == nil || !headlessRuntimes[s.Runtime.ID] {
-		return
+// runtimeSignIn reports the sign-in state known on this machine.
+func (d *Daemon) runtimeSignIn(id string) *wire.RuntimeSignIn {
+	if macToolsHome != "" || !headlessRuntimes[id] {
+		d.allowMu.Lock()
+		account := d.accounts[id]
+		d.allowMu.Unlock()
+		if account.State == wire.RuntimeAccountStateNeedsSignIn {
+			return &wire.RuntimeSignIn{SignedIn: false}
+		}
+		return nil
 	}
-	var in wire.RuntimeSignIn
-	switch s.Runtime.ID {
+	var signedIn bool
+	switch id {
 	case "claude":
-		in.SignedIn = ownClaudeSignIn() || d.storedClaudeSignIn() != ""
+		signedIn = ownClaudeSignIn() || d.storedClaudeSignIn() != ""
 	case "codex":
-		in.SignedIn = d.ownCodexSignIn()
+		signedIn = d.ownCodexSignIn()
 	case "grok":
-		in.SignedIn = ownGrokSignIn()
+		signedIn = ownGrokSignIn()
 	}
-	if d.signedOutHere(s.Runtime.ID) {
-		in.SignedIn = false // its sign-in here ended (#7472)
-	}
-	s.SignIn = &in
+	return &wire.RuntimeSignIn{SignedIn: signedIn && !d.signedOutHere(id)}
 }
