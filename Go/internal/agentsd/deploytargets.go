@@ -149,7 +149,7 @@ func deployOnTargetLocked(f *deploysFile, ref string, rec deployRecord) wire.Dep
 		dep.Rollback = new(true)
 	}
 	on := wire.DeployOnTarget{Deploy: dep}
-	if v := dep.Version.Name; v != nil && versionTagPattern.MatchString(*v) {
+	if v := dep.Version.Name; v != nil && isReleaseTag(*v) {
 		if r, err := wire.ParseRef(ref); err == nil {
 			on.Release = new(forgeRepo{r.Provider, repoPath(r.Topic)}.release(*v).Ref)
 		}

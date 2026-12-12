@@ -17,6 +17,10 @@ func TestVersionTagsOf(t *testing.T) {
 		"def456\trefs/tags/v0.14.0\n" +
 		"aaa000\trefs/tags/v0.14.0^{}\n" + // the annotated tag's peeled commit: the same tag.
 		"zzz999\trefs/tags/not-a-version\n" +
+		"zzz999\trefs/tags/v0.15.0-rc.1\n" +
+		"zzz999\trefs/tags/v0.15.0+local\n" +
+		"zzz999\trefs/tags/v0.15\n" +
+		"zzz999\trefs/tags/v0.015.0\n" +
 		"\n"
 	got := versionTagsOf(out)
 	want := []string{"v0.13.0", "v0.14.0"}

@@ -514,7 +514,7 @@ func (d *Daemon) ciKeepPipelines(ctx context.Context, h ciRepoHere, def string, 
 			continue
 		}
 		onDefault := p.Ref == def && p.Source != "merge_request_event"
-		onTag := versionTagPattern.MatchString(p.Ref)
+		onTag := isReleaseTag(p.Ref)
 		keep := citimings.StepDays
 		if onDefault || onTag {
 			keep = citimings.KeepDays
@@ -571,7 +571,7 @@ func (d *Daemon) ciKeepRuns(ctx context.Context, h ciRepoHere, def string, runs 
 			continue
 		}
 		onDefault := r.HeadBranch == def && r.Event != "pull_request"
-		onTag := versionTagPattern.MatchString(r.HeadBranch)
+		onTag := isReleaseTag(r.HeadBranch)
 		keep := citimings.StepDays
 		if onDefault || onTag {
 			keep = citimings.KeepDays
