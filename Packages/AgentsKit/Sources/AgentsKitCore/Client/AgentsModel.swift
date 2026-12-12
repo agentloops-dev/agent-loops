@@ -1183,6 +1183,13 @@ public final class AgentsModel {
         return requests(in: folder).count - askers.count { id in byID[id].map(wantsALook) ?? false }
     }
 
+    /// The badge adjustment for one folder on its own machine.
+    public func requestBadgeShift(in key: FolderKey) -> Int {
+        let requests = requests(in: key)
+        let askers = Set(openRequests(in: key).compactMap(\.askedBy))
+        return requests.count - askers.count { id in byID[id].map(wantsALook) ?? false }
+    }
+
     public func replacePins(_ listed: [FolderPins]) {
         pins = Dictionary(listed.compactMap { $0.pins.isEmpty ? nil : (Folder.standardize($0.folder), $0.pins) },
                           uniquingKeysWith: { $1 })

@@ -22,6 +22,15 @@ extension RemoteModel {
                                         groups: projectGroups)
     }
 
+    /// Widgets and Live Activities use the same project as the current scene.
+    var featuredProject: ProjectWindowKey? { showsNoProject ? nil : shownProject }
+
+    func syncLiveActivityProject() {
+        // On launch, wait for the folder list before deciding what the scene shows.
+        guard featuredProject != nil || showsNoProject || sessionsSnapshot == .ready else { return }
+        liveActivities.useProject(featuredProject)
+    }
+
     /// The folder whose Project Settings… the title menu opens: the project in view's main one.
     var shownProjectFolder: FolderKey? { shownProject?.group(in: projectGroups)?.main.key }
 
@@ -73,7 +82,12 @@ extension RemoteModel {
     /// `presence/report`, and a host that scopes by it (`project.scope/1`) lists again for it.
     /// A host that does not sent every project's records already, and the sidebar shows one.
     func projectChanged() async {
+        syncLiveActivityProject()
         let project = ProjectPick.wireProject(shownProject)
+        defer {
+            if !Task.isCancelled { publishProjectAttention() }
+        }
+        if featuredProject == nil { publishProjectAttention() }
         guard project != sentProject else { return }
         let before = sentProject
         sentProject = project
@@ -84,6 +98,9 @@ extension RemoteModel {
         // The first project named after the first catch-up: what was read is every project's.
         guard before != nil else { return }
         if host(.mac, has: Capability.projectScope1) {
+            clearProjectAttention()
+            if let catchingUp { await catchingUp.value }
+            guard !Task.isCancelled else { return }
             work.notePoint(nil, of: .mac)
             await catchUp()
         }

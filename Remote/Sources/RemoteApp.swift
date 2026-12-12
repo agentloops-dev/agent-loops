@@ -250,7 +250,7 @@ struct RemoteView: View {
             }
         }
         // One project at a time (#8961): its ID on each call once the folders say which.
-        .task(id: model.shownProject?.stored) { await model.projectChanged() }
+        .task(id: model.featuredProject?.stored) { await model.projectChanged() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
         .environment(\.usesPadMenu, sizeClass == .regular)

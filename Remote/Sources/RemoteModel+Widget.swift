@@ -9,21 +9,9 @@ import WidgetKit
 extension RemoteModel {
     // MARK: The Home-screen widget (068)
 
-    /// Write the file the widget reads, and redraw it if what it says has changed.
-    ///
-    /// A widget cannot reach the daemon. WidgetKit loads the extension on demand and
-    /// kills it without warning, so what it is given has to be something that is already
-    /// on disk, and this is the only writer of it (FR-014). Built from the model the
-    /// Remote already holds, so the number on the Home screen is the number the Dock
-    /// badge shows: the same sum over the same live folders.
-    ///
-    /// A push is also what tells the app something moved, so this runs on those too
-    /// rather than waiting for the person to open the app.
-    ///
-    /// Dated when the model was last live (#1163), not when it is written: with no link
-    /// it is what the phone last heard, and a push the notification extension laid over
-    /// the file since is newer, so it stays, and the badge shows it.
-    func publishAttention() {
+    /// Update the project widget and the device badge from the model.
+    func publishAttention(includingProject: Bool = true) {
+        if includingProject { publishProjectAttention() }
         guard let knownAt = isConnected ? Date() : liveUntil else {
             // Nothing heard since launch: whatever is on file is all there is.
             if let total = AttentionSnapshotStore.read()?.total { notifier.setBadgeCount(total) }
@@ -35,20 +23,57 @@ extension RemoteModel {
         if AttentionSnapshotStore.write(snapshot, over: isConnected ? lastPublished : nil) {
             lastPublished = snapshot
             notifier.setBadgeCount(snapshot.total)
-            WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
         } else {
             let total = isConnected ? snapshot.total : (AttentionSnapshotStore.read()?.total ?? snapshot.total)
             notifier.setBadgeCount(total)
         }
     }
 
-    /// A tap on the widget: `agents://attention` for the body, `agents://agent/<id>` for
-    /// a row.
-    ///
-    /// A body is showing one number over several folders, so it goes to the first
-    /// folder with something waiting, and to the folders page when nothing is waiting
-    /// or the app was launched cold and has not heard about any folders yet. A row
-    /// names one agent, and `open(_:)` already knows how to get there.
+    func publishProjectAttention() {
+        guard let container = AttentionSnapshotStore.projectContainer else { return }
+        let previous = AttentionSnapshotStore.read(from: container)
+        guard let project = featuredProject else {
+            if showsNoProject || sessionsSnapshot == .ready { clearProjectAttention() }
+            return
+        }
+        let snapshot: AttentionSnapshot
+        if sessionsSnapshot == .ready, sessionsLastRead != nil, isConnected {
+            snapshot = AttentionSnapshot.make(model: work, project: project, at: Date())
+        } else {
+            let state: AttentionSnapshot.RefreshState?
+            switch sessionsSnapshot {
+            case .loading: state = .refreshing
+            case .failed: state = .failed
+            case .waiting, .ready: state = nil
+            }
+            var kept: AttentionSnapshot
+            if let previous, previous.project == project {
+                kept = previous
+            } else if state != nil {
+                kept = AttentionSnapshot(writtenAt: Date(), total: 0, sessions: [], project: project)
+                kept.lastReadMissing = true
+            } else {
+                clearProjectAttention()
+                return
+            }
+            kept.refreshState = state
+            snapshot = kept
+        }
+        if AttentionSnapshotStore.write(snapshot, into: container) {
+            WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
+        }
+    }
+
+    func clearProjectAttention() {
+        guard let container = AttentionSnapshotStore.projectContainer,
+              let file = AttentionSnapshotStore.url(in: container),
+              FileManager.default.fileExists(atPath: file.path) else { return }
+        AttentionSnapshotStore.clear(in: container)
+        WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
+    }
+
+    /// A tap on the widget body opens the first folder in view with work waiting.
+    /// A tap on a row opens its session or need.
     func openedFromTheWidget(_ url: URL) {
         switch AttentionLink.parse(url) {
         case .agent(let id):
@@ -75,7 +100,7 @@ extension RemoteModel {
     func showTheFirstFolderNeedingYou() {
         openWorkflow = nil
         selection = nil
-        selectedKey = work.liveFolders.first(where: needsYou)?.key
+        selectedKey = featuredProject == nil ? nil : shownFolders.first(where: needsYou)?.key
     }
 
     /// Whether anything in a folder is waiting on a person: the same sum the widget
@@ -83,7 +108,7 @@ extension RemoteModel {
     /// one that knows whether a person has looked at an agent, and not the counts the
     /// daemon sent.
     func needsYou(_ summary: DaemonAPI.FolderSummary) -> Bool {
-        work.attentionCount(in: summary.folder.folder) > 0
+        work.attentionCount(in: summary.key) > 0
     }
 
     func identify() async {

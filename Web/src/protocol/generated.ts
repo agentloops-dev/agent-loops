@@ -239,15 +239,17 @@ export interface Achievements {
 
 /**
  * clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one
- * session it speaks for (#2991: one activity for every turn sent from the device, so one token for
- * several sessions), for the control plane to update it by APNs while the Remote is not running.
- * startedAt is when the session's turn began. No token takes the session out of it.
+ * session it speaks for (#2991: one activity for turns sent from the device in the project in view,
+ * so one token for several sessions), for the control plane to update it by APNs while the Remote
+ * is not running. startedAt is when the session's turn began. No token takes the session out of it.
  */
 export interface ActivityToken {
   agentID: UUID;
   token?: string;
   environment: PushEnvironment;
   startedAt: WireDate;
+  /** The project ID of the activity, when the folder belongs to a project. */
+  project?: string;
 }
 
 export interface AddAccountRequest {
@@ -23032,7 +23034,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AccountProfile: { required: ["id", "runtimeID", "name", "reach", "addedAt", "signedIn"], optional: ["signedInAs", "signInCommand", "source", "isDefault", "setBy"] },
   AccountRequest: { required: ["runtimeID", "accountID"], optional: [] },
   Achievements: { required: ["earned"], optional: [] },
-  ActivityToken: { required: ["agentID", "environment", "startedAt"], optional: ["token"] },
+  ActivityToken: { required: ["agentID", "environment", "startedAt"], optional: ["token", "project"] },
   AddAccountRequest: { required: ["runtimeID", "name"], optional: [] },
   AddFolderRequest: { required: ["folder"], optional: ["project"] },
   Admitted: { required: [], optional: ["environment", "client", "host"] },

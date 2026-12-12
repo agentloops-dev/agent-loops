@@ -53,10 +53,10 @@ private struct Small: View {
         VStack(alignment: .leading, spacing: 0) {
             if entry.isUnknown {
                 Spacer(minLength: 0)
-                Text("Open Dragon Rider")
+                Text(entry.unknownTitle)
                     .appText(.supporting)
                     .foregroundStyle(.secondary)
-                Text("to see what needs you")
+                Text(entry.unknownHint)
                     .appText(.fine)
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
@@ -87,7 +87,7 @@ private struct Small: View {
     }
 
     private var accessibilityLabel: String {
-        if entry.isUnknown { return "Dragon Rider. Open the app to see what needs you" }
+        if entry.isUnknown { return "\(entry.unknownTitle). \(entry.unknownHint)" }
         let said = entry.isEmpty ? "Nothing is waiting for you"
             : "\(entry.count) \(entry.count == 1 ? "session needs" : "sessions need") you"
         return [said, Updated.spoken(entry)].compactMap { $0 }.joined(separator: ". ")
@@ -101,7 +101,7 @@ private struct Medium: View {
 
     var body: some View {
         if entry.isUnknown {
-            Unknown()
+            Unknown(entry: entry)
         } else if entry.isEmpty {
             NothingWaiting(entry: entry)
         } else {
@@ -176,7 +176,7 @@ private struct Large: View {
 
     var body: some View {
         if entry.isUnknown {
-            Unknown()
+            Unknown(entry: entry)
         } else if entry.isEmpty {
             NothingWaiting(entry: entry)
         } else {
@@ -365,13 +365,15 @@ private struct NothingWaiting: View {
 /// The app has not been opened since it was installed, so the widget has nothing and says
 /// so. A zero here would be a claim it cannot back (FR-009).
 private struct Unknown: View {
+    let entry: AttentionEntry
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Spacer(minLength: 0)
-            Text("Open Dragon Rider")
+            Text(entry.unknownTitle)
                 .appText(.reading)
                 .fontWeight(.semibold)
-            Text("This widget shows what needs you once the app has been open.")
+            Text(entry.unknownHint)
                 .appText(.fine)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
@@ -394,7 +396,7 @@ private struct Updated: View {
 
     var body: some View {
         if let read = entry.snapshot?.readAt(now: entry.date) {
-            Text(short ? LastUpdate.age(since: read, now: entry.date) : LastUpdate.line(since: read, now: entry.date))
+            Text(line(since: read))
                 .appText(.fine)
                 .monospacedDigit()
                 .foregroundStyle(.tertiary)
@@ -404,9 +406,23 @@ private struct Updated: View {
         }
     }
 
+    private func line(since read: Date) -> String {
+        let age = LastUpdate.age(since: read, now: entry.date)
+        switch entry.snapshot?.refreshState {
+        case .refreshing: return "Updating · \(age)"
+        case .failed: return "Update failed · \(age)"
+        case nil: return short ? age : LastUpdate.line(since: read, now: entry.date)
+        }
+    }
+
     /// The same, as VoiceOver says it.
     static func spoken(_ entry: AttentionEntry) -> String? {
         guard let read = entry.snapshot?.readAt(now: entry.date) else { return nil }
-        return LastUpdate.spoken(since: read, now: entry.date)
+        let age = LastUpdate.spoken(since: read, now: entry.date)
+        switch entry.snapshot?.refreshState {
+        case .refreshing: return "Updating. \(age)"
+        case .failed: return "Update failed. \(age)"
+        case nil: return age
+        }
     }
 }

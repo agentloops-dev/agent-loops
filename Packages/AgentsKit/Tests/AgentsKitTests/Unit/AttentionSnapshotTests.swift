@@ -44,6 +44,36 @@ struct AttentionSnapshotTests {
         #expect(snapshot.total == 2, "the two waiting, not the working one and not a finished one nobody has read")
     }
 
+    @Test func theProjectUsesOnlyItsOwnFoldersIncludingOnSharedPaths() {
+        let first = DaemonAPI.FolderSummary(folder: Folder(folder: folder), name: "api", exists: true,
+                                            lastActivityAt: Date(), counts: [:])
+        var other = first
+        other.host = MachineRef(rawValue: "other-host")
+        let model = model([], in: first)
+        model.upsert(other)
+        let waitingHere = agent()
+        var waitingThere = agent()
+        waitingThere.host = other.host
+        model.replaceAgents([waitingHere, waitingThere])
+
+        let here = AttentionSnapshot.make(model: model, project: ProjectWindowKey(first))
+        let there = AttentionSnapshot.make(model: model, project: ProjectWindowKey(other))
+        #expect(here.total == 1)
+        #expect(here.sessions.map(\.id) == [waitingHere.id])
+        #expect(there.total == 1)
+        #expect(there.sessions.map(\.id) == [waitingThere.id])
+        #expect(AttentionSnapshot.make(model: model).total == 2)
+    }
+
+    @Test func aDifferentProjectReplacesAnOlderSelectionEvenWithAnEarlierReading() {
+        let now = Date()
+        let previous = AttentionSnapshot(writtenAt: now, total: 0, sessions: [], project: .project("one"))
+        let next = AttentionSnapshot(writtenAt: now.addingTimeInterval(-1), total: 0, sessions: [],
+                                     project: .project("two"))
+        #expect(next.needsWriting(over: previous))
+        #expect(!next.saysTheSame(as: previous))
+    }
+
     /// SC-001. The widget and the Dock badge read the same expression, so a change to one
     /// that did not change the other would be a change to this, once.
     @Test func theCountIsTheDockBadgesCount() {
