@@ -89,7 +89,7 @@ public enum ProjectWindowTitle {
         switch pick {
         case .work, .docs, .messages: .work
         case .workflow, .archivedWorkflows: .workflows
-        case .projectArtifacts: .artifacts
+        case .projectArtifacts, .projectArtifact: .artifacts
         case .folderMCPServers: .connectors
         case .spending, .tokens, .time, .velocity, .cycletime, .achievements: .reports
         case .machine, .allMachines, .resources: .machines

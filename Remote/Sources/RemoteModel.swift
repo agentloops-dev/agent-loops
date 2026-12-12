@@ -342,7 +342,7 @@ final class RemoteModel {
     @ObservationIgnored var hostWatch: Task<Void, Never>?
     /// The watch's own client of the control plane while it is connected, for the control
     /// plane's own requests (`machines/start`, #691). Nil against a bridge with no control plane.
-    @ObservationIgnored var controlPlane: DaemonClient?
+    var controlPlane: DaemonClient?
     /// True after the watch lists the machines on this connection.
     var machineRowsLive = false
     var failedMachinesProject: ProjectWindowKey?
