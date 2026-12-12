@@ -1,9 +1,13 @@
 package agentsd
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
 func TestParseDiskOverride(t *testing.T) {
@@ -63,4 +67,86 @@ func TestAScratchRootsDiskOverrideSaysTheFreeSpace(t *testing.T) {
 	if n := len(d.diskState().Alarms); n != 0 {
 		t.Fatalf("%d alarms on a free disk", n)
 	}
+}
+
+func TestDiskStatusUsesCurrentFreeSpace(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name          string
+		low, critical float64
+	}{
+		{"default", 10, 1},
+		{"project override", 20, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			d, c := start(t, root)
+			d.DiskOverride = true
+			if tc.name == "project override" {
+				dir := folder(t, c, 1)
+				must(t, setFolderConfig(dir, "diskSpace", map[string]float64{
+					"lowPercent": tc.low, "criticalPercent": tc.critical,
+				}))
+			}
+			d.checkDisk()
+			total := d.diskVolumes[0].Reading.TotalBytes
+			low, critical := int64(float64(total)/100*tc.low), int64(float64(total)/100*tc.critical)
+			previous := wire.DiskLevelOk
+			for i, step := range []struct {
+				free int64
+				want wire.DiskLevel
+			}{
+				{total, wire.DiskLevelOk},
+				{low + 1, wire.DiskLevelOk},
+				{low, wire.DiskLevelOk},
+				{low - 1, wire.DiskLevelLow},
+				{critical - 1, wire.DiskLevelCritical},
+				{critical, wire.DiskLevelLow},
+				{low - 1, wire.DiskLevelLow},
+				{low, wire.DiskLevelOk},
+				{low + 1, wire.DiskLevelOk},
+			} {
+				must(t, os.WriteFile(filepath.Join(root, "disk-free-override"), fmt.Appendf(nil, "%d", step.free), 0o600))
+				d.checkDisk()
+				if previous != wire.DiskLevelOk && step.want == wire.DiskLevelOk {
+					expectDiskClear(t, c)
+				}
+				var usage wire.MachineUsageState
+				mustUnmarshal(t, c.call(t, 2+i*2, "machine/usage", nil), &usage)
+				if len(usage.Disks) != 1 || usage.Disks[0].Level != step.want {
+					t.Fatalf("at %d bytes free, machine/usage = %+v, want %s", step.free, usage.Disks, step.want)
+				}
+				var state wire.DiskState
+				mustUnmarshal(t, c.call(t, 3+i*2, "disk/state", nil), &state)
+				switch {
+				case step.want == wire.DiskLevelOk:
+					if len(state.Alarms) != 0 {
+						t.Fatalf("at %d bytes free, disk/state = %+v, want no alarms", step.free, state.Alarms)
+					}
+				case len(state.Alarms) != 1 || state.Alarms[0].Level != step.want:
+					t.Fatalf("at %d bytes free, disk/state = %+v, want %s", step.free, state.Alarms, step.want)
+				}
+				previous = step.want
+			}
+		})
+	}
+}
+
+func expectDiskClear(t *testing.T, c *conn) {
+	t.Helper()
+	c.until(t, "disk/changed with no alarms", func(method string, params json.RawMessage) bool {
+		if method != wire.NotifyDiskChanged.Name {
+			return false
+		}
+		var update wire.DiskState
+		mustUnmarshal(t, params, &update)
+		if len(update.Alarms) != 0 {
+			return false
+		}
+		if update.Alarms == nil {
+			t.Fatalf("disk/changed must send an empty array when the last alarm clears: %s", params)
+		}
+		return true
+	})
 }
