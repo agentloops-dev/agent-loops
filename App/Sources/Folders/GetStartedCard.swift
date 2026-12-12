@@ -29,17 +29,9 @@ struct GetStartedCard: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                 Spacer(minLength: 0)
-                Button {
-                    model.dismissGetStarted()
-                } label: {
-                    Image(icon: "xmark")
-                        // Decorative: the button's label is said below.
-                        .glyph(size: 10, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Dismiss Get started")
-                .accessibilityLabel("Dismiss Get started")
+                Button("Dismiss") { model.dismissGetStarted() }
+                    .paperLink()
+                    .accessibilityLabel("Dismiss Get started")
             }
             ForEach(GetStarted.Step.allCases) { step in
                 ChecklistRow(title: step.title, how: step.how, isDone: facts.isDone(step)) {

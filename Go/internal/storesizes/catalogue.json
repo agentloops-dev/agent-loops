@@ -12,6 +12,8 @@
   {"id": "client.dragon-lock-keys", "owner": "client", "scope": "person", "kind": "secret", "maxRecords": 20, "why": "A command-line tool, which does not sign in to the control plane, so it sends no measurement.", "atLimit": "write", "sources": ["Go/cmd/dragon/lockkey.go"]},
   {"id": "client.dragon-pairings", "owner": "client", "scope": "person", "kind": "secret", "maxRecords": 20, "why": "A command-line tool, which does not sign in to the control plane, so it sends no measurement.", "atLimit": "write", "sources": ["Go/cmd/dragon/hosts.go"]},
   {"id": "client.folds", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 2000, "atLimit": "write", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Sidebar/SidebarFolds.swift"]},
+  {"id": "client.get-started-card", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["App/Sources/AppModel+GetStarted.swift"]},
+  {"id": "client.get-started-ran-agent", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 1, "atLimit": "write", "sources": ["App/Sources/AppModel+GetStarted.swift"]},
   {"id": "client.hangs", "owner": "client", "scope": "person", "kind": "log", "maxBytes": 41943040, "maxRecords": 20, "atLimit": "hourly", "sources": ["Packages/AgentsKit/Sources/AgentsKitCore/Platform/HangWatchdog.swift"]},
   {"id": "client.host-settings", "owner": "client", "scope": "machine", "kind": "document", "maxRecords": 1, "limitPer": "file", "atLimit": "write", "sources": ["Host/Sources/HostSettings.swift"]},
   {"id": "client.install-offers", "owner": "client", "scope": "person", "kind": "key-value", "maxRecords": 100, "atLimit": "write", "sources": ["App/Sources/Runtimes/InstallAgentsSheet.swift"]},

@@ -56,13 +56,22 @@ extension AppModel {
 /// The card's state, in `WindowDefaults` as `InstallOffer` is, so a scratch copy does not
 /// dismiss the real app's card.
 enum GetStartedStore {
+    static let cardKey = "getStarted"
+    static let ranAgentKey = "getStarted.ranAgent"
+
     static var kept: GetStarted.Card? {
-        get { WindowDefaults.store.string(forKey: "getStarted").flatMap(GetStarted.Card.init(rawValue:)) }
-        set { WindowDefaults.store.set(newValue?.rawValue, forKey: "getStarted") }
+        get { WindowDefaults.store.string(forKey: cardKey).flatMap(GetStarted.Card.init(rawValue:)) }
+        set {
+            // store-bounds: kind=key-value; count=1; age=until-deleted; applied=on write
+            WindowDefaults.store.set(newValue?.rawValue, forKey: cardKey)
+        }
     }
 
     static var ranAgent: Bool {
-        get { WindowDefaults.store.bool(forKey: "getStarted.ranAgent") }
-        set { WindowDefaults.store.set(newValue, forKey: "getStarted.ranAgent") }
+        get { WindowDefaults.store.bool(forKey: ranAgentKey) }
+        set {
+            // store-bounds: kind=key-value; count=1; age=until-deleted; applied=on write
+            WindowDefaults.store.set(newValue, forKey: ranAgentKey)
+        }
     }
 }
