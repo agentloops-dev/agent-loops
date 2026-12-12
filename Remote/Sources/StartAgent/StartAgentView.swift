@@ -4,9 +4,8 @@ import SwiftUI
 /// New session, on a phone: a runtime, what it offers, and what to ask it (029).
 ///
 /// A composer (#4556): the chat's prompt card at the bottom, over the keyboard, with the
-/// choices as chips in it above the words, so that with the keyboard up the choices are in
-/// view whenever the words are. The rarer ones are behind ⋯, in More. Above the card is
-/// only what is not a choice: the project, the persona, kept starts and the Blobs.
+/// pills under the words. The rarer choices are behind More. The project, persona,
+/// kept starts and the Blobs sit above the bar.
 ///
 /// The folder's own page (#366): what its row opens, in the detail rather than a sheet
 /// over it, as the Mac's folder row opens its new-session chat. Leaving keeps what was
@@ -21,6 +20,7 @@ struct StartAgentView: View {
     private var folder: URL { key.folder }
 
     @State private var pickingCharge = false
+    @State private var showingReach = false
     @State private var text = ""
     @State private var attachments: [Attachment] = []
     /// Where the cursor is in `text`, so dictation writes there (#427), as in the chat's bar.
@@ -112,15 +112,6 @@ struct StartAgentView: View {
         Form {
             // Project, then On (#3279): not in a folder's own scene, which is the folder.
             if sceneFolder == nil { ProjectRows(folder: key) }
-            Menu {
-                Button("Search issues and epics…") { pickingCharge = true }
-                Button("Clear choice") { draftWorkRefs = nil }
-            } label: {
-                LabeledContent("Charge to", value: SessionWorkRefs.chargePreview(
-                    refs: draftWorkRefs, labels: draftLabels, prompt: text,
-                    costCentre: model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: draftLabels)))
-            }
-            .task(id: key) { await model.loadCostCentres() }
             personaHeading
             // Starts kept for this folder's stopped workspace (#691 US3, layouts.md L6a): the
             // agent each makes opens once the host is up.
@@ -156,7 +147,7 @@ struct StartAgentView: View {
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case let .active(location) = phase { pointer = location } else { pointer = nil }
         }
-        .navigationTitle(model.work.folder(key)?.name ?? "New session")
+        .navigationTitle("New Session")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
@@ -166,14 +157,23 @@ struct StartAgentView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { promptBar.liftsRemoteToasts() }
+        .task(id: key) { await model.loadCostCentres() }
         .sheet(isPresented: $pickingCharge) {
-            ChargePicker(cost: nil, offersFeatures: false) { query in
-                try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50),
-                                          on: key.host)
+            ChargePicker(cost: nil, offersFeatures: false, costCentre: costCentre,
+                         current: draftWorkRefs?.first.flatMap(SessionWorkRefs.node(of:)),
+                         clear: draftWorkRefs == nil ? nil : { draftWorkRefs = nil }) { query in
+                try await model.forgeList(.issue, .init(folder: key.folder.path, state: "open", query: query, limit: 50,
+                                                        project: model.autoMachineProject(key)), on: key.host)
             } choose: { _, item in
                 if let item, let ref = SessionWorkRefs.input(of: item) { draftWorkRefs = [ref] }
             }
-            .paperSheet()
+        }
+        .sheet(isPresented: $showingReach) {
+            @Bindable var model = model
+            let projectFolders = model.projectGroups.first { $0.folders.contains { $0.key == key } }?.folders ?? []
+            PromptReachSheet(folder: folder, folders: model.startFolders, host: model.startHost,
+                             projectFolders: projectFolders.filter { $0.host == model.startHost }.map { $0.key.folder },
+                             draft: $model.keptStartFolders)
         }
         .sheet(isPresented: $showingMore) {
             MoreSheet(folder: folder, labels: $draftLabels, atLabels: moreAtLabels)
@@ -296,16 +296,8 @@ struct StartAgentView: View {
                 OrgPolicyLine(mark: mark)
             }
             // The chat's prompt bar (#2621, #2752): one raised card holding the attachments and
-            // the words, with attach on the left and dictate and send on the right under them,
-            // so starting an agent and talking to one look like the same act.
+            // the words beside Dictate, and the pills between Attach and Send.
             VStack(alignment: .leading, spacing: 8) {
-                // The choices, above the words (#4556). Off while it starts (#87), and while
-                // the host is not answering (#239), when choosing would go nowhere.
-                ChoiceChips(labels: draftLabels) { atLabels in
-                    moreAtLabels = atLabels
-                    showingMore = true
-                }
-                .disabled(model.isStarting || hostOff)
                 if !attachments.isEmpty {
                     AttachmentStrip(attachments: $attachments,
                                     capabilities: model.promptCapabilities(for: model.startRuntimeID),
@@ -313,35 +305,36 @@ struct StartAgentView: View {
                 }
                 // Voice mode (#2375) in a new session, as on the Mac: its first words start it,
                 // and the options stay (Alex, 2026-10-29).
-                if voiceIsOn {
-                    VoiceSpeechPrompt()
-                        .frame(minHeight: 44, alignment: .topLeading)
-                        // Left before its first words: a new session's voice mode ends (#2388).
-                        .onDisappear { VoiceMode.shared.leave(nil) }
-                } else {
-                    TextField(policyRefusal ?? "What should it do?", text: $text, selection: $selection, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .lineLimit(2...8)
-                        .focused($focused)
-                        .appText(.reading)
-                        .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
-                        .accessibilityLabel("What the new agent should do")
-                        // ⌘V of a picture from an iPad's keyboard attaches it (#396).
-                        .modifier(PastesPictures(attachments: $attachments, refusal: $attachNote))
-                        // Held, words and all, while they start an agent (#87).
-                        .disabled(model.isStarting)
-                        .frame(minHeight: 44, alignment: .topLeading)
-                }
-
-                HStack(spacing: 8) {
-                    AttachButton(attachments: $attachments, refusal: $attachNote)
-
-                    Spacer(minLength: 0)
+                HStack(alignment: .top, spacing: Paper.Space.xs) {
+                    if voiceIsOn {
+                        VoiceSpeechPrompt()
+                            .frame(minHeight: 44, alignment: .topLeading)
+                            // Left before its first words: a new session's voice mode ends (#2388).
+                            .onDisappear { VoiceMode.shared.leave(nil) }
+                    } else {
+                        TextField(policyRefusal ?? "What should it do?", text: $text, selection: $selection, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .lineLimit(2...8)
+                            .focused($focused)
+                            .appText(.reading)
+                            .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
+                            .accessibilityLabel("What the new agent should do")
+                            // ⌘V of a picture from an iPad's keyboard attaches it (#396).
+                            .modifier(PastesPictures(attachments: $attachments, refusal: $attachNote))
+                            // Held, words and all, while they start an agent (#87).
+                            .disabled(model.isStarting)
+                            .frame(minHeight: 44, alignment: .topLeading)
+                    }
                     DictateButton(dictation: dictation, begin: beginDictation, send: send)
                         .disabled(model.isStarting)
-
                     VoiceModeButton(agentID: nil, vocabulary: { seeds }, send: sendSpoken)
                         .disabled(model.isStarting)
+                }
+                .controlSize(.small)
+
+                HStack(spacing: Paper.Space.xs) {
+                    AttachButton(attachments: $attachments, refusal: $attachNote)
+                    choices
 
                     if voiceIsOn {
                         VoiceStopButton()
@@ -375,9 +368,32 @@ struct StartAgentView: View {
             .frame(minHeight: 94, alignment: .topLeading)
             .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
         }
-        .padding(.horizontal, Paper.Space.m)
+        .chatColumn()
         .padding(.vertical, Paper.Space.m)
+        .frame(maxWidth: .infinity)
         .background(Paper.ground)
+    }
+
+    private var costCentre: String? {
+        model.costCentres?.chargeName(project: model.autoMachineProject(key), labels: draftLabels)
+    }
+
+    private var choices: some View {
+        let title = SessionWorkRefs.chargePreview(refs: draftWorkRefs, labels: draftLabels,
+                                                  prompt: text, costCentre: costCentre)
+        let folders = ReachWords.offered(project: model.startFolders, cwd: folder, reached: [])
+        let reach = folders.isEmpty ? "This folder" : ReachWords.pillTitle(folders: folders.count, servers: 0)
+        return ChoiceChips(labels: draftLabels, charge: title, reach: reach, pickCharge: {
+            focused = false
+            pickingCharge = true
+        }, pickReach: {
+            focused = false
+            showingReach = true
+        }) { atLabels in
+            moreAtLabels = atLabels
+            showingMore = true
+        }
+        .disabled(model.isStarting || hostOff)
     }
 
     /// Why nothing can start on the Mac's host now, in its organisation's words (#998).

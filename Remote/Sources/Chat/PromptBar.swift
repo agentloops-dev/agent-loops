@@ -8,7 +8,7 @@ import SwiftUI
 /// to one is now the same as on the Mac, from top to bottom: where it is working, how
 /// full it is and what runs it; the cost limit when it has been reached; what is
 /// attached; the runtime's commands and the Mac's files; then one outlined composer with
-/// its field above its attach, dictate, voice and send actions; and the agent's controls under it.
+/// its field beside Dictate and Voice, and the pills between Attach and Send.
 ///
 /// Two things differ, both because this is a touch screen. The suggestion is a chip
 /// rather than the field's placeholder (031), and a touched file opens the change in a
@@ -50,8 +50,8 @@ struct PromptBar: View {
     /// Prompts this bar has sent that the Mac has not yet taken (#87). The send button
     /// spins meanwhile; past a beat, the bar says so in words too, as the Mac's does.
     @State private var sending = 0
-    /// How wide the options row has to fill. See `optionsRow`.
-    @State private var optionsWidth: CGFloat = 0
+    @State private var pickingCharge = false
+    @State private var showingReach = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -91,8 +91,8 @@ struct PromptBar: View {
                 SuggestionChip(prompt: suggestion, take: take)
                     .transition(.opacity)
             }
+            if isShowingEverything { OptionsNote(state: model.controlsState(for: agent)) }
             field
-            if isShowingEverything { options }
         }
         // The same column the transcript draws in, so the bar's edges track its edges
         // at every width, as on the Mac (FR-020, FR-021).
@@ -100,6 +100,14 @@ struct PromptBar: View {
         .padding(.vertical, Paper.Space.m)
         .animation(ResponseMotion.response, value: isCompleting)
         .animation(ResponseMotion.response, value: isMentioning)
+        .task(id: agent.id) { await model.loadCostCentres() }
+        .sheet(isPresented: $pickingCharge) {
+            SessionChargePicker(agent: agent)
+        }
+        .sheet(isPresented: $showingReach) {
+            PromptReachSheet(folder: agent.cwd, folders: agent.additionalDirectories,
+                             connectors: agent.mcpServers.map(\.name))
+        }
         .onAppear { restoreDraft() }
         .onChange(of: agent.id) { restoreDraft() }
         // After an error stop, "Carry on" waits in an empty bar, as on the Mac.
@@ -176,101 +184,100 @@ struct PromptBar: View {
             }
             // Voice mode (#2322) takes only the field's place: the options stay, to change
             // one while it listens, as on the Mac (Alex, 2026-10-29).
-            if voiceIsOn {
-                VoiceSpeechPrompt()
-                    .frame(minHeight: 44, alignment: .topLeading)
-            } else {
-                TextField(policyRefusal ?? PromptWords.placeholder(for: agent), text: $text, selection: $selection, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .appText(.reading)
-                    .lineLimit(2...8)
-                    .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
-                    .focused($focused)
-                    .onChange(of: focused) { _, now in model.isTyping = now }
-                    // ⌘V of a picture from an iPad's keyboard attaches it (#396).
-                    .modifier(PastesPictures(attachments: $attachments, refusal: $attachRefusal))
-                    .accessibilityLabel("What to say to \(agent.title ?? "this agent")")
-                    // The Mac's keys, from an iPad's keyboard. SwiftUI hands these over from
-                    // a hardware keyboard only, so the on-screen one is left as iOS has it:
-                    // Return is a new line and Send is the button. From a hardware keyboard,
-                    // Return sends, and Shift-Return and Option-Return are a new line (#377, #1514).
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard PromptReturn(option: press.modifiers.contains(.option),
-                                           shift: press.modifiers.contains(.shift)) == .send else { return .ignored }
-                        if isCompleting || isMentioning { acceptSelected() } else { send() }
-                        return .handled
-                    }
-                    .onKeyPress(.tab) {
-                        if isCompleting || isMentioning {
-                            acceptSelected()
+            HStack(alignment: .top, spacing: Paper.Space.xs) {
+                if voiceIsOn {
+                    VoiceSpeechPrompt()
+                        .frame(minHeight: 44, alignment: .topLeading)
+                } else {
+                    TextField(policyRefusal ?? PromptWords.placeholder(for: agent), text: $text, selection: $selection, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .appText(.reading)
+                        .lineLimit(2...8)
+                        .overlay(alignment: .topLeading) { HeardUnderline(dictation: dictation, text: text) }
+                        .focused($focused)
+                        .onChange(of: focused) { _, now in model.isTyping = now }
+                        // ⌘V of a picture from an iPad's keyboard attaches it (#396).
+                        .modifier(PastesPictures(attachments: $attachments, refusal: $attachRefusal))
+                        .accessibilityLabel("What to say to \(agent.title ?? "this agent")")
+                        // The Mac's keys, from an iPad's keyboard. SwiftUI hands these over from
+                        // a hardware keyboard only, so the on-screen one is left as iOS has it:
+                        // Return is a new line and Send is the button. From a hardware keyboard,
+                        // Return sends, and Shift-Return and Option-Return are a new line (#377, #1514).
+                        .onKeyPress(.return, phases: .down) { press in
+                            guard PromptReturn(option: press.modifiers.contains(.option),
+                                               shift: press.modifiers.contains(.shift)) == .send else { return .ignored }
+                            if isCompleting || isMentioning { acceptSelected() } else { send() }
                             return .handled
                         }
-                        guard let suggestion else { return .ignored }
-                        take(suggestion)
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        if isCompleting {
-                            selectedCommand = min(selectedCommand + 1, matchingCommands.count - 1)
+                        .onKeyPress(.tab) {
+                            if isCompleting || isMentioning {
+                                acceptSelected()
+                                return .handled
+                            }
+                            guard let suggestion else { return .ignored }
+                            take(suggestion)
                             return .handled
                         }
-                        if isMentioning {
-                            selectedMention = min(selectedMention + 1, mentions.count - 1)
+                        .onKeyPress(.downArrow) {
+                            if isCompleting {
+                                selectedCommand = min(selectedCommand + 1, matchingCommands.count - 1)
+                                return .handled
+                            }
+                            if isMentioning {
+                                selectedMention = min(selectedMention + 1, mentions.count - 1)
+                                return .handled
+                            }
+                            // The prompts sent before, as a terminal gives back its commands (#1551).
+                            if let step = PromptHistory.recall(.down, text: text, sent: sentPrompts, at: recalled) {
+                                text = step.text
+                                recalled = step.at
+                                return .handled
+                            }
+                            return .ignored
+                        }
+                        .onKeyPress(.upArrow) {
+                            if isCompleting {
+                                selectedCommand = max(selectedCommand - 1, 0)
+                                return .handled
+                            }
+                            if isMentioning {
+                                selectedMention = max(selectedMention - 1, 0)
+                                return .handled
+                            }
+                            // The prompts sent before, as a terminal gives back its commands (#1551).
+                            if let step = PromptHistory.recall(.up, text: text, sent: sentPrompts, at: recalled) {
+                                text = step.text
+                                recalled = step.at
+                                return .handled
+                            }
+                            return .ignored
+                        }
+                        .onKeyPress(.escape) {
+                            if isCompleting {
+                                dismissedCommandTerm = commandQuery?.term
+                                return .handled
+                            }
+                            if isMentioning {
+                                dismissedMentionTerm = mentionQuery?.term
+                                return .handled
+                            }
+                            guard suggestion != nil else { return .ignored }
+                            dismissedSuggestions = true
                             return .handled
                         }
-                        // The prompts sent before, as a terminal gives back its commands (#1551).
-                        if let step = PromptHistory.recall(.down, text: text, sent: sentPrompts, at: recalled) {
-                            text = step.text
-                            recalled = step.at
-                            return .handled
-                        }
-                        return .ignored
-                    }
-                    .onKeyPress(.upArrow) {
-                        if isCompleting {
-                            selectedCommand = max(selectedCommand - 1, 0)
-                            return .handled
-                        }
-                        if isMentioning {
-                            selectedMention = max(selectedMention - 1, 0)
-                            return .handled
-                        }
-                        // The prompts sent before, as a terminal gives back its commands (#1551).
-                        if let step = PromptHistory.recall(.up, text: text, sent: sentPrompts, at: recalled) {
-                            text = step.text
-                            recalled = step.at
-                            return .handled
-                        }
-                        return .ignored
-                    }
-                    .onKeyPress(.escape) {
-                        if isCompleting {
-                            dismissedCommandTerm = commandQuery?.term
-                            return .handled
-                        }
-                        if isMentioning {
-                            dismissedMentionTerm = mentionQuery?.term
-                            return .handled
-                        }
-                        guard suggestion != nil else { return .ignored }
-                        dismissedSuggestions = true
-                        return .handled
-                    }
-                    .frame(minHeight: 44, alignment: .topLeading)
-            }
-
-            HStack(spacing: 8) {
-                AttachButton(attachments: $attachments, refusal: $attachRefusal)
-
-                Spacer(minLength: 0)
-                // Dictate and voice mode sit with send, on the right (#2634).
+                        .frame(minHeight: 44, alignment: .topLeading)
+                }
                 DictateButton(dictation: dictation, begin: beginDictation, send: send)
-
-                // Voice mode (#2322), while Settings ▸ Voice has it on.
                 VoiceModeButton(agentID: agent.id, vocabulary: { speechSeeds }) { words, stopping in
                     if let stopping { await model.stop(stopping) }
                     return await model.send(words, to: agent.id, voice: true) ? agent.id : nil
                 }
+            }
+            .controlSize(.small)
+
+            HStack(spacing: Paper.Space.xs) {
+                AttachButton(attachments: $attachments, refusal: $attachRefusal)
+                if isShowingEverything { options } else { Spacer(minLength: 0) }
 
                 // Voice mode's Stop is where send and stop are, as on the Mac (Alex, 2026-10-29).
                 // While it works and nothing is typed, send is stop. Type and it is send
@@ -511,26 +518,6 @@ struct PromptBar: View {
 
     // MARK: Whatever this runtime offers
 
-    @ViewBuilder
-    private var options: some View {
-        let state = model.controlsState(for: agent)
-        if case .controls(let shown) = state {
-            optionsRow(shown)
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                OptionsNote(state: state)
-                if ClientPermissionSettings.supports(agent.runtimeID) {
-                    optionsRow([])
-                }
-            }
-        }
-    }
-
-    /// What the agent is allowed to do first, how well it does it after: permissions on
-    /// the left, and the model, its thinking and its speed on the right — the Mac's
-    /// order. It scrolls sideways, as the Mac's does in a narrow window, rather than
-    /// wrapping or cutting a control short; the row is given a floor of its own width
-    /// so the spacer has something to push against.
     /// A Model or Permission mode pill (#2658), as the Mac's.
     private func levelPill(_ field: AutoField, own: [ConfigOption]) -> some View {
         LevelPill(field: field,
@@ -544,49 +531,73 @@ struct PromptBar: View {
         .equatable()
     }
 
-    private func optionsRow(_ shown: [ConfigOption]) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 10) {
-                if ClientPermissionSettings.supports(agent.runtimeID) {
-                    ClientPermissionCapsule(runtimeID: agent.runtimeID, own: agent.clientPermission,
-                                            settings: model.clientPermissions.mode(for: agent.runtimeID)) { mode in
-                        Task { await model.setAgentClientPermission(agent.id, mode) }
-                    }
-                }
-                // The permission mode in the shared words (#2658), the runtime's own behind ⋯.
-                let permissions = shown.filter(\.isAboutPermission)
-                if !permissions.isEmpty || model.autoMappings.cell(agent.runtimeID, .permission, "ask")?.native != nil {
-                    levelPill(.permission, own: permissions)
-                }
-                // The command sandbox, beside the mode, as on the Mac (064).
-                SandboxCapsule(runtimeID: agent.runtimeID,
-                               override: agent.sandboxOverride,
-                               runtimeDefault: model.sandboxSettings.choice(for: agent.runtimeID),
-                               codexMode: agent.startOptions.values["mode"]?.stringValue,
-                               effective: agent.effectiveSandbox,
-                               isWorking: agent.state == .running,
-                               setBy: model.sandboxSettings.setBy) { choice in
-                    Task { await model.setAgentSandbox(agent.id, choice) }
-                }
-                Spacer(minLength: 16)
-                let others = shown.filter { !$0.isAboutPermission }
-                if !others.isEmpty {
-                    levelPill(.model, own: others)
-                }
-                // What it has used, beside how it thinks.
-                ContextMeter(agent: agent)
-                    .padding(.horizontal, Paper.Space.m)
-                    .padding(.vertical, Paper.Space.xs)
-                    .paperPill()
+    private var options: some View {
+        let shown: [ConfigOption] = if case .controls(let options) = model.controlsState(for: agent) { options } else { [] }
+        let ownModel = shown.filter { !$0.isAboutPermission }
+        let ownLevel = shown.filter(\.isAboutPermission)
+        let folder = FolderKey(host: agent.host, folder: agent.folderPath)
+        let costCentre = model.costCentres?.chargeName(project: agent.project ?? model.autoMachineProject(folder),
+                                                     labels: agent.labels.map(\.value))
+        let title = agent.chargeAssignment?.target.ref
+            ?? SessionWorkRefs.chargePreview(refs: agent.worksOn?.map(\.ref), labels: agent.labels.map(\.value),
+                                             prompt: "", costCentre: costCentre)
+        return PromptPillRow {
+            levelChoice(.model, own: ownModel)
+            levelChoice(.permission, own: ownLevel)
+            Button {
+                focused = false
+                pickingCharge = true
+            } label: {
+                StartChip(title: title, systemImage: "creditcard", chevron: false)
             }
-            .padding(.vertical, 1)
-            .frame(minWidth: optionsWidth, alignment: .leading)
+            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the pill.
+            .accessibilityLabel("Charge to, \(title)")
+            Button {
+                focused = false
+                showingReach = true
+            } label: {
+                StartChip(title: reachTitle, systemImage: "folder", chevron: false)
+            }
+            .buttonStyle(.plain) // design-token-ignore button-style: StartChip draws the pill.
+            .accessibilityLabel("Reach, \(reachTitle)")
+            if ClientPermissionSettings.supports(agent.runtimeID) {
+                ClientPermissionCapsule(runtimeID: agent.runtimeID, own: agent.clientPermission,
+                                        settings: model.clientPermissions.mode(for: agent.runtimeID)) { mode in
+                    Task { await model.setAgentClientPermission(agent.id, mode) }
+                }
+            }
+            // The command sandbox, beside the mode, as on the Mac (064).
+            SandboxCapsule(runtimeID: agent.runtimeID,
+                           override: agent.sandboxOverride,
+                           runtimeDefault: model.sandboxSettings.choice(for: agent.runtimeID),
+                           codexMode: agent.startOptions.values["mode"]?.stringValue,
+                           effective: agent.effectiveSandbox,
+                           isWorking: agent.state == .running,
+                           setBy: model.sandboxSettings.setBy) { choice in
+                Task { await model.setAgentSandbox(agent.id, choice) }
+            }
+            // What it has used, beside how it thinks.
+            ContextMeter(agent: agent)
+                .padding(.horizontal, Paper.Space.m)
+                .padding(.vertical, Paper.Space.xs)
+                .paperPill()
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { optionsWidth = $0 }
-        .disabled(model.isStale(agent))
+    }
+
+    private var reachTitle: String {
+        if agent.additionalDirectories.isEmpty, agent.mcpServers.isEmpty { return "This folder" }
+        return ReachWords.pillTitle(folders: agent.additionalDirectories.count, servers: agent.mcpServers.count)
+    }
+
+    @ViewBuilder
+    private func levelChoice(_ field: AutoField, own: [ConfigOption]) -> some View {
+        let hasMapping = LevelWords.levels(field).contains { model.autoMappings.cell(agent.runtimeID, field, $0)?.native != nil }
+        if !own.isEmpty || hasMapping {
+            levelPill(field, own: own).disabled(model.isStale(agent))
+        } else {
+            StartChip(title: LevelWords.field(field), chevron: false)
+                .accessibilityLabel("\(LevelWords.field(field)), unavailable")
+        }
     }
 
     private func binding(for option: ConfigOption) -> Binding<JSONValue?> {

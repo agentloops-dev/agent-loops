@@ -1,25 +1,31 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Which runtime, and what it offers: the Mac's start controls, as chips in the prompt
-/// card (029, #4556).
-///
-/// In the Mac's order: where, runtime, account, model, permission mode, sandbox, and ⋯
-/// for the rest. They wrap into rows rather than scroll sideways, so none is past the
-/// edge, and they sit above the words, so with the keyboard up they are in view. Each
-/// chip reads its value and opens the menu its row opened. A runtime that cannot start is
-/// still listed, with why, because one that silently is not there reads as one the phone
-/// forgot.
+/// The New Session pills, followed by the runtime and draft controls.
 struct ChoiceChips: View {
     @Environment(RemoteModel.self) private var model
     /// The session's labels, after ⋯ as tags (#2649).
     let labels: [String]
+    let charge: String
+    let reach: String
+    let pickCharge: () -> Void
+    let pickReach: () -> Void
     /// Opens More; true to open it at Labels.
     let more: (_ atLabels: Bool) -> Void
     @State private var confirmingBypass = false
 
     var body: some View {
-        WrappingHStack(spacing: 6) {
+        PromptPillRow {
+            modelChip
+            permissionModeChip
+            Button(action: pickCharge) {
+                StartChip(title: charge, systemImage: "creditcard", chevron: false)
+            }
+            .accessibilityLabel("Charge to, \(charge)")
+            Button(action: pickReach) {
+                StartChip(title: reach, systemImage: "folder", chevron: false)
+            }
+            .accessibilityLabel("Reach, \(reach)")
             if model.startWorktrees.isRepository {
                 worktreeChip
             }
@@ -28,9 +34,6 @@ struct ChoiceChips: View {
             if !model.isAutoStart, !model.startAccounts.isEmpty {
                 accountChip
             }
-            // The values in the shared words (#2658, Story 6).
-            modelChip
-            permissionModeChip
             sandboxChip
             moreChip
             ForEach(labels, id: \.self) { label in
@@ -55,7 +58,7 @@ struct ChoiceChips: View {
     }
 
     /// How many of More's choices are set (#4556): the runtime's own options away from
-    /// their default, the Reach folders, the labels, and Permission requests set for this
+    /// their default, the labels, and Permission requests set for this
     /// session.
     static func moreCount(_ model: RemoteModel, labels: [String]) -> Int {
         let own = model.isAutoStart ? 0 : model.startOptions.filter { option in
@@ -63,7 +66,7 @@ struct ChoiceChips: View {
             return chosen != option.currentValue
         }.count
         let requests = !model.isAutoStart && model.startClientPermission != nil ? 1 : 0
-        return own + model.startFolders.count + labels.count + requests
+        return own + labels.count + requests
     }
 
     private var moreChip: some View {
@@ -74,7 +77,7 @@ struct ChoiceChips: View {
         // Not "More": the page's own ⋯ in the navigation bar is called that.
         .accessibilityLabel("More choices")
         .accessibilityValue(count == 0 ? "" : "\(count) set")
-        .accessibilityHint(model.isAutoStart ? "Reach and Labels" : "The runtime's own options, Permission requests, Reach and Labels")
+        .accessibilityHint(model.isAutoStart ? "Labels" : "The runtime's own options, Permission requests and Labels")
     }
 
     /// The named runtime for the mapping shown in each choice.

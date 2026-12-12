@@ -5,6 +5,10 @@ import SwiftUI
 struct ChargePicker: View {
     let cost: String?
     let offersFeatures: Bool
+    var costCentre: String? = nil
+    var current: DaemonAPI.LineageNode? = nil
+    var canChoose = true
+    var clear: (() -> Void)? = nil
     let load: (String) async throws -> DaemonAPI.ForgeList
     let choose: (DaemonAPI.LineageNode, DaemonAPI.ForgeItem?) async throws -> Void
 
@@ -15,6 +19,9 @@ struct ChargePicker: View {
     @State private var loading = true
     @State private var saving = false
     @State private var problem: String?
+    @State private var readCount = 0
+    @State private var clearing = false
+    @State private var listedQuery: String?
 
     private var features: [String] {
         guard offersFeatures else { return [] }
@@ -22,6 +29,108 @@ struct ChargePicker: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        touchBody
+        #else
+        pointerBody
+        #endif
+    }
+
+    #if os(iOS)
+    private var touchBody: some View {
+        PaperSheet(title: "Charge to", busy: saving, size: .question,
+                   primary: PaperSheetPrimary(title: "Done", busyVerb: "Charging",
+                                               isEnabled: !canChoose || selection == nil || !loading) {
+            if clearing {
+                clear?()
+                dismiss()
+            } else if selection == nil || !canChoose {
+                dismiss()
+            } else {
+                Task { await save() }
+            }
+        }) {
+            List {
+                if canChoose {
+                    TextField("Search issues and epics", text: $query)
+                        .appText(.reading)
+                }
+                Section("Cost centre") {
+                    if let current, !canChoose {
+                        Label(current.ref, icon: "checkmark")
+                    } else {
+                        LabeledContent(costCentre ?? "Unassigned") {
+                            if selection == nil && (current == nil || clearing) {
+                                Image(icon: "checkmark").accessibilityLabel("Selected")
+                            }
+                        }
+                    }
+                }
+                .paperListRow()
+                if canChoose {
+                    Section(query.isEmpty ? "Recent" : "Search results") {
+                        if loading {
+                            ProgressView(items.isEmpty ? "Loading issues" : "Refreshing issues")
+                        }
+                        if let problem {
+                            SheetNote(text: problem, reservesSpace: false)
+                            Button("Try Again") { readCount += 1 }
+                        } else if items.isEmpty, !loading {
+                            Text("No open issues match.").foregroundStyle(Paper.secondary)
+                        }
+                        ForEach(features, id: \.self) { feature in
+                            choice("feature:\(feature)", node: .init(kind: "feature", ref: feature))
+                        }
+                        ForEach(items, id: \.node) { item in
+                            choice(item.title, node: item.node)
+                        }
+                    }
+                    .paperListRow()
+                }
+                if clear != nil {
+                    Button("Clear Choice") {
+                        selection = nil
+                        clearing = true
+                    }
+                    .paperListRow()
+                }
+                if let cost, canChoose {
+                    Text("\(cost) spent so far. This also moves Unassigned spend in open months.")
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                }
+            }
+            .paperForm()
+        }
+        .task(id: Search(query: query, readCount: readCount)) {
+            if canChoose { await search(query) }
+        }
+    }
+
+    private struct Search: Equatable {
+        let query: String
+        let readCount: Int
+    }
+
+    private func choice(_ title: String, node: DaemonAPI.LineageNode) -> some View {
+        let selected = !clearing && (selection ?? current) == node
+        return Button {
+            selection = node
+            clearing = false
+        } label: {
+            HStack {
+                Text(title)
+                Spacer(minLength: Paper.Space.s)
+                if selected { Image(icon: "checkmark").accessibilityHidden(true) }
+            }
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(selected ? "Selected" : "")
+        .disabled(loading)
+    }
+    #endif
+
+    private var pointerBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Charge to…").appText(.title)
             TextField("Search issues and epics", text: $query)
@@ -58,7 +167,11 @@ struct ChargePicker: View {
     }
 
     private func search(_ asked: String) async {
-        selection = nil
+        if let listedQuery, listedQuery != asked {
+            selection = nil
+            items = []
+        }
+        listedQuery = asked
         loading = true
         problem = nil
         do {
@@ -69,21 +182,20 @@ struct ChargePicker: View {
             problem = answer.errors?.first?.message
         } catch {
             guard !Task.isCancelled else { return }
-            items = []
-            problem = error.localizedDescription
+            problem = (error as? JSONRPCError)?.message ?? error.localizedDescription
         }
         loading = false
     }
 
     private func save() async {
-        guard let selection else { return }
+        guard let selection, !saving, !loading else { return }
         saving = true
         defer { saving = false }
         do {
             try await choose(selection, items.first { $0.node == selection })
             dismiss()
         } catch {
-            problem = error.localizedDescription
+            problem = (error as? JSONRPCError)?.message ?? error.localizedDescription
         }
     }
 }

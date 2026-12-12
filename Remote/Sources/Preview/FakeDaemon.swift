@@ -38,6 +38,7 @@ private actor FakeState {
     private var multiplierAsks = 0
     private var merged = false
     private let reportProject = "4d8a9a2a-6d4d-4506-916a-89eefb4595b9"
+    private var promptBarWalk: Bool { UserDefaults.standard.bool(forKey: "fakePromptBar") }
     private var reportsMode: String? { UserDefaults.standard.string(forKey: "fakeReports") }
 
     private func checkReportProject(_ params: JSONValue?) throws {
@@ -73,7 +74,7 @@ private actor FakeState {
 
             case DaemonAPI.Method.foldersList:
                 var folders = Canned.folders(for: agents)
-                if reportsMode != nil {
+                if reportsMode != nil || promptBarWalk {
                     for index in folders.indices { folders[index].project = reportProject }
                 }
                 return .success(try JSONValue.encoding(folders))
@@ -89,6 +90,19 @@ private actor FakeState {
 
             case DaemonAPI.Method.runtimesAccounts:
                 return .success(try JSONValue.encoding([RuntimeAccount]()))
+
+            case DaemonAPI.Method.forgeIssues where promptBarWalk:
+                try checkReportProject(params)
+                let request = try params?.decode(DaemonAPI.ForgeListRequest.self)
+                if request?.query == "failed" {
+                    throw JSONRPCError(code: -32603, message: "Could not read the scratch issues.")
+                }
+                let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/scratch#42"),
+                                                title: "Check the prompt bar", state: "open",
+                                                url: "https://github.com/example/scratch/issues/42", updatedAt: Date())
+                let query = request?.query ?? ""
+                let matches = query.isEmpty || issue.title.localizedCaseInsensitiveContains(query)
+                return .success(try JSONValue.encoding(DaemonAPI.ForgeList(items: matches ? [issue] : [])))
 
             case DaemonAPI.Method.agentsOptions:
                 return .success(try JSONValue.encoding(
@@ -108,6 +122,8 @@ private actor FakeState {
                                   startOptions: request.startOptions,
                                   startRequestID: request.requestID)
                 agent.lastActivityAt = Date()
+                agent.additionalDirectories = request.additionalDirectories
+                agent.mcpServers = request.mcpServers
                 agents.append(agent)
                 await tell(DaemonAPI.Notification.agentChanged, try? JSONValue.encoding(agent))
                 return .success(try JSONValue.encoding(agent.id))

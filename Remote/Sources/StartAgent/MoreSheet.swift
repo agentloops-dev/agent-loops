@@ -2,7 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// What the ⋯ chip opens (#4556): the start's rarer choices, which a chip has no room
-/// for — the runtime's own options, Permission requests, Reach and Labels. Half the
+/// for — the runtime's own options, Permission requests and Labels. Half the
 /// height, with the whole of it for a long list; a change here shows on ⋯ at once.
 struct MoreSheet: View {
     @Environment(RemoteModel.self) private var model
@@ -12,10 +12,6 @@ struct MoreSheet: View {
     /// Opened from a label's tag: scrolled to Labels.
     let atLabels: Bool
 
-    @State private var folderPath = ""
-    @State private var addingFolder = false
-    @State private var folderRefusal: String?
-    @FocusState private var pathFocused: Bool
     @State private var confirmingAlwaysApprove = false
 
     var body: some View {
@@ -27,7 +23,6 @@ struct MoreSheet: View {
                         ownSection
                     }
                     permissionSection
-                    reachSection
                     labelsSection
                         .id(Self.labelsID)
                 }
@@ -141,64 +136,6 @@ struct MoreSheet: View {
             }
             .paperListRow()
         }
-    }
-
-    /// The folder itself, then each folder added, then a way to add one: a path, typed,
-    /// which is why it is here and not in a chip.
-    private var reachSection: some View {
-        Section("Reach") {
-            // By name, as the title says it: the whole path is the long part of every row.
-            LabeledContent(folder.lastPathComponent) {
-                Text("This folder").foregroundStyle(Paper.secondary)
-            }
-            .lineLimit(1)
-            ForEach(model.startFolders, id: \.self) { added in
-                HStack {
-                    Text(added.path).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remove") { remove(added) }
-                }
-            }
-            if addingFolder {
-                HStack {
-                    TextField("Folder path", text: $folderPath)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($pathFocused)
-                        .onSubmit(addFolder)
-                        .onChange(of: folderPath) { folderRefusal = nil }
-                    Button("Add", action: addFolder)
-                        .disabled(folderPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if let folderRefusal {
-                    SheetNote(text: folderRefusal, reservesSpace: false)
-                }
-            } else {
-                Button("Add a folder…") {
-                    addingFolder = true
-                    pathFocused = true
-                }
-            }
-        }
-        .appText(.reading)
-        .paperListRow()
-    }
-
-    private func addFolder() {
-        guard !folderPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let added = URL(fileURLWithPath: (folderPath as NSString).expandingTildeInPath)
-        if added != folder {
-            folderRefusal = StartFolders.add(FolderKey(host: model.startHost, folder: added), to: &model.keptStartFolders)
-            guard folderRefusal == nil else { return }
-        }
-        folderPath = ""
-        addingFolder = false
-    }
-
-    private func remove(_ added: URL) {
-        let key = FolderKey(host: model.startHost, folder: added)
-        model.keptStartFolders.removeAll { $0 == key }
-        folderRefusal = nil
     }
 
     private var labelsSection: some View {
