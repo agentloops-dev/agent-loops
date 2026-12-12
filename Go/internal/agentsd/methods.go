@@ -36,7 +36,6 @@ func (d *Daemon) register() {
 	d.registerSetupScripts()
 	d.registerUserSetup()
 	d.registerRootSetup()
-	d.registerFirstBuild()
 	d.registerLockReset()
 	d.registerReceive()
 	d.registerSend()

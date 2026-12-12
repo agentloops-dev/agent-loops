@@ -3,7 +3,7 @@ package maturity
 import "slices"
 
 // FeatureIDs are stable IDs from the approved feature inventory (#6903).
-// The list bounds the source-facing write path to the current 84 features.
+// The list bounds the source-facing write path to the registered features.
 var featureIDs = [...]string{
 	"session-chat",
 	"voice-mode",
@@ -29,7 +29,6 @@ var featureIDs = [...]string{
 	"audit",
 	"team-administration",
 	"project-policy",
-	"first-build",
 	"session-archive",
 	"file-browsing",
 	"messages",

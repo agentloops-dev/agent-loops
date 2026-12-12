@@ -210,31 +210,6 @@
       }
     },
     {
-      "name": "firstBuild/start",
-      "x-capability": "first-build/1",
-      "tags": [
-        {
-          "name": "web"
-        }
-      ],
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "params",
-          "required": true,
-          "schema": {
-            "$ref": "schema/machines.schema.json#/definitions/FirstBuildStartRequest"
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "schema/core.schema.json#/definitions/UUID"
-        }
-      }
-    },
-    {
       "name": "lineage/cost",
       "x-capability": "lineage/1",
       "tags": [

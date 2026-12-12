@@ -204,10 +204,6 @@
         "code": -32033,
         "message": "fileNotReadable"
       },
-      "firstBuildRunning": {
-        "code": -32106,
-        "message": "firstBuildRunning"
-      },
       "folderGone": {
         "code": -32004,
         "message": "folderGone"

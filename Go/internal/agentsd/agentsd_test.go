@@ -266,6 +266,9 @@ func TestPingAndAnUnknownMethod(t *testing.T) {
 	if e := c.callError(t, 2, "nothing/here", nil); e.Code != -32601 {
 		t.Fatalf("%+v", e)
 	}
+	if e := c.callError(t, 3, "firstBuild/start", nil); e.Code != -32601 {
+		t.Fatalf("removed first-build method: %+v", e)
+	}
 }
 
 func TestAPanickingHandlerAnswersAnError(t *testing.T) {

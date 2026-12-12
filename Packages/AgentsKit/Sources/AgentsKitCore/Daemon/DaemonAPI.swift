@@ -250,9 +250,6 @@ public enum DaemonAPI {
         // A folder is a directory. These five are everything that can be done to one,
         // which is to say: notice it, put it away, and forget it.
         public static let foldersList = "folders/list"
-        /// The first build (#5056): the newcomer's idea starts one agent with the
-        /// start-a-new-app skill, in the folder the host makes for it.
-        public static let firstBuildStart = "firstBuild/start"
         public static let foldersAdd = "folders/add"
         public static let foldersArchive = "folders/archive"
         public static let foldersUnarchive = "folders/unarchive"
@@ -1307,31 +1304,6 @@ public enum DaemonAPI {
             options = try c.decodeIfPresent([ConfigOption].self, forKey: .options) ?? []
             commands = try c.decodeIfPresent([SlashCommand].self, forKey: .commands) ?? []
             failure = try c.decodeIfPresent(String.self, forKey: .failure)
-        }
-    }
-
-    /// `firstBuild/start` (#5056, spec 5048 §7): the idea as typed, the starter the plan page
-    /// shows, and the runtime its first task set up. The host makes the folder, writes the
-    /// prompt and labels the session `first-build`; it answers with the session's id, or
-    /// refuses with `firstBuildRunning` and the id of the one that is there.
-    public struct FirstBuildStartRequest: Codable, Sendable, Hashable {
-        public enum Starter: String, Codable, Sendable, Hashable {
-            case iphoneApp = "iphone-app"
-            case webService = "web-service"
-        }
-
-        public var idea: String
-        public var starter: Starter
-        public var runtimeID: String
-        /// New App… (#5132): one more first build, also while one is there. Nil (left out of
-        /// the JSON) keeps the newcomer's rule.
-        public var another: Bool?
-
-        public init(idea: String, starter: Starter, runtimeID: String, another: Bool? = nil) {
-            self.idea = idea
-            self.starter = starter
-            self.runtimeID = runtimeID
-            self.another = another
         }
     }
 
@@ -3002,9 +2974,6 @@ public enum DaemonAPI {
         /// A write the disk refused: full, or a folder this may not write to (#88). The
         /// message says what was not kept and what to do; the data is `WriteFailure`.
         public static let couldNotSave = -32095
-        /// `firstBuild/start` while a first-build session that is not archived is there
-        /// (#5056): the error's data has its `agentID`, so the client opens it.
-        public static let firstBuildRunning = -32106
         /// `user/sealedSecret` from a client the control plane keeps no copy for yet (#5114):
         /// it gets one when another of the person's clients is online (`sealing/work`).
         public static let noClientCopy = -32108
