@@ -9,10 +9,12 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/mod/semver"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
@@ -49,7 +51,10 @@ const (
 // releaseTagsDelay is how long after the start the first check is. Tests set it.
 var releaseTagsDelay = time.Minute
 
-var versionTagPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+// isReleaseTag accepts only full release tags of the form vX.Y.Z.
+func isReleaseTag(tag string) bool {
+	return semver.IsValid(tag) && semver.Canonical(tag) == tag && semver.Prerelease(tag) == ""
+}
 
 // releaseTagsKept is how many of a repo's tags are looked at (#3652): the newest, so an older
 // one is never linked.
@@ -264,7 +269,7 @@ func versionTagsOf(out string) []string {
 		}
 		ref = strings.TrimSuffix(ref, "^{}")
 		tag, cut := strings.CutPrefix(ref, "refs/tags/")
-		if !cut || !versionTagPattern.MatchString(tag) || seen[tag] {
+		if !cut || !isReleaseTag(tag) || seen[tag] {
 			continue
 		}
 		seen[tag] = true
@@ -273,27 +278,9 @@ func versionTagsOf(out string) []string {
 	return tags
 }
 
-// versionOf is tag's three numbers: v0.14.1 is [0, 14, 1].
-func versionOf(tag string) [3]int {
-	var v [3]int
-	// A malformed tag never reaches here (versionTagPattern guards it); an error here is
-	// only ever "fewer than three numbers", and v keeps the zeros for those.
-	_, _ = fmt.Sscanf(strings.TrimPrefix(tag, "v"), "%d.%d.%d", &v[0], &v[1], &v[2])
-	return v
-}
-
 // sortVersionTags sorts tags by version, lowest first.
 func sortVersionTags(tags []string) {
-	sort.Slice(tags, func(i, j int) bool { return versionLess(versionOf(tags[i]), versionOf(tags[j])) })
-}
-
-func versionLess(a, b [3]int) bool {
-	for i := range a {
-		if a[i] != b[i] {
-			return a[i] < b[i]
-		}
-	}
-	return false
+	slices.SortFunc(tags, semver.Compare)
 }
 
 // compareCommit is one commit the forge's compare API named: its sha and message.

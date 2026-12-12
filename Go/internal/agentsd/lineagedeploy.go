@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/mod/semver"
+
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/artifacts"
@@ -475,7 +477,7 @@ func rollbackLocked(f *deploysFile, ref string, rec deployRecord) bool {
 		return false
 	}
 	now, was := *rec.Deploy.Version.Name, *before.Deploy.Version.Name
-	return versionTagPattern.MatchString(now) && versionTagPattern.MatchString(was) && versionLess(versionOf(now), versionOf(was))
+	return isReleaseTag(now) && isReleaseTag(was) && semver.Compare(now, was) < 0
 }
 
 // deployResolvedLocked is a deploy's details as a walk says them: its version and environments as the

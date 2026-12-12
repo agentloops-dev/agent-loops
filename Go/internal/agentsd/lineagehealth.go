@@ -3,7 +3,6 @@ package agentsd
 import (
 	"encoding/json"
 	"path"
-	"regexp"
 	"strings"
 	"time"
 
@@ -54,8 +53,6 @@ type healthPayload struct {
 	RegressedAt string `json:"regressedAt"`
 }
 
-var semverPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
-
 // sentryVersion is a Sentry release's version tag (v1.2.0), and the package and build it
 // names, if any: [<package>@][v]<x.y.z>[+<build>].
 func sentryVersion(release string) (tag, pkg, build string, ok bool) {
@@ -64,11 +61,11 @@ func sentryVersion(release string) (tag, pkg, build string, ok bool) {
 		pkg, rest = rest[:i], rest[i+1:]
 	}
 	rest, build, _ = strings.Cut(rest, "+")
-	rest = strings.TrimPrefix(rest, "v")
-	if !semverPattern.MatchString(rest) {
+	tag = "v" + strings.TrimPrefix(rest, "v")
+	if !isReleaseTag(tag) {
 		return "", "", "", false
 	}
-	return "v" + rest, pkg, build, true
+	return tag, pkg, build, true
 }
 
 // lineageKnows says whether the graph has the node: a node is in it while a link names it.
@@ -231,7 +228,7 @@ func (d *Daemon) lineageIncidentEvent(e wire.Event) {
 func (d *Daemon) releaseOutAt(repo forgeRepo, at time.Time) (wire.LineageNode, bool) {
 	var tags []string
 	for tag := range d.doneReleaseTags(repo) {
-		if versionTagPattern.MatchString(tag) {
+		if isReleaseTag(tag) {
 			tags = append(tags, tag)
 		}
 	}

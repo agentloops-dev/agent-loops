@@ -464,7 +464,7 @@ var (
 // "jiraProjects" (#3260), else on Linear; or AB#n, a work item of the folder's Azure Boards
 // project (#3815).
 func (d *Daemon) labelNode(folder, label string) (wire.LineageNode, bool) {
-	if versionTagPattern.MatchString(label) {
+	if isReleaseTag(label) {
 		repo := d.folderRepo(folder)
 		return repo.release(label), repo.forge != ""
 	}
