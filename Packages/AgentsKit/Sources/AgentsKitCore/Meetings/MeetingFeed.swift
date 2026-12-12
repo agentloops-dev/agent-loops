@@ -1,5 +1,6 @@
 #if canImport(AVFoundation)
 @preconcurrency import AVFoundation
+import Synchronization
 
 /// One stream's audio (#7584), from the realtime thread that gives it to the stream's
 /// transcriber and its diarizer, each in its own format. The feed hands off owned audio to each consumer.
@@ -10,7 +11,7 @@
 ///
 /// A converter and the consumers' closures are not things Swift lets a realtime closure hold,
 /// and using them on that thread is what they are for, so the promise is made here, once.
-public final class MeetingFeed: @unchecked Sendable {
+public final class MeetingFeed: Sendable {
     /// What the diarizer takes: 16 kHz mono, as LS-EEND wants.
     public static let diarizerFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
                                                      channels: 1, interleaved: false)!
@@ -18,83 +19,85 @@ public final class MeetingFeed: @unchecked Sendable {
     public typealias ToTranscriber = @Sendable (_ buffer: AVAudioPCMBuffer, _ fedStart: TimeInterval) -> Void
     public typealias ToDiarizer = @Sendable (_ samples: [Float], _ fedStart: TimeInterval) -> Void
 
-    private let lock = NSLock()
-    private var transcriberFormat: AVAudioFormat?
-    private var toTranscriber: ToTranscriber?
-    private var toDiarizer: ToDiarizer?
-    private var transcriberConverter: AVAudioConverter?
-    private var diarizerConverter: AVAudioConverter?
-    private var fed: TimeInterval = 0
-    private var level: Float = 0
-    private var isOpen = true
+    private struct State {
+        var transcriberFormat: AVAudioFormat?
+        var toTranscriber: ToTranscriber?
+        var toDiarizer: ToDiarizer?
+        var transcriberConverter: AVAudioConverter?
+        var diarizerConverter: AVAudioConverter?
+        var fed: TimeInterval = 0
+        var level: Float = 0
+        var isOpen = true
+    }
+    private let state = Mutex(State())
 
     public init() {}
 
     /// The transcriber the audio goes to, in its format; nil for none.
     public func transcriber(_ format: AVAudioFormat?, _ to: ToTranscriber?) {
-        lock.withLock {
-            transcriberFormat = format
-            toTranscriber = to
-            transcriberConverter = nil
+        state.withLock { state in
+            state.transcriberFormat = format
+            state.toTranscriber = to
+            state.transcriberConverter = nil
         }
     }
 
     /// The diarizer the audio goes to; nil for none.
     public func diarizer(_ to: ToDiarizer?) {
-        lock.withLock {
-            toDiarizer = to
-            diarizerConverter = nil
+        state.withLock { state in
+            state.toDiarizer = to
+            state.diarizerConverter = nil
         }
     }
 
     /// The seconds of audio handed on so far.
-    public var fedSeconds: TimeInterval { lock.withLock { fed } }
+    public var fedSeconds: TimeInterval { state.withLock { $0.fed } }
 
     /// The loudest sample since the last read, 0 to 1, and back to 0: for the capsule's level.
     public func takeLevel() -> Float {
-        lock.withLock {
-            defer { level = 0 }
-            return level
+        state.withLock { state in
+            defer { state.level = 0 }
+            return state.level
         }
     }
 
     /// Nothing more is handed on; a buffer still on its way is let go.
     public func close() {
-        lock.withLock {
-            isOpen = false
-            toTranscriber = nil
-            toDiarizer = nil
+        state.withLock { state in
+            state.isOpen = false
+            state.toTranscriber = nil
+            state.toDiarizer = nil
         }
     }
 
     /// A buffer from the stream, in any format. Called on the realtime thread.
     public func append(_ buffer: AVAudioPCMBuffer) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard isOpen, buffer.frameLength > 0, buffer.format.sampleRate > 0 else { return }
-        let start = fed
-        fed += Double(buffer.frameLength) / buffer.format.sampleRate
-        level = max(level, Self.peak(of: buffer))
-        if let toTranscriber, let transcriberFormat {
-            if buffer.format == transcriberFormat {
-                if let copy = HeldAudio.copy(buffer) { toTranscriber(copy, start) }
-            } else {
-                if transcriberConverter?.inputFormat != buffer.format {
-                    transcriberConverter = DictationAudio.converter(from: buffer.format, to: transcriberFormat)
-                }
-                if let transcriberConverter, let converted = DictationAudio.convert(buffer, with: transcriberConverter) {
-                    toTranscriber(converted, start)
+        state.withLock { state in
+            guard state.isOpen, buffer.frameLength > 0, buffer.format.sampleRate > 0 else { return }
+            let start = state.fed
+            state.fed += Double(buffer.frameLength) / buffer.format.sampleRate
+            state.level = max(state.level, Self.peak(of: buffer))
+            if let toTranscriber = state.toTranscriber, let transcriberFormat = state.transcriberFormat {
+                if buffer.format == transcriberFormat {
+                    if let copy = HeldAudio.copy(buffer) { toTranscriber(copy, start) }
+                } else {
+                    if state.transcriberConverter?.inputFormat != buffer.format {
+                        state.transcriberConverter = DictationAudio.converter(from: buffer.format, to: transcriberFormat)
+                    }
+                    if let transcriberConverter = state.transcriberConverter, let converted = DictationAudio.convert(buffer, with: transcriberConverter) {
+                        toTranscriber(converted, start)
+                    }
                 }
             }
-        }
-        if let toDiarizer {
-            if diarizerConverter?.inputFormat != buffer.format {
-                diarizerConverter = DictationAudio.converter(from: buffer.format, to: Self.diarizerFormat)
-                diarizerConverter?.primeMethod = .none
-            }
-            if let diarizerConverter, let converted = DictationAudio.convert(buffer, with: diarizerConverter),
-               let channel = converted.floatChannelData {
-                toDiarizer(Array(UnsafeBufferPointer(start: channel[0], count: Int(converted.frameLength))), start)
+            if let toDiarizer = state.toDiarizer {
+                if state.diarizerConverter?.inputFormat != buffer.format {
+                    state.diarizerConverter = DictationAudio.converter(from: buffer.format, to: Self.diarizerFormat)
+                    state.diarizerConverter?.primeMethod = .none
+                }
+                if let diarizerConverter = state.diarizerConverter, let converted = DictationAudio.convert(buffer, with: diarizerConverter),
+                   let channel = converted.floatChannelData {
+                    toDiarizer(Array(UnsafeBufferPointer(start: channel[0], count: Int(converted.frameLength))), start)
+                }
             }
         }
     }

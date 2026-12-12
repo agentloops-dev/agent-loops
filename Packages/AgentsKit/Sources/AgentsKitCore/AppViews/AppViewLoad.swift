@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A view's first read, with a deadline (#978). A `views/read` with no answer — a link that
 /// dropped while it was in flight — left a view loading for good: a blank box, no words, and
@@ -48,7 +49,7 @@ public enum AppViewLoad {
     /// waits for every child, so it would wait for the lost reply too (as `RemoteFiles`).
     public static func answered<T: Sendable>(within deadline: Duration,
                                              _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let settled = ManagedAtomicFlag()
+        let settled = AtomicFlag()
         return try await withCheckedThrowingContinuation { continuation in
             let timer = Task {
                 try? await Task.sleep(for: deadline)

@@ -2,6 +2,7 @@
 // build of agentsd does not have and does not need (037).
 #if canImport(Darwin)
 import Foundation
+import Synchronization
 
 /// A piece of a markdown document, once it has been read.
 ///
@@ -521,7 +522,7 @@ private extension Array where Element == AttributedString {
 ///
 /// Bounded by characters as well as by count: a streamed reply leaves one reading per
 /// chunk behind it, and the oldest go first. Safe from any thread, which is `NSCache`'s.
-public final class MarkdownCache: @unchecked Sendable {
+public final class MarkdownCache: Sendable {
     public static let shared = MarkdownCache()
 
     private final class Reading {
@@ -530,9 +531,11 @@ public final class MarkdownCache: @unchecked Sendable {
     }
 
     private let readings = NSCache<NSString, Reading>()
-    private let lock = NSLock()
-    private var reads = 0
-    private var characters = 0
+    private struct Counts: Sendable {
+        var reads = 0
+        var characters = 0
+    }
+    private let counts = Mutex(Counts())
 
     public init(countLimit: Int = 2_000, characterLimit: Int = 8_000_000) {
         readings.countLimit = countLimit
@@ -587,15 +590,15 @@ public final class MarkdownCache: @unchecked Sendable {
     }
 
     private func counted(_ characters: Int) {
-        lock.withLock {
-            reads += 1
-            self.characters += characters
+        counts.withLock { state in
+            state.reads += 1
+            state.characters += characters
         }
     }
 
     /// How many times the text was actually read, for tests.
-    public var readCount: Int { lock.withLock { reads } }
+    public var readCount: Int { counts.withLock { $0.reads } }
     /// How many characters were actually read, for tests.
-    public var charactersRead: Int { lock.withLock { characters } }
+    public var charactersRead: Int { counts.withLock { $0.characters } }
 }
 #endif

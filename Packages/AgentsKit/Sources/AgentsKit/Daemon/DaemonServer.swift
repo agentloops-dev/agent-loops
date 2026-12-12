@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public enum DaemonServerError: Error, Sendable {
     case socketPathTooLong(Int)
@@ -62,56 +63,58 @@ public final class DaemonServer: @unchecked Sendable {
     /// starts as a window and becomes a device only through `surface/identify`, which
     /// the server reads before the request reaches the daemon — so the daemon never
     /// sees a surface a caller merely claimed in some other request's parameters.
-    final class ConnectionIdentity: @unchecked Sendable {
+    final class ConnectionIdentity: Sendable {
         let id = UUID()
 
+        private struct State: Sendable {
+            var surface: Surface? = .mac
+            var role: ConnectionRole
+            var device: UUID?
+        }
+        private let state: Mutex<State>
+
         init(role: ConnectionRole = .control) {
-            _role = role
+            state = Mutex(State(role: role))
         }
 
-        private let lock = NSLock()
-        private var _surface: Surface? = .mac
-        private var _role: ConnectionRole
-        private var _device: UUID?
-
         var surface: Surface? {
-            get { lock.lock(); defer { lock.unlock() }; return _surface }
-            set { lock.lock(); defer { lock.unlock() }; _surface = newValue }
+            get { state.withLock { $0.surface } }
+            set { state.withLock { $0.surface = newValue } }
         }
 
         /// What this connection may ask for: decided from who made it, and lowered to a
         /// device's once the bridge says it carries one. Never raised.
-        var role: ConnectionRole {
-            lock.lock(); defer { lock.unlock() }; return _role
-        }
+        var role: ConnectionRole { state.withLock { $0.role } }
 
         /// A window's connection becomes a device's, for good. Only a window's may: a
         /// helper or a stranger that could say this would be choosing its own rights.
         func bindDevice(_ device: UUID?) -> Bool {
-            lock.lock(); defer { lock.unlock() }
-            guard _role == .control else { return false }
-            _role = .device
-            if let device {
-                _device = device
-                _surface = .device(device)
+            state.withLock { state in
+                guard state.role == .control else { return false }
+                state.role = .device
+                if let device {
+                    state.device = device
+                    state.surface = .device(device)
+                }
+                return true
             }
-            return true
         }
 
         /// Whether a device's connection may call itself `claimed`. The first id a bound
         /// connection names is the only one it may ever use; a window may name any, as
         /// it always could.
         func mayClaim(_ claimed: UUID) -> Bool {
-            lock.lock(); defer { lock.unlock() }
-            guard _role == .device else { return true }
-            if let _device { return _device == claimed }
-            _device = claimed
-            _surface = .device(claimed)
-            return true
+            state.withLock { state in
+                guard state.role == .device else { return true }
+                if let device = state.device { return device == claimed }
+                state.device = claimed
+                state.surface = .device(claimed)
+                return true
+            }
         }
 
         var context: ConnectionContext {
-            ConnectionContext(id: id, surface: surface, role: role)
+            state.withLock { ConnectionContext(id: id, surface: $0.surface, role: $0.role) }
         }
     }
 
@@ -127,10 +130,9 @@ public final class DaemonServer: @unchecked Sendable {
     /// the process may since have given to another listener, and take that one's clients.
     private var wakeFD: Int32 = -1
     private let connections = ConnectionSet()
-    private let stopped = ManagedAtomicFlag()
+    private let stopped = AtomicFlag()
     /// Lines a caller could have said every few seconds: once, then a count (#168).
-    private let repeated = NSLock()
-    private var notices = RepeatedNotice()
+    private let notices = Mutex(RepeatedNotice())
     private let onConnectionCountChanged: @Sendable (Int) -> Void
     /// A connection that has gone, by id. What is known about where its person was
     /// goes with it: gone is more truthful than stale (021).
@@ -283,7 +285,7 @@ public final class DaemonServer: @unchecked Sendable {
     /// `line` the first time, then how many more times it came, at most once an hour.
     private func sayOnce(_ line: String) {
         let now = Date()
-        let say = repeated.withLock { notices.note(line, at: now) }
+        let say = notices.withLock { $0.note(line, at: now) }
         switch say {
         case .first?:
             DaemonLog.shared.write(line + " (again within the hour is counted, not logged)")
@@ -511,7 +513,7 @@ private struct ClaimedDevice: Decodable {
     var id: UUID
 }
 
-final class ConnectionSet: @unchecked Sendable {
+final class ConnectionSet: Sendable {
     struct Addressed {
         var connection: JSONRPCConnection
         var queue: DispatchQueue
@@ -532,57 +534,52 @@ final class ConnectionSet: @unchecked Sendable {
         var backlog = 0
     }
 
-    private let lock = NSLock()
-    private var entries: [ObjectIdentifier: Entry] = [:]
+    private let entries = Mutex<[ObjectIdentifier: Entry]>([:])
 
     func add(_ connection: JSONRPCConnection, queue: DispatchQueue,
              identity: DaemonServer.ConnectionIdentity, fanOut: DaemonServer.FanOutRoute? = nil) {
-        lock.lock(); defer { lock.unlock() }
-        entries[ObjectIdentifier(connection)] = Entry(connection: connection, queue: queue, identity: identity, fanOut: fanOut)
+        entries.withLock { $0[ObjectIdentifier(connection)] = Entry(connection: connection, queue: queue, identity: identity, fanOut: fanOut) }
     }
 
     func remove(_ connection: JSONRPCConnection) {
-        lock.lock(); defer { lock.unlock() }
-        entries.removeValue(forKey: ObjectIdentifier(connection))
+        entries.withLock { _ = $0.removeValue(forKey: ObjectIdentifier(connection)) }
     }
 
     func contains(_ connection: JSONRPCConnection) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return entries[ObjectIdentifier(connection)] != nil
+        entries.withLock { $0[ObjectIdentifier(connection)] != nil }
     }
 
     /// Counts `size` more bytes queued for `connection`, or says no once that would take a
     /// backlog already waiting past `limit`. A single line larger than it still goes to a
     /// connection with nothing waiting.
     func reserve(_ size: Int, for connection: JSONRPCConnection, limit: Int) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        let key = ObjectIdentifier(connection)
-        guard let backlog = entries[key]?.backlog else { return false }
-        if backlog > 0, backlog + size > limit { return false }
-        entries[key]?.backlog = backlog + size
-        return true
+        entries.withLock { entries in
+            let key = ObjectIdentifier(connection)
+            guard let backlog = entries[key]?.backlog else { return false }
+            if backlog > 0, backlog + size > limit { return false }
+            entries[key]?.backlog = backlog + size
+            return true
+        }
     }
 
     func release(_ size: Int, for connection: JSONRPCConnection) {
-        lock.lock(); defer { lock.unlock() }
-        entries[ObjectIdentifier(connection)]?.backlog -= size
+        entries.withLock { $0[ObjectIdentifier(connection)]?.backlog -= size }
     }
 
     var allAddressed: [Addressed] {
-        lock.lock(); defer { lock.unlock() }
-        return entries.values.map {
-            Addressed(connection: $0.connection, queue: $0.queue, context: $0.identity.context,
-                      role: $0.identity.role, fanOut: $0.fanOut)
+        entries.withLock { entries in
+            entries.values.map {
+                Addressed(connection: $0.connection, queue: $0.queue, context: $0.identity.context,
+                          role: $0.identity.role, fanOut: $0.fanOut)
+            }
         }
     }
 
     var all: [JSONRPCConnection] {
-        lock.lock(); defer { lock.unlock() }
-        return entries.values.map(\.connection)
+        entries.withLock { $0.values.map(\.connection) }
     }
 
     var count: Int {
-        lock.lock(); defer { lock.unlock() }
-        return entries.count
+        entries.withLock { $0.count }
     }
 }

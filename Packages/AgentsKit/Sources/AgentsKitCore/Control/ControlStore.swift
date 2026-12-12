@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
@@ -412,7 +413,7 @@ struct StoreStamp: Equatable, Sendable {
 
 /// What a folder store knows of its files between listings (#174), by folder. Shared by
 /// every copy of the struct; guarded by a lock, since listing is synchronous file work.
-final class FolderIndex: @unchecked Sendable {
+final class FolderIndex: Sendable {
     struct Listing {
         var stamp: StoreStamp
         /// Changed long enough ago that the same time means the same entries.
@@ -421,12 +422,14 @@ final class FolderIndex: @unchecked Sendable {
         var folders: [String]
     }
 
-    private let lock = NSLock()
-    private var files: [String: [String: (stamp: StoreStamp, etag: String)]] = [:]
-    private var folders: [String: Listing] = [:]
-    private var hashCount = 0
+    private struct State {
+        var files: [String: [String: (stamp: StoreStamp, etag: String)]] = [:]
+        var folders: [String: Listing] = [:]
+        var hashCount = 0
+    }
+    private let state = Mutex(State())
 
-    var hashed: Int { lock.withLock { hashCount } }
+    var hashed: Int { state.withLock { $0.hashCount } }
 
     private static func split(_ key: String) -> (String, String) {
         guard let slash = key.lastIndex(of: "/") else { return ("", key) }
@@ -435,40 +438,40 @@ final class FolderIndex: @unchecked Sendable {
 
     func etag(_ key: String, stamp: StoreStamp) -> String? {
         let (folder, name) = Self.split(key)
-        return lock.withLock { files[folder]?[name].flatMap { $0.stamp == stamp ? $0.etag : nil } }
+        return state.withLock { $0.files[folder]?[name].flatMap { $0.stamp == stamp ? $0.etag : nil } }
     }
 
     func know(_ key: String, stamp: StoreStamp, etag: String, hashed: Bool = false) {
         let (folder, name) = Self.split(key)
-        lock.withLock {
-            files[folder, default: [:]][name] = (stamp, etag)
-            if hashed { hashCount += 1 }
+        state.withLock { state in
+            state.files[folder, default: [:]][name] = (stamp, etag)
+            if hashed { state.hashCount += 1 }
         }
     }
 
     func forget(_ key: String) {
         let (folder, name) = Self.split(key)
-        _ = lock.withLock { files[folder]?.removeValue(forKey: name) }
+        _ = state.withLock { $0.files[folder]?.removeValue(forKey: name) }
     }
 
-    func listing(_ folder: String) -> Listing? { lock.withLock { folders[folder] } }
+    func listing(_ folder: String) -> Listing? { state.withLock { $0.folders[folder] } }
 
     /// A folder scanned again: files no longer in it are forgotten.
     func keep(_ folder: String, _ listing: Listing) {
         let present = Set(listing.files.map(\.0))
-        lock.withLock {
-            folders[folder] = listing
-            files[folder] = files[folder]?.filter { present.contains($0.key) }
+        state.withLock { state in
+            state.folders[folder] = listing
+            state.files[folder] = state.files[folder]?.filter { present.contains($0.key) }
         }
     }
 
     /// A folder that is gone, and everything under it.
     func forgetFolder(_ folder: String) {
         let inside = folder + "/"
-        lock.withLock {
-            guard folders[folder] != nil || files[folder] != nil else { return }
-            folders = folders.filter { $0.key != folder && !$0.key.hasPrefix(inside) }
-            files = files.filter { $0.key != folder && !$0.key.hasPrefix(inside) }
+        state.withLock { state in
+            guard state.folders[folder] != nil || state.files[folder] != nil else { return }
+            state.folders = state.folders.filter { $0.key != folder && !$0.key.hasPrefix(inside) }
+            state.files = state.files.filter { $0.key != folder && !$0.key.hasPrefix(inside) }
         }
     }
 }

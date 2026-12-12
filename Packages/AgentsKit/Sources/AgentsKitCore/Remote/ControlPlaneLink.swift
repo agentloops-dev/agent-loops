@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A connection to the control plane as this device, at its address (T077). Nothing to
 /// start when it does not answer, only the reconnect loop to try again.
@@ -31,21 +32,19 @@ public struct ControlPlaneLink: DaemonLink {
     /// The last refusal the control plane gave this device, taken once.
     public static let refused = Refused()
 
-    public final class Refused: @unchecked Sendable {
-        private let lock = NSLock()
-        private var reason: ControlAuth.Reason?
-        func set(_ reason: ControlAuth.Reason) { lock.withLock { self.reason = reason } }
-        public func take() -> ControlAuth.Reason? { lock.withLock { defer { reason = nil }; return reason } }
+    public final class Refused: Sendable {
+        private let reason = Mutex<ControlAuth.Reason?>(nil)
+        func set(_ reason: ControlAuth.Reason) { self.reason.withLock { $0 = reason } }
+        public func take() -> ControlAuth.Reason? { reason.withLock { state in defer { state = nil }; return state } }
     }
 
     /// The last line the address itself answered with, refusing the connection outright
     /// (suspended, over a plan's limit, #2235), taken once.
     public static let hostedRefusal = HostedRefusal()
 
-    public final class HostedRefusal: @unchecked Sendable {
-        private let lock = NSLock()
-        private var refusal: ControlRefusal?
-        func set(_ refusal: ControlRefusal) { lock.withLock { self.refusal = refusal } }
-        public func take() -> ControlRefusal? { lock.withLock { defer { refusal = nil }; return refusal } }
+    public final class HostedRefusal: Sendable {
+        private let refusal = Mutex<ControlRefusal?>(nil)
+        func set(_ refusal: ControlRefusal) { self.refusal.withLock { $0 = refusal } }
+        public func take() -> ControlRefusal? { refusal.withLock { state in defer { state = nil }; return state } }
     }
 }

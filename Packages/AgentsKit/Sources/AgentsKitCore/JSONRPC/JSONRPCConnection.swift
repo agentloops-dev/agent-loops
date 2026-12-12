@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A JSON-RPC 2.0 connection over a line transport.
 ///
@@ -16,7 +17,7 @@ public actor JSONRPCConnection {
     private var readTask: Task<Void, Never>?
     /// Not a plain `Bool`, because `notify` reads it from outside this actor. See
     /// there for why a notification does not go through the actor at all.
-    private nonisolated let closed = ManagedAtomicFlag()
+    private nonisolated let closed = AtomicFlag()
 
     private let notifications: AsyncStream<(method: String, params: JSONValue?)>
     private let notificationsContinuation: AsyncStream<(method: String, params: JSONValue?)>.Continuation

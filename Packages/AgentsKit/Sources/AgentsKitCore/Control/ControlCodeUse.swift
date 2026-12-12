@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Using a version 2 code, over whatever dials (058): the apps' `URLSession` WebSocket or a
 /// host's NIO one. Say who this is once with the code's key, keep what the control plane
@@ -118,54 +119,56 @@ public enum ControlCodeUse {
 /// takes it in place of its own, and hands the membership to `keep` to save. A save that
 /// throws (a full disk, #212) is tried again at the next `ok`, so a move is not forgotten
 /// by the next launch because the disk refused it once.
-public final class EndpointBook: @unchecked Sendable {
+public final class EndpointBook: Sendable {
     public typealias Keep = @Sendable (ControlMembership) throws -> Void
 
-    private let lock = NSLock()
-    private var membership: ControlMembership
-    private var lastAnswered: ControlEndpoint?
+    private struct State: Sendable {
+        var membership: ControlMembership
+        var lastAnswered: ControlEndpoint?
+        var unsaved = false
+    }
+    private let state: Mutex<State>
     private let keep: Keep?
-    private var unsaved = false
 
     public init(_ membership: ControlMembership, keep: Keep? = nil) {
-        self.membership = membership
+        self.state = Mutex(State(membership: membership))
         self.keep = keep
     }
 
-    public var current: ControlMembership { lock.withLock { membership } }
-    public var epoch: Int? { lock.withLock { membership.epoch } }
+    public var current: ControlMembership { state.withLock { $0.membership } }
+    public var epoch: Int? { state.withLock { $0.membership.epoch } }
 
     /// The endpoints in the order to try: the one that answered last, then the rest as
     /// the control plane listed them.
     public var order: [ControlEndpoint] {
-        lock.withLock {
-            let all = membership.endpointsToDial
-            guard let first = lastAnswered, all.contains(first) else { return all }
+        state.withLock { state in
+            let all = state.membership.endpointsToDial
+            guard let first = state.lastAnswered, all.contains(first) else { return all }
             return [first] + all.filter { $0 != first }
         }
     }
 
     /// Whether a newer list is held that `keep` could not save yet.
-    public var holdsUnsaved: Bool { lock.withLock { unsaved } }
+    public var holdsUnsaved: Bool { state.withLock { $0.unsaved } }
 
     /// An endpoint answered with `ok`: remember it, and take a newer list if it gave one.
     /// A list `keep` could not save is taken all the same, and handed to it again next time;
     /// `keep` says why it could not.
     public func answered(at endpoint: ControlEndpoint, ok: ControlAuth.OK) {
-        let changed = lock.withLock { () -> ControlMembership? in
-            lastAnswered = endpoint
-            if let newer = membership.adopting(ok.endpoints, epoch: ok.epoch) {
-                membership = newer
-                unsaved = true
+        let changed = state.withLock { state -> ControlMembership? in
+            state.lastAnswered = endpoint
+            if let newer = state.membership.adopting(ok.endpoints, epoch: ok.epoch) {
+                state.membership = newer
+                state.unsaved = true
             }
             // Rotated (#997): ControlAuth.join checked its proof.
-            if let offer = ok.newKey, let key = ControlCode.data(base64url: offer.key), key != membership.controlKey {
-                membership.controlKey = key
-                unsaved = true
+            if let offer = ok.newKey, let key = ControlCode.data(base64url: offer.key), key != state.membership.controlKey {
+                state.membership.controlKey = key
+                state.unsaved = true
             }
-            return unsaved ? membership : nil
+            return state.unsaved ? state.membership : nil
         }
         guard let changed, let keep, (try? keep(changed)) != nil else { return }
-        lock.withLock { if membership == changed { unsaved = false } }
+        state.withLock { if $0.membership == changed { $0.unsaved = false } }
     }
 }

@@ -1,6 +1,7 @@
 #if canImport(CryptoKit)
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// Requests checked end to end (#3492, `specs/3399-machine-lock` D6), as Go's
 /// `machinelock/channel.go` makes them. A client sends a machine a new ECDH key signed with its
@@ -78,34 +79,35 @@ public enum LockChannel {
     }
 
     /// One side of a checked channel.
-    public final class Channel: @unchecked Sendable {
+    public final class Channel: Sendable {
         private let send: SymmetricKey
         private let hear: SymmetricKey
-        private let lock = NSLock()
-        private var sent: UInt64
-        private var heard: UInt64
+        private struct State: Sendable {
+            var sent: UInt64
+            var heard: UInt64
+        }
+        private let state: Mutex<State>
 
         public init(send: SymmetricKey, hear: SymmetricKey, sent: UInt64 = 0, heard: UInt64 = 0) {
             self.send = send
             self.hear = hear
-            self.sent = sent
-            self.heard = heard
+            self.state = Mutex(State(sent: sent, heard: heard))
         }
 
         /// The message with the next count and its MAC as its last member.
         public func seal(_ message: String) -> String {
-            lock.withLock { sealLocked(message) }
+            state.withLock { sealLocked(message, state: &$0) }
         }
 
         /// Seals a message and hands it to write while the next count waits, so the counts go out in order.
         public func sealThen(_ message: String, _ write: (String) throws -> Void) rethrows {
-            try lock.withLock { try write(sealLocked(message)) }
+            try state.withLock { try write(sealLocked(message, state: &$0)) }
         }
 
-        private func sealLocked(_ message: String) -> String {
-            sent += 1
-            let mac = LockChannel.mac(send, sent, message).base64EncodedString()
-            return "\(message.dropLast()),\"lock\":{\"n\":\(sent),\"mac\":\"\(mac)\"}}"
+        private func sealLocked(_ message: String, state: inout State) -> String {
+            state.sent += 1
+            let mac = LockChannel.mac(send, state.sent, message).base64EncodedString()
+            return "\(message.dropLast()),\"lock\":{\"n\":\(state.sent),\"mac\":\"\(mac)\"}}"
         }
 
         /// The message without its MAC member, once its MAC and count check.
@@ -113,11 +115,11 @@ public enum LockChannel {
             guard let tail = LockChannel.tail(of: message) else { throw .unsigned }
             let body = String(message[..<tail.start]) + "}"
             guard LockChannel.mac(hear, tail.n, body).base64EncodedString() == tail.mac else { throw .badMAC }
-            lock.lock()
-            defer { lock.unlock() }
-            guard tail.n > heard else { throw .replayed }
-            heard = tail.n
-            return body
+            return try state.withLock { state in
+                guard tail.n > state.heard else { throw .replayed }
+                state.heard = tail.n
+                return body
+            }
         }
     }
 
