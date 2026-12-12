@@ -67,7 +67,7 @@ public final class FDTransport: LineTransport, Sendable {
         func letGoOfSocket(_ fd: Int32) {
             let last = holders.withLock { $0 -= 1; return $0 == 0 }
             guard last else { return }
-            writeLock.withLock { _ = POSIX.close(fd) }
+            writeLock.withLock { _ in _ = POSIX.close(fd) }
         }
     }
 
@@ -207,7 +207,7 @@ public final class FDTransport: LineTransport, Sendable {
             // in progress on a write end that does not block (a runtime's stdin) gives up
             // within `writeWaitMilliseconds` of the latch above, so this waits that long
             // at most.
-            ends.writeLock.withLock { _ = POSIX.close(writeFD) }
+            ends.writeLock.withLock { _ in _ = POSIX.close(writeFD) }
             if let wake = ends.wake.withLock({ $0.write >= 0 ? $0.write : nil }) { POSIX.close(wake) }
         }
     }

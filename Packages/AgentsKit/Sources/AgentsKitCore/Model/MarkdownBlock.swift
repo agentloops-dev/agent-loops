@@ -525,7 +525,7 @@ private extension Array where Element == AttributedString {
 public final class MarkdownCache: Sendable {
     public static let shared = MarkdownCache()
 
-    private final class Reading {
+    private final class Reading: Sendable {
         let blocks: [MarkdownBlock]
         init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
     }
@@ -546,7 +546,7 @@ public final class MarkdownCache: Sendable {
 
     public func blocks(for markdown: String) -> [MarkdownBlock] {
         let key = markdown as NSString
-        if let reading = readings.withLock({ $0.object(forKey: key) }) { return reading.blocks }
+        if let blocks = readings.withLock({ $0.object(forKey: key)?.blocks }) { return blocks }
         let parts = MarkdownBlock.parts(markdown)
         let blocks: [MarkdownBlock]
         if parts.count == 1 {
@@ -572,8 +572,8 @@ public final class MarkdownCache: Sendable {
             let source = (part.head ?? "") + part.text
             let partKey = ("\u{1}" + source) as NSString
             var read: [MarkdownBlock]
-            if let reading = readings.withLock({ $0.object(forKey: partKey) }) {
-                read = reading.blocks
+            if let blocks = readings.withLock({ $0.object(forKey: partKey)?.blocks }) {
+                read = blocks
             } else {
                 read = MarkdownBlock.parse(source, frontMatter: false)
                 readings.withLock { $0.setObject(Reading(read), forKey: partKey, cost: partKey.length) }
