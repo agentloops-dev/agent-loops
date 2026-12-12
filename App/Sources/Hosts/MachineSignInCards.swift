@@ -9,8 +9,29 @@ struct MachineSignInCards: View {
     let host: MachineRef
 
     var body: some View {
-        ForEach(model.machineSignIn.cards[host] ?? []) { card in
-            MachineSignInCard(host: host, card: card)
+        let step = model.hosts.controlRows[host]?.setup?.steps.first { $0.id == "signIn" }
+        if step?.state == .running || step?.state == .needsYou {
+            let driver = model.machineSignIn
+            let cards = driver.cards[host] ?? []
+            ForEach(cards) { card in
+                MachineSignInCard(host: host, card: card)
+            }
+            if let problem = driver.listProblems[host] {
+                recovery("Could not load runtimes. \(problem)")
+            } else if step?.state == .needsYou && cards.isEmpty {
+                recovery("The machine has no runtime ready to sign in.")
+            }
+        }
+    }
+
+    private func recovery(_ problem: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(problem).appText(.fine).foregroundStyle(.secondary)
+            Button("Refresh Runtimes") {
+                Task { await model.machineSignIn.refresh(host, model: model) }
+            }
+            .buttonStyle(.paper)
+            .disabled(model.machineSignIn.refreshing.contains(host))
         }
     }
 }
@@ -50,8 +71,10 @@ private struct MachineSignInCard: View {
                     .disabled(card.busy || step.wantsCode)
                     if card.busy { ProgressView().controlSize(.small) }
                 }
-            } else if card.problem != nil, MachineSignInDriver.clientSignIn.contains(card.runtimeID) {
+            } else if MachineSignInDriver.clientSignIn.contains(card.runtimeID) {
                 Button("Retry") { Task { await model.machineSignIn.restart(card.runtimeID, on: host, model: model) } }
+                    .buttonStyle(.paper)
+                    .disabled(card.busy)
             }
             if let problem = card.problem {
                 Text(problem).foregroundStyle(StateTint.failure.style(or: .primary))

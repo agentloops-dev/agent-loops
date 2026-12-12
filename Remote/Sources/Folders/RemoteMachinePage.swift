@@ -10,6 +10,7 @@ struct RemoteMachinePage: View {
     @State private var identityExpanded = false
     @State private var usage: DaemonAPI.MachineUsageState?
     @State private var failure: String?
+    @State private var refreshingRuntimes = false
     /// When the last `machine/usage` read worked (#5146): a read that fails then says how old the page is.
     @State private var readAt: Date?
 
@@ -25,10 +26,15 @@ struct RemoteMachinePage: View {
     }
 
     private var showsUsage: Bool { !offline && answersUsage }
+    private var setupNeedsSignIn: Bool {
+        activeSetup?.steps.contains { $0.id == "signIn" && $0.state == .needsYou } == true
+    }
     private var installedRuntimes: [RuntimeStatus] { model.runtimes(on: host).filter(\.isInstalled) }
     private var resourcesRequested: Bool { host == .mac && model.resourcesAsked }
     private var softwareNeedsAttention: Bool {
-        !offline && installedRuntimes.contains { offersSignIn($0) || offersUpdate($0) || $0.availability.isInstalling }
+        !offline && (setupNeedsSignIn || installedRuntimes.contains {
+            offersSignIn($0) || offersUpdate($0) || $0.availability.isInstalling
+        })
     }
 
     var body: some View {
@@ -168,7 +174,13 @@ struct RemoteMachinePage: View {
             if !offline {
                 Section("Runtimes") {
                     let runtimes = installedRuntimes
-                    if runtimes.isEmpty {
+                    if setupNeedsSignIn {
+                        if let problem = model.runtimesFailure[host] {
+                            runtimeRecovery("Could not load runtimes. \(problem)")
+                        } else if !runtimes.contains(where: \.needsSignIn) {
+                            runtimeRecovery("The machine has no runtime ready to sign in.")
+                        }
+                    } else if runtimes.isEmpty {
                         Text("None installed here yet.").foregroundStyle(Paper.secondary)
                     }
                     ForEach(runtimes) { status in runtimeRow(status) }
@@ -216,6 +228,9 @@ struct RemoteMachinePage: View {
                 Text(status.machineLine).appText(.fine).foregroundStyle(Paper.secondary)
                 if host == .mac, status.needsSignIn {
                     Text(RuntimeSignInWords.onTheMac).appText(.fine).foregroundStyle(Paper.secondary)
+                } else if setupNeedsSignIn, status.needsSignIn, !offersSignIn(status) {
+                    Text("Sign-in for \(status.runtime.name) is unavailable here.")
+                        .appText(.fine).foregroundStyle(Paper.secondary)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -232,6 +247,21 @@ struct RemoteMachinePage: View {
                 .buttonStyle(.paper)
                 .controlSize(.small)
             }
+        }
+    }
+
+    private func runtimeRecovery(_ problem: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(problem).foregroundStyle(Paper.secondary)
+            Button("Refresh Runtimes") {
+                refreshingRuntimes = true
+                Task {
+                    await model.refreshMachineRuntimes(host)
+                    refreshingRuntimes = false
+                }
+            }
+            .buttonStyle(.paper)
+            .disabled(refreshingRuntimes)
         }
     }
 

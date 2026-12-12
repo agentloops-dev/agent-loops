@@ -28,6 +28,8 @@ final class MachineSignInDriver {
     }
 
     private(set) var cards: [MachineRef: [Card]] = [:]
+    private(set) var listProblems: [MachineRef: String] = [:]
+    private(set) var refreshing: Set<MachineRef> = []
     @ObservationIgnored private var loops: [MachineRef: Task<Void, Never>] = [:]
     @ObservationIgnored private var tried: [MachineRef: Set<String>] = [:]
 
@@ -58,17 +60,10 @@ final class MachineSignInDriver {
         defer {
             loops[host] = nil
             tried[host] = nil
+            listProblems[host] = nil
         }
         while !Task.isCancelled, Self.active(model.hosts.controlRows[host]?.setup) {
-            let listed = (try? await model.client(for: host).call(DaemonAPI.Method.runtimesList, Optional<String>.none,
-                                                                   returning: [RuntimeStatus].self)) ?? []
-            let waiting = listed.filter(\.needsSignIn)
-            let gone = Set(cards[host, default: []].map(\.runtimeID)).subtracting(waiting.map(\.runtime.id))
-            if !gone.isEmpty { cards[host]?.removeAll { gone.contains($0.runtimeID) } }
-            for status in waiting where !tried[host, default: []].contains(status.runtime.id) {
-                tried[host, default: []].insert(status.runtime.id)
-                await attempt(status, on: host, model: model)
-            }
+            await refresh(host, model: model)
             try? await Task.sleep(for: .seconds(3))
         }
         // The step is over: a sign-in that nobody finished is stopped on the machine.
@@ -80,6 +75,40 @@ final class MachineSignInDriver {
             }
         }
         cards[host] = nil
+    }
+
+    func refresh(_ host: MachineRef, model: AppModel) async {
+        guard Self.active(model.hosts.controlRows[host]?.setup), !refreshing.contains(host) else { return }
+        refreshing.insert(host)
+        defer { refreshing.remove(host) }
+        let result: Result<[RuntimeStatus], any Error>
+        do {
+            result = .success(try await model.client(for: host).call(
+                DaemonAPI.Method.runtimesList, Optional<String>.none, returning: [RuntimeStatus].self))
+        } catch {
+            result = .failure(error)
+        }
+        guard !Task.isCancelled, Self.active(model.hosts.controlRows[host]?.setup) else { return }
+        for status in acceptRuntimeList(result, on: host) {
+            await attempt(status, on: host, model: model)
+        }
+    }
+
+    /// A failed read cannot tell us that a runtime signed in or went away.
+    func acceptRuntimeList(_ result: Result<[RuntimeStatus], any Error>, on host: MachineRef) -> [RuntimeStatus] {
+        switch result {
+        case .failure(let error):
+            listProblems[host] = Self.words(error)
+            return []
+        case .success(let listed):
+            listProblems[host] = nil
+            let waiting = listed.filter(\.needsSignIn)
+            let ids = Set(waiting.map(\.runtime.id))
+            cards[host]?.removeAll { !ids.contains($0.runtimeID) }
+            let previous = tried[host, default: []]
+            tried[host] = ids
+            return waiting.filter { !previous.contains($0.runtime.id) }
+        }
     }
 
     /// Try an allowed key from Secrets, then start sign-in on the server.
@@ -150,13 +179,22 @@ final class MachineSignInDriver {
 
     /// A new code for a card whose sign-in stopped.
     func restart(_ runtimeID: String, on host: MachineRef, model: AppModel) async {
-        guard let at = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
+        guard let at = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }),
+              cards[host]?[at].busy == false else { return }
+        cards[host]?[at].busy = true
         cards[host]?[at].problem = nil
         do {
             let step = try await model.runtimeSignInStart(runtimeID, on: host)
-            cards[host]?[at].step = step
+            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else {
+                try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host)
+                return
+            }
+            cards[host]?[now].step = step
+            cards[host]?[now].busy = false
         } catch {
-            cards[host]?[at].problem = Self.words(error)
+            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
+            cards[host]?[now].problem = Self.words(error)
+            cards[host]?[now].busy = false
         }
     }
 
