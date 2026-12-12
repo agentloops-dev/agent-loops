@@ -38,6 +38,8 @@ private actor FakeState {
     private var multiplierAsks = 0
     private var merged = false
     private let reportProject = "4d8a9a2a-6d4d-4506-916a-89eefb4595b9"
+    private let lighthouseProject = "05b01035-35ac-4fad-a6fd-47cfddd1cbff"
+    private let lighthouseRef = "github:issue:example/lighthouse#88"
     private var promptBarWalk: Bool { UserDefaults.standard.bool(forKey: "fakePromptBar") }
     private var workMode: String? { UserDefaults.standard.string(forKey: "fakeWork") }
     private var reportsMode: String? { UserDefaults.standard.string(forKey: "fakeReports") }
@@ -78,6 +80,10 @@ private actor FakeState {
                 var folders = Canned.folders(for: agents)
                 if reportsMode != nil || promptBarWalk || workMode != nil {
                     for index in folders.indices { folders[index].project = reportProject }
+                }
+                if workMode == "project-link", let index = folders.firstIndex(where: { $0.name == "marketing/api" }) {
+                    folders[index].project = lighthouseProject
+                    folders[index].name = "Lighthouse"
                 }
                 return .success(try JSONValue.encoding(folders))
 
@@ -241,6 +247,7 @@ private actor FakeState {
     }
 
     private func workAnswer(_ method: String, params: JSONValue?) throws -> JSONValue? {
+        if workMode == "project-link", let answer = try projectLinkAnswer(method, params: params) { return answer }
         if method == DaemonAPI.Method.docsRead {
             let asked = try params?.decode(DaemonAPI.DocsReadRequest.self)
             guard asked?.ref == "doc:scratch/runbook" else {
@@ -334,6 +341,43 @@ private actor FakeState {
                                            title: "Show the request count", state: "open", folder: folder, labels: issue.labels,
                                            assignees: issue.assignees, updatedAt: now, checks: "passing", review: "approved")
             return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [pull]))
+        }
+    }
+
+    private func projectLinkAnswer(_ method: String, params: JSONValue?) throws -> JSONValue? {
+        let now = Date()
+        let project = params?.objectValue?["project"]
+        switch method {
+        case DaemonAPI.Method.forgeSources:
+            guard project == .string(reportProject) else {
+                throw JSONRPCError(code: -32602, message: "Expected the source project")
+            }
+            let folders = Canned.folders(for: agents)
+            let path = folders.first { $0.name == "marketing/api" }?.key.folder.path(percentEncoded: false)
+            let source = DaemonAPI.ForgeSource(source: "github:example/lighthouse", forge: "github", kinds: ["issue"], folder: path)
+            return try JSONValue.encoding(DaemonAPI.ForgeSources(sources: [source]))
+        case DaemonAPI.Method.forgeNext:
+            guard project == .string(reportProject) else {
+                throw JSONRPCError(code: -32602, message: "Expected the source project")
+            }
+            let epic = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:issue:example/harbor#41"),
+                                           title: "Ship the Harbor dashboard", state: "open", updatedAt: now, level: "epic")
+            let wait = try JSONValue.object([
+                "ref": .string(lighthouseRef), "title": .string("Open the Lighthouse API"),
+                "why": .string("open"), "workedOn": .array([]),
+            ]).decode(DaemonAPI.ForgeNextWait.self)
+            let row = DaemonAPI.ForgeNextRow(item: epic, place: 1, reasons: ["blocked by #88"], ready: false, waitsFor: [wait])
+            return try JSONValue.encoding(DaemonAPI.ForgeNext(rows: [row], readAt: now))
+        case DaemonAPI.Method.forgeIssue:
+            let request = try params?.decode(DaemonAPI.ForgeItemRequest.self)
+            guard project == .string(lighthouseProject), request?.node.ref == lighthouseRef else {
+                throw JSONRPCError(code: -32602, message: "Expected the Lighthouse project and issue")
+            }
+            let blocker = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: lighthouseRef),
+                                              title: "Open the Lighthouse API", state: "open", updatedAt: now)
+            return try JSONValue.encoding(DaemonAPI.ForgeItemDetail(item: blocker))
+        default:
+            return nil
         }
     }
 
