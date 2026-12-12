@@ -225,7 +225,11 @@ func cleanFolder(folder string) string {
 func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetupWork, error) {
 	work, err := s.nextSetupWork(ctx, host)
 	if err == nil {
-		work.Runtimes = s.setupRuntimes(host)
+		var problem string
+		work.Runtimes, problem = s.setupRuntimes(host)
+		if problem != "" {
+			work.RuntimesProblem = &problem
+		}
 	}
 	return work, err
 }

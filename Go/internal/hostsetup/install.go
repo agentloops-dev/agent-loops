@@ -464,33 +464,43 @@ func placeBinary(exe string, l Layout) (string, error) {
 
 // runtimeIDs is the list step 5 installs and step 7 signs in. A named list is kept. With
 // none, the control plane's machine/setupWork list is used, including an empty list. Claude
-// and Codex are the list when that call fails or the field is absent (#8247).
-func runtimeIDs(o Options, d Deps) []string {
+// and Codex are the list when that call fails or the field is absent (#8247). A problem in
+// that answer is an error: the machine must not install the default when a Mac of the
+// person is online but did not answer with its runtimes (#9560).
+func runtimeIDs(o Options, d Deps) ([]string, error) {
 	if len(o.Runtimes) > 0 {
 		out := make([]string, len(o.Runtimes))
 		copy(out, o.Runtimes)
-		return out
+		return out, nil
 	}
 	if d.Call != nil {
 		raw, err := d.Call(wire.CallSetupPullWork.Name, wire.Empty{})
 		if err == nil {
 			var work wire.MachineSetupWork
-			if json.Unmarshal(raw, &work) == nil && work.Runtimes != nil {
-				out := make([]string, len(work.Runtimes))
-				copy(out, work.Runtimes)
-				return out
+			if json.Unmarshal(raw, &work) == nil {
+				if work.RuntimesProblem != nil && *work.RuntimesProblem != "" {
+					return nil, errors.New(*work.RuntimesProblem)
+				}
+				if work.Runtimes != nil {
+					out := make([]string, len(work.Runtimes))
+					copy(out, work.Runtimes)
+					return out, nil
+				}
 			}
 		}
 	}
 	out := make([]string, len(DefaultRuntimes))
 	copy(out, DefaultRuntimes)
-	return out
+	return out, nil
 }
 
 // installRuntimes is step 5: each runtime through the host's own runtimes/install, which
 // installs from the pinned toolsets, all at once, until each says it is available.
 func installRuntimes(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
-	ids := runtimeIDs(o, d)
+	ids, err := runtimeIDs(o, d)
+	if err != nil {
+		return err
+	}
 	step := wire.MachineSetupStepIDRuntimes
 	if len(ids) == 0 {
 		rep.Say(step, wire.MachineSetupStateDone, "No runtimes to install", "")

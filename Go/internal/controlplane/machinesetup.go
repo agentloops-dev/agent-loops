@@ -1180,12 +1180,14 @@ func (st *storedSetup) retryChoice(selected []wire.MachineSetupStepID, now time.
 // retrySetup is machines/retrySetup.
 func (s *Service) retrySetup(ctx context.Context, host string, selected ...wire.MachineSetupStepID) error {
 	askAgain := false
+	runtimesAgain := false
 	known, online, up := s.hostUp(host)
 	stored, err := s.changeMachineSetup(ctx, host, false, func(st *storedSetup) error {
 		step, chosen, err := st.retryChoice(selected, time.Now(), known, online, up)
 		if err != nil {
 			return err
 		}
+		runtimesAgain = step.ID == wire.MachineSetupStepIDRuntimes || slices.Contains(chosen, wire.MachineSetupStepIDRuntimes)
 		if (step.ID == wire.MachineSetupStepIDCreate || step.ID == wire.MachineSetupStepIDJoin) &&
 			(step.State != wire.MachineSetupStateDone && !step.Retry || s.records.Host(host) == nil) {
 			return fail(invalidParams, "This machine must join the control plane before it can run its set-up again.")
@@ -1206,6 +1208,10 @@ func (s *Service) retrySetup(ctx context.Context, host string, selected ...wire.
 	}
 	if stored == nil {
 		return fail(noSuchHost, "This machine has no set-up.")
+	}
+	// Try Again asks the Macs again, rather than reuse the answer that failed (#9560).
+	if runtimesAgain {
+		s.setupRuntimesCache.drop(s.ownerOf(host))
 	}
 	if askAgain {
 		s.setupChanged(ctx, host)
