@@ -341,8 +341,12 @@ func powerChanges(n machineSeen, keys map[string]int64, key string, isNew bool) 
 		if c.Type == "stopped" {
 			name, sentence = machineStopped, "The machine "+n.name+" stopped."
 		}
+		by := "provider"
+		if name == machineStopped && deref(c.By) == "person" {
+			by = "person"
+		}
 		out = append(out, lifecycleChange{name: name, machine: n.name, change: machinePowerKey(c.Key),
-			sentence: sentence, details: map[string]string{"by": "provider", "host": n.host}})
+			sentence: sentence, details: map[string]string{"by": by, "host": n.host}})
 	}
 	return out
 }

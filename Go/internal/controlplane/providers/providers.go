@@ -1893,9 +1893,13 @@ func (p *Providers) begin(kind activityKind, host, who string) (any, error) {
 		var change int64
 		switch kind {
 		case starting:
-			change = p.callPower(link.Provider, link.Workspace, 1)
+			change = p.callPower(link.Provider, link.Workspace, 1, nil)
 		case stopping:
-			change = p.callPower(link.Provider, link.Workspace, -1)
+			var by *string
+			if strings.HasPrefix(who, "client ") {
+				by = optional("person")
+			}
+			change = p.callPower(link.Provider, link.Workspace, -1, by)
 		}
 		row = withPowerChange(row, change)
 		go p.run(kind, host, *link, who, change)

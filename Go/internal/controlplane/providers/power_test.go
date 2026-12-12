@@ -26,7 +26,7 @@ func TestPowerListDuringStartDoesNotCountAStop(t *testing.T) {
 	other := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
 	t.Cleanup(other.Stop)
 	listed := []MachineInfo{{ID: workspace, State: "stopped"}, {ID: "scratch-1", State: "running"}}
-	key := h.providers.callPower(id, workspace, 1)
+	key := h.providers.callPower(id, workspace, 1, nil)
 	if key != 1 {
 		t.Fatalf("start change key = %d, want 1", key)
 	}
@@ -194,5 +194,55 @@ func TestPowerKeepsTheNewerRecordWhenAnOlderReadReturnsLate(t *testing.T) {
 	h.providers.keepPower(id, older)
 	if got := powerWords(h.providers.powerOf(id, "agents-devbox")); got != "1 started;" {
 		t.Fatalf("power changes after a late older read = %q, want the start", got)
+	}
+}
+
+// machines/stop from the Mac client records who asked for the stop.
+func TestClientStopPowerSourceSurvivesRestart(t *testing.T) {
+	t.Parallel()
+	const workspace = "scratch-1"
+	h := newHarness(t)
+	id := h.add()
+	h.link(id, devbox, workspace)
+	stop := h.must(MethodHostsStop, map[string]string{"host": devbox}).(row)
+	if stop.PowerChange == 0 {
+		t.Fatal("client stop made no change")
+	}
+
+	restarted := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
+	t.Cleanup(restarted.Stop)
+	got := restarted.powerOf(id, workspace)
+	if len(got) != 1 || got[0].Key != stop.PowerChange || deref(got[0].By) != "person" {
+		t.Fatalf("power changes after restart = %+v, want one person stop", got)
+	}
+}
+
+// A restarted control plane can list the old running state before an accepted stop completes.
+func TestClientStopPowerIgnoresOldStateAfterRestart(t *testing.T) {
+	t.Parallel()
+	const workspace = "scratch-1"
+	h := newHarness(t)
+	id := h.add()
+	key := h.providers.callPower(id, workspace, -1, optional("person"))
+	h.providers.Stop()
+	h.providers.finishPower(id, workspace, key, true)
+
+	restarted := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods, Timing: quickTiming()})
+	t.Cleanup(restarted.Stop)
+	observe := func(state string) {
+		restarted.seePower(id, []MachineInfo{{ID: workspace, State: state}}, time.Now())
+	}
+	observe("running")
+	observe("stopped")
+	got := restarted.powerOf(id, workspace)
+	if len(got) != 1 || got[0].Key != key || deref(got[0].By) != "person" {
+		t.Fatalf("power changes after restart = %+v, want one person stop", got)
+	}
+
+	observe("running")
+	observe("stopped")
+	got = restarted.powerOf(id, workspace)
+	if len(got) != 3 || got[2].Type != "stopped" || got[2].By != nil {
+		t.Fatalf("power changes after unsolicited stop = %+v", got)
 	}
 }

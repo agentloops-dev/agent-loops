@@ -11538,6 +11538,8 @@ export interface MachinePolicy {
  * are neither.
  */
 export interface MachinePowerChange {
+  /** Person when a stop came from a client. Omitted for other power changes. */
+  by?: "person";
   /** The change's key. It only grows, also across a restart of the control plane. */
   key: number;
   type: "started" | "stopped";
@@ -23812,7 +23814,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
-  MachinePowerChange: { required: ["key", "type"], optional: [] },
+  MachinePowerChange: { required: ["key", "type"], optional: ["by"] },
   MachinePrice: { required: ["amount", "currency", "per", "while"], optional: [] },
   MachineProjects: { required: ["projects"], optional: [] },
   MachineRelease: { required: ["version"], optional: [] },

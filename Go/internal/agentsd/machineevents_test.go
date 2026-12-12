@@ -296,8 +296,8 @@ func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
 		if p := patternSchemaProblem(map[string][]string{"by": {"provider"}, "machine": {"box-1"}}, name); p != "" {
 			t.Fatalf("%s refused by: provider: %s", name, p)
 		}
-		if p := patternSchemaProblem(map[string][]string{"by": {"person"}}, name); p == "" {
-			t.Fatalf("%s took by: person", name)
+		if p := patternSchemaProblem(map[string][]string{"by": {"person"}}, name); (p == "") != (name == machineStopped) {
+			t.Fatalf("%s by: person schema result: %q", name, p)
 		}
 	}
 	if p := patternSchemaProblem(map[string][]string{"by": {"provider"}}, machineReady); p == "" {
@@ -312,6 +312,17 @@ func TestMachineStoppedFiltersByWhoStoppedIt(t *testing.T) {
 	}
 	if pattern.matches(stopped("agent")) {
 		t.Fatal("by: provider heard an agent's stop")
+	}
+	byPerson := "person"
+	changes := powerChanges(machineSeen{name: "box-1", power: []wire.MachinePowerChange{
+		{Key: 1, Type: "stopped", By: &byPerson},
+		{Key: 2, Type: "started"},
+		{Key: 3, Type: "stopped"},
+	}}, map[string]int64{}, "box", true)
+	if len(changes) != 3 || changes[0].details["by"] != "person" ||
+		pattern.matches(stopped(changes[0].details["by"])) ||
+		!pattern.matches(stopped(changes[2].details["by"])) {
+		t.Fatalf("recovery filter did not distinguish the stops: %+v", changes)
 	}
 }
 
