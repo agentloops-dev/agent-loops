@@ -11,6 +11,8 @@ extension EnvironmentValues {
     /// Where the iPad's columns put the inspector (#9240), for the chat's panes. Nil outside them:
     /// a session's own scene and an iPhone decide by `PanePlacement`.
     @Entry var padInspector: PadColumns.Inspector? = nil
+    /// Drag width for this window. Zero means the inspector uses half the space.
+    @Entry var padInspectorWidth: Binding<Double>?
     /// Search presentation in this iPad window's Sessions list.
     @Entry var padSessionSearch: Binding<Bool>?
 }
@@ -32,6 +34,7 @@ struct RemotePadColumns<Detail: View>: View {
     @ViewBuilder let detail: () -> Detail
     @SceneStorage("remote.padSection") private var section = SectionRail.first
     @State private var list = PadColumns.ListState()
+    @SceneStorage("remote.padInspectorWidth") private var preferredInspectorWidth: Double = 0
     @State private var width: Double = 0
     @State private var showsSettings = false
     @State private var searchingSessions = false
@@ -43,8 +46,9 @@ struct RemotePadColumns<Detail: View>: View {
     }
 
     var body: some View {
+        let preferred = preferredInspectorWidth > 0 ? preferredInspectorWidth : nil
         let layout = PadColumns.layout(width: width, inspectorOpen: inspectorOpen,
-                                       preferredInspector: model.panes.preferredColumnWidth, sizes: Self.sizes)
+                                       preferredInspector: preferred, sizes: Self.sizes)
         let listIsColumn = layout.showsList && !list.hidden
         HStack(spacing: 0) {
             RemoteRail(sections: PadColumns.railSections(), chosen: section,
@@ -72,7 +76,8 @@ struct RemotePadColumns<Detail: View>: View {
         }
         .animation(Paper.Motion.quick, value: listIsColumn)
         .animation(Paper.Motion.quick, value: list.over)
-        .environment(\.padInspector, layout.inspector)
+        .environment(\.padInspector, list.hidden ? inspectorWithoutList(preferred: preferred) : layout.inspector)
+        .environment(\.padInspectorWidth, $preferredInspectorWidth)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .focusedSceneValue(\.remotePad, RemotePadActions(
             model: model, section: $section, list: $list, listFits: layout.showsList,
@@ -93,6 +98,14 @@ struct RemotePadColumns<Detail: View>: View {
     private static var sizes: PadColumns.Sizes { PadColumns.Sizes(
         rail: Paper.Size.railWidthTouch, list: Paper.Size.listWidthTouch, chatMin: Paper.Size.chatWidthMinTouch,
         inspectorMin: Paper.Size.inspectorWidthMinTouch, overlay: Paper.Size.inspectorOverlayWidthTouch) }
+
+    private func inspectorWithoutList(preferred: Double?) -> PadColumns.Inspector {
+        var sizes = Self.sizes
+        sizes.list = 0
+        sizes.chatMin = sizes.inspectorMin
+        return PadColumns.layout(width: width, inspectorOpen: inspectorOpen,
+                                 preferredInspector: preferred, sizes: sizes).inspector
+    }
 
     private func press(_ pressed: PadColumns.Section, listIsColumn: Bool) {
         let next = PadColumns.press(pressed, chosen: section, showsList: listIsColumn, listOver: list.over)
