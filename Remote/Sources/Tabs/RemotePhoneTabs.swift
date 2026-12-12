@@ -273,16 +273,19 @@ struct RemotePagesList: View {
 
     var body: some View {
         List {
+            if section == .reports, let name = model.shownProjectName {
+                ReportProjectChip(name: name)
+            }
             ForEach(items, id: \.self) { item in
                 PlaceLink(place: .page(item)) { row(item) }
             }
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(onRail || isRoot ? .large : .inline)
+        .navigationBarTitleDisplayMode(onRail || isRoot || section == .reports ? .large : .inline)
         // A section's root beside an iPad's rail has the project title menu (#9241).
-        .projectTitleMenu(onRail)
-        .shows([.runtimes, .allowances])
+        .projectTitleMenu(onRail || section == .reports)
+        .shows(section == .reports ? [] : [.runtimes, .allowances])
     }
 
     @ViewBuilder

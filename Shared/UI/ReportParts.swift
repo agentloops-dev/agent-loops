@@ -7,7 +7,11 @@ import SwiftUI
 struct ReportProjectChip: View {
     let name: String
 
+    #if os(iOS)
+    static let help = "Change projects from the project menu."
+    #else
     static let help = "Another project’s reports are in its own window."
+    #endif
 
     var body: some View {
         HStack(spacing: Paper.Space.xs) {

@@ -30,6 +30,21 @@ struct ProjectCostTests {
         return ProjectCost(range: .week, machines: [("This Mac", mac), ("build-01", build)], now: now)
     }
 
+    @Test func eachRequestNamesTheProjectAndStandaloneFoldersStayOnTheirMachine() throws {
+        let other = MachineRef(rawValue: "build-01")
+        let named = try #require(ProjectCost.request(project: .project("harbor"), on: other, range: .month))
+        let encoded = try JSONValue.encoding(named)
+        #expect(encoded["project"]?.stringValue == "harbor")
+        #expect(named.folders == nil)
+        #expect(named.range == .month)
+
+        let folder = FolderKey(host: .mac, folder: URL(filePath: "/work/harbor"))
+        let standalone = try #require(ProjectCost.request(project: .folder(folder), on: .mac, range: .week))
+        #expect(standalone.project == "folder:\(folder.stored)")
+        #expect(standalone.folders == ["harbor"])
+        #expect(ProjectCost.request(project: .folder(folder), on: other, range: .month) == nil)
+    }
+
     @Test func theRangeHasEveryDayAndAddsUpTheMachines() {
         let cost = cost
         #expect(cost.periods.count == 7)

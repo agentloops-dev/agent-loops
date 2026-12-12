@@ -107,29 +107,37 @@ extension RemoteModel {
         return .merged([history])
     }
 
-    func usageHistory() async -> UsageHistory? {
-        var histories: [UsageHistory] = []
-        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
-            if let connection = try? client(for: DaemonAPI.Empty(), on: host),
-               let history = try? await connection.call(DaemonAPI.Method.usageHistory, DaemonAPI.Empty(),
-                                                        returning: UsageHistory.self) {
-                histories.append(history)
+    /// Read the project ledger on each reachable machine, including spend charged to the
+    /// project from another folder. A failed read keeps the page's previous figures.
+    func projectCost(_ project: ProjectWindowKey, range: DaemonAPI.ReportRange) async -> ProjectCost? {
+        let hosts = Set(otherHosts.keys).intersection(reachableHosts).union([.mac])
+        let calls = hosts.sorted { $0.rawValue < $1.rawValue }.compactMap { host in
+            ProjectCost.request(project: project, on: host, range: range).map {
+                (host: host, name: hostLabel(host), request: $0)
             }
         }
-        return histories.isEmpty ? nil : .merged(histories)
-    }
-
-    func usageSpend(_ range: DaemonAPI.ReportRange) async -> [DaemonAPI.SpendBreakdown] {
-        let request = DaemonAPI.SpendRequest(range: range)
-        var reports: [DaemonAPI.SpendBreakdown] = []
-        for host in Set(otherHosts.keys).intersection(reachableHosts).union([.mac]) {
-            if let connection = try? client(for: request, on: host),
-               let report = try? await connection.call(DaemonAPI.Method.usageSpend, request,
-                                                       returning: DaemonAPI.SpendBreakdown.self) {
-                reports.append(report)
+        guard !calls.isEmpty else { return nil }
+        return await withTaskGroup(of: (String, DaemonAPI.ProjectUsage)?.self) { group in
+            for call in calls {
+                guard let connection = try? client(for: call.request, on: call.host) else { return nil }
+                group.addTask {
+                    let usage = try? await DaemonClient.$patience.withValue(.seconds(12)) {
+                        try await connection.call(DaemonAPI.Method.usageProject, call.request,
+                                                  returning: DaemonAPI.ProjectUsage.self)
+                    }
+                    return usage.map { (call.name, $0) }
+                }
             }
+            var answers: [(name: String, usage: DaemonAPI.ProjectUsage)] = []
+            for await answer in group {
+                guard let answer else {
+                    group.cancelAll()
+                    return nil
+                }
+                answers.append(answer)
+            }
+            return ProjectCost(range: range, machines: answers)
         }
-        return reports
     }
 
     func cycleTimeHistory() async -> CycleTimeHistory? {

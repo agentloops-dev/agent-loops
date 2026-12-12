@@ -304,12 +304,18 @@ private struct ChartHead: View {
         HStack(spacing: Paper.Space.s) {
             Text(title).appText(.label).foregroundStyle(Paper.ink)
             Spacer(minLength: 0)
+            #if os(iOS)
+            Button(showsTable ? "Show as Chart" : "Show as Table",
+                   icon: showsTable ? "chart.bar" : "list.bullet.rectangle") { showsTable.toggle() }
+                .buttonStyle(.paper)
+            #else
             PaperIconButton(showsTable ? "Show as Chart" : "Show as Table",
                             icon: showsTable ? "chart.bar" : "list.bullet.rectangle",
                             shortcut: isFocused ? BarChart.tableShortcut : nil, isOn: showsTable) {
                 showsTable.toggle()
             }
             .controlSize(.small)
+            #endif
         }
     }
 }
@@ -329,10 +335,17 @@ private extension View {
 private struct ChartHover: View {
     let proxy: ChartProxy
     @Binding var hovered: String?
+    var selection: Binding<String?>?
 
     var body: some View {
         GeometryReader { geometry in
             Rectangle().fill(.clear).contentShape(Rectangle())
+                .onTapGesture { point in
+                    guard let selection, let plot = proxy.plotFrame,
+                          geometry[plot].contains(point),
+                          let bar = proxy.value(atX: point.x - geometry[plot].minX, as: String.self) else { return }
+                    selection.wrappedValue = selection.wrappedValue == bar ? nil : bar
+                }
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let point):
@@ -352,6 +365,7 @@ private struct ChartHover: View {
 /// paper, so the legend and the table carry it). VoiceOver reads one element with a summary.
 struct StackedBarChart: View {
     let series: StackedBarSeries
+    @Environment(\.dynamicTypeSize) private var typeSize
     var height: CGFloat = 180
 
     @State private var showsTable: Bool
@@ -377,7 +391,11 @@ struct StackedBarChart: View {
             ChartHead(title: series.title, showsTable: $showsTable, isFocused: isFocused)
             legend
             if showsTable {
+                #if os(iOS)
+                ScrollView(.horizontal) { table }
+                #else
                 table
+                #endif
             } else {
                 chart
             }
@@ -390,7 +408,10 @@ struct StackedBarChart: View {
     }
 
     private var legend: some View {
-        HStack(spacing: Paper.Space.m) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.xs))
+            : AnyLayout(HStackLayout(spacing: Paper.Space.m))
+        return layout {
             ForEach(Array(series.parts.enumerated()), id: \.offset) { index, part in
                 HStack(spacing: Paper.Space.xs) {
                     RoundedRectangle(cornerRadius: Paper.Radius.bar).fill(Self.colours[index]).frame(width: 10, height: 10)
@@ -440,7 +461,13 @@ struct StackedBarChart: View {
             }
         }
         .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = $0 }
-        .chartOverlay { ChartHover(proxy: $0, hovered: $hovered) }
+        .chartOverlay {
+            #if os(iOS)
+            ChartHover(proxy: $0, hovered: $hovered, selection: $picked)
+            #else
+            ChartHover(proxy: $0, hovered: $hovered)
+            #endif
+        }
         .frame(height: height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(series.summary())
