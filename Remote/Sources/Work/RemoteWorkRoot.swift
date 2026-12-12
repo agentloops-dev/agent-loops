@@ -50,9 +50,13 @@ private struct RemoteWorkIndex: View {
                 ForEach(WorkSectionList.Group.allCases, id: \.self) { group in
                     Section(group.rawValue) {
                         ForEach(WorkSectionList.rows(group), id: \.self) { row in
+                            let deploys = row == .list(.deploy) && model.hasWorkProject ? model.workLists.deploys : nil
+                            let value = row == .list(.deploy) ? deploys?.indexValue : values[row]
+                            let tint = (deploys?.failedCount ?? 0) > 0 ? StateTint.failure.color : nil
                             Button { open(row.item) } label: {
-                                PaperRow(row.workTitle, detail: typeSize.isAccessibilitySize ? values[row] : nil,
-                                         icon: row.workIcon, time: typeSize.isAccessibilitySize ? nil : values[row])
+                                PaperRow(row.workTitle, detail: typeSize.isAccessibilitySize ? value : nil,
+                                         icon: row.workIcon, tint: tint,
+                                         time: typeSize.isAccessibilitySize ? nil : value)
                                     .paperRowSelected(selected == row.item)
                             }
                             .paperRowButton()

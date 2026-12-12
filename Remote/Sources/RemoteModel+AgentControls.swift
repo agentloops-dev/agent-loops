@@ -803,7 +803,8 @@ extension RemoteModel {
             let home = MachineRef(rawValue: "walk-home")
             var machine = DaemonAPI.ControlMachine(id: home, name: "walk-mac", platform: "darwin", version: "0.0.0",
                                                    state: "online", reach: "direct", machineID: nil)
-            machine.capabilities = [Capability.forge1, Capability.workTimeline1, Capability.workGoalStrip1, Capability.workLaneBoard1]
+            machine.capabilities = [Capability.forge1, Capability.workTimeline1, Capability.workGoalStrip1,
+                                    Capability.workLaneBoard1, Capability.deploysTargets1]
             controlHome = home
             controlHosts = [machine]
         }

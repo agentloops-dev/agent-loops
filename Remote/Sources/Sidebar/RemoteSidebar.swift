@@ -63,7 +63,6 @@ struct RemoteSidebar: View {
             // is in the + (#5447), and a folder's long press.
             // Work (#3119, #3256): a row per list, as the window has them (#4004), above
             // Status: Goals first, then Lanes and Timeline after Issues, as the window has them (#8027).
-            // No Deploys: it is Mac + web. No Next: the port is #8214, on hold.
             if !sectionsApart {
                 Section(isExpanded: $showsWork) {
                     ForEach(Self.workKinds) { kind in
@@ -187,7 +186,7 @@ struct RemoteSidebar: View {
         }
     }
 
-    /// Work's lists on the Remote: no Deploys (Mac + web), no Next (#8214, on hold), no Autopilot.
+    /// Work's lists on the Remote.
     private static let workKinds: [WorkList.Kind] = WorkList.Kind.allCases.filter { $0 != .deploy && $0 != .next && $0 != .autopilot }
 
     private var servers: [MachineRef] {
