@@ -602,24 +602,13 @@ struct SectionPagesList: View {
         }
         if !mine.isEmpty {
             Section {
-                ForEach(mine, id: \.self) { machineRow($0) }
+                ForEach(mine, id: \.self) { host in
+                    SidebarMachineRow(host: host) { window.pick = .machine(host) }
+                }
             } header: {
                 Text("This project").appText(.label).foregroundStyle(Paper.secondary)
             }
         }
-    }
-
-    private func machineRow(_ host: MachineRef) -> some View {
-        Group {
-            // A machine that runs only the control plane runs no host, so a machine row would
-            // say offline: its row's dot is the window's connection to it (#6591, #9093).
-            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHost(host)) {
-                ControlPlaneRow(host: host) { window.pick = .machine(host) }
-            } else {
-                MachineRow(host: host) { window.pick = .machine(host) }
-            }
-        }
-        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
     }
 
     // MARK: Reports

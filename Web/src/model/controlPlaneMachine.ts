@@ -279,9 +279,12 @@ export function takeLook(look: ControlCapacityCopy): void {
   emptySince.value = null;
 }
 
-/** Whether the machine runs a copy of the control plane now: a copy names it (#7393); before the first read, its role. */
-export function runsCopy(machine: ControlMachine | undefined, rows: readonly ControlMachine[]): boolean {
-  return !!machine && runsControl(machine, readLooks(), rows.filter(controlRole).length);
+/** Keep the control-only row and page when an empty read gives no capacity figures (#9546). */
+export function showsCopy(machine: ControlMachine | undefined, rows: readonly ControlMachine[]): boolean {
+  if (!machine) return false;
+  const board = readLooks();
+  if (board?.length === 0 && controlOnly(machine)) return true;
+  return runsControl(machine, board, rows.filter(controlRole).length);
 }
 
 /** The latest look of the control plane on that machine; null when it runs none, or before the first. */

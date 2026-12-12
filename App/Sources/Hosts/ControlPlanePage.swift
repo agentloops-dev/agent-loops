@@ -182,6 +182,24 @@ struct ControlPlaneSection: View {
     }
 }
 
+/// The sidebar row uses the same machine type as its destination.
+struct SidebarMachineRow: View {
+    @Environment(AppModel.self) private var model
+    let host: MachineRef
+    let open: () -> Void
+
+    var body: some View {
+        Group {
+            if model.showsControlPlanePage(host) {
+                ControlPlaneRow(host: host, open: open)
+            } else {
+                MachineRow(host: host, open: open)
+            }
+        }
+        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
+    }
+}
+
 /// A machine that runs only the control plane, under Machines in the sidebar (#6591): "Control
 /// plane", in its level's colour as a host's capacity is (#4748), and under it the level. It has
 /// no sessions, start, stop or delete: the control plane refuses them (#6609). Open is its page.
