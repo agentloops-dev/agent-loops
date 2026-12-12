@@ -744,101 +744,112 @@ func TestWaitChecksMachineSetupAfterFastRetry(t *testing.T) {
 	left()
 	for _, outcome := range []string{machineReady, machineSetupFailed} {
 		t.Run(outcome, func(t *testing.T) {
-			d, _ := start(t, t.TempDir())
-			defer d.Shutdown()
-			a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
-				a.State, a.EndedReason, a.RuntimeID = wire.AgentStateRunning, nil, "claude"
-			})
-			m := appClient(t, d, a.ID)
-			m.post("initialize", map[string]any{}, 1)
-			started := time.Date(2026, 12, 12, 0, 57, 30, 0, time.UTC)
-			setup := &wire.MachineSetup{StartedAt: wire.DateOf(started), Steps: []wire.MachineSetupStep{
-				{ID: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
-					StartedAt: new(wire.DateOf(started)), Error: new("temporary failure")},
-			}}
-			const machine, host = "machine-3", "h-3"
-			seen := machineSeen{name: machine, host: host, setup: setup}
-			original := setupChanges(nil, seen)[0]
-			d.raiseMachineChange(original)
-
-			var mu sync.Mutex
-			retries := 0
-			d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
-				if method == wire.CallUserSetPolicy.Name {
-					return json.RawMessage(`{}`), nil
-				}
-				call := params.(wire.MachineWorkspaceCall)
-				mu.Lock()
-				defer mu.Unlock()
-				switch call.Method {
-				case machinesForAgent:
-					return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
-						ID: "do", Workspaces: []wire.AgentMachinesMachine{{Name: machine, Host: new(host), Setup: setup}},
-					}}})
-				case hostsRetrySetup:
-					retries++
-					return json.RawMessage(`{}`), nil
-				default:
-					return nil, fmt.Errorf("unexpected workspace call %s", call.Method)
-				}
-			})
-			if answer, isErr := m.tool(2, "retry_machine_setup", map[string]any{"host": machine, "step": "user"}); isErr {
-				t.Fatal(answer)
-			}
-
-			// The retry begins at :33. Its result arrives at :36, while the
-			// runtime is waiting for permission to call wait_for_event.
-			mu.Lock()
-			setup.Steps[0].StartedAt = new(wire.DateOf(started.Add(3 * time.Second)))
-			if outcome == machineReady {
-				setup.Steps[0].State, setup.Steps[0].Error = wire.MachineSetupStateDone, nil
-				setup.ReadyAt = new(wire.DateOf(started.Add(6 * time.Second)))
-			}
-			result := setupChanges(nil, seen)[0]
-			mu.Unlock()
-			if result.name != outcome || result.change == original.change {
-				t.Fatalf("retry result %+v, original %+v", result, original)
-			}
-			d.raiseMachineChange(result)
-			answer, isErr := m.tool(3, "wait_for_event", map[string]any{
-				"events": []string{machineReady, machineSetupFailed}, "where": map[string]string{"machine": machine},
-				"check_machine_setup": true, "until_minutes": 60,
-			})
-			if isErr || !strings.Contains(answer, outcome) || d.Store.Agent(a.ID).EventWait != nil {
-				t.Fatalf("expected an immediate %s result, got %q", outcome, answer)
-			}
-			wantCards := 0
-			if outcome == machineSetupFailed {
-				if !strings.Contains(answer, "temporary failure") {
-					t.Fatal(answer)
-				}
-				l := d.live(a.ID)
-				l.mu.Lock()
-				l.inTurn = true
-				l.mu.Unlock()
-				help := map[string]any{"blocker": "The user step failed again.", "help_needed": "Check the setup script."}
-				if answer, isErr := m.tool(4, "need_user_help", help); isErr || answer != formStillOpen {
-					t.Fatal(answer)
-				}
-				l.closeForms(false)
-				l.mu.Lock()
-				l.inTurn = false
-				l.mu.Unlock()
-				wantCards = 1
-			}
-			cards := 0
-			for _, request := range d.listRequests(wire.RequestsListStateOpen, "") {
-				if request.AskedBy != nil && *request.AskedBy == a.ID {
-					cards++
-				}
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if retries != 1 || cards != wantCards {
-				t.Fatalf("got %d retries and %d help cards, want one retry and %d help cards", retries, cards, wantCards)
-			}
+			checkFastMachineSetupRetry(t, outcome)
 		})
 	}
+}
+
+func checkFastMachineSetupRetry(t *testing.T, outcome string) {
+	t.Helper()
+	d, _ := start(t, t.TempDir())
+	defer d.Shutdown()
+	a := seeded(t, d, t.TempDir(), func(a *wire.Agent) {
+		a.State, a.EndedReason, a.RuntimeID = wire.AgentStateRunning, nil, "claude"
+	})
+	m := appClient(t, d, a.ID)
+	m.post("initialize", map[string]any{}, 1)
+	started := time.Date(2026, 12, 12, 0, 57, 30, 0, time.UTC)
+	setup := &wire.MachineSetup{StartedAt: wire.DateOf(started), Steps: []wire.MachineSetupStep{
+		{ID: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
+			StartedAt: new(wire.DateOf(started)), Error: new("temporary failure")},
+	}}
+	const machine, host = "machine-3", "h-3"
+	seen := machineSeen{name: machine, host: host, setup: setup}
+	original := setupChanges(nil, seen)[0]
+	d.raiseMachineChange(original)
+
+	var mu sync.Mutex
+	retries := 0
+	d.SetControlAsk(func(_ context.Context, method string, params any) (json.RawMessage, error) {
+		if method == wire.CallUserSetPolicy.Name {
+			return json.RawMessage(`{}`), nil
+		}
+		call := params.(wire.MachineWorkspaceCall)
+		mu.Lock()
+		defer mu.Unlock()
+		switch call.Method {
+		case machinesForAgent:
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+				ID: "do", Workspaces: []wire.AgentMachinesMachine{{Name: machine, Host: new(host), Setup: setup}},
+			}}})
+		case hostsRetrySetup:
+			retries++
+			return json.RawMessage(`{}`), nil
+		default:
+			return nil, fmt.Errorf("unexpected workspace call %s", call.Method)
+		}
+	})
+	if answer, isErr := m.tool(2, "retry_machine_setup", map[string]any{"host": machine, "step": "user"}); isErr {
+		t.Fatal(answer)
+	}
+
+	// The retry begins at :33. Its result arrives at :36, while the
+	// runtime is waiting for permission to call wait_for_event.
+	mu.Lock()
+	setup.Steps[0].StartedAt = new(wire.DateOf(started.Add(3 * time.Second)))
+	if outcome == machineReady {
+		setup.Steps[0].State, setup.Steps[0].Error = wire.MachineSetupStateDone, nil
+		setup.ReadyAt = new(wire.DateOf(started.Add(6 * time.Second)))
+	}
+	result := setupChanges(nil, seen)[0]
+	mu.Unlock()
+	if result.name != outcome || result.change == original.change {
+		t.Fatalf("retry result %+v, original %+v", result, original)
+	}
+	d.raiseMachineChange(result)
+	answer, isErr := m.tool(3, "wait_for_event", map[string]any{
+		"events": []string{machineReady, machineSetupFailed}, "where": map[string]string{"machine": machine},
+		"check_machine_setup": true, "until_minutes": 60,
+	})
+	if isErr || !strings.Contains(answer, outcome) || d.Store.Agent(a.ID).EventWait != nil {
+		t.Fatalf("expected an immediate %s result, got %q", outcome, answer)
+	}
+	wantCards := 0
+	if outcome == machineSetupFailed {
+		if !strings.Contains(answer, "temporary failure") {
+			t.Fatal(answer)
+		}
+		askForFastSetupRetryHelp(t, d, a.ID, m)
+		wantCards = 1
+	}
+	cards := 0
+	requests := d.listRequests(wire.RequestsListStateOpen, "")
+	for i := range requests {
+		if by := requests[i].AskedBy; by != nil && *by == a.ID {
+			cards++
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if retries != 1 || cards != wantCards {
+		t.Fatalf("got %d retries and %d help cards, want one retry and %d help cards", retries, cards, wantCards)
+	}
+}
+
+func askForFastSetupRetryHelp(t *testing.T, d *Daemon, id wire.UUID, m *mcpClient) {
+	t.Helper()
+	l := d.live(id)
+	l.mu.Lock()
+	l.inTurn = true
+	l.mu.Unlock()
+	help := map[string]any{"blocker": "The user step failed again.", "help_needed": "Check the setup script."}
+	if answer, isErr := m.tool(4, "need_user_help", help); isErr || answer != formStillOpen {
+		t.Fatal(answer)
+	}
+	l.closeForms(false)
+	l.mu.Lock()
+	l.inTurn = false
+	l.mu.Unlock()
 }
 
 // list_machines says which set-up step failed, with the end of its error on one line, and

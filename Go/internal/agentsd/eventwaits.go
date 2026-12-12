@@ -1161,10 +1161,10 @@ func (d *Daemon) waitForEvent(agent wire.UUID, args map[string]json.RawMessage) 
 
 // eventWaitRequest is what a wait_for_event call asks for, after its checks.
 type eventWaitRequest struct {
-	checkMachineSetup bool
 	names             []string
 	minutes           int
 	timeOnly          bool
+	checkMachineSetup bool
 	filters           map[string][]string
 	bus               busFilter
 	wakeOn            string
