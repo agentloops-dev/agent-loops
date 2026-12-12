@@ -13,10 +13,12 @@ extension RemoteModel {
     /// Every runtime's state on the Mac (065, US4).
     var runtimeAllowances: RuntimeAllowances? { work.runtimeAllowances }
 
-    func refreshRuntimeAllowances() async {
+    @discardableResult
+    func refreshRuntimeAllowances() async -> Bool {
         guard let allowances = try? await client.call(DaemonAPI.Method.runtimesAllowances, Optional<String>.none,
-                                                      returning: RuntimeAllowances.self) else { return }
+                                                      returning: RuntimeAllowances.self) else { return false }
         work.replaceRuntimeAllowances(allowances)
+        return true
     }
 
     /// The person says a runtime is back. The phone may: it costs one turn if wrong.
@@ -67,16 +69,6 @@ extension RemoteModel {
         guard let page = try? await client.call(DaemonAPI.Method.eventsList, DaemonAPI.EventsListRequest(filter),
                                                 returning: DaemonAPI.EventsPage.self) else { return }
         work.takeEvents(page, for: filter)
-    }
-
-    /// The page before the oldest event the phone has, for scrolling back.
-    func loadOlderEvents() async {
-        let filter = work.eventsFilter
-        guard work.moreEvents, let oldest = work.recentEvents.last?.position else { return }
-        guard let page = try? await client.call(DaemonAPI.Method.eventsList,
-                                                DaemonAPI.EventsListRequest(before: oldest, filter),
-                                                returning: DaemonAPI.EventsPage.self) else { return }
-        work.takeEvents(page, for: filter, appending: true)
     }
 
     /// What the Mac is still bringing back after a restart.

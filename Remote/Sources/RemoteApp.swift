@@ -477,7 +477,14 @@ struct RemoteActivityPage: View {
 
     var body: some View {
         switch item {
-        case .events: EventsListView().staleBanner().paperGround()
+        case .events:
+            EventsListView().id(model.shownProject).staleBanner().paperGround()
+        case .autopilotStatus:
+            RemoteAutopilotStatus().id(model.shownProject)
+        case .projectConnectorsStatus:
+            RemoteStatusConnectors(personal: false).id(model.shownProject)
+        case .personalConnectorsStatus:
+            RemoteStatusConnectors(personal: true)
         // Resources are a section of This Mac's page (#4027).
         case .resources: RemoteMachinePage(host: .mac).staleBanner().paperGround()
         case .runtimes: RuntimesView().paperGround()
@@ -501,7 +508,7 @@ struct RemoteActivityPage: View {
             .navigationTitle("Cost")
             .toolbarTitleDisplayMode(.inline)
         case .work: WorkView(model: model).staleBanner().paperGround()
-        // Tokens, Time and connectors are Mac + web (#2798): nothing opens them here.
+        // Tokens and Time are Mac + web (#2798).
         default: NothingPickedPage()
         }
     }

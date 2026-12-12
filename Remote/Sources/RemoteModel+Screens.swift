@@ -116,7 +116,8 @@ extension RemoteModel {
                 openPin = nil
                 openWorkflow = nil
                 openReview = id
-            case .resources, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus:
+            case .resources, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus,
+                 .autopilotStatus, .projectConnectorsStatus, .personalConnectorsStatus:
                 openActivity = newValue
             case .work(let kind):
                 // The list's row: its list, or the place in it still open (#4004).
