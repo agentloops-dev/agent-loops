@@ -21,7 +21,7 @@ final class WorkListState {
         didSet { if projects != oldValue { readRepos() } }
     }
     /// The project of the window that shows this list (#8762): the list has only its rows, with no Project filter
-    /// and no "All projects". Nil where a list has no project's window (the Remote).
+    /// and no "All projects". Nil for the app-wide lists.
     var project: WorkList.Project? {
         didSet {
             guard project != oldValue else { return }
@@ -301,7 +301,7 @@ final class WorkListState {
             }
             return await askEach(hosts, cursors: [:], fresh: fresh, model: model)
         } catch {
-            return hosts.map { ($0, .init(errors: [.init(forge: "", message: error.localizedDescription)])) }
+            return hosts.map { ($0, .init(errors: [.init(forge: "", message: WorkList.failureWords(error))])) }
         }
     }
 
@@ -329,7 +329,7 @@ final class WorkListState {
                                                          project: scoped.project)
                 group.addTask {
                     let read = await Result.catching { try await model.forgeList(kind, request, on: host) }
-                    return (host, (try? read.get()) ?? .init(errors: [.init(forge: "", message: read.error?.localizedDescription ?? "")]))
+                    return (host, (try? read.get()) ?? .init(errors: [.init(forge: "", message: read.error.map(WorkList.failureWords) ?? "")]))
                 }
             }
             var got: [MachineRef: DaemonAPI.ForgeList] = [:]
@@ -653,7 +653,7 @@ final class WorkListState {
                                          model: model, mine: mine, known: known)
                 }
             } catch {
-                got = ids.map { ($0, .init(errors: [.init(forge: "", message: error.localizedDescription)])) }
+                got = ids.map { ($0, .init(errors: [.init(forge: "", message: WorkList.failureWords(error))])) }
             }
         }
         guard ask == mine else { return }
@@ -712,7 +712,7 @@ final class WorkListState {
                 group.addTask {
                     // The result first, then the tuple from one place (#5946, `Result.catching`).
                     let read = await Result.catching { try await model.forgeList(kind, request, on: machine.id) }
-                    let list = (try? read.get()) ?? .init(errors: [.init(forge: "", message: read.error?.localizedDescription ?? "")])
+                    let list = (try? read.get()) ?? .init(errors: [.init(forge: "", message: read.error.map(WorkList.failureWords) ?? "")])
                     return (machine.id, list)
                 }
             }
@@ -869,10 +869,7 @@ final class WorkListState {
 final class WorkLists {
     /// Work ▸ Timeline (#4173): Core since #6044.
     let timeline: WorkTimelineState
-    #if os(macOS)
-    /// Work ▸ Deploys (#5270): Mac + web, so not on the Remote.
     let deploys: WorkDeploysState
-    #endif
     private var byKind: [WorkList.Kind: WorkListState] = [:]
     /// The project of the window these lists are drawn in (#8762): each list has only its rows. Nil for the app's
     /// own lists.
@@ -880,10 +877,9 @@ final class WorkLists {
         didSet {
             guard project != oldValue else { return }
             for state in byKind.values { state.project = project }
-            #if os(macOS)
             // A project window's own Deploys follows its folders (#8766); the app's has no project.
             if deploys.project != nil { deploys.project = project }
-            #endif
+            if timeline.fixed != nil { timeline.fixed = project }
         }
     }
 
@@ -892,18 +888,14 @@ final class WorkLists {
 
     init() {
         timeline = WorkTimelineState()
-        #if os(macOS)
         deploys = WorkDeploysState()
-        #endif
     }
 
     /// A project window's lists (#8762): Issues, Pull requests, Releases, the Timeline (#8764) and Deploys (#8766)
     /// of their own, narrowed to `project`.
     init(project: WorkList.Project, sharing shared: WorkLists) {
         timeline = WorkTimelineState(project: project)
-        #if os(macOS)
         deploys = WorkDeploysState(project: project)
-        #endif
         self.project = project
         source = shared.source
     }

@@ -264,6 +264,9 @@ extension WorkModel {
     /// page opens on is read now, from this device's copy and then its machines, so the page draws it at once. A list
     /// read already for the same source is not read again.
     func prefetchWork() async {
+        #if os(iOS)
+        guard workLists.project != nil else { return }
+        #endif
         workLists.source = workSource
         let kind = workPlace.kind
         guard [.issue, .pr, .release].contains(kind), !kind.fromForge || !forgeMachines.isEmpty else { return }

@@ -60,7 +60,7 @@ struct RemotePhoneSearch: View {
             if !Task.isCancelled { asking = false }
         }
         // Work searches the lists it has read: the first time, read them.
-        .task(id: scope) {
+        .task(id: scope == .work ? model.workLists.project : nil) {
             if scope == .work { await model.readSearchedWork() }
         }
         // The project changes: its search is asked again.
@@ -162,7 +162,8 @@ private struct PhoneSearchWork: View {
     static let kinds: [WorkList.Kind] = [.issue, .pr, .release]
 
     static func finds(_ model: RemoteModel, _ words: String) -> [Found] {
-        kinds.map { kind in
+        guard model.hasWorkProject else { return [] }
+        return kinds.map { kind in
             Found(kind: kind, rows: model.workLists[kind].projectRows.filter {
                 SectionSearch.matchesWorkItem(title: $0.title, ref: $0.node.ref, words)
             })
@@ -247,9 +248,12 @@ extension RemoteModel {
     /// Work's issues, pull requests and releases, each read once, for the search's Work scope
     /// (#9243): a list read already, or failing, is left as it is.
     func readSearchedWork() async {
+        guard hasWorkProject else { return }
         workLists.source = workSource
+        let lists = workLists
         for kind in PhoneSearchWork.kinds {
-            let list = workLists[kind]
+            guard workLists === lists, hasWorkProject, !Task.isCancelled else { return }
+            let list = lists[kind]
             guard list.all.isEmpty, list.problem == nil, !list.readingAsk,
                   !kind.fromForge || !forgeMachines.isEmpty else { continue }
             await list.load(model: self)

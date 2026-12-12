@@ -1,4 +1,3 @@
-#if os(macOS)
 import AgentsKitCore
 import SwiftUI
 
@@ -61,7 +60,7 @@ final class WorkDeploysState {
                         try await model.forge(DaemonAPI.Method.deploysTargets, request,
                                               returning: DaemonAPI.DeployTargets.self, on: machine.id)
                     }
-                    let problem = got.error.map { machines.count > 1 ? "\(machine.name): \($0.localizedDescription)" : $0.localizedDescription }
+                    let problem = got.error.map { machines.count > 1 ? "\(machine.name): \(WorkList.failureWords($0))" : WorkList.failureWords($0) }
                     return (i, try? got.get().targets, problem)
                 }
             }
@@ -350,7 +349,7 @@ private struct WorkDeployCard: View {
             tried = WorkDeploys.startedAgain
             refresh()
         } catch {
-            problem = "Failed: " + error.localizedDescription
+            problem = "Failed: " + WorkList.failureWords(error)
         }
     }
 
@@ -369,4 +368,3 @@ private struct WorkDeployCard: View {
         }
     }
 }
-#endif
