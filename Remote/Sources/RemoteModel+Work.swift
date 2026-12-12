@@ -29,10 +29,16 @@ extension RemoteModel {
 
     func openOutside(_ place: WorkOutside) -> Bool {
         guard case let .projectWindow(folder, item) = place,
-              let group = projectGroups.first(where: { $0.folders.contains { $0.key == folder } }),
               let previous = featuredProject, let name = shownProjectName else { return false }
-        openProjectWork(ProjectWindowKey(group.main), at: item)
-        workProjectReturn = .workProject(name, previous, UUID())
+        let path = folder.folder.path(percentEncoded: false)
+        guard let group = projectGroups.first(where: { workProject($0).has(folder: path, on: folder.host) }) else {
+            return false
+        }
+        let destination = ProjectWindowKey(group.main)
+        guard destination != previous else { return false }
+        let origin = workPlace
+        openProjectWork(destination, at: item)
+        workProjectReturn = .workProject(name, previous, origin, UUID())
         return true
     }
 
@@ -164,9 +170,11 @@ extension RemoteModel {
 
     func forgeItem(_ node: DaemonAPI.LineageNode, cursor: String?,
                    on host: MachineRef) async throws -> DaemonAPI.ForgeItemDetail {
-        try await workClient(host).call(node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue,
-                                        DaemonAPI.ForgeItemRequest(node: node, cursor: cursor),
-                                        returning: DaemonAPI.ForgeItemDetail.self)
+        let method = node.kind == "pr" ? DaemonAPI.Method.forgePull : DaemonAPI.Method.forgeIssue
+        let request = try JSONValue.encoding(DaemonAPI.ForgeItemRequest(node: node, cursor: cursor))
+        // The page can start reading before projectChanged updates the client.
+        let scoped = ProjectPick.withProject(method, request, project: ProjectPick.wireProject(featuredProject))
+        return try await workClient(host).call(method, scoped, returning: DaemonAPI.ForgeItemDetail.self)
     }
 
     func forge<R: Decodable & Sendable>(_ method: String, _ params: some Encodable & Sendable, returning: R.Type,

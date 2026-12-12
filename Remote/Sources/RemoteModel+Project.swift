@@ -56,6 +56,7 @@ extension RemoteModel {
     func pickProject(_ key: ProjectWindowKey) {
         allProjectsAsked = false
         guard pickedProject != key else { return }
+        workProjectReturn = nil
         pickedProject = key
         // store-bounds: not a store: one fixed key, the last pick
         WindowDefaults.store.set(key.stored, forKey: Self.pickedProjectKey)
