@@ -40,6 +40,15 @@ struct ProjectPickTests {
         #expect(ProjectPick.withProject("agents/list", .object([:]), project: nil) == .object([:]))
     }
 
+    @Test(arguments: [DaemonAPI.Method.forgeNext, DaemonAPI.Method.autopilotStatus, DaemonAPI.Method.autopilotLog,
+                      DaemonAPI.Method.autopilotSet, DaemonAPI.Method.autopilotResume, DaemonAPI.Method.forgeHold,
+                      DaemonAPI.Method.lineageSetEpicEstimate])
+    func workNextCallsSendTheProject(_ method: String) {
+        let request: JSONValue = .object(["folder": .string("/project-a")])
+        #expect(ProjectPick.withProject(method, request, project: "p-a")
+                == .object(["folder": .string("/project-a"), "project": .string("p-a")]))
+    }
+
     @Test func aFoldersOwnProjectAndTheWholeFolderListAreNeverFilled() {
         for method in ["folders/add", "folders/setProject", "folders/list"] {
             #expect(ProjectPick.withProject(method, .object([:]), project: "p-a") == .object([:]))

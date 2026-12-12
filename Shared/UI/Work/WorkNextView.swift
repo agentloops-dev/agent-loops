@@ -4,13 +4,13 @@ import SwiftUI
 /// Work ▸ Autopilot (#8211, #8276): the open epics of one project's folder in the order of `forge/next`
 /// with `level: epic`, the order Autopilot starts their leads in, as the web page
 /// (`Web/src/views/WorkNext.tsx`). Each row says **Starts next**, **Running** with its lead, or
-/// **Waits: <reason>**. An opened row reads that epic's children once, when it opens. The Remote
-/// has no sidebar row until #8214; the view is shared for that port.
+/// **Waits: <reason>**. An opened row reads that epic's children once, when it opens.
 struct WorkNextPage: View {
     let model: any WorkModel
     @State private var choice = WorkNext.choice(WorkRememberedStore.kept(.next))
     @State private var next: DaemonAPI.ForgeNext?
     @State private var autopilot: WorkAutopilotHeld?
+    @State private var autopilotReadFailed = false
     @State private var problem: [String] = []
     @State private var reading = false
     @State private var asked = 0
@@ -29,10 +29,18 @@ struct WorkNextPage: View {
     /// a link to another project's item. Read in a project's window only.
     @State private var sources: [(host: MachineRef, sources: [DaemonAPI.ForgeSource])] = []
     /// The mode the Autopilot card's control is setting, drawn as set until the machine answers.
+    @State private var modeRevision = 0
     @State private var settingMode: DaemonAPI.AutopilotMode?
     @State private var confirmingMode: (folder: WorkNext.Folder, mode: DaemonAPI.AutopilotMode)?
     @Environment(\.openURL) private var openURL
-    @Environment(\.narrowWindow) private var narrow
+    @Environment(\.narrowWindow) private var narrowWindow
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var narrow: Bool { sizeClass == .compact || typeSize.isAccessibilitySize }
+    #else
+    private var narrow: Bool { narrowWindow }
+    #endif
 
     /// The window's project (#8763): in a project's window, Next has only its epics and no Project menu.
     private var mine: WorkList.Project? { model.workLists.project }
@@ -40,43 +48,18 @@ struct WorkNextPage: View {
     private var projects: [WorkList.Project] { mine.map { [$0] } ?? model.workProjects }
 
     var body: some View {
-        let projects = self.projects
         let machines = model.forgeMachines
         let rows = next?.rows ?? []
         let running = runningLeads(rows)
         let lines = footerLines
-        let drawn = next != nil
-        VStack(spacing: 0) {
-            if mine == nil { bar(projects) }
-            Text(WorkNext.pageLine)
-                .appText(.supporting)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-            if let held = autopilot,
-               let card = WorkNext.card(held.status, starts: rows.first { $0.item.node.ref == WorkNext.startsNext(held.status, rows) },
-                                        log: held.log) {
-                AutopilotCard(card: card, mode: settingMode ?? held.status.mode, setting: settingMode != nil,
-                              problem: held.activity.problem, narrow: narrow,
-                              act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
-                              retry: { asked += 1 },
-                              activity: { model.showWork(WorkPlace(kind: .autopilot)) })
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-            }
-            if let fixProblem {
-                PaneBanner(tone: .failure, fixProblem) {
-                    Button("Dismiss") { self.fixProblem = nil }.buttonStyle(.paper)
-                }
-                .paneBannerInset()
-                .padding(.bottom, 6)
-            }
-            Divider()
-            middle(projects: projects, machines: machines, rows: rows, running: running, lines: lines)
-            WorkPageBar(state: footer(projects: projects, machines: machines, drawn: drawn, lines: lines),
-                        count: drawn ? WorkLook.pageCount(rows.count + running.count, "epic") : nil,
-                        read: drawn ? readAt : nil) { asked += 1 }
+        Group {
+            #if os(iOS)
+            remoteList(rows: rows, running: running, machines: machines, lines: lines)
+                .frame(maxWidth: Paper.Size.readingWidth)
+                .frame(maxWidth: .infinity)
+            #else
+            macPage(projects: projects, machines: machines, rows: rows, running: running, lines: lines, drawn: next != nil)
+            #endif
         }
         .heldAlert(AutopilotWords.askTitle,
                    isPresented: Binding(get: { confirmingMode != nil }, set: { if !$0 { confirmingMode = nil } }),
@@ -87,7 +70,7 @@ struct WorkNextPage: View {
             Text(AutopilotWords.askDetail)
         }
         .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
-        .workTask(id: loadKey) {
+        .task(id: loadKey) {
             generation += 1
             await load(generation)
         }
@@ -109,9 +92,104 @@ struct WorkNextPage: View {
         }
     }
 
+    @ViewBuilder
+    private func card(rows: [DaemonAPI.ForgeNextRow]) -> some View {
+        if let held = autopilot {
+            let next = WorkNext.startsNext(held.status, rows)
+            if let card = WorkNext.card(held.status, starts: rows.first { $0.item.node.ref == next }, log: held.log) {
+                AutopilotCard(card: card, mode: settingMode ?? held.status.mode, setting: settingMode != nil,
+                              problem: held.activity.problem, narrow: narrow,
+                              act: { act($0, rows: rows, proxy: nil) }, setMode: chooseMode,
+                              retry: { asked += 1 },
+                              activity: { model.showWork(WorkPlace(kind: .autopilot)) })
+            }
+        }
+    }
+
+    #if os(iOS)
+    private func remoteList(rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow],
+                            machines: [(id: MachineRef, name: String)], lines: [String]) -> some View {
+        ScrollViewReader { proxy in
+            List {
+                card(rows: rows)
+                    .listRowBackground(Color.clear)
+                if autopilotReadFailed, !reading, !machines.isEmpty {
+                    WorkUpdateFailedBanner(title: "Could not read Autopilot", lines: [], read: nil) {
+                        Button(WorkLook.tryAgain) { asked += 1 }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                if fixProblem != nil {
+                    WorkUpdateFailedBanner(title: "Could not apply the change", lines: [], read: nil) {
+                        Button("Dismiss") { self.fixProblem = nil }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                if machines.isEmpty && next == nil {
+                    PageEmpty(WorkNext.noMachine, icon: "cloud-off", line: "Connect a machine that reads this project’s work.")
+                } else if !lines.isEmpty && !reading {
+                    WorkUpdateFailedBanner(title: next == nil ? WorkNext.couldNotRead : WorkLook.couldNotUpdatePage,
+                                           lines: [], read: readAt) {
+                        Button(WorkLook.tryAgain) { asked += 1 }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                if next == nil, !machines.isEmpty, lines.isEmpty || reading {
+                    PageFirstLoad(.rows, reading: "Reading epics in \(mine?.name ?? "this project")…")
+                        .listRowBackground(Color.clear)
+                } else if next != nil, rows.isEmpty, running.isEmpty, lines.isEmpty {
+                    PageEmpty(WorkNext.emptyTitle, icon: WorkList.Kind.next.sidebarIcon,
+                              line: WorkNext.emptyLine)
+                } else {
+                    epicRows(rows: rows, running: running, proxy: proxy)
+                }
+                if reading, next != nil {
+                    PageUpdating()
+                } else if let readAt, lines.isEmpty {
+                    LastUpdateText(read: readAt)
+                }
+            }
+            .listStyle(.inset)
+            .refreshable {
+                generation += 1
+                await load(generation)
+            }
+        }
+    }
+    #else
+    private func macPage(projects: [WorkList.Project], machines: [(id: MachineRef, name: String)],
+                         rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow],
+                         lines: [String], drawn: Bool) -> some View {
+        VStack(spacing: 0) {
+            if mine == nil { bar(projects) }
+            Text(WorkNext.pageLine)
+                .appText(.supporting)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+            card(rows: rows)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            if let fixProblem {
+                PaneBanner(tone: .failure, fixProblem) {
+                    Button("Dismiss") { self.fixProblem = nil }.buttonStyle(.paper)
+                }
+                .paneBannerInset()
+                .padding(.bottom, 6)
+            }
+            Divider()
+            middle(projects: projects, machines: machines, rows: rows, running: running, lines: lines)
+            WorkPageBar(state: footer(projects: projects, machines: machines, drawn: drawn, lines: lines),
+                        count: drawn ? WorkLook.pageCount(rows.count + running.count, "epic") : nil,
+                        read: drawn ? readAt : nil) { asked += 1 }
+        }
+    }
+    #endif
+
     private var loadKey: String {
         let hosts = model.forgeMachines.map(\.id.rawValue).joined(separator: ",")
-        let projects = self.projects.map(\.id).joined(separator: ",")
+        let projects = self.projects.flatMap { [$0.id] + $0.folders.sorted() }.joined(separator: ",")
         return "\(asked) \(WorkNext.query(choice)) \(hosts) \(projects)"
     }
 
@@ -172,60 +250,55 @@ struct WorkNextPage: View {
     }
 
     private func list(rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow]) -> some View {
+        ScrollViewReader { proxy in
+            List {
+                epicRows(rows: rows, running: running, proxy: proxy)
+            }
+            .listStyle(.inset)
+        }
+    }
+
+    private func epicRows(rows: [DaemonAPI.ForgeNextRow], running: [DaemonAPI.AutopilotRow],
+                          proxy: ScrollViewProxy) -> some View {
         let status = shownStatus
         let starts = WorkNext.startsNext(status, rows)
-        return ScrollViewReader { proxy in
-        List {
-            if !rows.isEmpty || !running.isEmpty {
-                Section {
-                    ForEach(running, id: \.ref) { r in
-                        NextFoldRow(ref: r.ref, isOpen: fold(r.ref)) {
-                            RunningRow(row: r, place: (running.firstIndex(of: r) ?? 0) + 1,
-                                       title: r.session.flatMap { model.workSessionTitle($0) }, narrow: narrow,
-                                       open: { openRef(r.ref) }, lead: { r.session.map { model.openWorkSession($0) } })
-                        }
-                        if opened[r.ref] != nil {
-                            ChildRows(shown: opened[r.ref], open: { open($0) }).padding(.leading, foldIndent)
-                        }
-                    }
-                    ForEach(rows, id: \.item.node.ref) { listed in
-                        let ref = listed.item.node.ref
-                        let row = shown(listed)
-                        NextFoldRow(ref: ref, isOpen: fold(ref)) {
-                            let state = WorkNext.state(status, row, starts: ref == starts)
-                            let blocker = row.waitsFor?.first
-                            let other = blocker.flatMap { otherProject($0.ref) }
-                            let elsewhere = other.flatMap { o in blocker.flatMap { WorkNext.elsewhere(state, o, ref: $0.ref) } }
-                            EpicRow(row: row, place: running.count + row.place, state: state,
-                                    words: elsewhere?.words,
-                                    detail: elsewhere?.detail ?? WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status),
-                                    blocker: blocker, other: other, narrow: narrow,
-                                    open: { open(row) }, openOther: { if let blocker, let other { openOther(blocker.ref, other) } }) {
-                                // At most one fix a row (#8584).
-                                let fix = WorkNext.fix(state, row, status: status, blockerElsewhere: other != nil)
-                                FixButtons(fixes: fix.map { [$0] } ?? [], room: status?.room,
-                                           title: model.workSessionTitle, openSession: model.openWorkSession) {
-                                    act($0, rows: rows, proxy: proxy)
-                                }
-                            }
-                        }
-                        .id(ref)
-                        if opened[ref] != nil {
-                            ChildRows(shown: opened[ref], open: { open($0) }).padding(.leading, foldIndent)
-                        }
-                    }
+        return Section {
+            ForEach(running, id: \.ref) { r in
+                NextFoldRow(ref: r.ref, isOpen: fold(r.ref)) {
+                    RunningRow(row: r, place: (running.firstIndex(of: r) ?? 0) + 1,
+                               title: r.session.flatMap { model.workSessionTitle($0) }, narrow: narrow,
+                               open: { openRef(r.ref) }, lead: { r.session.map { model.openWorkSession($0) } })
                 }
-            } else {
-                Section {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(WorkNext.emptyTitle)
-                        Text(WorkNext.emptyLine).foregroundStyle(.secondary)
-                    }
-                    .appText(.supporting)
+                if opened[r.ref] != nil {
+                    ChildRows(shown: opened[r.ref], wraps: narrow, open: { open($0) }).padding(.leading, foldIndent)
                 }
             }
-        }
-        .listStyle(.inset)
+            ForEach(rows, id: \.item.node.ref) { listed in
+                let ref = listed.item.node.ref
+                let row = shown(listed)
+                NextFoldRow(ref: ref, isOpen: fold(ref)) {
+                    let state = WorkNext.state(status, row, starts: ref == starts)
+                    let blocker = row.waitsFor?.first
+                    let other = blocker.flatMap { otherProject($0.ref) }
+                    let elsewhere = other.flatMap { o in blocker.flatMap { WorkNext.elsewhere(state, o, ref: $0.ref) } }
+                    EpicRow(row: row, place: running.count + row.place, state: state,
+                            words: elsewhere?.words,
+                            detail: elsewhere?.detail ?? WorkNext.stateDetail(state, row, in: rows, running: running.count, status: status),
+                            blocker: blocker, other: other, narrow: narrow,
+                            open: { open(row) }, openOther: { if let blocker, let other { openOther(blocker.ref, other) } }) {
+                        // At most one fix a row (#8584).
+                        let fix = WorkNext.fix(state, row, status: status, blockerElsewhere: other != nil)
+                        FixButtons(fixes: fix.map { [$0] } ?? [], room: status?.room,
+                                   title: model.workSessionTitle, openSession: model.openWorkSession) {
+                            act($0, rows: rows, proxy: proxy)
+                        }
+                    }
+                }
+                .id(ref)
+                if opened[ref] != nil {
+                    ChildRows(shown: opened[ref], wraps: narrow, open: { open($0) }).padding(.leading, foldIndent)
+                }
+            }
         }
     }
 
@@ -344,7 +417,7 @@ struct WorkNextPage: View {
 
     /// The project of another window that reads `ref`'s repo (#8763); nil when it is this window's.
     private func otherProject(_ ref: String) -> WorkNext.OtherProject? {
-        WorkNext.otherProject(ref, mine: mine, projects: model.workProjects, sources: sources)
+        WorkNext.otherProject(ref, mine: mine, projects: model.workLinkProjects, sources: sources)
     }
 
     /// Another project's item opens that project's window at it (#8763), never this one. With that
@@ -368,6 +441,7 @@ struct WorkNextPage: View {
     /// from, drawn as set at once and put back with why when it fails.
     private func setMode(_ mode: DaemonAPI.AutopilotMode, on folder: WorkNext.Folder) async {
         guard let held = autopilot, held.folder == folder, held.status.mode != mode, settingMode == nil else { return }
+        modeRevision += 1
         settingMode = mode
         fixProblem = nil
         do {
@@ -380,13 +454,16 @@ struct WorkNextPage: View {
             fixProblem = "\(WorkNext.cardSetFailed): \(WorkList.failureWords(error))"
         }
         settingMode = nil
+        asked += 1
     }
 
     /// Each forge machine's sources (#8763): no forge call. A machine that does not answer has none.
-    private func askSources(_ hosts: [MachineRef]) async -> [(host: MachineRef, sources: [DaemonAPI.ForgeSource])] {
+    private func askSources(_ hosts: [MachineRef], project: String? = nil) async -> [(host: MachineRef, sources: [DaemonAPI.ForgeSource])] {
         var out: [(host: MachineRef, sources: [DaemonAPI.ForgeSource])] = []
+        let scope: JSONValue = .object(project.map { ["project": .string($0)] } ?? [:])
         for host in hosts {
-            guard let got = try? await model.forge(DaemonAPI.Method.forgeSources, DaemonAPI.Empty(),
+            guard !Task.isCancelled else { break }
+            guard let got = try? await model.forge(DaemonAPI.Method.forgeSources, scope,
                                                    returning: DaemonAPI.ForgeSources.self, on: host) else { continue }
             out.append((host, got.sources))
         }
@@ -403,7 +480,7 @@ struct WorkNextPage: View {
             remember()
             return
         }
-        guard generation == mine else { return }
+        guard generation == mine, !Task.isCancelled else { return }
         guard let picked, !model.forgeMachines.isEmpty else {
             reading = false
             return
@@ -416,20 +493,28 @@ struct WorkNextPage: View {
             readAt = copy.at
             fromDevice = true
         }
-        guard generation == mine else { return }
+        guard generation == mine, !Task.isCancelled else { return }
         let folders = WorkNext.folders(picked, hosts: model.forgeMachines.map(\.id))
         // Each pane is drawn when its own read ends (#8271): a slow Autopilot feed does not hold the rows. The blocked
         // view keeps the epics that wait for another, with what they wait for (#8263).
+        let revision = modeRevision
         await withTaskGroup(of: Pane.self) { group in
             group.addTask { .rows(await ask(folders, DaemonAPI.ForgeNextRequest(folder: "", level: "epic", blocked: true))) }
             let last = autopilot
             group.addTask { .autopilot(await askAutopilot(folders, keeping: last)) }
+            #if os(iOS)
+            if model.workLinkProjects.count > 1 {
+                let hosts = model.forgeMachines.map(\.id)
+                group.addTask { .sources(await askSources(hosts, project: picked.scope)) }
+            }
+            #else
             if self.mine != nil {
                 let hosts = model.forgeMachines.map(\.id)
                 group.addTask { .sources(await askSources(hosts)) }
             }
+            #endif
             for await pane in group {
-                guard generation == mine else {
+                guard generation == mine, !Task.isCancelled else {
                     group.cancelAll()
                     return
                 }
@@ -445,7 +530,10 @@ struct WorkNextPage: View {
                     fromDevice = false
                     if answer.errors?.isEmpty != false { model.keepWork(answer, .next, copyKey) }
                 case let .autopilot(held):
-                    autopilot = held
+                    if settingMode == nil, modeRevision == revision {
+                        autopilot = held
+                        autopilotReadFailed = held == nil && !folders.isEmpty
+                    }
                 case let .sources(read):
                     sources = read
                 }
@@ -485,7 +573,7 @@ struct WorkNextPage: View {
         var failed: [String] = []
         let names = Dictionary(uniqueKeysWithValues: model.forgeMachines.map { ($0.id, $0.name) })
         for folder in folders {
-            guard generation > 0 else { break }
+            guard !Task.isCancelled else { break }
             let say: (String) -> String = { folders.count > 1 ? "\(names[folder.host] ?? folder.host.rawValue): \($0)" : $0 }
             var request = question
             request.folder = folder.path
@@ -536,22 +624,35 @@ private struct AutopilotCard: View {
     let retry: () -> Void
     let activity: () -> Void
 
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var modeMenu: Bool { typeSize.isAccessibilitySize }
+    #else
+    private var modeMenu: Bool { narrow }
+    #endif
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Paper.Radius.card)
         VStack(alignment: .leading, spacing: Paper.Space.s) {
+            #if os(iOS)
+            heading
+            #else
             HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
-                Image(icon: card.kind == .paused ? "pause.circle" : "bolt")
-                    .foregroundStyle(card.kind == .paused ? StateTint.warning.style(or: .secondary) : AnyShapeStyle(.secondary))
-                    .accessibilityHidden(true)
-                Text(card.head).fontWeight(.semibold)
-                    .accessibilityAddTraits(.isHeader)
+                heading
                 Spacer(minLength: Paper.Space.s)
                 trailing
             }
+            #endif
             Text(card.line)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Paper.Space.m) {
+            #if os(iOS)
+            trailing
+            #endif
+            let actionsLayout = narrow
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+                : AnyLayout(HStackLayout(spacing: Paper.Space.m))
+            actionsLayout {
                 if let link = card.link {
                     Button(link.title) { act(link) }.paperLink().help(link.help)
                 }
@@ -578,9 +679,26 @@ private struct AutopilotCard: View {
         .accessibilityAddTraits(.updatesFrequently)
     }
 
+    private var heading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Paper.Space.s) {
+            Image(icon: card.kind == .paused ? "pause.circle" : "bolt")
+                .foregroundStyle(card.kind == .paused ? StateTint.warning.style(or: .secondary) : AnyShapeStyle(.secondary))
+                .accessibilityHidden(true)
+            Text(card.head).fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
     @ViewBuilder
     private var trailing: some View {
-        HStack(spacing: Paper.Space.s) {
+        #if os(iOS)
+        let layout = modeMenu
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+            : AnyLayout(HStackLayout(spacing: Paper.Space.s))
+        #else
+        let layout = HStackLayout(spacing: Paper.Space.s)
+        #endif
+        layout {
             if card.kind == .paused, let action = card.action {
                 Button(action.title) { act(action) }
                     .buttonStyle(.paper)
@@ -589,7 +707,7 @@ private struct AutopilotCard: View {
             }
             let choice = Binding(get: { mode }, set: { setMode($0) })
             Group {
-                if narrow {
+                if modeMenu {
                     Picker(AutopilotWords.title, selection: choice) { options }.pickerStyle(.menu)
                 } else {
                     Picker(AutopilotWords.title, selection: choice) { options }.pickerStyle(.segmented)
@@ -597,9 +715,17 @@ private struct AutopilotCard: View {
             }
             .labelsHidden()
             .controlSize(.small)
-            .fixedSize()
+            .fixedSize(horizontal: modeMenu, vertical: false)
             .disabled(setting)
             .help(WorkNext.cardModeHelp)
+            #if os(iOS)
+            if card.kind == .on || card.kind == .high {
+                Button("Pause") { setMode(.off) }
+                    .paperLink()
+                    .disabled(setting)
+                    .accessibilityHint("Turns Autopilot off. Running sessions continue.")
+            }
+            #endif
         }
     }
 
@@ -610,7 +736,11 @@ private struct AutopilotCard: View {
     }
 }
 /// How far an opened row's children sit in: the fold's width and its gap.
+#if os(iOS)
+private let foldIndent: CGFloat = 48
+#else
 private let foldIndent: CGFloat = 20
+#endif
 
 /// A row of Next with a fold button of its own (#8287). A `DisclosureGroup`'s label is one
 /// heading on the Mac, which swallows the buttons in it; here the fold, the row's open button and
@@ -634,7 +764,11 @@ private struct NextFoldRow<Content: View>: View {
                         .foregroundStyle(.secondary)
                 }
                 .labelStyle(.iconOnly)
+                #if os(iOS)
+                .frame(width: 44, height: 44)
+                #else
                 .frame(width: 16, height: 20)
+                #endif
                 .contentShape(Rectangle())
             }
             .paperRowButton()
@@ -700,9 +834,10 @@ private struct PlaceNumber: View {
 private struct EpicTitle: View {
     let title: String
     let number: String
+    var wraps = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text.forgeTitle(title).lineLimit(1)
+            Text.forgeTitle(title).lineLimit(wraps ? nil : 1)
             Text(verbatim: number).foregroundStyle(.secondary).monospacedDigit().fixedSize()
         }
     }
@@ -754,21 +889,32 @@ private struct EpicRow<Fixes: View>: View {
     var body: some View {
         let item = row.item
         let line = WorkNext.detailLine(row)
-        HStack(alignment: .top, spacing: 8) {
+        let layout = narrow
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Button(action: open) {
                     HStack(alignment: .top, spacing: 8) {
+                        #if os(macOS)
                         PlaceNumber(place: place)
+                        #endif
                         VStack(alignment: .leading, spacing: 2) {
-                            EpicTitle(title: item.title, number: WorkNext.number(item.node.ref))
+                            EpicTitle(title: item.title, number: WorkNext.number(item.node.ref), wraps: narrow)
                             if !line.isEmpty {
-                                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+                                Text(line).appText(.fine).foregroundStyle(.secondary).lineLimit(narrow ? nil : 1)
                             }
                             if narrow, let state {
                                 Text(words ?? state.words).appText(.fine).fontWeight(.semibold)
+                                if let detail {
+                                    Text(detail).appText(.fine).foregroundStyle(.secondary)
+                                }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        #if os(iOS)
+                        PlaceNumber(place: place)
+                        #endif
                     }
                     .contentShape(Rectangle())
                 }
@@ -800,17 +946,25 @@ private struct RunningRow: View {
     var body: some View {
         let number = WorkNext.number(row.ref)
         let state = WorkNext.State.running(lead: row.session)
-        HStack(alignment: .top, spacing: 8) {
+        let layout = narrow
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+        layout {
             Button(action: open) {
                 HStack(alignment: .top, spacing: 8) {
+                    #if os(macOS)
                     PlaceNumber(place: place)
+                    #endif
                     VStack(alignment: .leading, spacing: 2) {
-                        EpicTitle(title: title ?? "Epic \(number)", number: number)
+                        EpicTitle(title: title ?? "Epic \(number)", number: number, wraps: narrow)
                         if narrow {
                             Text(state.words).appText(.fine).fontWeight(.semibold)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    #if os(iOS)
+                    PlaceNumber(place: place)
+                    #endif
                 }
                 .contentShape(Rectangle())
             }
@@ -828,6 +982,7 @@ private struct RunningRow: View {
 /// An opened epic's children, in the order its lead takes them, each Ready or with what it waits for.
 private struct ChildRows: View {
     let shown: Children?
+    let wraps: Bool
     let open: (DaemonAPI.ForgeNextRow) -> Void
 
     var body: some View {
@@ -853,11 +1008,11 @@ private struct ChildRows: View {
                         WorkStateIcon(kind: row.item.node.kind, state: row.item.state, stateReason: row.item.stateReason)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
-                                Text.forgeTitle(row.item.title).lineLimit(1)
+                                Text.forgeTitle(row.item.title).lineLimit(wraps ? nil : 1)
                                 if let chip = WorkPriorityChip(row.item) { chip }
                             }
                             Text(verbatim: "\(WorkNext.number(row.item.node.ref)) · \(WorkNext.childWords(row, first: row.item.node.ref == first))")
-                                .appText(.fine).foregroundStyle(.secondary).lineLimit(1)
+                                .appText(.fine).foregroundStyle(.secondary).lineLimit(wraps ? nil : 1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
