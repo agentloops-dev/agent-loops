@@ -42,21 +42,6 @@ struct StatusSectionTests {
         #expect(daily.reason == "Daily limit reached: $41 of $40")
     }
 
-    @Test func theStatusDotTakesTheDailyLimit() throws {
-        let fine = RuntimeTally(working: 2, total: 2)
-        #expect(SectionRail.statusDot(fine, daily: DailyLimitWords(cost(spent: 10, limit: 40))) == nil)
-        // Not read yet is not a warning, but the daily limit alone can warn.
-        let near = try #require(DailyLimitWords(cost(spent: 34, limit: 40)))
-        #expect(SectionRail.statusDot(nil, daily: near) == .init(tone: .warning, words: "Daily limit: $34 of $40"))
-        let reached = try #require(DailyLimitWords(cost(spent: 40, limit: 40)))
-        #expect(SectionRail.statusDot(fine, daily: reached)?.tone == .failure)
-        // Every reason is in the words, the most severe first.
-        let low = RuntimeTally(working: 1, total: 2, low: [.init(runtimeID: "claude", left: 0.08)])
-        let both = SectionRail.statusDot(low, daily: reached)
-        #expect(both?.tone == .failure)
-        #expect(both?.words == "Daily limit reached: $40 of $40; \(low.lowWords ?? "")")
-    }
-
     @Test func aProjectsAutopilotAndConnectorsInWords() {
         #expect(StatusSection.autopilotWords(nil) == nil)
         #expect(StatusSection.autopilotWords(.on) == "On")

@@ -48,7 +48,7 @@ enum MenuKeys {
         KeyboardShortcut(KeyEquivalent(Character("\(SectionRail.keyNumber(of: section))")))
     }
 
-    /// A section's key on Welcome's rail (#9092): ⌘1 for Projects to ⌘3 for Status.
+    /// A section's key on Welcome's rail (#9092): ⌘1 for Projects to ⌘4 for Status.
     static func welcomeSection(_ section: WelcomeRail.Section) -> KeyboardShortcut {
         KeyboardShortcut(KeyEquivalent(Character("\(WelcomeRail.keyNumber(of: section))")))
     }
