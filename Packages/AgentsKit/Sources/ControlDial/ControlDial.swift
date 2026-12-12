@@ -106,12 +106,25 @@ public enum ControlDial {
                             targetHost: authority, targetPort: port,
                             headers: ["Host": "\(authority):\(port)"],
                             deadline: .now() + timeout, promise: connected))
-                        connected.futureResult.whenComplete { result in
+                        let tunnel = connected.futureResult.flatMap {
+                            let pipeline = channel.pipeline.syncOperations
+                            do {
+                                let decoder = try pipeline.handler(type: ByteToMessageHandler<HTTPResponseDecoder>.self)
+                                let encoder = try pipeline.handler(type: HTTPRequestEncoder.self)
+                                let validator = try pipeline.handler(type: NIOHTTPRequestHeadersValidator.self)
+                                let removedValidator = pipeline.removeHandler(validator)
+                                let removedEncoder = pipeline.removeHandler(encoder)
+                                // The decoder can defer removal until its current read finishes.
+                                let removedDecoder = pipeline.removeHandler(decoder)
+                                return removedValidator.and(removedEncoder).and(removedDecoder).map { _ in () }
+                            } catch {
+                                return channel.eventLoop.makeFailedFuture(error)
+                            }
+                        }
+                        tunnel.whenComplete { result in
                             switch result {
                             case .success:
                                 do {
-                                    try channel.pipeline.syncOperations.removeHandler(channel.pipeline.syncOperations.handler(type: HTTPResponseDecoder.self))
-                                    try channel.pipeline.syncOperations.removeHandler(channel.pipeline.syncOperations.handler(type: HTTPRequestEncoder.self))
                                     try dial(channel)
                                 } catch {
                                     opened.fail(error)
@@ -119,6 +132,7 @@ public enum ControlDial {
                                 }
                             case .failure(let error):
                                 opened.fail(Failure("the proxy refused the tunnel: \(error)"))
+                                channel.close(promise: nil)
                             }
                         }
                     } else {
