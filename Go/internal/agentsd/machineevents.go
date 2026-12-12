@@ -191,7 +191,7 @@ type machineSeen struct {
 }
 
 // provisional identifies the row that the control plane adds while a make is in progress.
-func (m machineSeen) provisional() bool {
+func (m *machineSeen) provisional() bool {
 	return m.state == "starting" && m.id == "making-"+m.name
 }
 
