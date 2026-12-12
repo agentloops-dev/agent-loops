@@ -355,7 +355,7 @@ struct NowCard: View {
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .paperLink()
         .accessibilityHint("Opens the Tasks pane")
     }
 
