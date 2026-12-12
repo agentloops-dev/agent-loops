@@ -105,20 +105,13 @@ struct WelcomeView: View {
                 addingMachine = ControlConfig.endpoint.flatMap { ControlSettingsModel(endpoint: $0) }
             }
         }
-        .alert(deleteTarget.map { "Delete “\($0.name)”?" } ?? "Delete Project",
-               isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
-               presenting: deleteTarget) { project in
+        .heldAlert({ "Delete “\($0.name)”?" }, item: { deleteTarget }, dismiss: { _ in deleteTarget = nil }) { project in
             Button("Delete", role: .destructive) { Task { await deleteProject(project) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("This removes the project record and its settings. Source folders, worktrees and Git repositories stay on disk.")
         }
-        .alert("Project Menu",
-               isPresented: Binding(get: { deleteProblem != nil }, set: { if !$0 { deleteProblem = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(deleteProblem ?? "")
-        }
+        .heldProblem("Project Menu", problem: { deleteProblem }, dismiss: { deleteProblem = nil })
         .sheet(isPresented: $isCloning) { CloneSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: $isChoosingServerFolder) { RemoteFolderSheet(host: targetHost).paperSheet() }
         .sheet(isPresented: Binding(get: { addingMachine != nil }, set: { if !$0 { addingMachine = nil } })) {
