@@ -260,13 +260,25 @@ extension RemoteModel {
 
     /// A workflow's newest `limit` runs, archived ones included, for its page. Answers
     /// whether there are more than that.
-    func loadRuns(of workflowID: String, in folder: URL, limit: Int) async -> Bool {
-        let request = DaemonAPI.ListRequest(archivedCommands: false, folder: folder,
-                                            startedByWorkflow: workflowID, limit: limit + 1, lean: true)
-        guard let listed = try? await client.call(DaemonAPI.Method.agentsList, request,
-                                                  returning: [Agent].self) else { return false }
-        work.takeListed(Array(listed.prefix(limit)))
-        return listed.count > limit
+    func loadRuns(of workflowID: String, in folder: FolderKey, limit: Int) async throws -> Bool {
+        guard let client = hostClient(folder.host) else { throw URLError(.notConnectedToInternet) }
+        let project = project(ofCall: ["folder": .string(folder.folder.absoluteString)], on: folder.host)
+        let request = DaemonAPI.ListRequest(archivedCommands: false, folder: folder.folder,
+                                            startedByWorkflow: workflowID, limit: limit + 1,
+                                            lean: true, project: project)
+        let listed = try await DaemonClient.$patience.withValue(.seconds(8)) {
+            try await client.call(DaemonAPI.Method.agentsList, request, returning: [Agent].self)
+        }
+        try Task.checkCancellation()
+        let runs = listed.filter {
+            Folder.standardize($0.folderPath) == folder.folder && $0.startedByWorkflow == workflowID
+        }
+        work.takeListed(runs.prefix(limit).map {
+            var run = $0
+            run.host = folder.host
+            return run
+        })
+        return runs.count > limit
     }
 
     /// A folder pinned to the top of the sidebar, or not, through its own host.
