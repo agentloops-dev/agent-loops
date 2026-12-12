@@ -27,9 +27,14 @@ let package = Package(
         // `swift-crypto` is not a dependency: its BoringSSL would be a second copy.
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.29.0"),
+        .package(url: "https://github.com/swiftlang/swift-subprocess.git", exact: "1.0.3"),
+        .package(url: "https://github.com/apple/swift-system.git", from: "1.5.0"),
     ],
     targets: [
-        .target(name: "AgentsKitCore", swiftSettings: [.treatAllWarnings(as: .error)]),
+        .target(name: "AgentsKitCore", dependencies: [
+            .product(name: "Subprocess", package: "swift-subprocess", condition: .when(platforms: [.macOS, .linux])),
+            .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux])),
+        ], swiftSettings: [.treatAllWarnings(as: .error)]),
         .target(
             name: "ControlDial",
             dependencies: [
