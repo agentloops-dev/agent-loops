@@ -63,8 +63,8 @@ def open_meeting(walk, root):
     perform(walk, "press", text=f"{PROJECT}, project,", window="Open Project")
     assert walk.wait(MEETING, window=PROJECT), "The meeting session is missing"
     perform(walk, "select", text=MEETING, window=PROJECT)
-    assert walk.wait("Hide Inspector", window=PROJECT), "The meeting inspector did not open"
-    perform(walk, "press", text="Hide Inspector", window=PROJECT)
+    assert walk.wait("Panes", window=PROJECT), "The meeting inspector did not open"
+    perform(walk, "menu", path=["View", "Hide Inspector"], window=PROJECT)
 
 
 def screenshot(walk, directory, name):

@@ -157,6 +157,8 @@ struct AboveAppKit<Content: View>: NSViewRepresentable {
         // Sized by the frame SwiftUI gives it, never by its content: no constraints of its own
         // for AppKit to settle in a layout pass (#5947).
         host.sizingOptions = []
+        // Keep native subviews inside the same bounds as the SwiftUI content.
+        host.clipsToBounds = true
         return host
     }
 
