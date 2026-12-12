@@ -57,7 +57,7 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 		return !noSetupWork(err)
 	}
 	if work.Retry != nil {
-		d.retrySetupStep(work)
+		d.retrySetupStep(&work)
 		return true
 	}
 	if work.Done {
@@ -75,7 +75,7 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 			return
 		}
 		// A machine that no pool made has the steps its installer did not run (#7559).
-		o := d.setupOptions(home, work)
+		o := d.setupOptions(home, &work)
 		deps := hostsetup.Deps{Call: d.callOwn}
 		if err := hostsetup.Continue(d.hostCtx(), o, deps, d.Store.Loc.Root, from); err != nil {
 			log.Printf("set-up: from %s: %v", from, err)
@@ -86,7 +86,7 @@ func (d *Daemon) continueSetup(ctx context.Context) bool {
 
 // retrySetupStep runs the step supplied by the control plane. Your set-up can run
 // while the installer waits for it, so it has its own lock.
-func (d *Daemon) retrySetupStep(work wire.MachineSetupWork) {
+func (d *Daemon) retrySetupStep(work *wire.MachineSetupWork) {
 	step := *work.Retry
 	if work.RetryAt != nil {
 		if err := hostsetup.WakeScheduledRetry(d.Store.Loc.Root, step, *work.RetryAt); err != nil {
@@ -130,7 +130,7 @@ func (d *Daemon) retrySetupStep(work wire.MachineSetupWork) {
 	})
 }
 
-func (d *Daemon) setupOptions(home string, work wire.MachineSetupWork) hostsetup.Options {
+func (d *Daemon) setupOptions(home string, work *wire.MachineSetupWork) hostsetup.Options {
 	o := hostsetup.Options{Name: d.ownName(), Home: home, FromPool: work.Claimed, Smoke: !work.Pool || work.Claimed}
 	return o
 }
