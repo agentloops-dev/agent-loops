@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-/// The Remote has no test target. These checks pin the phone sheet's approved entry points
-/// and pane order. The simulator walk checks what those entry points present.
-@Suite("Remote iPhone panes")
+/// The Remote has no test target. These checks pin the approved entry points and pane order.
+/// The simulator walk checks what those entry points present.
+@Suite("Remote session panes")
 struct RemotePanesTests {
     @Test func tabsAndMoreKeepTheirApprovedOrder() throws {
         let panes = try source("Remote/Sources/Panes/PaneState.swift")
@@ -13,7 +13,7 @@ struct RemotePanesTests {
 
     @Test func chatOpensTasksFromTheToolbarAndCount() throws {
         let chat = try source("Remote/Sources/Chat/RemoteChatView.swift")
-        #expect(chat.contains("if PaneView.usesPhoneSheet { state.show(.tasks) }"))
+        #expect(chat.contains("if sizeClass == .compact { state.show(.tasks) }"))
         #expect(chat.contains("openTasks: openTasks"))
         #expect(chat.contains("return { model.panes.state(for: id).show(.tasks) }"))
         #expect(!chat.contains("edgePull"))
@@ -29,6 +29,24 @@ struct RemotePanesTests {
         #expect(panes.contains(".paperSheet(.question)"))
         #expect(panes.contains("if dynamicTypeSize.isAccessibilitySize"))
         #expect(panes.contains("paneChoices(phonePrimary + phoneMore)"))
+    }
+
+    @Test func padTabsAndKeyboardShareTheApprovedOrder() throws {
+        let panes = try source("Remote/Sources/Panes/PaneState.swift")
+        #expect(panes.contains("padPanes: [Pane] = [.files, .changes, .terminal, .browser, .exchanged, .background, .simulator, .tasks]"))
+        let host = try source("Remote/Sources/Panes/PaneHost.swift")
+        #expect(host.contains("Pane.padPanes"))
+        let menu = try source("Remote/Sources/Tabs/RemotePadCommands.swift")
+        #expect(menu.contains("Pane.padPanes.enumerated()"))
+    }
+
+    @Test func padTasksUseTheSharedBadgeAndRecordOnlyTheVisiblePlan() throws {
+        let host = try source("Remote/Sources/Panes/PaneHost.swift")
+        #expect(host.contains("agent.tasksBadge(seen: state.seenPlan)"))
+        #expect(host.contains("if showsTasks { state.seenPlan = agent.planInForce }"))
+        #expect(host.contains("state.pane == .tasks && scenePhase != .background"))
+        #expect(host.contains("ChatLines.planDone(plan)"))
+        #expect(host.contains("ContentUnavailableView(\"No plan\""))
     }
 
     private func source(_ path: String) throws -> String {

@@ -259,8 +259,8 @@ struct RemoteChatView: View {
                 // Under the banner, not over it: when the Mac has gone quiet, what
                 // the agent last said it would do is the less urgent of the two.
                 if let agent {
-                    // What it works towards: the goal (#2742) and the plan, one Now card (#5033).
-                    NowTopCard(agent: agent, showsPlan: !PaneView.usesPhoneSheet)
+                    // The plan has its own pane. Keep the goal at the head of the chat.
+                    NowTopCard(agent: agent, showsPlan: false)
                 }
             }
         }
@@ -333,9 +333,8 @@ struct RemoteChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         let state = model.panes.state(for: agent.id)
-                        if PaneView.usesPhoneSheet { state.show(.tasks) }
-                        else if state.pane == nil { state.show(state.defaultPane) }
-                        else { state.pane = nil }
+                        if sizeClass == .compact { state.show(.tasks) }
+                        else { state.toggleInspector(hasFilePanes: !model.macLacksPanes) }
                     } label: {
                         Label("Panes", icon: "sidebar.right")
                     }
@@ -682,7 +681,7 @@ struct RemoteChatView: View {
     }
 
     private var openTasks: (@MainActor () -> Void)? {
-        guard PaneView.usesPhoneSheet, let id = agent?.id else { return nil }
+        guard sizeClass == .compact, let id = agent?.id else { return nil }
         return { model.panes.state(for: id).show(.tasks) }
     }
 

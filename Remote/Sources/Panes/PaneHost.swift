@@ -10,6 +10,8 @@ struct PaneHost<Chat: View>: View {
     @State private var width: Double = 0
     /// The iPad's columns place the inspector (#9240): a column, or over the chat at 360.
     @Environment(\.padInspector) private var padInspector
+    @Environment(\.padInspectorWidth) private var padInspectorWidth
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var state: PaneState { model.panes.state(for: agent.id) }
     private var placement: PanePlacement {
@@ -22,7 +24,7 @@ struct PaneHost<Chat: View>: View {
     }
 
     var body: some View {
-        if PaneView.usesPhoneSheet {
+        if sizeClass == .compact {
             chat.sheet(isPresented: isOpen) {
                 NavigationStack {
                     PaneView(agent: agent, isColumn: false, isPhoneSheet: true)
@@ -43,7 +45,7 @@ struct PaneHost<Chat: View>: View {
         HStack(spacing: 0) {
             chat
             if case .column(let paneWidth) = placement, paneWidth > 0, state.pane != nil {
-                ColumnHandle(width: paneWidth)
+                ColumnHandle(width: paneWidth, preferredWidth: padInspectorWidth)
                 PaneView(agent: agent, isColumn: true)
                     .frame(width: paneWidth)
                     .transition(.move(edge: .trailing))
@@ -80,6 +82,7 @@ struct PaneHost<Chat: View>: View {
 private struct ColumnHandle: View {
     @Environment(RemoteModel.self) private var model
     let width: Double
+    let preferredWidth: Binding<Double>?
     @State private var start: Double?
 
     var body: some View {
@@ -92,11 +95,13 @@ private struct ColumnHandle: View {
                     .frame(width: 24)
                     .contentShape(Rectangle())
                     .gesture(
-                        DragGesture()
+                        DragGesture(coordinateSpace: .global)
                             .onChanged { value in
                                 let from = start ?? width
                                 start = from
-                                model.panes.preferredColumnWidth = from - value.translation.width
+                                let preferred = max(1, from - value.translation.width)
+                                if let preferredWidth { preferredWidth.wrappedValue = preferred }
+                                else { model.panes.preferredColumnWidth = preferred }
                             }
                             .onEnded { _ in start = nil }
                     )
@@ -114,17 +119,16 @@ struct PaneView: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.poppedChat) private var popped
+    @Environment(\.scenePhase) private var scenePhase
     @State private var backgroundStep: String?
-
-    static var usesPhoneSheet: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    @State private var scrolledPane: Pane?
 
     private var state: PaneState { model.panes.state(for: agent.id) }
 
-    /// What can be switched to. The Page once there is a page; the Terminal while the
-    /// Mac can give one; never the Mac's own Browser (FR-030).
     private var offered: [Pane] {
-        if model.macLacksPanes { return [.exchanged] }
-        return Pane.padPanes.filter { $0 != .page || state.pagePath != nil }
+        // Page is a document opened by a link. Keep it in reach while that document is open.
+        let panes = state.pagePath == nil ? Pane.padPanes : [.page] + Pane.padPanes
+        return panes.filter { !model.macLacksPanes || !$0.needsFilePanes }
     }
 
     var body: some View {
@@ -140,6 +144,9 @@ struct PaneView: View {
         .navigationTitle(isPhoneSheet ? (agent.title ?? "Agent") : (state.pane?.title ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: state.pane) { backgroundStep = nil }
+        .onChange(of: agent.planInForce) { markPlanSeen() }
+        .onChange(of: showsTasks, initial: true) { markPlanSeen() }
+        .onChange(of: agent.id) { markPlanSeen() }
         .toolbar {
             if isPhoneSheet {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -159,6 +166,18 @@ struct PaneView: View {
     }
 
     private var selected: Pane { state.pane ?? .tasks }
+
+    private var showsTasks: Bool {
+        state.pane == .tasks && scenePhase != .background
+    }
+
+    private func markPlanSeen() {
+        if showsTasks { state.seenPlan = agent.planInForce }
+    }
+
+    private var tasksBadge: String? {
+        selected == .tasks ? nil : agent.tasksBadge(seen: state.seenPlan)
+    }
 
     private var phoneBar: some View {
         HStack(spacing: Paper.Space.s) {
@@ -216,32 +235,94 @@ struct PaneView: View {
     }
 
     private var bar: some View {
-        HStack(spacing: 8) {
-            Picker("Pane", selection: Binding(get: { state.pane ?? state.defaultPane },
-                                              set: { state.show($0) })) {
-                ForEach(offered) { pane in
-                    Text(pane.title).tag(pane)
+        HStack(spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Array(offered.enumerated()), id: \.element) { index, pane in
+                        let badge = pane == .tasks ? tasksBadge : nil
+                        PaperIconButton(pane.title, icon: pane.symbol, isOn: selected == pane) {
+                            state.show(pane)
+                        }
+                        .overlay(alignment: .bottom) {
+                            if selected == pane {
+                                Paper.accent.frame(width: Paper.Space.m, height: 2)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if let badge {
+                                Text(badge)
+                                    .appText(.fine)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Paper.onAccent)
+                                    .padding(.horizontal, Paper.Space.xs)
+                                    .background(Paper.accent, in: Capsule())
+                                    .dynamicTypeSize(...DynamicTypeSize.large)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityValue(tabValue(index: index, badge: badge))
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .pickerStyle(.segmented)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollPosition(id: $scrolledPane)
+            .onChange(of: selected, initial: true) { scrolledPane = selected }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Panes")
             if isColumn {
-                Button {
-                    state.pane = nil
-                } label: {
-                    Label("Close", icon: "xmark")
-                        .labelStyle(.iconOnly)
-                }
-                .paperIconButton()
-                .accessibilityHint("Closes the pane beside the conversation")
+                PaperIconButton("Hide Inspector", icon: "sidebar.right") { state.pane = nil }
             }
         }
-        .padding(.horizontal, Paper.Space.m)
-        .padding(.vertical, Paper.Space.s)
+    }
+
+    private func tabValue(index: Int, badge: String?) -> String {
+        let position = "tab \(index + 1) of \(offered.count)"
+        guard let badge else { return position }
+        if badge == "✓" { return "\(position), changed, all tasks done" }
+        return "\(position), changed, \(badge) tasks left"
+    }
+
+    private var tasks: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                let plan = agent.planInForce
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Paper.Space.s) { tasksHeading(plan) }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: Paper.Space.xs) { tasksHeading(plan) }
+                }
+                if let plan {
+                    PlanSteps(plan: plan, whole: true)
+                } else {
+                    ContentUnavailableView("No plan", icon: "checklist",
+                                           description: Text("When the agent makes a plan, its steps are listed here."))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Paper.Space.m)
+        }
+    }
+
+    @ViewBuilder
+    private func tasksHeading(_ plan: Plan?) -> some View {
+        Text("Tasks")
+            .appText(.supporting)
+            .fontWeight(.semibold)
+            .accessibilityAddTraits(.isHeader)
+        if let plan {
+            Text(ChatLines.planDone(plan))
+                .appText(.fine)
+                .monospacedDigit()
+                .foregroundStyle(Paper.secondary)
+        }
     }
 
     @ViewBuilder
     private var content: some View {
-        if model.macLacksPanes, !isPhoneSheet || selected == .exchanged {
+        if model.macLacksPanes, selected.needsFilePanes || selected == .exchanged {
             VStack(spacing: 0) {
                 Text("Update Agent Loops on \(model.macName) to read files and use the terminal here.")
                     .appText(.fine)
@@ -252,15 +333,13 @@ struct PaneView: View {
         } else {
             switch state.pane ?? (isPhoneSheet ? .tasks : state.defaultPane) {
             case .tasks:
-                if let plan = agent.planInForce, !plan.entries.isEmpty {
-                    ScrollView {
-                        PlanSteps(plan: plan, whole: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Paper.Space.m)
-                    }
+                tasks
+            case .browser:
+                if model.host(agent.host, has: Capability.browser1) {
+                    AgentBrowserPane(agent: agent)
+                        .id(agent.id)
                 } else {
-                    ContentUnavailableView("No tasks yet", icon: "checklist",
-                                           description: Text("Tasks appear when the agent shares a plan."))
+                    HostNeedsUpdateView()
                 }
             case .background:
                 background
