@@ -1,7 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// Welcome's rail (#9092): its section, and what ⌘1–⌘3 ask for while Welcome is in front.
+/// Welcome's rail (#9092): its section, and what ⌘1–⌘4 ask for while Welcome is in front.
 @MainActor
 @Observable
 final class WelcomeRailState {
@@ -18,7 +18,7 @@ extension FocusedValues {
 }
 
 /// The rail of Welcome to Dragon Rider (#9092): the project window's rail
-/// (#8564), with Projects, Machines and Status for the whole app. Its badges count across all
+/// (#8564), with Projects, Workflows, Machines and Status for the whole app. Its badges count across all
 /// projects (#8565's rules).
 struct WelcomeRailView: View {
     @Environment(AppModel.self) private var model
@@ -53,10 +53,9 @@ struct WelcomeRailView: View {
     }
 
     /// Each item's badge, across all projects: what Welcome's Needs you lists (#9328), and the
-    /// Status dot (runtimes, allowances and the daily limit, #8774).
+    /// Status dot (runtimes and allowances, #8774).
     private var badges: [WelcomeRail.Section: SectionRail.Badge] {
         let needs = model.welcomeNeeds(on: SidebarSmartRow.on(off: smartOff))
-        // The runtimes and the daily limit for all projects (#8774).
         let status = model.statusDot
         var badges: [WelcomeRail.Section: SectionRail.Badge] = [:]
         for section in WelcomeRail.Section.allCases {
@@ -70,17 +69,15 @@ struct WelcomeRailView: View {
 struct StatusDotInputs: Equatable {
     let runtimes: [RuntimeStatus]
     let allowances: RuntimeAllowances?
-    let cost: DaemonAPI.CostState?
 }
 
 extension AppModel {
-    /// The Status dot (#8774): runtimes, allowances and the daily limit for all projects. Worked
+    /// The Status dot (#8774): runtimes and allowances for all projects. Worked
     /// out once per change of what it reads (#9501), not once for the rail and again for the list.
     var statusDot: SectionRail.Badge.Dot? {
-        let inputs = StatusDotInputs(runtimes: runtimes, allowances: runtimeAllowances, cost: costState)
+        let inputs = StatusDotInputs(runtimes: runtimes, allowances: runtimeAllowances)
         if let memo = statusDotMemo, memo.inputs == inputs { return memo.dot }
-        let dot = SectionRail.statusDot(RuntimeTally(inputs.runtimes, allowances: inputs.allowances),
-                                        daily: DailyLimitWords(inputs.cost))
+        let dot = SectionRail.statusDot(RuntimeTally(inputs.runtimes, allowances: inputs.allowances))
         statusDotMemo = (inputs, dot)
         return dot
     }
@@ -148,25 +145,18 @@ struct WelcomeMachinesList: View {
     }
 }
 
-/// Welcome's Status (#9092, #8774): the App-wide pages (runtimes and allowances, with the daily
-/// limit for all projects, secrets, accounts,
-/// environment, your connectors), then your own workflows, which are no project's (#9218),
-/// then each project's Autopilot and connector health. A project's row opens its connectors
-/// in its own window.
+/// Welcome's app-wide Status pages.
 struct WelcomeStatusList: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
     @Binding var pick: SidebarItem?
 
     var body: some View {
-        let daily = DailyLimitWords(model.costState)
         let dot = model.statusDot
-        let groups = model.allProjectGroups
-        let yours = WorkflowsSectionList.user(model.liveFolders.map(\.key)) { model.work.workflows(in: $0.folder) }
         List(selection: $pick) {
             Section {
                 // The Status dot's reason is on this row in words (#8774).
-                RuntimesRow(title: StatusSection.runtimes, daily: daily)
+                RuntimesRow(title: StatusSection.runtimes)
                     .activityIcon("cpu", warns: dot != nil, tint: dot?.tone == .warning ? .warning : .failure)
                     .appText(.supporting).sidebarInk(.runtimes).tag(SidebarItem.runtimes)
                 ForEach([StatusSecretsKind.secrets, .accounts, .environment], id: \.self) { kind in
@@ -190,32 +180,59 @@ struct WelcomeStatusList: View {
                     Text(ProjectWindowCards.scope).appText(.fine).foregroundStyle(Paper.tertiary)
                 }
             }
-            if let yours {
-                // A row opens the workflow's page beside the list.
-                Section {
+        }
+        .welcomeRailList(pick: pick)
+    }
+
+    private func yourConnectors() {
+        model.settingsPaneAsked = .connectors
+        openSettings()
+    }
+}
+
+/// Personal workflows open beside the list and keep their row actions.
+struct WelcomeWorkflowsList: View {
+    @Environment(AppModel.self) private var model
+    @Binding var pick: SidebarItem?
+
+    var body: some View {
+        let yours = WorkflowsSectionList.user(model.liveFolders.map(\.key)) { model.work.workflows(in: $0.folder) }
+        List(selection: $pick) {
+            Section {
+                if let yours {
                     ForEach(yours.rows) { WorkflowListRow(summary: $0, folder: yours.folder) }
-                } header: {
-                    Text(yours.title).appText(.label).foregroundStyle(Paper.secondary)
+                } else {
+                    Text("No personal workflows").appText(.supporting).foregroundStyle(Paper.secondary)
+                        .selectionDisabled()
                 }
-            }
-            if !groups.isEmpty {
-                Section {
-                    ForEach(groups, id: \.main.key) { group in projectRow(group) }
-                } header: {
-                    Text(WelcomeRail.projects).appText(.label).foregroundStyle(Paper.secondary)
-                }
+            } header: {
+                Text(WorkflowsSectionList.userTitle).appText(.label).foregroundStyle(Paper.secondary)
             }
         }
         .welcomeRailList(pick: pick)
+    }
+}
+
+/// The Projects list's links to each project's Autopilot and connector health.
+struct WelcomeProjectHealthRows: View {
+    @Environment(AppModel.self) private var model
+    let groups: [SidebarProjects.Group]
+
+    var body: some View {
+        Section {
+            ForEach(groups, id: \.main.key) { group in projectRow(group) }
+        } header: {
+            Text("Project status").appText(.label).foregroundStyle(Paper.secondary)
+        }
     }
 
     private func projectRow(_ group: SidebarProjects.Group) -> some View {
         let name = SidebarProjects.label(group, projectName: model.projectNames.name(of: group.main.project),
                                          hostLabel: { model.hosts.label($0) })
-        let place = connectorsPlace(group)
+        let place = SectionPagesList.connectorsPlace(group.folders, model: model) ?? group.main.key
         let tally = MCPHealthWords.tally(model.work.mcpServers(in: place))
         let open = { _ = model.showInProjectWindow(folder: place, at: .folderMCPServers(place)) }
-        return PaperRow(name, detail: WelcomeRail.projectHealth(autopilot: autopilot(group), connectors: tally?.words),
+        return PaperRow(name, detail: WelcomeRail.projectHealth(autopilot: .of(group.folders.map(\.folder)), connectors: tally?.words),
                         icon: "folder", tint: tally?.failing == true ? StateTint.failure.color : nil, time: nil)
             .contentShape(Rectangle())
             .onTapGesture(perform: open)
@@ -223,24 +240,6 @@ struct WelcomeStatusList: View {
             .listRowInsets(EdgeInsets())
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { open() }
-    }
-
-    /// A project's Autopilot as its folders' records say it (#9501): each folders/changed carries
-    /// the mode, so no call per project and none goes stale.
-    private func autopilot(_ group: SidebarProjects.Group) -> DaemonAPI.AutopilotMode {
-        .of(group.folders.map(\.folder))
-    }
-
-    /// Where a project's connectors are read: as its window's Connectors section reads them,
-    /// this Mac's folder first, then one on a machine that answers.
-    private func connectorsPlace(_ group: SidebarProjects.Group) -> FolderKey {
-        (group.folders.first { $0.host == .mac } ?? group.folders.first { !model.hostUnreachable($0.host) }
-            ?? group.main).key
-    }
-
-    private func yourConnectors() {
-        model.settingsPaneAsked = .connectors
-        openSettings()
     }
 }
 

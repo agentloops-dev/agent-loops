@@ -159,7 +159,7 @@ inbox, no cross-project Work view and no All Folders window.
 |---|---|
 | **Project window** | The rail, the section's list, the page or chat, the inspector. Title: the project. Subtitle: "section · page". |
 | **Open Project… (⌘O)** | A small window of its own (560 × 480, level 2), never a sheet. Two groups: **Open** (chip "Open") and **Recent**. The primary is **Show Window** for an open project (it brings that window to the front), else **Open**. Foot link: New Project…. States: search, no match, first load, failed (a banner; the projects this Mac knows stay), empty. A project that is gone shows but cannot be chosen. |
-| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No sessions. With `section-rail` on it has the rail, with three sections for the whole app (#9092): Projects (every project, its machines, working and waiting counts and last activity), Machines (every machine, and the machine and account cards) and Status (App-wide, and each project's Autopilot and connector health); its badges count across all projects and ⌘1–⌘3 show its sections. |
+| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No sessions. With `section-rail` on it has the rail, with four sections for the app (#9548). Projects lists recent projects and links to project health. Workflows lists personal workflows. Machines lists all machines. Status shows app-wide pages, with a red dot only when the runtime list confirms that none can start. ⌘1–⌘4 show the sections in rail order. |
 | **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
 | **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
 | **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only picker that moves a folder to another project. |
@@ -235,10 +235,10 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Work:** Plan (Goals, Next, Lanes, Timeline, Autopilot activity) · Forge (Issues and
     pull requests, Releases, Deploys; the header names the forge) · Team (Messages, Docs).
   - Each section shows only the project's items (#9218). What is not the project's is on
-    Welcome's rail (Projects, Machines, Status, #9092).
+    Welcome's rail (Projects, Workflows, Machines and Status, #9548).
   - **Workflows:** each folder's workflows (by the folder's name when the project has
     several), then Archived Workflows. A row opens the workflow. Your own workflows are on
-    Welcome ▸ Status.
+    Welcome ▸ Workflows.
   - **Artifacts:** All artifacts, the project's artifact page.
   - **Connectors:** All connectors, with how many, red when one does not answer: the project's
     folders' connectors only. Your own connectors are on Welcome ▸ Status.
@@ -249,10 +249,9 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   - **Status:** the project's group, under its name (Autopilot, Connectors, Events; #8774),
     with no badge. Events has only the project's folders and what its sessions wait for. The
     **App-wide** group (Runtimes and allowances, Secrets, Accounts, Environment, Your
-    connectors, Your workflows) is on Welcome ▸ Status, with the Status dot: a runtime that
-    does not work, a low allowance or the daily limit, its reason on the Runtimes and
-    allowances row. The daily limit for all projects ("$34 of $40 · shop $14 · ops $20") is
-    that page's first card, with an allowance meter.
+    connectors) is on Welcome ▸ Status. Its rail dot is red when no runtime can start
+    and orange when a runtime allowance is low. The Runtimes and allowances row gives the
+    reason. The daily limit for all projects is on the first card of the detail page.
 - **Search** searches only the section on show. When nothing matches, it lists the other
   sections that match. ⌘K searches everything in the project.
 - **Narrow window (under 860 pt):** the list hides and the rail stays. A press on the rail

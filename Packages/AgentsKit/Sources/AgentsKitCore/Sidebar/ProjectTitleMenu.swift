@@ -4,7 +4,7 @@ import Foundation
 /// above each section's large title, as a menu of the projects to pick from, then All Projects,
 /// Project Settings… and, on an iPad, Open in New Window. All Projects opens the view with no
 /// project (#9092): Projects, Machines and Status for the whole app, which a new pairing also
-/// shows before a project is picked. The Mac's window title and Welcome's rail are the same.
+/// shows before a project is picked. The Mac has a Welcome window.
 public enum ProjectTitleMenu {
     /// The heading over the projects in the menu.
     public static let heading = ProjectPick.label
@@ -33,8 +33,16 @@ public enum ProjectTitleMenu {
 
     // MARK: The view with no project
 
-    /// Its sections, as Welcome's rail (#9092): Projects, Machines and Status.
-    public typealias Section = WelcomeRail.Section
+    /// The sections available before a project is picked.
+    public enum Section: String, CaseIterable, Hashable, Sendable {
+        case projects = "Projects"
+        case machines = "Machines"
+        case status = "Status"
+
+        public var icon: String {
+            WelcomeRail.Section(rawValue: rawValue)?.icon ?? "folder"
+        }
+    }
 
     /// The title over the projects' list, and the line above it in place of a project.
     public static let noProjectTitle = "All projects"

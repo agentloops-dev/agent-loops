@@ -26,7 +26,7 @@ struct WelcomeView: View {
     /// Its rail (#9092): the section kept with the window.
     @State private var rail = WelcomeRailState()
     @SceneStorage("welcome.section") private var storedSection = ""
-    /// The page a Machines or Status row opened beside the list; nil shows the app and the cards.
+    /// The page a Workflows, Machines or Status row opened beside the list; nil shows the app and the cards.
     @State private var pick: SidebarItem?
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
 
@@ -44,6 +44,7 @@ struct WelcomeView: View {
             Group {
                 switch rail.section {
                 case .projects: list(rows, state: state)
+                case .workflows: WelcomeWorkflowsList(pick: $pick)
                 case .machines: WelcomeMachinesList(pick: $pick)
                 case .status: WelcomeStatusList(pick: $pick)
                 }
@@ -119,7 +120,7 @@ struct WelcomeView: View {
             pick = rail.pickAsked
             rail.pickAsked = nil
         }
-        // A section's key (⌘1–⌘3).
+        // A section's key (⌘1–⌘4).
         .onChange(of: rail.sectionAsked) { _, asked in
             guard let asked else { return }
             rail.sectionAsked = nil
@@ -127,13 +128,13 @@ struct WelcomeView: View {
         }
     }
 
-    /// A Machines or Status row's page, beside the list.
+    /// A Workflows, Machines or Status row's page, beside the list.
     @ViewBuilder
     private func page(_ pick: SidebarItem) -> some View {
         switch pick {
         case .machine(let host): MachineDestination(host: host)
         case .allMachines: MachinesListPage { self.pick = .machine($0) }
-        // Your own workflow, from Status (#9218).
+        // A personal workflow from Welcome.
         case .workflow(let id, _): WorkflowPage(workflowID: id).paperGround()
         default: SectionPageDetail(pick: pick)
         }
@@ -162,6 +163,8 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let shown = WelcomeWindow.filter(rows, query: query)
+            let shownKeys = Set(shown.map(\.key))
+            let groups = model.allProjectGroups.filter { shownKeys.contains(ProjectWindowKey($0.main)) }
             VStack(spacing: 0) {
                 TextField(WelcomeWindow.search, text: $query)
                     .textFieldStyle(.roundedBorder)
@@ -194,6 +197,7 @@ struct WelcomeView: View {
                         PaperGroupHeader(WelcomeWindow.recent, kind: .smart, isExpanded: .constant(true),
                                          count: state == .loading ? nil : rows.count) {}
                     }
+                    if !groups.isEmpty { WelcomeProjectHealthRows(groups: groups) }
                 }
                 .listStyle(.sidebar)
                 // `PaperRow` draws its own selection grey under ink text (#9004).

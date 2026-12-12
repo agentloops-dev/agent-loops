@@ -277,7 +277,7 @@ struct AgentsCommands: Commands {
         CommandGroup(after: .sidebar) {
             // The rail's sections (#8740), ⌘1–⌘8 in its order, in the project's window in front.
             if let welcomeRail {
-                // Welcome's sections (#9092), ⌘1–⌘3, while Welcome is in front.
+                // Welcome's sections (#9092), ⌘1–⌘4, while Welcome is in front.
                 ForEach(WelcomeRail.Section.allCases, id: \.self) { section in
                     Button(section.rawValue) { welcomeRail.sectionAsked = section }
                         .keyboardShortcut(MenuKeys.welcomeSection(section))

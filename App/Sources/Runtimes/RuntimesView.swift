@@ -430,8 +430,6 @@ struct RuntimesRow: View {
     @Environment(AppModel.self) private var model
     /// "Runtimes", or on Welcome's Status "Runtimes and allowances" (#8774).
     var title = "Runtimes"
-    /// The daily limit for all projects, on Welcome's Status (#8774): its warning is this row's too.
-    var daily: DailyLimitWords?
 
     private var tally: RuntimeTally? {
         RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
@@ -440,10 +438,8 @@ struct RuntimesRow: View {
     var body: some View {
         // The title (#587): how many work is the tooltip's, and none working turns the
         // row's icon red (`activityIcon(_:warns:)`). An allowance nearly used up turns it
-        // orange, with a grey line that names the runtime (#3956); the daily limit too (#8774).
-        let reason = SectionRail.statusDot(tally, daily: daily)?.words
-        // The daily limit is said only when it warns, as the dot does.
-        let limit = daily.flatMap { $0.level == .normal ? nil : $0.reason }
+        // orange, with a grey line that names the runtime (#3956).
+        let reason = tally?.rowWords
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).foregroundStyle(.primary)
@@ -456,12 +452,12 @@ struct RuntimesRow: View {
             }
         }
         // The detail ends in a full stop of its own (#5000): the join adds one.
-        .help(tally.map { [$0.lowDetail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }, limit,
+        .help(tally.map { [$0.lowDetail.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 },
                            "\($0.working) of \($0.total) runtimes working. Your runtimes and accounts, and where each machine has them"]
                     .compactMap { $0 }.joined(separator: ". ") }
               ?? "Your runtimes and accounts, and where each machine has them")
         .accessibilityValue(tally.map { [$0.noneWorking ? "None of \($0.total) working" : "\($0.working) of \($0.total) working",
-                                         $0.lowDetail, limit]
+                                         $0.lowDetail]
                                 .compactMap { $0 }.joined(separator: ", ") } ?? "")
     }
 }
