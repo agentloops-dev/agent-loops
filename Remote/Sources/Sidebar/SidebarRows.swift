@@ -2,8 +2,7 @@ import AgentsKitCore
 import SwiftUI
 
 /// One session under its folder: the Mac's compact `AgentRow`, tagged into the sidebar's
-/// one selection (#226). A swipe from the leading edge pins it, from the trailing edge
-/// archives it or brings it back, and a long press is the Mac's row menu.
+/// one selection (#226). Swipes expose common actions and a long press opens its menu.
 struct SidebarSessionRow: View {
     @Environment(RemoteModel.self) private var model
     /// The agent as the list had it when it drew this row. Only its id is trusted.
@@ -20,6 +19,8 @@ struct SidebarSessionRow: View {
     /// On the Archived Sessions page (#4448): the time is when it was archived.
     private let showsArchivedTime: Bool
     private let paper: Bool
+    @State private var showsActions = false
+    @State private var afterActions: (() -> Void)?
     /// The mark's well and the gap after it, as the Workflows fold's rows have them (#750).
     @ScaledMetric private var scale: CGFloat = 1
 
@@ -70,20 +71,23 @@ struct SidebarSessionRow: View {
         .paperTag(SidebarItem.session(agent.id))
         // Its chat fetched while an iPad's pointer rests on it, so a tap draws it at once (#4795).
         .prefetchesOnHover { [model, id = agent.id] in model.prefetch(id) }
-        .contextMenu { AgentMenuItems(agent: agent) }
+        .contextMenu {
+            AgentMenuItems(agent: agent)
+            if agent.state != .archived { moreButton }
+        }
         // Out of the sidebar into a scene of its own, on an iPad (#888).
         .draggableToNewWindow(agent)
-        // Pin or Unpin (#180), from the leading edge, as on the Mac; an archived one's
-        // Unarchive (#4448).
-        .swipeActions(edge: .leading, allowsFullSwipe: agent.state != .archived) {
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
             if agent.state == .archived {
                 UnarchiveAgentButton(agent: agent).tint(Paper.accent)
             } else {
                 PinAgentButton(agent: agent).tint(Paper.accent)
+                if agent.state == .finished {
+                    MarkReadButton(agent: agent).tint(Paper.edge)
+                }
             }
         }
-        // Archive, and Mark as Read or Unread, from the trailing edge. A long swipe
-        // archives, as in Mail. An archived one's Delete, which asks first (#4448).
+        // Archive is first so a full swipe archives. Delete still asks first.
         .swipeActions(edge: .trailing, allowsFullSwipe: agent.state != .archived) {
             if agent.state == .archived {
                 Button("Delete", icon: "trash") { model.askingToDelete = agent }
@@ -91,11 +95,41 @@ struct SidebarSessionRow: View {
                     .disabled(model.isStale(agent))
             } else {
                 ArchiveAgentButton(agent: agent).tint(Paper.edge)
-                if agent.state == .finished {
-                    MarkReadButton(agent: agent).tint(Paper.accent)
-                }
+                moreButton.tint(Paper.edge)
             }
         }
+        .sheet(isPresented: $showsActions, onDismiss: runAfterActions) {
+            NavigationStack {
+                Form {
+                    AgentMenuItems(agent: agent, present: closeActions)
+                }
+                .paperForm()
+                .navigationTitle(agent.title ?? "Untitled")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showsActions = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var moreButton: some View {
+        Button("More", icon: "ellipsis") { showsActions = true }
+    }
+
+    private func closeActions(then action: @escaping () -> Void) {
+        afterActions = action
+        showsActions = false
+    }
+
+    private func runAfterActions() {
+        let action = afterActions
+        afterActions = nil
+        action?()
     }
 
     private var paperRow: some View {

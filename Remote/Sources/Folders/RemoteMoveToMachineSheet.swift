@@ -83,10 +83,13 @@ struct RemoteMoveToMachineSheet: View {
 struct MoveToMachineButton: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
+    var present: (@escaping () -> Void) -> Void = { $0() }
 
     var body: some View {
         if model.moveTargets(for: agent) != nil {
-            Button(MoveToMachineWords.menu, icon: MoveToMachineWords.symbol) { model.movingToMachine = agent }
+            Button(MoveToMachineWords.menu, icon: MoveToMachineWords.symbol) {
+                present { model.movingToMachine = agent }
+            }
                 .disabled(model.acting(agent.id) != nil)
         }
     }

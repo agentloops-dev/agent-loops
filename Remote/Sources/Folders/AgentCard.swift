@@ -267,6 +267,7 @@ struct AgentCard: View {
 struct AgentMenuItems: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
+    var present: (@escaping () -> Void) -> Void = { $0() }
 
     var body: some View {
         // Ahead of the queue and past the running limit, by the person's own tap (#5156).
@@ -313,7 +314,7 @@ struct AgentMenuItems: View {
             }
             .disabled(model.isStale(agent))
             // Each with the list's key (#4796), which works while the list has an iPad's keyboard.
-            RenameAgentButton(agent: agent)
+            RenameAgentButton(agent: agent, present: present)
                 .keyboardShortcut(ListKey.rename.shortcut)
             // A question it asked, out of Needs you for an hour, as l does (#4796).
             if let request = model.work.laterRequest(askedBy: agent.id) {
@@ -333,8 +334,8 @@ struct AgentMenuItems: View {
             }
             BranchAgentButton(agent: agent)
             // To another of the person's machines, with its unpushed work (#4037).
-            MoveToMachineButton(agent: agent)
-            ArchiveAgentButton(agent: agent)
+            MoveToMachineButton(agent: agent, present: present)
+            ArchiveAgentButton(agent: agent, present: present)
                 .keyboardShortcut(ListKey.archive.shortcut)
             // Deny an agent's ask to be archived (#773): the session stays.
             if agent.asksToArchive {
@@ -364,9 +365,10 @@ struct AgentMenuItems: View {
 struct RenameAgentButton: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
+    var present: (@escaping () -> Void) -> Void = { $0() }
 
     var body: some View {
-        Button("Rename…", icon: "pencil") { model.askToRename(agent) }
+        Button("Rename…", icon: "pencil") { present { model.askToRename(agent) } }
             .disabled(model.isStale(agent))
     }
 }
@@ -383,7 +385,7 @@ struct PinAgentButton: View {
         } label: {
             Label(pinned ? "Unpin" : "Pin", icon: pinned ? "pin.slash" : "pin")
         }
-        .disabled(model.isStale)
+        .disabled(model.isStale(agent))
     }
 }
 
@@ -409,10 +411,11 @@ struct ArchiveAgentButton: View {
     @Environment(RemoteModel.self) private var model
     let agent: Agent
     var leavesChat = false
+    var present: (@escaping () -> Void) -> Void = { $0() }
 
     var body: some View {
         Button {
-            Task { await model.archive(agent.id, andLeave: leavesChat) }
+            present { Task { await model.archive(agent.id, andLeave: leavesChat) } }
         } label: {
             Label("Archive", icon: "archivebox")
         }

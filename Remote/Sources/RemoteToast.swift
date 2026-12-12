@@ -15,6 +15,7 @@ enum RemoteToast: Identifiable, Equatable {
     enum Retry: Equatable {
         case pin(UUID, Bool)
         case archive(UUID, Bool)
+        case unread(UUID, Bool)
 
         @MainActor
         func perform(in model: RemoteModel) async {
@@ -23,6 +24,8 @@ enum RemoteToast: Identifiable, Equatable {
                 if let agent = model.work.agent(id), agent.state != .archived { await model.setPinned(agent, pinned) }
             case .archive(let id, let leavesChat):
                 await model.archive(id, andLeave: leavesChat)
+            case .unread(let id, let unread):
+                await model.setUnread(id, unread)
             }
         }
     }
