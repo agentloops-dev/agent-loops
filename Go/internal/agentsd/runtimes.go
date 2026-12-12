@@ -323,7 +323,12 @@ func (d *Daemon) runtimeStatuses() []wire.RuntimeStatus {
 			s.Availability.Missing = &wire.RuntimeAvailabilityMissing{LookedIn: looked}
 		}
 		d.overlay(&s)
-		d.noteSignIn(&s)
+		if s.Availability.Available != nil {
+			s.SignIn = d.runtimeSignIn(r.ID)
+			if allowance, _ := d.credentialState(r.ID); isOutState(allowance) {
+				s.IsOut = new(true)
+			}
+		}
 		out = append(out, s)
 	}
 	// Each runtime's version, asked of them all at once: a path asked before is not asked

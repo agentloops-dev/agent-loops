@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -162,6 +163,9 @@ func autoPick(machines []autoMachine, lastUsed, runtime, os string, now time.Tim
 		}
 	}
 	if len(cands) == 0 {
+		if runtime == "auto" {
+			return none(wire.AutoMachineNoneNoRuntime, "No machine with this project has a runtime ready. Sign in to a runtime with available allowance.", nil)
+		}
 		return none(wire.AutoMachineNoneNoRuntime, "No machine with this project has "+runtime+" installed and signed in.", nil)
 	}
 	best := slices.MinFunc(cands, func(a, b autoMachine) int { return compareAutoMachines(a, b, lastUsed, now) })
@@ -348,8 +352,10 @@ func (s *Service) runtimeReadyOn(host, runtime string) bool {
 		return false
 	}
 	for _, r := range list {
-		// Auto (#5876) is ready where any runtime is.
-		if (r.Runtime.ID == runtime || runtime == "auto") && r.Availability.Available != nil {
+		if runtime == "auto" && hostsetup.RuntimeCanRun(&r) {
+			return true
+		}
+		if r.Runtime.ID == runtime && r.Availability.Available != nil {
 			return true
 		}
 	}
