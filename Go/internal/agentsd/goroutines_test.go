@@ -42,7 +42,7 @@ var goroutinesNotCounted = map[string]int{
 	"watch_linux.go startFolderWatch":         1,
 	"watch_linux.go (*folderWatch).read":      1, // stop, off the reader it would wait for
 	// They end when a process or a call outside the daemon does, at a limit of their own.
-	"languageservers.go startLanguageServer":       2, // the server's output and its exit
+	"languageservers.go startLanguageServer":       1, // waits for the language server process
 	"languageservers.go (*languageServers).server": 1, // the process's pool, not one daemon's
 	"mac_darwin.go macOpen":                        1, // /usr/bin/open's exit
 	"mcpclient.go startStdioMCP":                   1, // the server's output
