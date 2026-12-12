@@ -1,6 +1,7 @@
 import AgentsKitCore
 import Foundation
 import NIOCore
+import NIOExtras
 import NIOHTTP1
 import NIOPosix
 import NIOSSL
@@ -98,9 +99,28 @@ public enum ControlDial {
             .channelInitializer { channel in
                 do {
                     if proxy != nil {
-                        try channel.pipeline.syncOperations.addHandler(
-                            ProxyTunnel(target: "\(host.contains(":") ? "[\(host)]" : host):\(port)", then: dial,
-                                        failed: { opened.fail($0) }))
+                        let connected = channel.eventLoop.makePromise(of: Void.self)
+                        let authority = host.contains(":") ? "[\(host)]" : host
+                        try channel.pipeline.syncOperations.addHTTPClientHandlers(leftOverBytesStrategy: .forwardBytes)
+                        try channel.pipeline.syncOperations.addHandler(NIOHTTP1ProxyConnectHandler(
+                            targetHost: authority, targetPort: port,
+                            headers: ["Host": "\(authority):\(port)"],
+                            deadline: .now() + timeout, promise: connected))
+                        connected.futureResult.whenComplete { result in
+                            switch result {
+                            case .success:
+                                do {
+                                    try channel.pipeline.syncOperations.removeHandler(channel.pipeline.syncOperations.handler(type: HTTPResponseDecoder.self))
+                                    try channel.pipeline.syncOperations.removeHandler(channel.pipeline.syncOperations.handler(type: HTTPRequestEncoder.self))
+                                    try dial(channel)
+                                } catch {
+                                    opened.fail(error)
+                                    channel.close(promise: nil)
+                                }
+                            case .failure(let error):
+                                opened.fail(Failure("the proxy refused the tunnel: \(error)"))
+                            }
+                        }
                     } else {
                         try dial(channel)
                     }

@@ -317,7 +317,7 @@ function activityRank(entry: AutopilotLogEntry): string {
 
 // Work ▸ Autopilot activity (#8276): its own page, with filters by kind and by epic.
 
-export const activityPageLine = "What Autopilot started, paused, resumed or skipped on each run, and why. Newest first. The last 200 runs.";
+export const activityPageLine = "What Autopilot started, paused, resumed or skipped, and why. Consecutive skips with the same reason share a row.";
 export const activityEmpty = "Nothing matches these filters.";
 export const activityNotRead = "Could not read what Autopilot did";
 /** Next's summary line when the last read of the activity failed (#8274); the last log read stays. */
