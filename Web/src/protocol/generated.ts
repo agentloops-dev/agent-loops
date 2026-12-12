@@ -1869,7 +1869,7 @@ export interface AutopilotLog {
 }
 
 export interface AutopilotLogEntry {
-  /** When this decision was recorded. */
+  /** When this decision was recorded, or the latest run time for a repeated skip. */
   at: WireDate;
   kind: AutopilotLogKind;
   /**
@@ -1882,6 +1882,11 @@ export interface AutopilotLogEntry {
    * together.
    */
   run: WireDate;
+  /**
+   * Consecutive skips with this reason, including the newest run. An older skip with no count
+   * represents one occurrence. Absent for other decisions.
+   */
+  count?: number;
   /**
    * The issue or epic, as the forge names it (#123). `main` when the decision is about main. Absent
    * when a skip names no item.
@@ -23116,7 +23121,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutoSkip: { required: ["runtimeID", "reason"], optional: [] },
   AutopilotBudget: { required: ["currency", "spent", "estimate", "pauseAt"], optional: ["spentSeconds", "estimateSeconds"] },
   AutopilotLog: { required: ["entries"], optional: ["updated"] },
-  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
+  AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["count", "ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: ["project"] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
   AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["total", "mostTotal", "openPRs"] },

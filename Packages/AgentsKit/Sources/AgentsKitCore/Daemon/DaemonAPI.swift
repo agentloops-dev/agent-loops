@@ -828,18 +828,21 @@ public enum DaemonAPI {
         public var kind: AutopilotLogKind
         public var reason: String
         public var run: Date
+        public var count: Int?
         public var ref: String?
         public var role: AutopilotRow.Kind?
         public var session: UUID?
         public var place: Int?
         public var machine: String?
 
-        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, ref: String? = nil,
-                    role: AutopilotRow.Kind? = nil, session: UUID? = nil, place: Int? = nil, machine: String? = nil) {
+        public init(at: Date, kind: AutopilotLogKind, reason: String = "", run: Date, count: Int? = nil,
+                    ref: String? = nil, role: AutopilotRow.Kind? = nil, session: UUID? = nil,
+                    place: Int? = nil, machine: String? = nil) {
             self.at = at
             self.kind = kind
             self.reason = reason
             self.run = run
+            self.count = count
             self.ref = ref
             self.role = role
             self.session = session
