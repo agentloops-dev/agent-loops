@@ -15,6 +15,38 @@ extension RemoteModel {
         return [.mac] + controlHosts.map(\.id).filter { $0 != home && $0 != .mac }
     }
 
+    var projectMachineGroups: (project: [MachineRef], others: [MachineRef]) {
+        MachinesSectionList.split(machines, projectHosts: Set(shownFolders.map(\.host)))
+    }
+
+    var machinesReadFailed: Bool {
+        failedMachinesProject != nil && failedMachinesProject == shownProject
+    }
+
+    /// Refresh the project list separately from the all-machine watch, which also keeps the
+    /// connections for Other machines. Older peers can return an unfiltered list.
+    func refreshMachines(for project: ProjectWindowKey?) async throws {
+        guard let control = controlPlane else { throw URLError(.notConnectedToInternet) }
+        let generation = hostNotes.generation
+        let wireProject = ProjectPick.wireProject(project)
+        let rows = try await DaemonClient.$patience.withValue(.seconds(8)) {
+            try await control.call(DaemonAPI.Method.hostsList, DaemonAPI.MachineListQuery(project: wireProject),
+                                   returning: [DaemonAPI.ControlMachine].self)
+        }
+        try Task.checkCancellation()
+        guard controlPlane === control else { throw URLError(.networkConnectionLost) }
+        if project == nil {
+            controlHosts = hostNotes.merge(listed: rows, current: controlHosts, asked: generation)
+        } else if project == shownProject {
+            // Older peers can return the whole list. Leave other projects' rows and notes alone.
+            let hosts = Set(projectMachineGroups.project.map { $0 == .mac ? controlHome ?? .mac : $0 })
+            let read = hostNotes.merge(listed: rows.filter { hosts.contains($0.id) },
+                                       current: controlHosts.filter { hosts.contains($0.id) }, asked: generation)
+            let updates = Dictionary(uniqueKeysWithValues: read.map { ($0.id, $0) })
+            controlHosts = controlHosts.map { updates[$0.id] ?? $0 }
+        }
+    }
+
     /// A machine's row as `machines/list` last said it; This Mac's is the home host's.
     func machineRow(_ host: MachineRef) -> DaemonAPI.ControlMachine? {
         host == .mac ? controlHosts.first { $0.id == controlHome } : controlHost(host)

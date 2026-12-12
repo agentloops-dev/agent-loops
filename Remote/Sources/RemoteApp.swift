@@ -309,7 +309,7 @@ struct RemoteView: View {
             // A PaperSheet with its own bar (#9234): Cancel top left, Create machine top right.
             NewMachineSheet(providers: model.machineProviders, provider: ask.provider, again: ask.again,
                             problem: ask.problem, choices: .init(loadProjects: { await model.machineProjects() }),
-                            defaultProject: model.work.folder(model.selectedKey)?.project,
+                            defaultProject: model.showsNoProject ? nil : ProjectPick.wireProject(model.shownProject),
                             showsMachineOptions: false, load: { await model.newMachineForm($0) }) { draft in
                 model.makeMachine(draft)
                 return nil

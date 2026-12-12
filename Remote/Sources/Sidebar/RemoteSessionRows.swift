@@ -134,20 +134,21 @@ enum RemoteNeedsYouCard: Identifiable {
     }
 }
 
-private struct RemoteNeedsYouCards: View {
+struct RemoteNeedsYouCards: View {
     let cards: [RemoteNeedsYouCard]
     let places: [FolderKey: String]
+    var showsAll = false
     @State private var expanded = false
 
     var body: some View {
-        ForEach(expanded ? cards[...] : cards.prefix(1)) { card in
+        ForEach(showsAll || expanded ? cards[...] : cards.prefix(1)) { card in
             RemoteNeedsYouCardRow(card: card, places: places)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: Paper.Space.xs, leading: Paper.Space.m,
                                          bottom: Paper.Space.xs, trailing: Paper.Space.m))
         }
-        if cards.count > 1 {
+        if !showsAll, cards.count > 1 {
             Button {
                 expanded.toggle()
             } label: {

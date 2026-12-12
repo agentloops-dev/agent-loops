@@ -92,7 +92,9 @@ struct RemotePhoneTabs<Sessions: View>: View {
     }
 
     private func label(_ item: PhoneTabs.Tab, badge: SectionRail.Badge? = nil) -> some View {
-        RemoteTabLabel(title: item.title, iconName: item.icon, isSelected: tab == item, badge: badge)
+        RemoteTabLabel(title: item.title, iconName: item.icon, isSelected: tab == item, badge: badge,
+                       spokenTitle: item == .machines
+                           ? SectionRail.label(of: .machines, badge: badge, countsAllMachines: true) : nil)
     }
 
     /// A pick from outside the tab: its tab, with its page on the tab's own stack.
@@ -177,46 +179,6 @@ struct RemoteWorkRoot: View {
         // Its first list read ahead, so the page draws at once (#4930), and again when a machine
         // joins or a folder is added (#6152).
         .task(id: model.workSource) { await model.prefetchWork() }
-    }
-}
-
-// MARK: Machines
-
-/// Machines' root (#9124): the machines of the project in view, each pushing its page, then the
-/// ones being made. Every machine when no project is shown yet.
-struct RemoteMachinesRoot: View {
-    @Environment(RemoteModel.self) private var model
-
-    var body: some View {
-        let hosts = machines
-        let making = model.machinesBeingMade + model.machinesMaking.count
-        List {
-            ForEach(hosts, id: \.self) { host in
-                PlaceLink(place: .page(.machine(host))) {
-                    RemoteMachineRow(host: host)
-                }
-            }
-            ForEach(0..<model.machinesBeingMade, id: \.self) { _ in
-                RemoteMakingMachineRow(making: nil)
-            }
-            ForEach(model.machinesMaking) { making in
-                RemoteMakingMachineRow(making: making)
-            }
-        }
-        .overlay {
-            if hosts.isEmpty, making == 0 {
-                ContentUnavailableView("No machines", icon: PhoneTabs.Tab.machines.icon,
-                                       description: Text("The machines that hold this project's folders show here."))
-            }
-        }
-        .phoneRoot(PhoneTabs.Tab.machines.title)
-        .refreshable { await model.catchUp() }
-    }
-
-    private var machines: [MachineRef] {
-        let folders = model.shownFolders
-        guard !folders.isEmpty else { return model.machines }
-        return MachinesSectionList.split(model.machines, projectHosts: Set(folders.map(\.host))).project
     }
 }
 

@@ -40,10 +40,8 @@ extension RemoteModel {
     /// Tab and rail counts use the same records as their lists, with no additional reads.
     func projectBadges() -> [SectionRail.Section: SectionRail.Badge] {
         SectionRail.projectBadges(work: work, folders: shownFolders.map(\.key), machines: machines,
-                                  smartRows: Set(SidebarSmartRow.allCases)) { host in
-            let status = MachineSetupWords.status(machineRow(host)?.setup, online: !machineOffline(host))
-            return MachinePageWords.rowNeedsYou(need: need(of: host), status: status.kind)
-        }
+                                  smartRows: SidebarSmartRow.all,
+                                  machinesAvailable: machineRowsLive && !machinesReadFailed)
     }
 
     func pickProject(_ key: ProjectWindowKey) {

@@ -455,7 +455,7 @@ no Project filter, no "All projects", no total over projects, no Dashboard (#889
   failure card (Open Job, Try Again), Messages and Docs for the project's connectors and
   folders. On a phone, Label and Assignee fold into More.
 - **Machines:** Needs you (one card on a phone, then "N more"), This project, Other machines
-  (folded). The badge counts only the project's machines. + opens Settings ▸ Machines. A
+  (folded). The badge counts only the project's machines. + opens machine actions in Machines (#9261). A
   machine page shows its need with one fix, tiles (2 across on iPhone, 4 on iPad), only the
   project's folders (the others are a count), and Runtimes. **Offline is words and
   `cloud-off`, never red and never faded.**
