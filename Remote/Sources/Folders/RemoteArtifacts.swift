@@ -138,14 +138,14 @@ struct RemoteArtifactPage: View {
                 Button {
                     UIPasteboard.general.string = version.ref
                 } label: {
-                    Label("Copy version link", systemImage: "link")
+                    Label("Copy version link", toolbarIcon: "link")
                 }
             }
             Menu {
-                Button("Refresh", systemImage: "arrow.clockwise", action: retry)
+                Button("Refresh", icon: "arrow.clockwise", action: retry)
                     .disabled(read.updating)
             } label: {
-                Label("Artifact actions", systemImage: "ellipsis.circle")
+                Label("Artifact actions", toolbarIcon: "ellipsis.circle")
             }
         }
         .fileExporter(isPresented: $exporting, document: export, contentType: export?.type ?? .data,
@@ -172,7 +172,7 @@ struct RemoteArtifactPage: View {
         VStack(alignment: .leading, spacing: Paper.Space.s) {
             StoredArtifactPreview(layer: layer)
             if let data = layer.data {
-                Button("Save File", systemImage: "square.and.arrow.down") {
+                Button("Save File", icon: "arrow.down.circle") {
                     exportFailed = false
                     export = ArtifactExport(data: data, name: layer.title ?? fallbackName, mediaType: layer.mediaType)
                     exporting = true
