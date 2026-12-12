@@ -131,8 +131,16 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
             selected?.folders.contains { $0.hasPrefix(host.rawValue + "|") } == true
         }
         let request = WorkPlanningRequest(project: selected?.id ?? "", hosts: hosts, refresh: refresh)
-        let rows = WorkPlanningRows(request, reads: reads, title: title)
-        let readAt = rows.readAt ?? hosts.compactMap { host in
+        #if os(iOS)
+        let lastHosts = reads.keys.filter { host in
+            !hosts.contains(host) && selected?.hosts.contains(host) == true
+        }.sorted { $0.rawValue < $1.rawValue }
+        let shown = WorkPlanningRequest(project: request.project, hosts: hosts + lastHosts, refresh: refresh)
+        #else
+        let shown = request
+        #endif
+        let rows = WorkPlanningRows(shown, reads: reads, title: title)
+        let readAt = rows.readAt ?? shown.hosts.compactMap { host in
             reads[host].flatMap { $0.project == request.project ? $0.at : nil }
         }.min()
         let reading = !hosts.isEmpty && completed != request
@@ -157,14 +165,25 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
             if !rows.items.isEmpty {
                 content(rows.items) { refresh += 1 }
             } else if reading, !projects.isEmpty {
+                #if os(iOS)
+                PageFirstLoad(.rows, reading: "Reading \(kind.title.lowercased())…")
+                    .frame(maxHeight: .infinity)
+                #else
                 // The first read: the shape of the rows, never a blank page or an empty state (#8767).
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
+                #endif
             } else {
                 ScrollView {
                     if projects.isEmpty {
                         WorkEmptyState(symbol: kind.sidebarIcon, title: "No project to show")
                     } else if hosts.isEmpty || failed {
+                        #if os(iOS)
+                        WorkEmptyState(symbol: "cloud-off", title: unavailable,
+                                       line: "Could not read \(kind.title.lowercased()) in \(selected?.name ?? "this project").",
+                                       action: (WorkLook.tryAgain, { refresh += 1 }))
+                        #else
                         WorkEmptyState(symbol: kind.sidebarIcon, title: unavailable)
+                        #endif
                     } else if !reading, let selected {
                         // The #8767 empty state: what the page shows, and one action, the toolbar's New (#9472).
                         WorkEmptyState(symbol: kind.sidebarIcon, title: WorkPlanningStart.emptyTitle(kind),
@@ -195,7 +214,11 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
         .task(id: request) {
             asked = request
             completed = nil
+            #if os(iOS)
+            reads = reads.filter { selected?.hosts.contains($0.key) == true && $0.value.project == request.project }
+            #else
             reads = reads.filter { hosts.contains($0.key) && $0.value.project == request.project }
+            #endif
             for host in hosts where reads[host] == nil {
                 if let kept: WorkPlanningRead<Item> = WorkPlanningKept.read(kind, host), kept.project == request.project {
                     reads[host] = kept
@@ -204,6 +227,7 @@ struct WorkPlanningPage<Item: Identifiable & Sendable, Content: View>: View wher
             let count = await loadPlanning(request, read: { host in
                 try await read(request.project, host)
             }, remember: { [kind] host, read in
+                guard asked == request else { return }
                 reads[host] = read
                 WorkPlanningKept.keep(kind, host, read)
             })

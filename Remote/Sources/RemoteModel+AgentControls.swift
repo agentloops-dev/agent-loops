@@ -799,6 +799,14 @@ extension RemoteModel {
         // `-canned-machines`: scratch machines with labels beside the canned daemon's Mac, for a walk of
         // the one machine picker (#5622): the canned daemon is one host with no control plane.
         if arguments.contains("-canned-machines") { cannedMachines() }
+        if arguments.contains("-fake"), value("-fakeWork") != nil {
+            let home = MachineRef(rawValue: "walk-home")
+            var machine = DaemonAPI.ControlMachine(id: home, name: "walk-mac", platform: "darwin", version: "0.0.0",
+                                                   state: "online", reach: "direct", machineID: nil)
+            machine.capabilities = [Capability.forge1, Capability.workTimeline1, Capability.workGoalStrip1, Capability.workLaneBoard1]
+            controlHome = home
+            controlHosts = [machine]
+        }
         // `-canned-setup`: machines that set themselves up, for a walk of the steps and Re-run (#6012).
         if arguments.contains("-canned-setup") { cannedSetup() }
         if let name = value("-folder"),

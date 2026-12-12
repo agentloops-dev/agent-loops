@@ -535,6 +535,23 @@ struct WorkTimelineTests {
         #expect(rows[1].forecast == "No forecast")
     }
 
+    @Test func tableAndCardsUseTheSameEpicsInTheSelectedRange() {
+        let timeline = DaemonAPI.WorkTimeline(epics: [
+            Self.epic(56, [Self.child(57, started: -1, closed: -1), Self.child(58)],
+                      forecast: .init(low: Self.h(5), mid: Self.h(6), high: Self.h(9))),
+            Self.epic(60, [Self.child(61, started: -2), Self.child(62, waits: true)]),
+            Self.epic(70, [Self.child(71, started: -10, closed: -6)], closed: -6),
+        ])
+        let window = Self.axis.interval
+        let lines = WorkTimeline.lines(timeline, now: Self.now)
+        let cards = WorkTimeline.epicRows(lines, window: window, now: Self.now)
+        for grouping in WorkTimeline.Grouping.allCases {
+            let table = WorkTimeline.tableRows(lines, window: window, now: Self.now, grouping: grouping)
+            #expect(table.map(\.id) == cards.map(\.id))
+            #expect(table.map(\.closed) == cards.map { "\($0.line.done) of \($0.line.total)" })
+        }
+    }
+
     /// #5925: two reads, the first with no epic and the second with one; S11 never shows between them.
     @Test func theWindowIsLoadingNotEmptyUntilEveryReadEnded() {
         let window = WorkTimeline.Range.twoDays.window(now: Self.now)

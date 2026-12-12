@@ -104,6 +104,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     let footer: Footer
     /// For VoiceOver: the trailing words, when the trailing view is not `PaperRowTime`.
     var trailingWords: String?
+    var titleLines = 1
 
     @Environment(\.paperRowSelected) private var isSelected
     @Environment(\.paperRowDropTarget) private var isDropTarget
@@ -125,9 +126,10 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false,
+         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false, titleLines: Int = 1,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
         self.detailSince = detailSince
+        self.titleLines = titleLines
         self.title = title
         self.place = place
         self.placeOnDetail = placeOnDetail
@@ -167,7 +169,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                             .appText(isReading ? .reading : .supporting)
                             .fontWeight(isUnread ? .semibold : .regular)
                             .foregroundStyle(availability == .available ? Paper.ink : Paper.secondary)
-                            .lineLimit(1)
+                            .lineLimit(titleLines)
                             .truncationMode(.tail)
                         if let place, !placeOnDetail {
                             Text(place)

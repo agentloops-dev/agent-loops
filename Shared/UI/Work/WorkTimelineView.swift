@@ -199,7 +199,11 @@ final class WorkTimelineState {
         }
         let projects = projects(model: model)
         guard let project = projects.first(where: { $0.id == self.project }) ?? projects.first else {
+            #if os(iOS)
+            if timeline == nil { timeline = .init() }
+            #else
             timeline = .init()
+            #endif
             return
         }
         if self.project != project.id { self.project = project.id }
@@ -373,15 +377,22 @@ struct WorkTimelinePane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.verticalSizeClass) private var heightClass
-    /// A phone in portrait: the list of epics, as the web page under 700 px (note 36, #6044).
-    private var listed: Bool { widthClass == .compact && heightClass == .regular }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var listed: Bool { true }
     #else
     /// A window under 860 pt (#8764): today's list of cards, not the plot.
     private var listed: Bool { narrow }
     #endif
     /// A window under 860 pt (#8764): the filter bar leaves out the key.
     @Environment(\.narrowWindow) private var narrow
+
+    private var showsTable: Bool {
+        #if os(iOS)
+        true
+        #else
+        !listed
+        #endif
+    }
 
     @State private var position = ScrollPosition(edge: .leading)
     @State private var offset: Double = 0
@@ -417,7 +428,7 @@ struct WorkTimelinePane: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.top, 6)
             }
-            controlRow.padding(.horizontal, 16).padding(.vertical, 6)
+            controlRow.paperPageEdge().padding(.vertical, Paper.Space.s)
             #endif
             content
         }
@@ -606,14 +617,18 @@ struct WorkTimelinePane: View {
             .accessibilityHint("Back to now")
     }
 
-    /// The Remote's row above the plot (#8020): Goal / Lane and the On hold switch, in reach of a thumb.
     private var controlRow: some View {
-        HStack(spacing: 12) {
-            groupingPicker
-            Spacer(minLength: 0)
-            Toggle(WorkPlan.onHoldWords, isOn: $state.held)
-                .fixedSize()
-                .accessibilityHint(WorkTimeline.heldToggleHelp)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+            : AnyLayout(HStackLayout(spacing: Paper.Space.m))
+        return VStack(alignment: .leading, spacing: Paper.Space.s) {
+            layout {
+                groupingPicker
+                Toggle(WorkPlan.onHoldWords, isOn: $state.held)
+                    .accessibilityHint(WorkTimeline.heldToggleHelp)
+            }
+            Button(state.table ? WorkTimeline.showAsPlot : WorkTimeline.showAsTable) { state.table.toggle() }
+                .buttonStyle(.paper)
         }
     }
     #endif
@@ -636,6 +651,9 @@ struct WorkTimelinePane: View {
     private var planned: Bool {
         let request = grouping == .goal ? goalRequest : laneRequest
         let answered = grouping == .goal ? goalsAnswered : lanesAnswered
+        #if os(iOS)
+        if state.plotRead != nil && projects.isEmpty { return true }
+        #endif
         return answered == request && (!request.hosts.isEmpty || !state.pending)
     }
 
@@ -665,10 +683,10 @@ struct WorkTimelinePane: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.timelineMachines.isEmpty {
+        if timelineUnavailable {
             WorkEmptyState(symbol: WorkList.Kind.timeline.sidebarIcon, title: "No machine draws the timeline",
                            line: WorkTimeline.noMachine)
-        } else if state.timeline != nil, projects.isEmpty {
+        } else if state.timeline != nil, projects.isEmpty, state.plotRead == nil {
             // S12: no project to draw.
             WorkEmptyState(symbol: WorkList.Kind.timeline.sidebarIcon, title: WorkTimeline.noProject,
                            line: WorkTimeline.noProjectLine)
@@ -692,10 +710,10 @@ struct WorkTimelinePane: View {
                     let busy = !drawn || state.pending
                     let membership = WorkTimeline.planningBands(timeline, goals: goals.items, lanes: lanes.items, grouping: grouping)
                     TimelineView(.animation(minimumInterval: busy && !reduceMotion ? 1.0 / 20 : 60)) { context in
-                        if listed {
+                        if state.table && showsTable {
+                            epicTable(now: context.date, drawn: drawn, membership: membership)
+                        } else if listed {
                             epicList(timeline, now: context.date, drawn: drawn, membership: membership)
-                        } else if state.table {
-                            epicTable(timeline, now: context.date, drawn: drawn, membership: membership)
                         } else {
                             plot(timeline, now: context.date, drawn: drawn, reading: state.pending, membership: membership)
                         }
@@ -709,13 +727,26 @@ struct WorkTimelinePane: View {
         }
     }
 
+    private var timelineUnavailable: Bool {
+        #if os(iOS)
+        projects.isEmpty && state.plotRead == nil
+        #else
+        model.timelineMachines.isEmpty
+        #endif
+    }
+
     /// The epics in the window, for the footer's count.
     private func epics(_ timeline: DaemonAPI.WorkTimeline) -> Int {
         WorkTimeline.epicCount(WorkTimeline.lines(timeline, now: .now, held: state.held), in: state.range.window(now: state.anchor))
     }
 
     private func problems(_ timeline: DaemonAPI.WorkTimeline) -> [String] {
-        (state.problem.map { $0.components(separatedBy: "\n") } ?? []) + (timeline.errors ?? [])
+        let lines = (state.problem.map { $0.components(separatedBy: "\n") } ?? []) + (timeline.errors ?? [])
+        #if os(iOS)
+        return lines.isEmpty ? [] : ["Some work could not be read in this project."]
+        #else
+        return lines
+        #endif
     }
 
     private func plot(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool, reading: Bool,
@@ -805,9 +836,9 @@ struct WorkTimelinePane: View {
         let window = state.range.window(now: state.anchor)
         let rows = WorkTimeline.epicRows(lines, window: window, now: now)
         let shows = WorkTimeline.shows(drawn: drawn, reading: state.pending, epics: rows.count)
-        let night = scheme == .dark
         return List {
-            Text(WorkTimeline.nowWords(now)).appText(.fine).fontWeight(.semibold).foregroundStyle(.secondary)
+            Text(WorkTimeline.nowWords(now)).appText(.fine).fontWeight(.semibold)
+                .foregroundStyle(listNowTint)
                 .listRowSeparator(.hidden)
             switch shows {
             case .loading:
@@ -824,12 +855,20 @@ struct WorkTimelinePane: View {
                     ForEach(group.items) { row in
                         let line = row.line
                         Button { open(line) } label: {
-                            epicRow(row, colour: Drawing.colour(line, night: night), working: line.working > 0)
+                            #if os(iOS)
+                            remoteEpicCard(row)
+                            #else
+                            epicRow(row, colour: Drawing.colour(line, night: scheme == .dark), working: line.working > 0)
+                            #endif
                         }
                         .paperRowButton()
                         .accessibilityLabel(WorkTimeline.spoken([line], now: now).first?.words ?? line.title)
                         .accessibilityHint("Opens the epic")
                         .workWindowMenu(place(line))
+                        #if os(iOS)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        #endif
                     }
                 }
             }
@@ -840,43 +879,106 @@ struct WorkTimelinePane: View {
         #endif
     }
 
+    private var listNowTint: Color {
+        #if os(iOS)
+        Paper.accent
+        #else
+        Paper.secondary
+        #endif
+    }
+
     /// Show as Table (⌥⌘T, #8764): the plot's figures, one row per epic in its group, in the list's order. A row
     /// opens its epic.
-    private func epicTable(_ timeline: DaemonAPI.WorkTimeline, now: Date, drawn: Bool,
+    private func epicTable(now: Date, drawn: Bool,
                            membership: [String: [WorkTimeline.PlanningBand]]) -> some View {
         let (lines, _) = state.layout(state.lines(now: now), membership: membership, grouping: grouping)
         let rows = WorkTimeline.tableRows(lines, window: state.range.window(now: state.anchor), now: now, grouping: grouping)
         return Group {
-            if !drawn {
+            if !drawn || (state.pending && rows.isEmpty) {
                 List { WorkPlaceholderRows() }.listStyle(.inset).disabled(true)
             } else if rows.isEmpty {
                 emptyCard().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Table(rows) {
-                    TableColumn("Epic") { row in
-                        Button(row.epic) { open(row.line) }
-                            .paperLink()
-                            .lineLimit(1)
-                            .workWindowMenu(place(row.line))
+                #if os(iOS)
+                if widthClass == .compact || typeSize.isAccessibilitySize {
+                    List(rows) { row in
+                        Section {
+                            LabeledContent(grouping.title, value: row.group)
+                            LabeledContent("Closed", value: row.closed)
+                            LabeledContent("Started", value: row.started)
+                            LabeledContent("Forecast end", value: row.forecast)
+                            if !row.waits.isEmpty { Text(row.waits) }
+                        } header: {
+                            Button(row.epic) { open(row.line) }.paperLink()
+                        }
                     }
-                    .width(min: 160, ideal: 260)
-                    TableColumn(grouping.title) { row in Text(row.group).lineLimit(1) }
-                        .width(min: 90, ideal: 150)
-                    TableColumn("Closed") { row in Text(row.closed).monospacedDigit() }
-                        .width(min: 60, ideal: 70, max: 90)
-                    TableColumn("Started") { row in Text(row.started).foregroundStyle(Paper.secondary) }
-                        .width(min: 70, ideal: 100, max: 140)
-                    TableColumn("Forecast end") { row in Text(row.forecast).foregroundStyle(Paper.secondary) }
-                        .width(min: 80, ideal: 110, max: 150)
-                    TableColumn("Who waits") { row in
-                        Text(row.waits).foregroundStyle(StateTint.attention.style(or: .secondary))
-                    }
-                    .width(min: 80, ideal: 110, max: 160)
+                    .accessibilityLabel("Timeline as a table")
+                    .refreshable { state.asked += 1 }
+                } else {
+                    wideEpicTable(rows)
                 }
-                .accessibilityLabel("Timeline as a table")
+                #else
+                wideEpicTable(rows)
+                #endif
             }
         }
     }
+
+    private func wideEpicTable(_ rows: [WorkTimeline.TableRow]) -> some View {
+        Table(rows) {
+            TableColumn("Epic") { row in
+                Button(row.epic) { open(row.line) }
+                    .paperLink()
+                    .lineLimit(1)
+                    .workWindowMenu(place(row.line))
+            }
+            .width(min: 160, ideal: 260)
+            TableColumn(grouping.title) { row in Text(row.group).lineLimit(1) }
+                .width(min: 90, ideal: 150)
+            TableColumn("Closed") { row in Text(row.closed).monospacedDigit() }
+                .width(min: 60, ideal: 70, max: 90)
+            TableColumn("Started") { row in Text(row.started).foregroundStyle(Paper.secondary) }
+                .width(min: 70, ideal: 100, max: 140)
+            TableColumn("Forecast end") { row in Text(row.forecast).foregroundStyle(Paper.secondary) }
+                .width(min: 80, ideal: 110, max: 150)
+            TableColumn("Who waits") { row in
+                Text(row.waits).foregroundStyle(StateTint.attention.style(or: .secondary))
+            }
+            .width(min: 80, ideal: 110, max: 160)
+        }
+    }
+
+    #if os(iOS)
+    private func remoteEpicCard(_ row: WorkTimeline.EpicRow) -> some View {
+        let line = row.line
+        let fraction = Double(line.done) / Double(max(line.total, 1))
+        return VStack(alignment: .leading, spacing: Paper.Space.s) {
+            Text(line.title).appText(.reading).fontWeight(.semibold)
+            Text(row.line2).appText(.supporting).foregroundStyle(Paper.secondary)
+            HStack(spacing: Paper.Space.s) {
+                GeometryReader { space in
+                    let shape = RoundedRectangle(cornerRadius: Paper.Radius.bar)
+                    shape.strokeBorder(Paper.chart1)
+                        .overlay(alignment: .leading) {
+                            shape.fill(Paper.chart1).frame(width: space.size.width * min(max(fraction, 0), 1))
+                        }
+                }
+                .frame(height: 8)
+                if case .forecast = line.how {
+                    Rectangle()
+                        .stroke(Paper.chart1, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .frame(width: 24, height: 1)
+                }
+            }
+            .accessibilityHidden(true)
+            Text("\(line.done) of \(line.total) closed").appText(.fine).foregroundStyle(Paper.secondary)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Paper.Space.m)
+        .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.card))
+    }
+    #endif
 
     /// A row of the list: the epic's colour at the leading edge, its title and chips, line 2, and *11 of 16*
     /// with a bar. ◐ beside the title while a session is in a turn on it (#4265), still with Reduce Motion.
