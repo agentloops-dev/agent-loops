@@ -1,12 +1,157 @@
 package agentsd
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
+
+func TestLeadLaneAllowanceHandoff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		queued    bool
+		explicit  bool
+		choice    wire.AllowanceContinuation
+		alternate bool
+		want      wire.AllowanceHandoffStatus
+	}{
+		{name: "immediate", choice: wire.AllowanceContinuationNewSession, alternate: true, want: wire.AllowanceHandoffStatusAccepted},
+		{name: "queued", queued: true, choice: wire.AllowanceContinuationNewSession, alternate: true, want: wire.AllowanceHandoffStatusAccepted},
+		{name: "explicit runtime", explicit: true, choice: wire.AllowanceContinuationNewSession, alternate: true},
+		{name: "continuation off", choice: wire.AllowanceContinuationOff, alternate: true},
+		{name: "no alternate", choice: wire.AllowanceContinuationNewSession, want: wire.AllowanceHandoffStatusFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fakeRuntimes(t)
+			d, c := start(t, t.TempDir())
+			defer d.Shutdown()
+			dir := repo(t)
+			lead := seededLead(t, d, dir, "Lead")
+			setLeadLaneAllowance(t, d, tc.choice, false)
+			id, m := startLeadLane(t, d, c, lead.ID, dir, tc.explicit, tc.queued)
+			lane := requireStartedLeadLane(t, d, lead.ID, id, tc.explicit)
+			if tc.alternate {
+				setLeadLaneAllowance(t, d, tc.choice, true)
+			}
+			old := spendLeadLaneAllowance(t, d, id, tc.want)
+			if tc.want == wire.AllowanceHandoffStatusAccepted {
+				checkLeadLaneSuccessor(t, d, m, lead.ID, lane, old)
+			}
+			if tc.want == wire.AllowanceHandoffStatusFailed {
+				if d.Store.Agent(old.AllowanceHandoff.SuccessorID) != nil {
+					t.Fatal("unexpected successor")
+				}
+				waitFor(t, "handoff failure note", func() bool {
+					return strings.Contains(strings.Join(runtimeNotes(d, id), "\n"), "Could not continue in a new session")
+				})
+			}
+		})
+	}
+}
+
+func setLeadLaneAllowance(t *testing.T, d *Daemon, choice wire.AllowanceContinuation, includeCodex bool) {
+	t.Helper()
+	settings := d.autoSettings()
+	settings.AllowanceContinuation = &choice
+	settings.Excluded = []string{}
+	for _, runtime := range catalog {
+		if runtime.ID != "claude" && (!includeCodex || runtime.ID != "codex") {
+			settings.Excluded = append(settings.Excluded, runtime.ID)
+		}
+	}
+	if _, err := d.setAutoSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func startLeadLane(t *testing.T, d *Daemon, c *conn, leadID wire.UUID, dir string, explicit, queued bool) (wire.UUID, *mcpClient) {
+	t.Helper()
+	refs := []wire.SessionRefInput{{Key: wire.SessionRefKey{
+		Provider: "github", Instance: "github.com", ScopeKind: "repository", ScopeID: "owner/repo",
+		ItemKind: "issue", ItemID: "9535",
+	}}}
+	args := map[string]any{"prompt": "Prepare the lane", "labels": []string{"lane"}, "worktree": "new", "works_on": refs}
+	if explicit {
+		args["runtime"] = "claude"
+	}
+	if queued {
+		holdHelperStarts(d, true)
+	}
+	m := appClient(t, d, leadID)
+	m.post("initialize", map[string]any{}, 1)
+	text, isErr := m.tool(2, "start_session", args)
+	id := helperID(text)
+	if isErr || id == "" {
+		t.Fatal(text)
+	}
+	if queued {
+		a := d.Store.Agent(id)
+		if a.State != wire.AgentStateQueued || a.QueuedStart == nil || deref(a.QueuedStart.RuntimeID) != autoRuntimeID {
+			t.Fatalf("queued start: %+v", a)
+		}
+		holdHelperStarts(d, false)
+		d.startFromQueue(dir)
+	}
+	c.until(t, "lane's first turn finished", ended(id, wire.AgentStateFinished))
+	return id, m
+}
+
+func requireStartedLeadLane(t *testing.T, d *Daemon, leadID, id wire.UUID, explicit bool) *wire.Agent {
+	t.Helper()
+	lane := d.Store.Agent(id)
+	if lane.RuntimeID != "claude" || (lane.Auto == nil) != explicit || lane.Worktree == nil ||
+		len(lane.WorksOn) != 1 || lane.StartedByAgent == nil || *lane.StartedByAgent != leadID {
+		t.Fatalf("lane: %+v", lane)
+	}
+	return lane
+}
+
+func spendLeadLaneAllowance(t *testing.T, d *Daemon, id wire.UUID, want wire.AllowanceHandoffStatus) *wire.Agent {
+	t.Helper()
+	if err := d.prompt(wire.PromptRequest{AgentID: id, Text: "typed limit"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "allowance stop or handoff", func() bool {
+		a := d.Store.Agent(id)
+		return pausedBySpentAllowance(a) && handoffStatus(a) != wire.AllowanceHandoffStatusPending ||
+			a.State == wire.AgentStateArchived
+	})
+	old := d.Store.Agent(id)
+	if handoffStatus(old) != want || old.ContinueWhenBack != nil {
+		t.Fatalf("allowance stop: %+v", old)
+	}
+	return old
+}
+
+func checkLeadLaneSuccessor(t *testing.T, d *Daemon, m *mcpClient, leadID wire.UUID, lane, old *wire.Agent) {
+	t.Helper()
+	id := lane.ID
+	next := d.Store.Agent(old.AllowanceHandoff.SuccessorID)
+	if next == nil || next.RuntimeID != "codex" || next.PredecessorID == nil || *next.PredecessorID != id || logicalChild(next) != id ||
+		next.StartedByAgent == nil || *next.StartedByAgent != leadID ||
+		next.Worktree == nil || next.Worktree.Root != lane.Worktree.Root || next.Cwd != lane.Cwd ||
+		!reflect.DeepEqual(next.WorksOn, lane.WorksOn) {
+		t.Fatalf("successor: %+v", next)
+	}
+	if again, err := d.continueInNewSession(wire.ContinueInNewSessionRequest{AgentID: id}); err != nil || again != next.ID {
+		t.Fatalf("repeat handoff: %s, %v", again, err)
+	}
+	text, isErr := m.tool(3, "list_sessions", map[string]any{"started_by": "me"})
+	if isErr || !strings.Contains(text, string(next.ID)) {
+		t.Fatalf("lead session list: %s", text)
+	}
+	successor := appClient(t, d, next.ID)
+	successor.post("initialize", map[string]any{}, 1)
+	text, isErr = successor.tool(2, "read_session", map[string]any{"session": string(id)})
+	if isErr || !strings.Contains(text, "Prepare the lane") {
+		t.Fatalf("predecessor transcript: %s", text)
+	}
+}
 
 func TestAutoAllowanceContinuesOnceWithTheSameParent(t *testing.T) {
 	t.Parallel()

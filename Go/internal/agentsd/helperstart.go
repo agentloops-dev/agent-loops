@@ -358,17 +358,17 @@ func (d *Daemon) startSession(caller wire.UUID, args map[string]json.RawMessage)
 	return d.helperStartedNote(folder, id), nil
 }
 
-// helperRuntimeID is the runtime a helper starts on: the one named, else the caller's.
+// helperRuntimeID uses the named runtime first. Leads and Auto callers leave the
+// default choice to Auto.
 func helperRuntimeID(me *wire.Agent, args map[string]json.RawMessage) string {
 	runtimeID := strings.TrimSpace(argString(args, "runtime"))
-	if runtimeID == "" {
-		runtimeID = me.RuntimeID
-		// A helper of an Auto agent is on Auto too, and Auto picks again (FR-012).
-		if me.Auto != nil {
-			runtimeID = autoRuntimeID
-		}
+	if runtimeID != "" {
+		return runtimeID
 	}
-	return runtimeID
+	if me.Auto != nil || isLead(me) {
+		return autoRuntimeID
+	}
+	return me.RuntimeID
 }
 
 // helperPermissionMode is the mode a helper starts in: the one named, when it lets the
@@ -762,7 +762,7 @@ func (d *Daemon) listHelpers(caller *wire.Agent) string {
 			}
 		}
 	}
-	runtimes := d.runtimeChoices(caller.RuntimeID)
+	runtimes := d.runtimeChoices(helperRuntimeID(caller, nil))
 	there := append(d.myPendingStarts(caller), d.listThere(caller.ID)...)
 	if len(mine) == 0 && len(there) == 0 {
 		return "You have not started any sessions that are still here. " + places + "\n" + runtimes
@@ -816,7 +816,7 @@ func helperStatus(a *wire.Agent, queue []wire.Agent) string {
 }
 
 // runtimeChoices is which runtimes an agent may name, as this host has them now.
-func (d *Daemon) runtimeChoices(callerRuntime string) string {
+func (d *Daemon) runtimeChoices(defaultRuntime string) string {
 	var available, not []string
 	for i := range catalog {
 		rt := &catalog[i]
@@ -828,7 +828,11 @@ func (d *Daemon) runtimeChoices(callerRuntime string) string {
 	}
 	lines := []string{"No runtime can take a new agent on this machine right now."}
 	if len(available) > 0 {
-		lines = []string{"Runtimes you can start agents on (your own runtime, " + callerRuntime + ", if you name none): " + strings.Join(available, ", ") + "."}
+		choice := "your own runtime, " + defaultRuntime
+		if defaultRuntime == autoRuntimeID {
+			choice = "Auto"
+		}
+		lines = []string{"Runtimes you can start agents on (" + choice + ", if you name none): " + strings.Join(available, ", ") + "."}
 	}
 	if len(not) > 0 {
 		lines = append(lines, "Not available on this machine: "+strings.Join(not, ", ")+".")

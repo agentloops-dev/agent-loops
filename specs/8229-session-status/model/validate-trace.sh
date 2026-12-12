@@ -30,9 +30,10 @@ check() {
     module=$3
     expected=$4
     message=$5
+    states=$(mktemp -d "$dir/$config-states.XXXXXX")
     status=0
     (cd "$dir" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 \
-        -metadir "$config-states" -config "$config.cfg" "$module.tla") >"$dir/$config.log" 2>&1 || status=$?
+        -metadir "$states" -config "$config.cfg" "$module.tla") >"$dir/$config.log" 2>&1 || status=$?
     cat "$dir/$config.log"
     if [ "$status" -ne "$expected" ] || ! grep -Fq "$message" "$dir/$config.log"; then
         printf '%s expected exit %s and "%s", got exit %s\n' "$config" "$expected" "$message" "$status" >&2
