@@ -98,12 +98,9 @@ extension RemoteModel {
         work.replaceMultiplier(multiplier)
     }
 
-    /// The PRs that landed (#4758), for the Velocity page: the Mac's host's lineage alone, as
-    /// the window asks it (#4597). Nil when the host does not know the method, and the page
-    /// keeps its progress wheel.
-    func velocityHistory() async -> VelocityHistory? {
-        guard let history = try? await client.call(DaemonAPI.Method.velocityHistory, Optional<String>.none,
-                                                   returning: VelocityHistory.self) else { return nil }
+    func velocityHistory(project: String) async -> VelocityHistory? {
+        guard let history = await readProjectReport(DaemonAPI.Method.velocityHistory, project: project,
+                                                     returning: VelocityHistory.self) else { return nil }
         return .merged([history])
     }
 
@@ -140,10 +137,17 @@ extension RemoteModel {
         }
     }
 
-    func cycleTimeHistory() async -> CycleTimeHistory? {
-        guard let history = try? await client.call(DaemonAPI.Method.cycletimeHistory, Optional<String>.none,
-                                                   returning: CycleTimeHistory.self) else { return nil }
+    func cycleTimeHistory(project: String) async -> CycleTimeHistory? {
+        guard let history = await readProjectReport(DaemonAPI.Method.cycletimeHistory, project: project,
+                                                     returning: CycleTimeHistory.self) else { return nil }
         return .merged([history])
+    }
+
+    func readProjectReport<Report: Decodable & Sendable>(_ method: String, project: String,
+                                                          returning: Report.Type) async -> Report? {
+        try? await DaemonClient.$patience.withValue(.seconds(12)) {
+            try await client.call(method, DaemonAPI.ProjectScope(project: project), returning: Report.self)
+        }
     }
 
     /// The achievements (#984), for the Multiplier page's badges (#4116), from the Mac's host;

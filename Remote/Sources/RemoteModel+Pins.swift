@@ -10,15 +10,15 @@ extension RemoteModel {
 
     /// What this agent changed, from the daemon's bounded change list (#245).
     func changes(for agentID: UUID) async throws -> ChangesList {
-        try await client.call(DaemonAPI.Method.changesList,
-                              DaemonAPI.ChangesListRequest(agentID: agentID),
-                              returning: ChangesList.self)
+        let request = DaemonAPI.ChangesListRequest(agentID: agentID)
+        return try await client(for: request).call(
+            DaemonAPI.Method.changesList, request, returning: ChangesList.self)
     }
 
     func changeDetail(for agentID: UUID, path: String, whole: Bool = false) async throws -> ChangedFileDetail {
-        try await client.call(DaemonAPI.Method.changesFile,
-                              DaemonAPI.ChangesFileRequest(agentID: agentID, path: path, whole: whole),
-                              returning: ChangedFileDetail.self)
+        let request = DaemonAPI.ChangesFileRequest(agentID: agentID, path: path, whole: whole)
+        return try await client(for: request).call(
+            DaemonAPI.Method.changesFile, request, returning: ChangedFileDetail.self)
     }
 
     func pins(in folder: URL?) -> [PinView] { work.pins(in: folder) }
