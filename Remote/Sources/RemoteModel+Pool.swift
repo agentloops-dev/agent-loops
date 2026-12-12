@@ -21,6 +21,21 @@ extension RemoteModel {
         return true
     }
 
+    /// The app-wide daily limit uses the daily spend of every reachable host.
+    func dailySpendByProject() async -> [DaemonAPI.SpendTotal]? {
+        let request = DaemonAPI.SpendRequest(range: .day)
+        let hosts = Set(otherHosts.keys).intersection(reachableHosts).union([.mac])
+        var reports: [DaemonAPI.SpendBreakdown] = []
+        for host in hosts {
+            if let connection = try? client(for: request, on: host),
+               let report = try? await connection.call(DaemonAPI.Method.usageSpend, request,
+                                                        returning: DaemonAPI.SpendBreakdown.self) {
+                reports.append(report)
+            }
+        }
+        return reports.isEmpty ? nil : reports.flatMap(\.byProject)
+    }
+
     /// The person says a runtime is back. The phone may: it costs one turn if wrong.
     func markRuntimeAvailable(_ credentialKey: String) async {
         guard let allowances = try? await client.call(DaemonAPI.Method.runtimesMarkAvailable,

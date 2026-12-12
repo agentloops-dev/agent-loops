@@ -135,11 +135,11 @@ struct RuntimesView: View {
             async let allowances = model.refreshRuntimeAllowances()
             async let passThrough: Void = model.refreshPassThrough()
             async let cost: Void = model.refreshCostState()
-            async let spend = model.usageSpend(.day)
+            async let spend = model.dailySpendByProject()
             let (_, gotAllowances, _, _, totals) = await (runtimes, allowances, passThrough, cost, spend)
             guard !Task.isCancelled else { return }
             allowancesFailed = !gotAllowances
-            if !totals.isEmpty { byProject = totals.flatMap(\.byProject) }
+            if let totals { byProject = totals }
             read = true
         }
     }
