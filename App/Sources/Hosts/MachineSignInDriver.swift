@@ -153,11 +153,12 @@ final class MachineSignInDriver {
     }
 
     /// Submits the pasted code, or checks the sign-in after the person types the device code.
-    func finish(_ runtimeID: String, on host: MachineRef, code: String?, signInID: String? = nil, model: AppModel) async {
+    func finish(_ runtimeID: String, on host: MachineRef, code: String?, signInID: String, model: AppModel) async {
         guard let at = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }),
               let card = cards[host]?[at], !card.busy, let step = card.step else { return }
+        guard signInID == step.signInID else { return }
         if step.wantsCode {
-            guard signInID == step.signInID, let code, !code.isEmpty else { return }
+            guard let code, !code.isEmpty else { return }
         }
         cards[host]?[at].busy = true
         cards[host]?[at].problem = nil
@@ -165,9 +166,9 @@ final class MachineSignInDriver {
             try await model.runtimeSignInFinish(
                 .init(signInID: step.signInID, code: step.wantsCode ? code : nil),
                 on: host)
-            cards[host]?.removeAll { $0.runtimeID == runtimeID }
+            cards[host]?.removeAll { $0.step?.signInID == step.signInID }
         } catch {
-            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
+            guard let now = cards[host]?.firstIndex(where: { $0.step?.signInID == step.signInID }) else { return }
             cards[host]?[now].busy = false
             cards[host]?[now].problem = step.wantsCode ? RuntimeSignInWords.codeFailed : Self.words(error)
             if step.wantsCode {
@@ -177,22 +178,27 @@ final class MachineSignInDriver {
         }
     }
 
-    /// A new code for a card whose sign-in stopped.
+    /// Replaces an open or stopped sign-in.
     func restart(_ runtimeID: String, on host: MachineRef, model: AppModel) async {
         guard let at = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }),
-              cards[host]?[at].busy == false else { return }
+              let card = cards[host]?[at], !card.busy || card.step != nil else { return }
         cards[host]?[at].busy = true
+        cards[host]?[at].step = nil
         cards[host]?[at].problem = nil
+        if let previous = card.step {
+            try? await model.runtimeSignInFinish(.init(signInID: previous.signInID, cancel: true), on: host)
+        }
+        guard Self.active(model.hosts.controlRows[host]?.setup) else { return }
         do {
             let step = try await model.runtimeSignInStart(runtimeID, on: host)
-            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else {
+            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID && $0.busy && $0.step == nil }) else {
                 try? await model.runtimeSignInFinish(.init(signInID: step.signInID, cancel: true), on: host)
                 return
             }
             cards[host]?[now].step = step
             cards[host]?[now].busy = false
         } catch {
-            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID }) else { return }
+            guard let now = cards[host]?.firstIndex(where: { $0.runtimeID == runtimeID && $0.busy && $0.step == nil }) else { return }
             cards[host]?[now].problem = Self.words(error)
             cards[host]?[now].busy = false
         }

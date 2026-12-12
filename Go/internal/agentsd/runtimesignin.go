@@ -280,8 +280,8 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 	}
 	rt := runtimeByID(s.runtimeID)
 	if r.Cancel != nil && *r.Cancel {
-		s.end()
 		d.dropHeadless(s)
+		s.end()
 		return d.statusOf(rt), nil
 	}
 	if s.runtimeID == "claude" {
@@ -327,8 +327,10 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 				return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: "Claude did not take that code" + lastLine(s.out.text()[min(before, len(s.out.text())):])}
 			}
 		}
+		if !d.dropHeadless(s) {
+			return wire.RuntimeStatus{}, Invalid("That sign-in has stopped. Start it again.")
+		}
 		s.end()
-		d.dropHeadless(s)
 		if err := d.keepClaudeSignIn("CLAUDE_CODE_OAUTH_TOKEN", token); err != nil {
 			return wire.RuntimeStatus{}, err
 		}
@@ -347,7 +349,9 @@ func (d *Daemon) finishHeadlessSignIn(ctx context.Context, r wire.RuntimeSignInF
 	case <-ctx.Done():
 		return wire.RuntimeStatus{}, ctx.Err()
 	}
-	d.dropHeadless(s)
+	if !d.dropHeadless(s) {
+		return wire.RuntimeStatus{}, Invalid("That sign-in has stopped. Start it again.")
+	}
 	if s.waitErr != nil || !d.deviceSignInKept(s.runtimeID) {
 		return wire.RuntimeStatus{}, &Error{Code: wire.FailureNeedsSignIn, Message: name + " did not sign in" + lastLine(s.out.text())}
 	}
@@ -465,12 +469,15 @@ func (s *headlessSignIn) end() {
 	}
 }
 
-func (d *Daemon) dropHeadless(s *headlessSignIn) {
+// dropHeadless reports whether the attempt was still current when it was removed.
+func (d *Daemon) dropHeadless(s *headlessSignIn) bool {
 	d.headlessMu.Lock()
-	if d.headless[s.id] == s {
-		delete(d.headless, s.id)
+	defer d.headlessMu.Unlock()
+	if d.headless[s.id] != s {
+		return false
 	}
-	d.headlessMu.Unlock()
+	delete(d.headless, s.id)
+	return true
 }
 
 // stopHeadlessFor stops a runtime's sign-in that is running: a new one takes its place.
@@ -484,8 +491,8 @@ func (d *Daemon) stopHeadlessFor(runtimeID string) {
 	}
 	d.headlessMu.Unlock()
 	for _, s := range old {
-		s.end()
 		d.dropHeadless(s)
+		s.end()
 	}
 }
 

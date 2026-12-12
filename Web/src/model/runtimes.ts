@@ -351,6 +351,7 @@ export const machineSignInWords = {
   copied: "Copied",
   pasteCode: "Then paste the code the page gives:",
   pasteCodeLabel: "Paste Code",
+  newCode: "Get a new code",
   codeFailed: "Could not sign in with that code. Try again for a new link.",
   pasteRefused: "Your browser did not allow the paste. Allow it for this page, then try again.",
   typeCode: "Then type this code on the page:",

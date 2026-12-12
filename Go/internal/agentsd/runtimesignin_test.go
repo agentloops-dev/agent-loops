@@ -41,7 +41,9 @@ fi
 const fakeCodexTool = `#!/bin/sh
 case "$1 $2" in
 "login --device-auth")
-  printf '\033[1mFollow these steps\033[0m\n1. Open this link\n   \033[94mhttps://auth.openai.com/codex/device\033[0m\n2. Enter this one-time code \033[90m(expires in 15 minutes)\033[0m\n   \033[94mABCD-EFGH1\033[0m\n'
+  code=ABCD-EFGH1
+  [ ! -f "$HOME/codex-device-code" ] || code=$(cat "$HOME/codex-device-code")
+  printf '\033[1mFollow these steps\033[0m\n1. Open this link\n   \033[94mhttps://auth.openai.com/codex/device\033[0m\n2. Enter this one-time code \033[90m(expires in 15 minutes)\033[0m\n   \033[94m%s\033[0m\n' "$code"
   while [ ! -f "$HOME/entered" ]; do sleep 0.1; done
   home=${CODEX_HOME:-$HOME/.codex}; mkdir -p "$home" && echo '{}' > "$home/auth.json"
   echo 'Successfully logged in' ;;
@@ -257,6 +259,17 @@ func TestSigningCodexInOnAServer(t *testing.T) {
 	e := c.callError(t, 2, "runtimes/signInFinish", map[string]any{"signInID": step.SignInID})
 	if e.Code != wire.FailureNeedsSignIn || !strings.Contains(e.Message, "still waiting") {
 		t.Fatalf("too soon: %+v", e)
+	}
+	// The provider can reject a code while its command is still waiting. Replace it
+	// without waiting for the provider to report the failure.
+	old := step.SignInID
+	must(t, os.WriteFile(filepath.Join(home, "codex-device-code"), []byte("IJKL-MNOP1"), 0o600))
+	mustUnmarshal(t, c.call(t, 30, "runtimes/signInStart", map[string]any{"runtimeID": "codex"}), &step)
+	if step.SignInID == old || step.UserCode == nil || *step.UserCode != "IJKL-MNOP1" {
+		t.Fatalf("replacement: %+v", step)
+	}
+	if e := c.callError(t, 31, "runtimes/signInFinish", map[string]any{"signInID": old}); e.Code != CodeInvalidParams {
+		t.Fatalf("replaced attempt: %+v", e)
 	}
 	must(t, os.WriteFile(filepath.Join(home, "entered"), nil, 0o600))
 	// Done again until Codex has seen the code: a loaded runner can take longer than one
