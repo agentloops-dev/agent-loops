@@ -3934,6 +3934,10 @@
           "type": "array",
           "description": "The runtimes the host installs when the installer names none. On a remote machine this is each runtime that is working on an online Mac of the same person, including one that is out of allowance or still needs a sign-in. An empty list installs none. When the field is absent the installer uses Claude and Codex.",
           "items": {"type": "string"}
+        },
+        "runtimesProblem": {
+          "type": "string",
+          "description": "Why a machine must not install the default runtimes: a Mac of the person is online but did not answer with its runtime set. The host fails the runtimes step with these words, and Try Again asks the Mac again."
         }
       },
       "required": [

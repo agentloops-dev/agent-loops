@@ -238,7 +238,7 @@ func TestSetUpScriptSecretsWaitTimesOutAndCanRetry(t *testing.T) {
 	// Give the retry time to take a test copy of the secret.
 	setupSecretsTimeout = time.Minute
 	setupSecretsPoll = 20 * time.Millisecond
-	d.retrySetupStep(wire.MachineSetupWork{Retry: new(wire.MachineSetupStepIDUser)})
+	d.retrySetupStep(&wire.MachineSetupWork{Retry: new(wire.MachineSetupStepIDUser)})
 	waitFor(t, "the retry waits for the secret", func() bool {
 		said := userReports(t, d)
 		return len(said) > len(reports) && said[len(said)-1].State == wire.MachineSetupStateNeedsYou

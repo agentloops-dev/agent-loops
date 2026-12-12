@@ -69,7 +69,12 @@ func (r *Reporter) signInShouldYield() bool {
 func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(string, ...any)) error {
 	d.defaults()
 	step := wire.MachineSetupStepIDSignIn
-	ids := slices.DeleteFunc(runtimeIDs(o, d), func(id string) bool { return id == "opencode" })
+	chosen, err := runtimeIDs(o, d)
+	if err != nil {
+		rep.Say(step, wire.MachineSetupStateFailed, "", err.Error())
+		return err
+	}
+	ids := slices.DeleteFunc(chosen, func(id string) bool { return id == "opencode" })
 	if len(ids) == 0 {
 		rep.Say(step, wire.MachineSetupStateDone, "No runtimes to sign in", "")
 		say("Sign in to runtimes: none")

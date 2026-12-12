@@ -202,12 +202,12 @@ func (s *Service) setupRepository(person, id string) wire.MachineSetupRepository
 	return wire.MachineSetupRepository{ID: id, Name: p.Name, Repository: p.Repository}
 }
 
-func (s *Service) pullWork(work wire.MachineSetupWork, person string, ids, clones []string) wire.MachineSetupWork {
+func (s *Service) pullWork(work *wire.MachineSetupWork, person string, ids, clones []string) wire.MachineSetupWork {
 	work.ProjectIds, work.Clones = ids, clones
 	for _, id := range ids {
 		work.Repositories = append(work.Repositories, s.setupRepository(person, id))
 	}
-	return work
+	return *work
 }
 
 // cleanFolder is a folder's path, of a path or a file URL.
@@ -225,7 +225,11 @@ func cleanFolder(folder string) string {
 func (s *Service) setupWork(ctx context.Context, host string) (wire.MachineSetupWork, error) {
 	work, err := s.nextSetupWork(ctx, host)
 	if err == nil {
-		work.Runtimes = s.setupRuntimes(host)
+		var problem string
+		work.Runtimes, problem = s.setupRuntimes(host)
+		if problem != "" {
+			work.RuntimesProblem = &problem
+		}
 	}
 	return work, err
 }
@@ -264,38 +268,38 @@ func (s *Service) nextSetupWork(ctx context.Context, host string) (workResult wi
 		return wire.MachineSetupWork{UserFailed: new(true)}, nil
 	}
 	if s.pools == nil {
-		return s.madeWork(stored, none, s.ownerOf(host)), nil
+		return s.madeWork(stored, &none, s.ownerOf(host)), nil
 	}
 	if stored != nil && stored.claimed() {
 		work := wire.MachineSetupWork{Pool: true, Claimed: true, Done: stored.Ready != nil && !stored.failed(), From: stored.next(), Retry: retry}
 		if retry != nil && work.From != nil && *retry != *work.From {
 			work.From = nil
 		}
-		return s.pullWork(work, s.ownerOf(host), stored.ProjectIDs, stored.Clones), nil
+		return s.pullWork(&work, s.ownerOf(host), stored.ProjectIDs, stored.Clones), nil
 	}
 	p, err := s.pools.poolOf(ctx, s.records.Host(host), s.madeWorkspace(ctx, host))
 	if err != nil {
 		return none, fail(storeUnavailable, "The warm pools could not be read: %v", err)
 	}
 	if p == nil {
-		return s.madeWork(stored, none, s.ownerOf(host)), nil
+		return s.madeWork(stored, &none, s.ownerOf(host)), nil
 	}
 	work := wire.MachineSetupWork{Pool: true, Retry: retry}
 	if stored != nil && stored.ProjectIDs != nil {
-		return s.pullWork(work, p.Owner, stored.ProjectIDs, stored.Clones), nil
+		return s.pullWork(&work, p.Owner, stored.ProjectIDs, stored.Clones), nil
 	}
 	ids, err := (poolsBackend{s}).PoolProjectIDs(ctx, p.Owner, p.Projects)
 	if err != nil {
 		return none, err
 	}
-	return s.pullWork(work, p.Owner, ids, nil), nil
+	return s.pullWork(&work, p.Owner, ids, nil), nil
 }
 
 // madeWork is machine/setupWork for a machine that no pool made: none, or the step its host runs
 // when no installer asks for its projects (#7559).
-func (s *Service) madeWork(stored *storedSetup, none wire.MachineSetupWork, person string) wire.MachineSetupWork {
+func (s *Service) madeWork(stored *storedSetup, none *wire.MachineSetupWork, person string) wire.MachineSetupWork {
 	if stored == nil {
-		return none
+		return *none
 	}
 	none.Done = stored.Ready != nil && !stored.failed()
 	none.Retry = stored.retryNext()

@@ -11786,6 +11786,12 @@ export interface MachineSetupWork {
    * installer uses Claude and Codex.
    */
   runtimes?: string[];
+  /**
+   * Why a machine must not install the default runtimes: a Mac of the person is online but did not
+   * answer with its runtime set. The host fails the runtimes step with these words, and Try Again
+   * asks the Mac again.
+   */
+  runtimesProblem?: string;
 }
 
 /**
@@ -23799,7 +23805,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineSetupScriptRead: { required: [], optional: ["accepted"] },
   MachineSetupScriptResult: { required: [], optional: ["delivery", "id"] },
   MachineSetupStep: { required: ["id", "state"], optional: ["startedAt", "endedAt", "nextAttemptAt", "retryQueued", "detail", "error", "fromPool", "slower", "stuckSince", "hash", "warning"] },
-  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes"] },
+  MachineSetupWork: { required: ["pool", "claimed", "done"], optional: ["waitUser", "userFailed", "retryAt", "retry", "from", "projectIds", "repositories", "clones", "runtimes", "runtimesProblem"] },
   MachineStatus: { required: ["idle", "running"], optional: ["schedule"] },
   MachineStop: { required: ["host"], optional: ["confirmRunning"] },
   MachineTunnel: { required: ["up"], optional: ["problem"] },

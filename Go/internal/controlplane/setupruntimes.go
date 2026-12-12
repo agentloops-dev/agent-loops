@@ -20,57 +20,73 @@ var serverSetupOrder = []string{"claude", "codex", "grok", "opencode", "antigrav
 
 // setupRuntimeCache is the last answer for one person.
 type setupRuntimeCache struct {
-	mu     sync.Mutex
-	person string
-	at     time.Time
-	ids    []string
+	mu      sync.Mutex
+	person  string
+	at      time.Time
+	ids     []string
+	problem string
 }
 
-func (c *setupRuntimeCache) get(person string, now time.Time) ([]string, bool) {
+func (c *setupRuntimeCache) get(person string, now time.Time) (ids []string, problem string, hit bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.person == person && !c.at.IsZero() && now.Sub(c.at) < setupRuntimeCacheFor {
-		return c.ids, true
+		return c.ids, c.problem, true
 	}
-	return nil, false
+	return nil, "", false
 }
 
-func (c *setupRuntimeCache) put(person string, ids []string, now time.Time) {
+func (c *setupRuntimeCache) put(person string, ids []string, problem string, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.person, c.ids, c.at = person, ids, now
+	c.person, c.ids, c.problem, c.at = person, ids, problem, now
+}
+
+// drop forgets person's answer, so Try Again asks the person's Macs again (#9560).
+func (c *setupRuntimeCache) drop(person string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.person == person {
+		c.person, c.ids, c.problem, c.at = "", nil, "", time.Time{}
+	}
 }
 
 // setupRuntimes is the install list for host (#8247, #7952). A Mac keeps Claude and Codex.
 // A remote machine gets each runtime that is working on an online Mac of the same person,
 // and each supported runtime that person has an account for on one of their online
-// machines. When no Mac answers, Claude and Codex take the place of the Macs' set.
-func (s *Service) setupRuntimes(host string) []string {
+// machines. When the person has no online Mac, Claude and Codex take the place of the
+// Macs' set. When a Mac is online but does not answer with its runtimes, the list is empty
+// and problem says why: the host fails the runtimes step with those words, and Try Again
+// asks the Mac again (#9560).
+func (s *Service) setupRuntimes(host string) (ids []string, problem string) {
 	if macPlatform(s.hostPlatform(host)) {
-		return append([]string{}, hostsetup.DefaultRuntimes...)
+		return append([]string{}, hostsetup.DefaultRuntimes...), ""
 	}
 	person := s.ownerOf(host)
 	if s.localRuntimes != nil || s.localAccounts != nil {
 		return s.remoteSetupRuntimes(person)
 	}
 	now := time.Now()
-	if ids, hit := s.setupRuntimesCache.get(person, now); hit {
-		return ids
+	if ids, problem, hit := s.setupRuntimesCache.get(person, now); hit {
+		return ids, problem
 	}
-	ids := s.remoteSetupRuntimes(person)
-	s.setupRuntimesCache.put(person, ids, time.Now())
-	return ids
+	ids, problem = s.remoteSetupRuntimes(person)
+	s.setupRuntimesCache.put(person, ids, problem, time.Now())
+	return ids, problem
 }
 
 // remoteSetupRuntimes is what a remote machine of person installs (#7952). Each runtime
 // appears once, in serverSetupOrder.
-func (s *Service) remoteSetupRuntimes(person string) []string {
+func (s *Service) remoteSetupRuntimes(person string) ([]string, string) {
 	have := map[string]bool{}
-	working, answered := s.workingRuntimesFor(person)
+	working, answered, macs := s.workingRuntimesFor(person)
 	for _, id := range working {
 		have[id] = true
 	}
 	if !answered {
+		if len(macs) > 0 {
+			return nil, s.runtimeChoiceProblem(macs)
+		}
 		for _, id := range hostsetup.DefaultRuntimes {
 			have[id] = true
 		}
@@ -78,7 +94,29 @@ func (s *Service) remoteSetupRuntimes(person string) []string {
 	for _, id := range s.accountRuntimesFor(person) {
 		have[id] = true
 	}
-	return orderSetupRuntimes(have)
+	return orderSetupRuntimes(have), ""
+}
+
+// runtimeChoiceProblem says that an online Mac did not answer with its runtimes (#9560):
+// the person's Mac may have runtimes that the default does not, so the machine does not
+// install the default. Try Again runs the runtimes step again, and this asks the Mac again.
+func (s *Service) runtimeChoiceProblem(macs []string) string {
+	names := make([]string, 0, len(macs))
+	for _, id := range macs {
+		name := id
+		if s.records != nil {
+			if h := s.records.Host(id); h != nil && h.Name != "" {
+				name = h.Name
+			}
+		}
+		names = append(names, "“"+name+"”")
+	}
+	subject, again := "Your Mac ", "your Mac"
+	if len(names) > 1 {
+		subject, again = "Your Macs ", "your Macs"
+	}
+	return subject + strings.Join(names, ", ") +
+		" did not answer with the runtimes it has, so this machine installed none. Try Again asks " + again + " again."
 }
 
 func (s *Service) hostPlatform(host string) string {
@@ -97,20 +135,20 @@ func macPlatform(platform string) bool {
 	return strings.HasPrefix(strings.ToLower(platform), "macos")
 }
 
-// workingRuntimesFor is the runtimes working on person's online Macs. The bool is false
-// when no Mac could be asked, so the caller keeps Claude and Codex.
-func (s *Service) workingRuntimesFor(person string) ([]string, bool) {
+// workingRuntimesFor is the runtimes working on person's online Macs. macs is each Mac
+// that was asked. answered is false when a Mac did not answer, so the caller keeps Claude
+// and Codex only when there was no Mac to ask.
+func (s *Service) workingRuntimesFor(person string) (ids []string, answered bool, macs []string) {
 	if s.localRuntimes != nil {
 		ids := s.localRuntimes(person)
 		if ids == nil {
 			ids = []string{}
 		}
-		return ids, true
+		return ids, true, nil
 	}
 	if s.router == nil || s.records == nil || person == "" {
-		return nil, false
+		return nil, false, nil
 	}
-	var macs []string
 	for _, h := range s.records.Hosts() {
 		if s.ownerOf(h.ID) != person || !macPlatform(h.Platform) {
 			continue
@@ -121,7 +159,8 @@ func (s *Service) workingRuntimesFor(person string) ([]string, bool) {
 		}
 		macs = append(macs, h.ID)
 	}
-	return s.askMacsForRuntimes(macs)
+	ids, answered = s.askMacsForRuntimes(macs)
+	return ids, answered, macs
 }
 
 // accountRuntimesFor is each supported runtime person has an account for on one of their
