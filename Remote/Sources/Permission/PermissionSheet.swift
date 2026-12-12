@@ -1,29 +1,16 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The question the agent is blocked on, and the answer.
-///
-/// This is the screen the whole feature exists for, so it shows the question in full —
-/// the command or the change it covers — and offers the agent's own options and no
-/// fewer. Nothing here answers on the user's behalf, remembers an answer, or applies a
-/// rule of its own.
-///
-/// The choices stack rather than sitting in a row. A row of three buttons at the
-/// largest Dynamic Type sizes is three truncated words, and a permission the user
-/// cannot read in full is one they cannot answer.
-///
-/// The question itself scrolls when it is tall. A long command or a tall diff would
-/// otherwise push the answers off the foot of the phone — the card becomes unanswerable
-/// by being too big to answer. So the question is capped, the way a form page is, and
-/// the buttons stay under it.
+/// A permission question at the end of the chat.
 struct PermissionSheet: View {
     @Environment(RemoteModel.self) private var model
     let request: PermissionRequest
     var optionKeys = false
+    var sendingChanged: (Bool, Bool) -> Void = { _, _ in }
 
-    /// Which option was tapped, while the answer is in flight. The buttons go at once
-    /// so nothing is tapped twice, and what replaces them says which way it went.
-    @State private var chosen: PermissionOption?
+    @State private var answerState = AskAnswerAttempt()
+    private var allowing: [PermissionOption] { request.options.filter(\.kind.allows) }
+    private var rejects: [PermissionOption] { request.options.filter { !$0.kind.allows } }
 
     /// How tall the question wants to be, measured, so a short one is not padded out
     /// to the cap and a long one scrolls rather than pushing the buttons off screen.
@@ -34,23 +21,34 @@ struct PermissionSheet: View {
     private static let questionCap: CGFloat = 380
 
     var body: some View {
-        // An Ask (#5031): the call as the title, who asks beside it. The choices stay stacked
-        // in the body on the phone, so each reads whole at any text size.
         AskCard(icon: request.toolCall.isPlanApproval ? "list.number" : "terminal",
                 title: request.toolCall.title,
                 asker: model.work.askerLine(request.agentID, subagent: request.subagent)) {
             question
-
-            if let chosen {
-                Sending(option: chosen, host: model.answerRecipient(request.agentID))
-            } else {
-                choices
+            if allowing.count > 2 {
+                VStack(spacing: Paper.Space.s) {
+                    ForEach(allowing.reversed()) { optionButton($0) }
+                }
+                .environment(\.askButtonsFillWidth, true)
+            }
+        } decline: {
+            ForEach(rejects) { option in
+                AskDecline(answerState.title(option.name, id: option.id)) { answer(option) }
+                    .disabled(isStale || answerState.isSending)
+            }
+            RemoteAskLater(id: request.id)
+                .disabled(isStale || answerState.isSending)
+        } buttons: {
+            if allowing.count <= 2 {
+                ForEach(allowing.reversed()) { optionButton($0) }
             }
         }
-        // In the chat column, at the end of the conversation, as on the Mac
-        // (033, #723).
+        .askAnswer(answerState.card)
+        .modifier(RemotePadOptionKeys(titles: request.options.map(\.name),
+                                     enabled: optionKeys && !isStale && !answerState.isSending) {
+            answer(request.options[$0])
+        })
         .chatColumn()
-        .animation(ResponseMotion.snappy, value: chosen)
     }
 
     /// Title, kind and what it wants to do — everything above the answers. Scrolls
@@ -107,37 +105,17 @@ struct PermissionSheet: View {
         }
     }
 
-    /// The agent's own wording, on the agent's own options.
-    private var choices: some View {
-        VStack(spacing: 8) {
-            ForEach(request.options) { option in
-                if option.kind.allows {
-                    Button { answer(option) } label: { label(option) }
-                        .buttonStyle(.paperProminent)
-                        .controlSize(.large)
-                } else {
-                    Button { answer(option) } label: { label(option) }
-                        .buttonStyle(.paper)
-                        .controlSize(.large)
-                }
-            }
+    @ViewBuilder private func optionButton(_ option: PermissionOption) -> some View {
+        let title = answerState.title(option.name, id: option.id)
+        if option.id == allowing.first?.id {
+            Button { answer(option) } label: { AnswerLabel(fillsWidth: false, title: title, note: nil) }
+                .buttonStyle(.paperProminentCard)
+                .disabled(isStale || answerState.isSending)
+        } else {
+            Button { answer(option) } label: { AnswerLabel(fillsWidth: false, title: title, note: nil) }
+                .buttonStyle(.paperCard)
+                .disabled(isStale || answerState.isSending)
         }
-        // An answer that cannot be delivered is refused at the moment it is taken
-        // rather than appearing to be accepted (FR-033).
-        .disabled(isStale)
-        .modifier(RemotePadOptionKeys(titles: request.options.map(\.name), enabled: optionKeys && !isStale) {
-            answer(request.options[$0])
-        })
-    }
-
-    /// Full width and wrapping rather than truncating, because the largest Dynamic
-    /// Type sizes are exactly when a one-word button becomes half a word.
-    private func label(_ option: PermissionOption) -> some View {
-        Text(option.name)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, Paper.Space.xs)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var isStale: Bool {
@@ -145,31 +123,37 @@ struct PermissionSheet: View {
     }
 
     private func answer(_ option: PermissionOption) {
-        guard chosen == nil, !isStale else { return }
-        chosen = option
+        guard !isStale, answerState.begin(option.id, verb: option.kind.allows ? "Approving…" : "Denying…") else { return }
+        sendingChanged(true, false)
         Task {
-            // Left showing what was sent. What becomes of it arrives as the daemon
-            // withdrawing the question, which takes this whole view away. An answer
-            // that did not go gives the buttons back, so it can be given again.
-            if !(await model.answer(request, optionID: option.optionID)) { chosen = nil }
+            let failure = await model.answerInCard(request, optionID: option.optionID)
+            answerState.finish(failure)
+            sendingChanged(false, failure == nil)
         }
     }
 }
 
-/// What was sent, where the buttons were. Never a second answer.
-private struct Sending: View {
-    let option: PermissionOption
-    /// Who it is going to: your Mac, or the agent's server (#239).
-    let host: String
+/// The existing Later action, after the decline links on a chat ask.
+struct RemoteAskLater: View {
+    @Environment(RemoteModel.self) private var model
+    @State private var showsTimes = false
+    let id: UUID
 
     var body: some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(Telling.words(doing: option.name, host: host))
-                .appText(.reading)
-                .foregroundStyle(Paper.secondary)
-            Spacer(minLength: 0)
+        if let request = model.work.requests.first(where: { $0.id == id && $0.state == .open }) {
+            if request.isDeferred {
+                AskDecline("Bring Back Now") { Task { await model.undeferRequest(request) } }
+            } else {
+                AskDecline("Later") { showsTimes = true }
+                    .heldAlert("Later", isPresented: $showsTimes) {
+                        ForEach(NeedRequest.Later.allCases, id: \.self) { later in
+                            Button(later.word) { Task { await model.deferRequest(request, later) } }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Out of Needs you until then. It still waits for your answer.")
+                    }
+            }
         }
-        .padding(.vertical, Paper.Space.s)
     }
 }

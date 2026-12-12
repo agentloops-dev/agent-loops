@@ -13,6 +13,7 @@ struct RemoteChatView: View {
     @Environment(\.usesPadMenu) private var usesPadMenu
     /// How much of the foot of the screen the prompt area and any card above it cover.
     @State private var formHeight: CGFloat = 0
+    @State private var askSettlements = AskSettlements()
     /// The subagent whose steps are open, by its id (057).
     @State private var subagentOnScreen: String?
     @Environment(\.openURL) private var openURL
@@ -101,6 +102,13 @@ struct RemoteChatView: View {
         }
         .focusedSceneValue(\.remotePadFind, usesPadMenu && findsInChat ? $finding : nil)
         .onChange(of: agent?.id) { searchingFiles = false }
+        .onChange(of: askSnapshot) { before, after in
+            guard before.session == after.session, before.project == after.project else {
+                askSettlements = AskSettlements()
+                return
+            }
+            askSettlements.update(from: before.pending, to: after.pending)
+        }
         // What the ⌘K command menu asked of the open chat (#4792); not of a popped-out one.
         .onChange(of: model.chatAsk, initial: true) {
             guard popped == nil, let ask = model.chatAsk else { return }
@@ -155,6 +163,7 @@ struct RemoteChatView: View {
                                },
                                bottomInset: formHeight,
                                cards: cards,
+                               settledCards: settledCards,
                                showsTaskCount: true,
                                scrollToEndToken: popped?.scrollToEndToken ?? model.scrollToEndToken,
                                focusedEntry: popped == nil ? model.focusedEntry : nil,
@@ -372,9 +381,42 @@ struct RemoteChatView: View {
     /// What waits on the person, then the agent's wait on events, at the end of the
     /// conversation, as on the Mac (#723, #1995). None when nothing waits.
     ///
-    /// The question card keeps the phone's own shape — its options stacked and what it
-    /// covers shown in full — because a row of buttons at a large text size is a row of
-    /// truncated words.
+    private var settledCards: [WaitingCard] {
+        askSettlements.lines.sorted(by: { $0.key.uuidString < $1.key.uuidString }).map { id, title in
+            let line = String(localized: "Question closed · \(title)")
+            return WaitingCard(id: id.uuidString, asks: false) {
+                AskSettledLine(line: line) { askSettlements.dismiss(id) }
+                    .chatColumn()
+                    .onAppear { AccessibilityNotification.Announcement(line).post() }
+            }
+        }
+    }
+
+    private struct AskSnapshot: Equatable {
+        let session: UUID?
+        let project: ProjectWindowKey?
+        let pending: [UUID: String]
+    }
+
+    private var askSnapshot: AskSnapshot {
+        let session = agent?.id
+        var pending: [UUID: String] = [:]
+        if let session {
+            for request in model.work.permissions(for: session) { pending[request.id] = request.toolCall.title }
+            if let form = model.work.elicitation(for: session) { pending[form.id] = ElicitationSheet.title(of: form) }
+        }
+        return AskSnapshot(session: session, project: model.shownProject, pending: pending)
+    }
+
+    private func answerChanged(_ id: UUID, title: String, session: UUID, sending: Bool, sent: Bool) {
+        guard session == agent?.id else { return }
+        if sending {
+            askSettlements.began(id)
+        } else if !sent {
+            askSettlements.failed(id, title: title, pending: askSnapshot.pending[id] != nil)
+        }
+    }
+
     private var cards: [WaitingCard] {
         guard let agent else { return [] }
         var cards: [WaitingCard] = []
@@ -386,7 +428,9 @@ struct RemoteChatView: View {
             cards.append(WaitingCard(id: request.id.uuidString) {
                 // A fresh sheet per question, so a tap in flight on the last one is not
                 // carried over to the next.
-                PermissionSheet(request: request, optionKeys: request.id == permissionWithKeys)
+                PermissionSheet(request: request, optionKeys: request.id == permissionWithKeys) { sending, sent in
+                    answerChanged(request.id, title: request.toolCall.title, session: agent.id, sending: sending, sent: sent)
+                }
                     .id(request.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })
@@ -403,7 +447,10 @@ struct RemoteChatView: View {
         // as on the Mac.
         if let form {
             cards.append(WaitingCard(id: form.id.uuidString) {
-                ElicitationSheet(request: form, optionKeys: true)
+                ElicitationSheet(request: form, optionKeys: true) { sending, sent in
+                    answerChanged(form.id, title: ElicitationSheet.title(of: form), session: agent.id,
+                                  sending: sending, sent: sent)
+                }
                     .id(form.id)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             })

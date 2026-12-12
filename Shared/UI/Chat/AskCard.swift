@@ -265,8 +265,25 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                     .fixedSize()
                 }
             }
-        // Under 480 pt (the sidebar, a narrow chat, a large text size) the buttons go under
-        // the links.
+        #if os(iOS)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Paper.Space.s) {
+                links.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: Paper.Space.s)
+                if let accessory { accessory }
+                HStack(spacing: Paper.Space.s) { buttons }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .disabled(answering != nil)
+            }
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                links.frame(maxWidth: .infinity, alignment: .leading)
+                if let accessory { accessory }
+                VStack(spacing: Paper.Space.s) { buttons }
+                    .environment(\.askButtonsFillWidth, true)
+                    .disabled(answering != nil)
+            }
+        }
+        #else
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Paper.Space.s) {
                 links
@@ -280,6 +297,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 HStack(spacing: Paper.Space.s) { buttons }.disabled(answering != nil)
             }
         }
+        #endif
     }
 
     private var answering: String? {
@@ -310,6 +328,8 @@ extension EnvironmentValues {
     /// Ask cards show only their title line (#9332): the Mac's Needs you cards while the
     /// rail's search is on, so the matches are not under them.
     @Entry var askCardTitleOnly = false
+    /// The labels in an Ask foot fill their buttons when it stacks on the Remote.
+    @Entry var askButtonsFillWidth = false
 }
 
 extension AskCard {
@@ -334,6 +354,62 @@ extension AskCard {
         var card = self
         card.voiceOverActions = actions
         return card
+    }
+}
+
+/// A card keeps its fields and shows the failed action with “Again”.
+struct AskAnswerAttempt {
+    private(set) var card = AskCardAnswer.loaded
+    private var attempted: String?
+
+    var isSending: Bool {
+        if case .answering = card { return true }
+        return false
+    }
+
+    mutating func begin(_ id: String, verb: String) -> Bool {
+        guard !isSending else { return false }
+        attempted = id
+        card = .answering(verb: verb)
+        return true
+    }
+
+    mutating func finish(_ failure: String?) {
+        if let failure { card = .failed(failure) }
+    }
+
+    func title(_ title: String, id: String) -> String {
+        if case .failed = card, attempted == id { return String(localized: "\(title) Again") }
+        return title
+    }
+}
+
+/// Keeps a brief record of asks that leave without a successful answer from this chat.
+struct AskSettlements {
+    private var local: Set<UUID> = []
+    private(set) var lines: [UUID: String] = [:]
+
+    mutating func update(from before: [UUID: String], to after: [UUID: String]) {
+        for (id, title) in before where after[id] == nil {
+            if local.remove(id) == nil { lines[id] = title }
+        }
+        for id in after.keys { lines[id] = nil }
+    }
+
+    mutating func began(_ id: UUID) {
+        local.insert(id)
+    }
+
+    mutating func failed(_ id: UUID, title: String, pending: Bool) {
+        if pending {
+            local.remove(id)
+        } else {
+            lines[id] = title
+        }
+    }
+
+    mutating func dismiss(_ id: UUID) {
+        lines[id] = nil
     }
 }
 
@@ -422,7 +498,7 @@ struct AskCode: View {
 /// An answer made elsewhere (#8581): a green check and one line, for 4 s, then
 /// `onSettled` takes the card away. The seconds wait while the pointer, the focus or
 /// VoiceOver is on it, so a card does not go from under a click.
-private struct AskSettledLine: View {
+struct AskSettledLine: View {
     let line: String
     let onSettled: (@MainActor () -> Void)?
 

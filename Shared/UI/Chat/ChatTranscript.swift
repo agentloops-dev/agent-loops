@@ -42,6 +42,7 @@ struct ChatTranscript: View {
     /// events, drawn in the conversation rather than over it (#723), after all of it
     /// (#1995). Each card keeps the chat column itself.
     var cards: [WaitingCard] = []
+    var settledCards: [WaitingCard] = []
     var showsTaskCount = false
     /// Somebody asked for the end: the prompt was sent, or the menu command was used.
     /// A counter rather than a flag, so two asks in a row both land.
@@ -522,6 +523,7 @@ struct ChatTranscript: View {
                 }
             }
             .inColumn(column)
+            ForEach(settledCards) { $0.view }
             // Last, after everything the agent said and everything waiting to be sent
             // (#1995): what waits on the person is where the reader is. Each card keeps the
             // chat column itself.
