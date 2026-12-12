@@ -178,7 +178,14 @@ struct AgentsCommands: Commands {
 
     var body: some Commands {
         // The standard Show/Hide Sidebar (⌃⌘S) for the folders column.
-        SidebarCommands()
+        if let railWindow {
+            CommandGroup(replacing: .sidebar) {
+                Button(railWindow.sidebarToggleTitle) { railWindow.toggleSidebar() }
+                    .keyboardShortcut("s", modifiers: [.control, .command])
+            }
+        } else {
+            SidebarCommands()
+        }
 
         // Dragon Rider ▸ Install dragon Command… (#6875): Settings ▸ Machines ▸ This Mac, whose
         // Command line section installs it, as VS Code and Docker put theirs in the app menu.
