@@ -38,6 +38,9 @@ jobs:
       MARKS: ${{ inputs.marks }}
       # build-cache.sh reserves 3 GB for Go and 2 GB for packages.
       AGENTS_BUILD_CACHE_MAX_GB: '6'
+      # Xcode 27.2 schedules unchanged Swift inputs after an edit when compiler caching
+      # is on (#9502). Keep the incremental graph and use it without the compiler cache.
+      AGENTS_XCODE_COMPILATION_CACHE: 'NO'
     steps:
       # For the step budgets below (scripts/ci-time-left.sh, #5609).
       - name: Start the clock
@@ -73,8 +76,7 @@ jobs:
         run: bash scripts/ci-history.sh --tags
       # Each tracked file's time from its content, as in `go` (#5677), here for Xcode's incremental
       # build. The restored DerivedData saved almost nothing: a checkout's own times made every
-      # source newer than its object, and Xcode's compilation cache is not in the CI cache (there
-      # is no room for it in the 10 GB), so each run compiled everything again. Xcode compares a
+      # source newer than its object, so each run compiled everything again. Xcode compares a
       # file's time for equality, not for newer, so a changed file has another time and builds.
       - name: Content times
         if: env.APPS != 'skip'
@@ -104,7 +106,8 @@ jobs:
           echo "fingerprint=${version}-sdk${sdk}" >> "$GITHUB_OUTPUT"
       # The DerivedData key ends in a hash of the sources its builds read (#269), so new sources
       # miss their exact key, start warm from the nearest restore-key, and save a key of their
-      # own. `git ls-tree` names each folder by its tree hash.
+      # own. `git ls-tree` names each folder by its tree hash. The incremental key lets
+      # main save a graph made with the new compiler settings for the same sources.
       - name: Cache keys
         if: env.APPS != 'skip'
         id: keys
@@ -112,7 +115,7 @@ jobs:
           MANIFESTS: ${{ hashFiles('project.yml', 'Packages/AgentsKit/Package.swift', 'Packages/AgentsKit/Package.resolved', 'Packages/CodeText/Package.swift', 'Packages/CodeText/Package.resolved') }}
         run: |
           xcode="$(git ls-tree HEAD -- project.yml App Host Packages Remote RemoteNotify RemoteShare RemoteWidget Shared Web | git hash-object --stdin)"
-          echo "base=${{ steps.toolchain.outputs.fingerprint }}-${MANIFESTS}" >> "$GITHUB_OUTPUT"
+          echo "base=${{ steps.toolchain.outputs.fingerprint }}-${MANIFESTS}-incremental" >> "$GITHUB_OUTPUT"
           echo "xcode=${xcode}" >> "$GITHUB_OUTPUT"
       # DerivedData (build-cache.sh's build/DerivedData) and the packages it fetches. Each falls
       # back to a part of the same sources (#5794), then to the newest built from the same
@@ -133,18 +136,6 @@ jobs:
             macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-
             macos-xcode-27-dd-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-
             macos-xcode-27-dd-${{ steps.toolchain.outputs.fingerprint }}-
-      # A different source tree can invalidate much of the restored build graph.
-      # Keep compiler results separately so Xcode can reuse them by compiler input.
-      - name: Restore Xcode compiler results
-        if: env.APPS != 'skip'
-        id: compiler-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: ~/Library/Caches/Agents-build/cas
-          key: macos-xcode-27-cas-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-${{ steps.keys.outputs.xcode }}
-          restore-keys: |
-            macos-xcode-27-cas-${{ inputs.project }}-${{ steps.toolchain.outputs.fingerprint }}-
-            macos-xcode-27-cas-${{ steps.toolchain.outputs.fingerprint }}-
       # A mark of when the restore ended: a file in DerivedData newer than it was built in this
       # run (the cache's tar keeps the restored files' times). "Did a scheme build here" reads it.
       - name: Mark the restored Xcode build cache
@@ -360,36 +351,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/prune-ci-caches.sh macos-xcode-27-dd-${{ inputs.project }}- 'macos-xcode-27-dd-${{ inputs.project }}-${{ steps.keys.outputs.base }}-${{ steps.keys.outputs.xcode }}-${{ steps.built.outputs.key }}' "$GITHUB_REF"
-      # Save on main only. Keep one entry and check its size before upload.
-      - name: Check Xcode compiler cache size
-        if: env.MAIN_CACHE == 'true' && steps.nx.outcome == 'success' && steps.compiler-cache.outputs.cache-hit != 'true'
-        id: compiler-cache-size
-        run: |
-          cas="$HOME/Library/Caches/Agents-build/cas"
-          if [[ -d "$cas" ]]; then
-            size=$(du -sk "$cas" | cut -f1)
-            if [[ "$size" -gt 0 && "$size" -le 1048576 ]]; then
-              echo 'save=true' >> "$GITHUB_OUTPUT"
-            fi
-          fi
-      - name: Save Xcode compiler results
-        if: steps.compiler-cache-size.outputs.save == 'true'
-        id: compiler-save
-        uses: actions/cache/save@v5
-        with:
-          path: ~/Library/Caches/Agents-build/cas
-          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
-      - name: Prune old Xcode compiler caches for this ref
-        if: steps.compiler-save.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CACHE_KEY: ${{ steps.compiler-cache.outputs.cache-primary-key }}
-        run: |
-          # The save action can warn and succeed even when it did not upload.
-          if gh cache list --key "$CACHE_KEY" --ref "$GITHUB_REF" --json key \
-            | jq -e --arg key "$CACHE_KEY" 'any(.[]; .key == $key)' >/dev/null; then
-            bash scripts/prune-ci-caches.sh macos-xcode-27-cas-${{ inputs.project }}- "$CACHE_KEY" "$GITHUB_REF"
-          fi
       # Where this job's minutes went, in its summary; on a failure near the limit, an error that
       # names the slowest step (#5673).
       - name: Step times
