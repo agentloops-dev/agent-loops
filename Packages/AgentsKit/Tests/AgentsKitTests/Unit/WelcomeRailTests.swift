@@ -6,10 +6,10 @@ import Testing
 /// badges, and the words of its Projects and Status rows.
 @Suite("Welcome rail")
 struct WelcomeRailTests {
-    @Test func theRailIsThreeTabsInOrder() {
-        #expect(WelcomeRail.Section.allCases.map(\.rawValue) == ["Projects", "Machines", "Status"])
-        #expect(WelcomeRail.position(of: .machines) == "tab 2 of 3")
-        #expect(WelcomeRail.Section.allCases.map(WelcomeRail.keyNumber(of:)) == [1, 2, 3])
+    @Test func theRailIsFourTabsInOrder() {
+        #expect(WelcomeRail.Section.allCases.map(\.rawValue) == ["Projects", "Workflows", "Machines", "Status"])
+        #expect(WelcomeRail.position(of: .machines) == "tab 3 of 4")
+        #expect(WelcomeRail.Section.allCases.map(WelcomeRail.keyNumber(of:)) == [1, 2, 3, 4])
     }
 
     @Test func theWindowKeepsItsSectionAndOpensToProjects() {
@@ -28,6 +28,7 @@ struct WelcomeRailTests {
         #expect(WelcomeRail.badge(of: .projects, needs: machines, status: nil) == nil)
         #expect(WelcomeRail.badge(of: .machines, needs: machines, status: nil) == .count(2))
         #expect(WelcomeRail.badge(of: .machines, needs: none, status: nil) == nil)
+        #expect(WelcomeRail.badge(of: .workflows, needs: three, status: dot) == nil)
         #expect(WelcomeRail.badge(of: .status, needs: three, status: dot) == .dot(dot))
         #expect(WelcomeRail.label(of: .projects, badge: .count(1)) == "Projects, 1 needs you")
         #expect(WelcomeRail.label(of: .status, badge: nil) == "Status")

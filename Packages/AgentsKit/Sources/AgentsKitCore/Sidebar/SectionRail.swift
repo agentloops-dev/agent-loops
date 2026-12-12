@@ -144,30 +144,12 @@ public enum SectionRail {
         return badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue
     }
 
-    /// The Status dot (#8565, #8774): red when no runtime works or the daily limit is reached,
-    /// orange when an allowance is low or the daily limit is nearly used, as Status ▸ Runtimes and
-    /// allowances' row says. Each reason is in the words, the most severe first. Nil when nothing
-    /// is wrong, or nothing was read yet: not known is not a warning.
-    public static func statusDot(_ tally: RuntimeTally?, daily: DailyLimitWords? = nil,
-                                 updateFailed: Bool = false) -> Badge.Dot? {
-        guard !updateFailed else { return nil }
-        var failures: [String] = []
-        var warnings: [String] = []
-        if let tally {
-            if tally.noneWorking {
-                failures.append(tally.noneWords)
-            } else if let low = tally.lowWords {
-                warnings.append(low)
-            }
-        }
-        switch daily?.level {
-        case .out?: failures.append(daily?.reason ?? "")
-        case .nearlyOut?: warnings.append(daily?.reason ?? "")
-        default: break
-        }
-        let words = (failures + warnings).joined(separator: "; ")
-        if !failures.isEmpty { return Badge.Dot(tone: .failure, words: words) }
-        return warnings.isEmpty ? nil : Badge.Dot(tone: .warning, words: words)
+    /// Red when a runtime list confirms that none can start. A low runtime allowance can still
+    /// show an orange warning. Daily cost limits are shown on the Runtimes detail page.
+    public static func statusDot(_ tally: RuntimeTally?, updateFailed: Bool = false) -> Badge.Dot? {
+        guard !updateFailed, let tally else { return nil }
+        if tally.noneWorking { return Badge.Dot(tone: .failure, words: tally.noneWords) }
+        return tally.lowWords.map { Badge.Dot(tone: .warning, words: $0) }
     }
 
     /// The foot line of the list: "shop · 2 folders · 40 sessions".
@@ -225,7 +207,7 @@ public enum WorkSectionList {
 /// Workflows' list in the rail (#8909): the project's live workflows, a group for each
 /// folder's own (by the folder's name when the project has several), then a row for each
 /// folder's archived workflows. The person's own workflows are not the project's: they are
-/// on Welcome's Status (#9218).
+/// in Welcome's Workflows section (#9548).
 public enum WorkflowsSectionList {
     /// One group of rows: its heading, the folder its rows open in, and the workflows.
     public struct Group: Equatable, Sendable {
@@ -240,7 +222,7 @@ public enum WorkflowsSectionList {
         }
     }
 
-    /// The heading of the person's own workflows, on Welcome's Status (#9218).
+    /// The heading of the person's own workflows, in Welcome's Workflows section (#9548).
     public static let userTitle = "Your workflows"
     /// The heading of a folder's own workflows when the project has one folder.
     public static let folderTitle = "Folder workflows"

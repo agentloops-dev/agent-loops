@@ -666,7 +666,7 @@ struct SectionPagesList: View {
     /// The project's group, under its name (#8774): Autopilot (opens Work ▸ Next, with the
     /// Autopilot card), Connectors (opens the project's connectors, red when one does not
     /// answer) and Events. The App-wide pages (Runtimes and allowances, Secrets, Accounts,
-    /// Environment, Your connectors) and the daily limit are on Welcome's Status (#9218).
+    /// Environment, Your connectors) are on Welcome's Status (#9218).
     @ViewBuilder
     private var status: some View {
         let finds = finds

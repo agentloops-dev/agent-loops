@@ -170,6 +170,7 @@ struct SectionRailTests {
         #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3), updateFailed: true) == nil)
         #expect(SectionRail.statusDot(nil) == nil)
         #expect(SectionRail.statusDot(RuntimeTally(working: 2, total: 2)) == nil)
+        #expect(SectionRail.statusDot(RuntimeTally(working: 1, total: 2)) == nil)
         #expect(SectionRail.statusDot(RuntimeTally(working: 0, total: 3))
             == .init(tone: .failure, words: "None of 3 runtimes working"))
         let low = RuntimeTally(working: 1, total: 2, low: [.init(runtimeID: "claude", left: 0.08)])

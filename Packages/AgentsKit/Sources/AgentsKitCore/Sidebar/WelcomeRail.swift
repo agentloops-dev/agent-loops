@@ -1,13 +1,12 @@
 import Foundation
 
 /// The rail of Welcome to Dragon Rider (#9092, epic #8559): the same 56 pt
-/// rail as a project's window (#8564), with three sections for the whole app. Projects lists
-/// every project, Machines every machine of every project, and Status the App-wide pages and
-/// each project's Autopilot and connector health. Its badges count across all projects, by
-/// #8565's rules, and ⌘1–⌘3 show its sections (#8740).
+/// rail as a project's window (#8564), with four sections for the whole app. Projects lists projects and their health,
+/// Workflows lists personal workflows, Machines lists every machine, and Status shows app-wide pages.
 public enum WelcomeRail {
     public enum Section: String, CaseIterable, Hashable, Sendable {
         case projects = "Projects"
+        case workflows = "Workflows"
         case machines = "Machines"
         case status = "Status"
 
@@ -15,6 +14,7 @@ public enum WelcomeRail {
         public var icon: String {
             switch self {
             case .projects: "folder"
+            case .workflows: "flowchart"
             case .machines: "desktopcomputer"
             case .status: "antenna.radiowaves.left.and.right"
             }
@@ -33,7 +33,7 @@ public enum WelcomeRail {
         return "tab \((all.firstIndex(of: section) ?? 0) + 1) of \(all.count)"
     }
 
-    /// The number of a section's key: ⌘1 is Projects, ⌘3 is Status.
+    /// The number of a section's key: ⌘1 is Projects, ⌘4 is Status.
     public static func keyNumber(of section: Section) -> Int {
         (Section.allCases.firstIndex(of: section) ?? 0) + 1
     }
@@ -46,6 +46,7 @@ public enum WelcomeRail {
                              status: SectionRail.Badge.Dot?) -> SectionRail.Badge? {
         switch section {
         case .projects: needs.projectsBadge > 0 ? .count(needs.projectsBadge) : nil
+        case .workflows: nil
         case .machines: needs.machines.isEmpty ? nil : .count(needs.machines.count)
         case .status: status.map(SectionRail.Badge.dot)
         }
@@ -144,10 +145,8 @@ public enum WelcomeRail {
     public static let appWide = "App-wide"
     /// The row that opens Settings ▸ Connectors: the person's own connectors.
     public static let yourConnectors = "Your connectors"
-    /// The heading of each project's Autopilot and connector health.
-    public static let projects = "Projects"
 
-    /// A project's row in Status: its Autopilot and its connectors' health, "Autopilot on ·
+    /// A project's health row: its Autopilot and its connectors' health, "Autopilot on ·
     /// 3 connectors, 1 not answering". Nil parts were not read yet.
     public static func projectHealth(autopilot: DaemonAPI.AutopilotMode?, connectors: String?) -> String {
         let pilot: String? = autopilot.map {
@@ -161,7 +160,7 @@ public enum WelcomeRail {
         return parts.isEmpty ? "Not read yet" : parts.joined(separator: " · ")
     }
 
-    /// The help tag of a project's row in Status: where a click goes.
+    /// The help tag of a project's health row: where a click goes.
     public static func projectHelp(_ name: String) -> String { "Open \(name)’s connectors in its window" }
 }
 
