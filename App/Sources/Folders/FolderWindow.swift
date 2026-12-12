@@ -954,7 +954,7 @@ private struct FolderWindowSidebar: View {
                 SmartFold(row: .needsYou, folders: folders.map(\.key), folds: folds, query: searched,
                           cards: NeedsYouCardsView(window: window, showsOffer: showsOffer), headless: true)
                 RailSessionRows(folders: folders, query: searched, searchID: window.searchID, draft: draft, folds: folds,
-                                made: made)
+                                made: made, showsOffer: showsOffer)
             } else {
                 // A folder's own window: its smart groups, then its one folder.
                 ForEach(SidebarSmartRow.allCases.filter(smartGroups.contains), id: \.self) { row in
