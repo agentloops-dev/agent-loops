@@ -66,6 +66,20 @@ public struct ProjectCost: Sendable, Equatable {
     private let byFeature: [String: [String: Decimal]]
     private let byEpic: [String: [String: Decimal]]
 
+    /// Named projects use the host's project membership, including archived folders. A
+    /// standalone folder has no membership record and is read only on its own machine.
+    public static func request(project: ProjectWindowKey, on host: MachineRef,
+                               range: DaemonAPI.ReportRange) -> DaemonAPI.ProjectUsageRequest? {
+        switch project {
+        case .project(let id):
+            return .init(project: id, range: range)
+        case .folder(let key) where key.host == host:
+            return .init(project: "folder:\(key.stored)", folders: [key.folder.lastPathComponent], range: range)
+        case .folder:
+            return nil
+        }
+    }
+
     /// Each machine's answer, with the machine's name ("This Mac", "build-01").
     public init(range: DaemonAPI.ReportRange, machines: [(name: String, usage: DaemonAPI.ProjectUsage)],
                 now: Date = Date()) {
