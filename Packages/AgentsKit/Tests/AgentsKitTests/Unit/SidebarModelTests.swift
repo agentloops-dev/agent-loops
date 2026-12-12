@@ -482,7 +482,7 @@ struct SidebarModelTests {
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key]).map(\.request.id) == [terminal.id])
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: []).map(\.request.id) == [terminal.id])
         #expect(SectionRail.projectBadges(work: model, folders: [key], machines: [],
-                                          smartRows: SidebarSmartRow.all) { _ in false }.isEmpty)
+                                          smartRows: SidebarSmartRow.all).isEmpty)
         #expect(SidebarSmartRow.needsYou.count(in: model, folders: [key]) == 1)
         #expect(SidebarSmartRow.needsYou.isShown(in: model, folders: [key], query: "PLAIN_KEY"))
         #expect(SidebarSmartRow.needsYou.requests(in: model, folders: [key], query: "port").isEmpty)
@@ -495,14 +495,15 @@ struct SidebarModelTests {
         let waiting = agent(web, .waitingOnUser, "Check the sample build", at: 2, host: devbox)
         model.replaceAgents([waiting])
 
-        func badges(_ keys: [FolderKey]) -> [SectionRail.Section: SectionRail.Badge] {
+        func badges(_ keys: [FolderKey], machinesAvailable: Bool = true) -> [SectionRail.Section: SectionRail.Badge] {
             SectionRail.projectBadges(work: model, folders: keys, machines: [.mac, devbox],
-                                      smartRows: SidebarSmartRow.all) { _ in true }
+                                      smartRows: SidebarSmartRow.all, machinesAvailable: machinesAvailable)
         }
 
         #expect(badges([]).isEmpty)
         #expect(badges([key]) == [.machines: .count(1)])
         #expect(badges([webKey, secondWebKey]) == [.sessions: .count(1), .machines: .count(1)])
+        #expect(badges([webKey], machinesAvailable: false) == [.sessions: .count(1)])
         model.replaceAgents([])
         #expect(badges([webKey]) == [.machines: .count(1)])
     }

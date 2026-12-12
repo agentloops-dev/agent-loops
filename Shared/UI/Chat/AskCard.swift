@@ -36,7 +36,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
     var voiceOverActions: [AskCardAction] = []
     /// Called when an answer made elsewhere has shown its settled line for 4 s: take the card away.
     var onSettled: (@MainActor () -> Void)?
-    /// At the accessibility text sizes the asker wraps, so nothing is cut off (#9232).
+    /// At accessibility text sizes the heading and asker can wrap (#9232, #9261).
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Only the title line (#9332): the Mac's Needs you cards during a search.
     @Environment(\.askCardTitleOnly) private var titleOnly
@@ -215,7 +215,7 @@ struct AskCard<Content: View, Decline: View, Buttons: View>: View {
                 Text((try? AttributedString(markdown: title)) ?? AttributedString(title))
                     .appText(compact ? .supporting : .reading).fontWeight(.semibold)
                     .foregroundStyle(Paper.ink)
-                    .lineLimit(compact ? 2 : nil)
+                    .lineLimit(compact && !typeSize.isAccessibilitySize ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
                 if let asker {
                     Text(asker)

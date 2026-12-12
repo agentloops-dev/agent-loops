@@ -49,7 +49,7 @@ public enum SectionRail {
     /// A rail item's badge (#8565): a number on Sessions and Machines, a dot on Status. Each
     /// counts only the window's project; Work and Reports have none.
     public enum Badge: Hashable, Sendable {
-        /// How many wait on the person: a ring in `tint.attention`.
+        /// How many are in the badge: a ring in `tint.attention`.
         case count(Int)
         /// A dot in the failure or warning tint, with its reason in words.
         case dot(Dot)
@@ -113,14 +113,13 @@ public enum SectionRail {
     @MainActor
     public static func projectBadges(work: AgentsModel, folders: [FolderKey], machines: [MachineRef],
                                      smartRows: Set<SidebarSmartRow>,
-                                     machineNeedsYou: (MachineRef) -> Bool) -> [Section: Badge] {
+                                     machinesAvailable: Bool = true) -> [Section: Badge] {
         guard !folders.isEmpty else { return [:] }
         let sessions = SidebarSmartRow.needsYou.count(in: work, folders: folders, on: smartRows,
                                                       includesTerminalRequests: false)
-        let projectMachines = MachinesSectionList.split(machines, projectHosts: Set(folders.map(\.host))).project
-        let needs = projectMachines.count(where: machineNeedsYou)
+        let count = machinesAvailable ? MachinesSectionList.split(machines, projectHosts: Set(folders.map(\.host))).project.count : 0
         return [.sessions, .machines].reduce(into: [:]) { badges, section in
-            badges[section] = badge(of: section, sessions: sessions, machines: needs, status: nil)
+            badges[section] = badge(of: section, sessions: sessions, machines: count, status: nil)
         }
     }
 
@@ -138,8 +137,11 @@ public enum SectionRail {
     }
 
     /// What VoiceOver says for an item: "Sessions, 2 need you", or its name alone.
-    public static func label(of section: Section, badge: Badge?) -> String {
-        badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue
+    public static func label(of section: Section, badge: Badge?, countsAllMachines: Bool = false) -> String {
+        if countsAllMachines, section == .machines, case .count(let count) = badge {
+            return count == 1 ? "Machines, 1 machine" : "Machines, \(count) machines"
+        }
+        return badge.map { "\(section.rawValue), \($0.words)" } ?? section.rawValue
     }
 
     /// The Status dot (#8565, #8774): red when no runtime works or the daily limit is reached,

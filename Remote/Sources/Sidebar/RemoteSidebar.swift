@@ -264,7 +264,7 @@ struct RemoteSidebar: View {
         // The + (#5447): New Session, Add Folder… and Clone Git URL… on a machine (#4036), New Machine.
         .toolbar {
             if !model.needsPairing {
-                ToolbarItem(placement: .primaryAction) { NewFolderMenu() }
+                ToolbarItem(placement: .primaryAction) { NewFolderMenu(showsMachineActions: !sectionsApart) }
             }
         }
         .sheet(isPresented: $showsSettings) { RemoteSettings() }

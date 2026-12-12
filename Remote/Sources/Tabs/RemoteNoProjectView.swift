@@ -38,7 +38,7 @@ struct RemoteNoProjectView: View {
     private func root(_ section: ProjectTitleMenu.Section) -> some View {
         switch section {
         case .projects: RemoteNoProjectProjects(isRoot: true)
-        case .machines: RemoteNoProjectMachines()
+        case .machines: RemoteMachinesRoot(allProjects: true)
         // The App-wide pages: the same in every project.
         case .status: RemotePagesList(section: .status, items: PhoneTabs.statusPages, isRoot: true).projectTitleMenu()
         }
@@ -107,31 +107,5 @@ struct RemoteNoProjectProjects: View {
         .paperRowButton()
         .listRowInsets(EdgeInsets())
         .accessibilityAddTraits(key == model.pickedProject ? .isSelected : [])
-    }
-}
-
-/// Every machine of every project, each pushing its page.
-private struct RemoteNoProjectMachines: View {
-    @Environment(RemoteModel.self) private var model
-
-    var body: some View {
-        List {
-            ForEach(model.machines, id: \.self) { host in
-                NavigationLink(value: PhoneTabs.Place.page(.machine(host))) {
-                    RemoteMachineRow(host: host)
-                }
-            }
-        }
-        .overlay {
-            if model.machines.isEmpty {
-                ContentUnavailableView("No machines", icon: PhoneTabs.Tab.machines.icon,
-                                       description: Text("The machines this device is paired with show here."))
-            }
-        }
-        .phoneList()
-        .navigationTitle(ProjectTitleMenu.Section.machines.rawValue)
-        .navigationBarTitleDisplayMode(.large)
-        .refreshable { await model.catchUp() }
-        .projectTitleMenu()
     }
 }

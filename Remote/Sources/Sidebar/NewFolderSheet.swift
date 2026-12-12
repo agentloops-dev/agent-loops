@@ -3,13 +3,14 @@ import SwiftUI
 
 /// The **+** over the sidebar's folders (#4036), as the window's + over its sidebar and the
 /// page's + menu (#5447): New Session; Add Folder… and Clone Git URL… (with several machines,
-/// Add Folder On… and Clone Git URL On…, which open the one machine picker, #5622); New Machine
+/// Add Folder On… and Clone Git URL On…, which open the one machine picker, #5622); New Machine in the legacy sidebar
 /// (no New App…, which is the Mac's and the web's). A machine that is offline cannot take a folder. The folder goes to its default project; Connect your tools stays
 /// on the Mac and the web.
 struct NewFolderMenu: View {
     @Environment(RemoteModel.self) private var model
     @State private var adding: NewFolderSheet.Kind?
     @State private var picking: RemoteMachinePickerAsk?
+    var showsMachineActions = true
 
     var body: some View {
         let machines = model.folderMachines
@@ -27,12 +28,16 @@ struct NewFolderMenu: View {
             } else if let machine = machines.first {
                 items(for: machine)
             }
-            Divider()
-            NewMachineItems()
+            if showsMachineActions, !model.machineProviders.isEmpty {
+                Divider()
+                NewMachineItems()
+            }
         } label: {
             Label("New", icon: "plus")
         }
-        .accessibilityHint("Starts a new session, adds a folder on a machine or clones one from a Git URL, or makes a new machine")
+        .accessibilityHint(showsMachineActions
+                           ? "Starts a session, adds or clones a folder, or makes a machine"
+                           : "Starts a session or adds or clones a folder")
         .sheet(item: $adding) { kind in
             NewFolderSheet(kind: kind)
         }

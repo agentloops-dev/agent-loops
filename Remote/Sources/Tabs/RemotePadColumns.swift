@@ -151,6 +151,7 @@ private struct RemoteRail: View {
                     ForEach(Array(sections.enumerated()), id: \.element) { index, section in
                         RemoteRailItem(title: section.rawValue, icon: PhoneTabs.icon(of: section),
                                        isChosen: section == chosen, badge: badges[section],
+                                       spokenTitle: SectionRail.label(of: section, badge: badges[section], countsAllMachines: true),
                                        position: "tab \(index + 1) of \(sections.count)") { press(section) }
                     }
                 }
@@ -178,6 +179,7 @@ private struct RemoteRailItem: View {
     let icon: String
     let isChosen: Bool
     var badge: SectionRail.Badge?
+    var spokenTitle: String?
     /// What VoiceOver says after its name: "tab 1 of 6". Nil for Settings, which is not a section.
     let position: String?
     let press: () -> Void
@@ -215,7 +217,7 @@ private struct RemoteRailItem: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(badge.map { "\(title), \($0.words)" } ?? title)
+        .accessibilityLabel(spokenTitle ?? title)
         .accessibilityValue(position ?? "")
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, press)
