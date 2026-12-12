@@ -52,14 +52,16 @@ public extension DaemonAPI {
             public var canDelete: Bool
             /// The New Machine choices, when it can make one.
             public var options: JSONValue?
+            public var inventoryConfirmed: Bool?
             public var workspaces: [Workspace]
             public init(id: ProviderID, name: String, canMake: Bool, canDelete: Bool, options: JSONValue? = nil,
-                        workspaces: [Workspace]) {
+                        inventoryConfirmed: Bool? = nil, workspaces: [Workspace]) {
                 self.id = id
                 self.name = name
                 self.canMake = canMake
                 self.canDelete = canDelete
                 self.options = options
+                self.inventoryConfirmed = inventoryConfirmed
                 self.workspaces = workspaces
             }
         }
