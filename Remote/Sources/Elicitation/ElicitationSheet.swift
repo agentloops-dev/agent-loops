@@ -1,18 +1,7 @@
 import AgentsKitCore
 import SwiftUI
 
-/// A question from the agent that wants a particular shape of answer, on the phone.
-///
-/// The daemon has held these since 003 and only the Mac could ever answer one. That is
-/// the wrong way round for the question channel this app is proudest of: the whole claim
-/// is that a question reaches you wherever you are, and "wherever you are" was a desk.
-///
-/// Built on `PermissionSheet` rather than on the Mac's `ElicitationView`, deliberately.
-/// What a phone is good at is the case that actually arrives — one question, a few
-/// answers, one tap — which is what this app's own question tool sends and what every
-/// runtime raising a choice sends. So that case gets the whole screen and one tap.
-/// Anything more — several questions, text, a number, a list to tick — is paged one
-/// question at a time by `FormPages`, the way the Mac pages it.
+/// A form at the end of the chat. Forms with several fields keep their pages.
 struct ElicitationSheet: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -21,15 +10,13 @@ struct ElicitationSheet: View {
     let request: ElicitationRequest
     var optionKeys = false
 
-    /// What was tapped, while the answer is in flight — the same guard against a second
-    /// tap that `PermissionSheet` makes, and for the same reason.
-    @State private var chosen: String?
+    var sendingChanged: (Bool, Bool) -> Void = { _, _ in }
+    @State private var answerState = AskAnswerAttempt()
 
-    /// The Ask's head (#5031): the step to do, the secret's name, or the question.
-    private var headTitle: String {
-        if let handOff = request.handOff { return handOff.step }
-        if let secret = request.secret { return secret.name }
-        return request.title
+    private var headTitle: String { Self.title(of: request) }
+
+    static func title(of request: ElicitationRequest) -> String {
+        request.handOff?.step ?? request.secret?.name ?? request.title
     }
 
     private var glyph: String {
@@ -39,81 +26,107 @@ struct ElicitationSheet: View {
         return "questionmark.circle"
     }
 
-    var body: some View {
-        // An Ask (#5031), at the chat's full width: who asks beside the title.
-        AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID)) {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                if request.secret == nil && request.handOff == nil {
-                    // The question itself often lives here rather than in the schema: a
-                    // one-question form arrives with an untitled field and the whole
-                    // question in `message`.
-                    if let message = request.message, message != request.title {
-                        MarkdownText(markdown: message)
-                            .appText(.reading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
+    private var schema: ElicitationSchema? {
+        guard request.secret == nil, request.handOff == nil, case .form(let schema) = request.mode else { return nil }
+        return schema
+    }
 
-            if let handOff = request.handOff {
-                // A step on the page in the machine's browser (#3529): Open the page takes the
-                // agent browser over (#3800, #4038, #4141), as on the Mac and the web; a host too
-                // old to have one says so. In the take-over, the page is open already.
-                // A step in one of the agents' own Chrome windows (#5095) has no page here.
-                HandOffCard(handOff: handOff, open: inTakeOver || handOff.window != nil || !model.agent(request.agentID, has: Capability.browser1) ? nil : openAgentBrowser,
-                            elsewhere: handOff.window.map { HandOffCard.inWindow($0, on: model.answerRecipient(request.agentID)) }
-                                ?? (inTakeOver ? nil : "This machine’s Agent Loops is too old to show its browser here. Update it, then open the page."),
-                            host: model.answerRecipient(request.agentID), sending: chosen != nil) { done, note in
-                    send(done ? "Done" : "Cannot do it", action: .accept, content: ElicitationRequest.handOffAnswer(done: done, note: note))
+    var body: some View {
+        let single = schema.flatMap(Self.oneTapChoice)
+        let choices = single?.choices ?? []
+        let noAnswer = single?.property.isRequired == false
+        let stacks = choices.count + (noAnswer ? 1 : 0) > 2
+        AskCard(icon: glyph, title: headTitle, asker: model.work.askerLine(request.agentID),
+                hasFoot: single != nil || pageLink != nil) {
+            VStack(alignment: .leading, spacing: Paper.Space.s) {
+                if request.secret == nil, request.handOff == nil,
+                   let message = request.message, message != request.title {
+                    MarkdownText(markdown: message)
+                        .appText(.reading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .disabled(isStale)
-            } else if let secret = request.secret {
-                // A masked field of its own (#2885), kept on screen while it goes, so
-                // what was typed is still there if it did not.
-                SecretAskCard(secret: secret, reason: request.secretReason,
-                              host: model.answerRecipient(request.agentID), sending: chosen != nil,
-                              dismiss: dismiss) { answer in
-                    if let answer {
-                        send("Save", action: .accept, content: answer.content)
-                    } else {
-                        send("No thanks", action: .decline)
+                if let single {
+                    if let description = schema?.description {
+                        Text(description).appText(.reading).foregroundStyle(Paper.secondary)
                     }
+                    if stacks {
+                        VStack(spacing: Paper.Space.s) {
+                            choiceButtons(single.property, choices, noAnswer: noAnswer)
+                        }
+                        .environment(\.askButtonsFillWidth, true)
+                    }
+                } else {
+                    form
                 }
-                .disabled(isStale)
-            } else if let chosen {
-                Sending(what: chosen, host: model.answerRecipient(request.agentID))
-            } else {
-                answers
+            }
+            .disabled(answerState.isSending)
+        } decline: {
+            AskDecline(retryTitle(pageLink == nil ? AskDecline.noThanks : "Gave up", action: .decline)) {
+                send("Declining…", action: .decline)
+            }
+            if pageLink == nil {
+                AskDecline(retryTitle(AskDecline.dismiss, action: .cancel), action: dismiss)
+            }
+            RemoteAskLater(id: request.id)
+        } buttons: {
+            if let single, !stacks {
+                choiceButtons(single.property, choices, noAnswer: noAnswer)
+            } else if let link = pageLink {
+                Button { send("Sending…", action: .accept) } label: {
+                    AnswerLabel(fillsWidth: false, title: retryTitle("Done", action: .accept), note: nil)
+                }
+                .buttonStyle(.paperCard)
+                if let url = URL(string: link) {
+                    Link(destination: url) {
+                        AnswerLabel(fillsWidth: false, title: "Open", note: link)
+                    }
+                    .buttonStyle(.paperProminentCard)
+                }
             }
         }
-        }
-        // In the chat column, at the end of the conversation, as on the Mac
-        // (033, #723).
+        .askAnswer(answerState.card)
+        .disabled(isStale)
+        .modifier(RemotePadOptionKeys(titles: choices.map(\.title),
+                                     enabled: single != nil && optionKeys && !isStale && !answerState.isSending) {
+            if let single { choose(choices[$0], property: single.property) }
+        })
         .chatColumn()
-        .animation(ResponseMotion.snappy, value: chosen)
+    }
+
+    private var pageLink: String? {
+        guard request.secret == nil, request.handOff == nil, case .url(let link) = request.mode else { return nil }
+        return link
+    }
+
+    @ViewBuilder private var form: some View {
+        if let handOff = request.handOff {
+            HandOffCard(handOff: handOff, open: inTakeOver || handOff.window != nil || !model.agent(request.agentID, has: Capability.browser1) ? nil : openAgentBrowser,
+                        elsewhere: handOff.window.map { HandOffCard.inWindow($0, on: model.answerRecipient(request.agentID)) }
+                            ?? (inTakeOver ? nil : "This machine’s Agent Loops is too old to show its browser here. Update it, then open the page."),
+                        host: model.answerRecipient(request.agentID), sending: answerState.isSending) { done, note in
+                send("Sending…", action: .accept, content: ElicitationRequest.handOffAnswer(done: done, note: note))
+            }
+        } else if let secret = request.secret {
+            SecretAskCard(secret: secret, reason: request.secretReason,
+                          host: model.answerRecipient(request.agentID), sending: answerState.isSending,
+                          dismiss: dismiss) { answer in
+                if let answer {
+                    send("Saving…", action: .accept, content: answer.content)
+                } else {
+                    send("Declining…", action: .decline)
+                }
+            }
+        } else if let schema {
+            FormPages(schema: schema, send: { _, action, content in
+                send("Sending…", action: action, content: content)
+            }, dismiss: dismiss, optionKeys: optionKeys && !isStale && !answerState.isSending,
+                requestID: request.id, answerTitle: { retryTitle($0, action: $1) })
+        }
     }
 
     private func openAgentBrowser() {
         OpenTakeOver(supportsMultipleWindows: supportsMultipleWindows, openWindow: openWindow, model: model)(
             TakeOverKey(agentID: request.agentID, source: .browser))
-    }
-
-    @ViewBuilder
-    private var answers: some View {
-        switch request.mode {
-        case .form(let schema):
-            if let choice = Self.oneTapChoice(in: schema) {
-                oneTap(schema, choice)
-            } else {
-                FormPages(schema: schema, send: { what, action, content in
-                    send(what, action: action, content: content)
-                }, dismiss: dismiss, optionKeys: optionKeys && !isStale)
-                .disabled(isStale)
-            }
-        case .url(let link):
-            page(link)
-        }
     }
 
     /// The one question this form is really asking, when it is only asking one.
@@ -140,130 +153,54 @@ struct ElicitationSheet: View {
         return (asked, choices)
     }
 
-    /// One question, the agent's own answers, one tap each.
-    ///
-    /// Stacked rather than in a row, which is the rule `PermissionSheet` already
-    /// follows: three buttons across a phone at the largest Dynamic Type sizes are
-    /// three truncated words, and an answer nobody can read is one nobody can give.
-    private func oneTap(_ schema: ElicitationSchema,
-                        _ single: (property: ElicitationSchema.Property,
-                                   choices: [ElicitationSchema.Property.Choice])) -> some View {
-        VStack(spacing: 8) {
-            if let description = schema.description {
-                Text(description)
-                    .appText(.reading)
-                    .foregroundStyle(Paper.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+    @ViewBuilder private func choiceButtons(_ property: ElicitationSchema.Property,
+                                            _ choices: [ElicitationSchema.Property.Choice],
+                                            noAnswer: Bool) -> some View {
+        if noAnswer {
+            Button {
+                send("Sending…", action: .accept, content: [property.name: .string("")])
+            } label: {
+                AnswerLabel(fillsWidth: false, title: retryTitle("No answer", action: .accept), note: nil)
             }
-            ForEach(single.choices) { choice in
-                Button {
-                    choose(choice, property: single.property)
-                } label: {
-                    label(choice.title, note: choice.description)
-                }
-                .buttonStyle(.paperProminentCard)
-                .controlSize(.large)
-            }
-            // Answering with nothing, where the agent said the question may go
-            // unanswered. Not the same as declining, and the daemon tells them apart.
-            if !single.property.isRequired {
-                Button {
-                    send("No answer", action: .accept,
-                         content: [single.property.name: .string("")])
-                } label: {
-                    label("No answer", note: nil)
-                }
-                .buttonStyle(.paper)
-                .controlSize(.large)
-            }
-            declineButton()
+            .buttonStyle(.paperCard)
         }
-        .disabled(isStale)
-        .modifier(RemotePadOptionKeys(titles: single.choices.map(\.title), enabled: optionKeys && !isStale) {
-            choose(single.choices[$0], property: single.property)
-        })
+        ForEach(choices.reversed()) { choice in
+            let title = answerState.title(choice.title, id: "choice:" + choice.value)
+            let label = AnswerLabel(fillsWidth: false, title: title, note: choice.description)
+            if choice.id == choices.first?.id {
+                Button { choose(choice, property: property) } label: { label }
+                    .buttonStyle(.paperProminentCard)
+            } else {
+                Button { choose(choice, property: property) } label: { label }
+                    .buttonStyle(.paperCard)
+            }
+        }
     }
 
     private func choose(_ choice: ElicitationSchema.Property.Choice, property: ElicitationSchema.Property) {
-        guard chosen == nil, !isStale else { return }
-        send(choice.title, action: .accept, content: [property.name: .string(choice.value)])
+        send("Sending…", action: .accept, content: [property.name: .string(choice.value)], id: "choice:" + choice.value)
     }
 
-    /// Go and look at something, then say how it went.
-    private func page(_ link: String) -> some View {
-        VStack(spacing: 8) {
-            if let url = URL(string: link) {
-                Link(destination: url) { label("Open", note: link) }
-                    .buttonStyle(.paperProminent)
-                    .controlSize(.large)
-            }
-            Button { send("Done", action: .accept) } label: { label("Done", note: nil) }
-                .buttonStyle(.paper)
-                .controlSize(.large)
-            // The link's own way out, worded as the window and the page word it (#243).
-            declineButton("Gave up")
-        }
-        .disabled(isStale)
-    }
-
-    /// The agent's own host not answering, the Mac or its server (#239).
     private var isStale: Bool {
         model.isStale(on: model.work.agent(request.agentID)?.host ?? .mac)
     }
 
-    /// The decline, one tap, and Dismiss beside it (#5295; was No, because…, #4039): the Ask's
-    /// foot, as links on the left (#5031). Large enough to tap.
-    @ViewBuilder
-    private func declineButton(_ title: String = "No thanks") -> some View {
-        Divider().overlay(Paper.rule)
-        HStack(spacing: 6) {
-            AskDecline(title) { send(title, action: .decline) }
-            Text("·").foregroundStyle(.secondary)
-            AskDecline(AskDecline.dismiss, action: dismiss)
-            Spacer(minLength: 0)
-        }
-        .appText(.reading)
-        .frame(minHeight: 44)
+    private func retryTitle(_ title: String, action: DaemonAPI.AnswerElicitationRequest.Action) -> String {
+        answerState.title(title, id: action.rawValue)
     }
 
-    /// Dismiss (#5295): the card goes with no answer (the wire's cancel); the person replies
-    /// in the prompt. The keyboard does not come up by itself: on a phone it would cover the
-    /// chat the person may want to read first.
     private func dismiss() {
-        send(AskDecline.dismiss, action: .cancel)
+        send("Dismissing…", action: .cancel)
     }
 
-    private func label(_ title: String, note: String?) -> some View {
-        AnswerLabel(title: title, note: note)
-    }
-
-    private func send(_ what: String,
-                      action: DaemonAPI.AnswerElicitationRequest.Action,
-                      content: [String: JSONValue] = [:], reason: String? = nil) {
-        chosen = what
+    private func send(_ verb: String, action: DaemonAPI.AnswerElicitationRequest.Action,
+                      content: [String: JSONValue] = [:], id: String? = nil) {
+        guard !isStale, answerState.begin(id ?? action.rawValue, verb: verb) else { return }
+        sendingChanged(true, false)
         Task {
-            // Left showing what was sent. What becomes of it arrives as the daemon
-            // withdrawing the question, which takes this whole view away. An answer
-            // that did not go gives the buttons back, so it can be given again.
-            if !(await model.answer(request, action: action, content: content, reason: reason)) { chosen = nil }
+            let failure = await model.answerInCard(request, action: action, content: content, reason: nil)
+            answerState.finish(failure)
+            sendingChanged(false, failure == nil)
         }
-    }
-}
-
-/// What was sent, where the buttons were. Never a second answer.
-private struct Sending: View {
-    let what: String
-    /// Who it is going to: your Mac, or the agent's server (#239).
-    let host: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(Telling.words(doing: what, host: host))
-                .appText(.reading)
-                .foregroundStyle(Paper.secondary)
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, Paper.Space.s)
     }
 }
