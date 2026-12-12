@@ -1,200 +1,255 @@
 import AgentsKitCore
 import SwiftUI
 
-/// A machine's status, sessions and controls, in the order shared by all clients.
+/// The machine in view, with folders and session counts from the current project.
 struct RemoteMachinePage: View {
     @Environment(RemoteModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let host: MachineRef
 
-    @State private var softwareExpanded: Bool?
     @State private var identityExpanded = false
     @State private var usage: DaemonAPI.MachineUsageState?
-    @State private var failure: String?
+    @State private var usageReadAt: Date?
+    @State private var usageFailed = false
+    @State private var usageRetry = 0
+    @State private var usageUpdating = false
+    @State private var runtimesReadAt: Date?
     @State private var refreshingRuntimes = false
-    /// When the last `machine/usage` read worked (#5146): a read that fails then says how old the page is.
-    @State private var readAt: Date?
+    @State private var runtimeRetry = 0
+    @State private var cardAnswer = AskCardAnswer.loaded
 
     private var name: String { model.machineName(host) }
     private var offline: Bool { model.machineOffline(host) }
     private var answersUsage: Bool { model.host(host, has: Capability.machineUsage1) }
-
     private var row: DaemonAPI.ControlMachine? { model.machineRow(host) }
-
-    private var activeSetup: DaemonAPI.MachineSetup? {
-        guard let setup = row?.setup, MachineSetupWords.isSettingUp(setup) else { return nil }
-        return setup
-    }
-
-    private var showsUsage: Bool { !offline && answersUsage }
-    private var setupNeedsSignIn: Bool {
-        activeSetup?.steps.contains { $0.id == "signIn" && $0.state == .needsYou } == true
-    }
+    private var project: ProjectWindowKey? { model.showsNoProject ? nil : model.shownProject }
+    private var wireProject: String? { ProjectPick.wireProject(project) }
     private var installedRuntimes: [RuntimeStatus] { model.runtimes(on: host).filter(\.isInstalled) }
     private var resourcesRequested: Bool { host == .mac && model.resourcesAsked }
-    private var softwareNeedsAttention: Bool {
-        !offline && (setupNeedsSignIn || installedRuntimes.contains {
-            offersSignIn($0) || offersUpdate($0) || $0.availability.isInstalling
-        })
+    private var setupNeedsSignIn: Bool { row?.setup?.steps.contains { $0.id == "signIn" && $0.state == .needsYou } == true }
+
+    private var folderScope: (named: [DaemonAPI.FolderSummary], otherCount: Int) {
+        MachinePageWords.folders(model.folders, on: host, project: project)
+    }
+
+    private var projectFolders: [DaemonAPI.FolderSummary] { folderScope.named }
+
+    private var headline: DiskAlarm? {
+        DiskSpace.headline(usage?.disks ?? [], folders: projectFolders.map { $0.key.folder.path })
+    }
+
+    private var needCard: MachineNeedCard? {
+        if offline || row?.setup.map(MachineSetupWords.isSettingUp) == true { return nil }
+        return MachineNeedCard.of(model.need(of: host))
+    }
+
+    private struct ReadKey: Equatable {
+        let project: ProjectWindowKey?
+        let readsUsage: Bool
+        let retry: Int
     }
 
     var body: some View {
         ScrollViewReader { proxy in
             List {
                 statusHeader
-                ForEach(MachinePageLayout.groups) { group in
-                    pageGroup(group)
+                if let card = needCard { needSection(card, proxy: proxy) }
+                setupSection
+                usageSection.id("usage")
+                if project != nil { foldersSection }
+                runtimesSection.id("runtimes")
+                if project != nil {
+                    RemoteMachineSessionsSection(host: host, folders: Set(projectFolders.map(\.key)))
+                }
+                if let usage { disksSection(usage).id("disks") }
+                MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges)
+                    .id("agents")
+                if host == .mac { ResourcesSections() }
+                if let row {
+                    Section("Identity and links") {
+                        DisclosureGroup("Labels", isExpanded: $identityExpanded) {
+                            MachineLabelsSection(row: row) { labels in
+                                Task { await model.setMachineLabels(host, labels) }
+                            }
+                        }
+                    }
                 }
             }
             .task(id: resourcesRequested && model.work.leases != nil) {
                 guard resourcesRequested, model.work.leases != nil else { return }
-                // Let the Software disclosure expand before asking the list to scroll to its child.
                 await Task.yield()
                 guard !Task.isCancelled else { return }
-                softwareExpanded = true
-                withAnimation(ResponseMotion.response) { proxy.scrollTo(ResourcesSections.top, anchor: .top) }
+                proxy.scrollTo(ResourcesSections.top, anchor: .top)
                 model.resourcesAsked = false
             }
         }
         .appText(.supporting)
         .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
         .shows(host == .mac ? [.leases] : [])
-        .task(id: host) {
-            await model.refreshMachineRuntimes(host)
-            // A tap on a row that says a runtime needs sign-in comes here: Sign In… opens (#4035).
-            if case .signIn = model.need(of: host), let first = model.runtimes(on: host).first(where: offersSignIn) {
-                model.signingIn = RuntimeSignInTarget(host: host, runtime: first.runtime)
-            }
+        .task(id: ReadKey(project: project, readsUsage: !offline, retry: runtimeRetry)) {
+            if !offline { await refreshRuntimes() }
         }
-        .task(id: host) {
-            usage = nil
-            failure = nil
-            readAt = nil
-            guard answersUsage else { return }
+        .task(id: ReadKey(project: project, readsUsage: !offline && answersUsage, retry: usageRetry)) {
+            guard !offline, answersUsage else { return }
             while !Task.isCancelled {
-                if !offline { await read() }
+                await readUsage()
+                if usageFailed { break }
                 try? await Task.sleep(for: .seconds(3))
             }
         }
+        .refreshable {
+            guard !offline else { return }
+            retryUsage()
+            runtimeRetry += 1
+        }
+        .onChange(of: needCard) { _, _ in cardAnswer = .loaded }
     }
 
     private var statusHeader: some View {
         Section {
             let status = MachineSetupWords.status(row?.setup, online: !offline)
-            Text(status.text)
-                .foregroundStyle(status.isFailure
-                                 ? StateTint.failure.style(or: .secondary) : AnyShapeStyle(Paper.secondary))
+            Text(MachinePageWords.headLine(status: status.text, version: row?.version))
+                .foregroundStyle(Paper.secondary)
             if row?.needsProject == true, !model.work.folders.contains(where: { $0.host == host && $0.project?.isEmpty == false }) {
                 Text("Project setup pending. Add an existing folder to a project or pull a project on this machine.")
                     .foregroundStyle(Paper.secondary)
             }
             if offline {
-                Text("\(name) is offline, so it cannot say how it is doing now.").foregroundStyle(Paper.secondary)
-            } else if activeSetup == nil && !answersUsage {
-                Text("Update Dragon Rider on \(name) to see its CPU, memory and disks here.").foregroundStyle(Paper.secondary)
-            } else if row?.state == "needsUpdate" {
-                Text("Update Dragon Rider on \(name).").foregroundStyle(Paper.secondary)
+                let read = usageReadAt ?? runtimesReadAt
+                LastUpdateTimeline(read: read ?? .distantPast) { now in
+                    PaneBanner(tone: .neutral, symbol: "icloud.slash",
+                               MachinePageWords.offlineBanner(name: name, read: read, now: now))
+                }
+                if case .stopped = model.need(of: host) {
+                    Button("Start") { Task { await model.startHost(host) } }
+                        .buttonStyle(.paper)
+                        .disabled(model.hostsBeingStarted.contains(host))
+                }
+            } else if !answersUsage {
+                Text("Update Dragon Rider on \(name) to see its CPU, memory and disks here.")
+                    .foregroundStyle(Paper.secondary)
             }
         }
     }
 
     @ViewBuilder
-    private func pageGroup(_ group: MachinePageLayout.Group) -> some View {
-        switch group.id {
-        case .now:
-            Section("Now") { groupSections(group) }
-        case .capacity:
-            if showsUsage, usage != nil {
-                Section("Capacity") { groupSections(group) }
-            }
-        case .software:
-            Section("Software") {
-                DisclosureGroup(isExpanded: Binding(
-                    get: { resourcesRequested || (softwareExpanded ?? softwareNeedsAttention) },
-                    set: { softwareExpanded = $0 }
-                )) {
-                    groupSections(group)
-                } label: {
-                    Text(softwareSummary)
-                }
-            }
-        case .identityLinks:
-            if let row {
-                Section("Identity & links") {
-                    DisclosureGroup(isExpanded: $identityExpanded) {
-                        groupSections(group)
-                    } label: {
-                        let labels = row.labels ?? []
-                        Text(labels.isEmpty ? String(localized: "No labels") : labels.prefix(3).formatted())
-                    }
-                }
-            }
-        case .controlPlane:
-            EmptyView()
+    private var setupSection: some View {
+        if let row, let setup = row.setup, MachineSetupWords.isSettingUp(setup) {
+            MachineSetupSection(row: row, setup: setup,
+                                sessions: model.work.agents.count { $0.host == host },
+                                onRetry: { Task { await model.retrySetup(host) } },
+                                onDelete: { Task { await model.deleteMachine(host) } })
         }
     }
 
-    private var softwareSummary: String {
-        let version = row?.version ?? ""
-        let agents = version.isEmpty ? String(localized: "Agents") : AgentsVersionWords.short(version)
-        let runtimes = offline ? [] : installedRuntimes.map(\.runtime.name)
-        return ([agents] + runtimes).formatted()
-    }
-
-    private func groupSections(_ group: MachinePageLayout.Group) -> some View {
-        ForEach(group.sections, id: \.self) { pageSection($0) }
-    }
-
-    @ViewBuilder
-    private func pageSection(_ section: MachinePageLayout.SectionID) -> some View {
-        switch section {
-        case .setup:
-            if let row, let setup = activeSetup {
-                MachineSetupSection(row: row, setup: setup,
-                                    sessions: model.work.agents.count { $0.host == host },
-                                    onRetry: { Task { await model.retrySetup(host) } },
-                                    onDelete: { Task { await model.deleteMachine(host) } })
+    private func needSection(_ card: MachineNeedCard, proxy: ScrollViewProxy) -> some View {
+        let title = switch card.fix {
+        case .showProcesses: "Show Usage"
+        case .signIn where !installedRuntimes.contains(where: offersSignIn): "Show Runtimes"
+        default: card.fixTitle
+        }
+        return Section {
+            AskCard(icon: card.icon, title: MachineNeedWords.line(card.need, name: name, row: row), asker: name) {
+                EmptyView()
+            } decline: {
+                EmptyView()
+            } buttons: {
+                Button(title) { Task { await fix(card, proxy: proxy) } }
+                    .buttonStyle(.paperProminent)
+                    .disabled(cardAnswer != .loaded)
             }
-        case .sessions:
-            RemoteMachineSessionsSection(host: host)
-        case .summary:
-            if showsUsage {
-                if let usage {
-                    summary(usage)
-                } else if let failure {
-                    Text(failure).foregroundStyle(Paper.secondary)
+            .askAnswer(cardAnswer)
+        }
+    }
+
+    private func fix(_ card: MachineNeedCard, proxy: ScrollViewProxy) async {
+        switch card.fix {
+        case .showDisks: proxy.scrollTo(usage == nil ? "usage" : "disks", anchor: .top)
+        case .showProcesses: proxy.scrollTo("usage", anchor: .top)
+        case .showUpdate: proxy.scrollTo("agents", anchor: .top)
+        case .signIn:
+            if let first = installedRuntimes.first(where: offersSignIn) {
+                model.signingIn = RuntimeSignInTarget(host: host, runtime: first.runtime)
+            } else {
+                proxy.scrollTo("runtimes", anchor: .top)
+            }
+        case .tryAgain:
+            cardAnswer = .answering(verb: card.working)
+            await model.retrySetup(host)
+            cardAnswer = .loaded
+        }
+    }
+
+    private var usageSection: some View {
+        Section {
+            Group {
+                if !offline, answersUsage, usage == nil, !usageFailed {
+                    PageFirstLoad(.tiles(4), reading: "Reading machine usage…")
                 } else {
-                    ProgressView()
-                }
-            }
-        case .disks:
-            if showsUsage, let usage { disksSection(usage) }
-        case .agents:
-            MachineAgentsSections(host: host, read: model.machineAgentsReader, changes: model.agentsChanges)
-        case .runtimes:
-            if !offline {
-                Section("Runtimes") {
-                    let runtimes = installedRuntimes
-                    if setupNeedsSignIn {
-                        if let problem = model.runtimesFailure[host] {
-                            runtimeRecovery("Could not load runtimes. \(problem)")
-                        } else if !runtimes.contains(where: \.needsSignIn) {
-                            runtimeRecovery("The machine has no runtime ready to sign in.")
-                        }
-                    } else if runtimes.isEmpty {
-                        Text("None installed here yet.").foregroundStyle(Paper.secondary)
+                    let counts = model.work.sessionCounts(on: host, in: projectFolders.map(\.key))
+                    StatTileGrid {
+                        StatTile(MachinePageWords.cpuTile(usage?.machine))
+                        StatTile(MachinePageWords.memoryTile(usage?.machine))
+                        StatTile(MachinePageWords.diskTile(headline), meter: headline.map(MachinePageWords.diskMeter))
+                        StatTile(MachinePageWords.workingTile(counts))
                     }
-                    ForEach(runtimes) { status in runtimeRow(status) }
                 }
             }
-        case .resources:
-            // The Remote reads the home Mac's leases alone (#4027).
-            if host == .mac { ResourcesSections() }
-        case .labels:
-            if let row {
-                MachineLabelsSection(row: row) { labels in Task { await model.setMachineLabels(host, labels) } }
+            .environment(\.windowIsNarrow, sizeClass == .compact)
+            .listRowBackground(Color.clear)
+            if !offline && answersUsage {
+                if usageFailed {
+                    LastUpdateTimeline(read: usageReadAt ?? .distantPast) { now in
+                        PaneBanner(tone: .failure, "Could not read usage from \(name).",
+                                   detail: usageReadAt.map { LastUpdate.line(since: $0, now: now) }) {
+                            Button("Try Again", action: retryUsage)
+                        }
+                    }
+                } else if usageUpdating, usage != nil {
+                    PageUpdating()
+                }
             }
-        case .processes, .worktrees, .providerLink, .yourSetup, .controlFigures, .controlMove:
-            EmptyView()
+        }
+    }
+
+    private var foldersSection: some View {
+        Section(MachinePageWords.foldersTitle(project: model.shownProjectName ?? "this project", isThisMac: host == .mac)) {
+            if projectFolders.isEmpty {
+                PageEmpty("No project folders", icon: "folder",
+                          line: MachinePageWords.noFolders(project: model.shownProjectName ?? "this project", name: name))
+            }
+            ForEach(projectFolders) { folder in
+                Label(folder.name, systemImage: "folder")
+            }
+            let otherCount = folderScope.otherCount
+            if otherCount > 0 {
+                Text(otherCount == 1 ? "1 other folder" : "\(otherCount) other folders")
+                    .foregroundStyle(Paper.secondary)
+            }
+        }
+    }
+
+    private var runtimesSection: some View {
+        Section("Runtimes") {
+            if !offline, refreshingRuntimes {
+                if installedRuntimes.isEmpty, runtimesReadAt == nil {
+                    PageFirstLoad(.rows, reading: "Reading runtimes…")
+                } else {
+                    PageUpdating()
+                }
+            } else if !offline, model.runtimesFailure[host] != nil {
+                LastUpdateTimeline(read: runtimesReadAt ?? .distantPast) { now in
+                    PaneBanner(tone: .failure, "Could not read runtimes from \(name).",
+                               detail: runtimesReadAt.map { LastUpdate.line(since: $0, now: now) }) {
+                        Button("Try Again") { runtimeRetry += 1 }
+                    }
+                }
+            } else if installedRuntimes.isEmpty {
+                PageEmpty(offline ? "No runtime values" : "No runtimes installed", icon: "terminal",
+                          line: offline ? "Runtimes appear when \(name) answers." : "No runtime is installed on \(name).")
+            }
+            ForEach(installedRuntimes) { status in runtimeRow(status) }
         }
     }
 
@@ -206,7 +261,7 @@ struct RemoteMachinePage: View {
             let disks = usage.disks.sorted { $0.level > $1.level }
             ForEach(disks) { disk in
                 LabeledContent {
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: .trailing, spacing: Paper.Space.xs) {
                         Text(DiskSpace.freeWords(disk.reading)).monospacedDigit()
                         Text(DiskSpace.levelWords(disk.level))
                             .foregroundStyle(Self.tint(disk.level).style(or: .secondary))
@@ -222,8 +277,8 @@ struct RemoteMachinePage: View {
     /// signed in, and **Update** when the app carries a newer copy (#4035), as the window's and
     /// the web page's. This Mac's runtimes sign in on the Mac, which the line says.
     private func runtimeRow(_ status: RuntimeStatus) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Paper.Space.xs) {
+            VStack(alignment: .leading, spacing: Paper.Space.xs) {
                 Text(status.runtime.name)
                 Text(status.machineLine).appText(.fine).foregroundStyle(Paper.secondary)
                 if host == .mac, status.needsSignIn {
@@ -235,8 +290,8 @@ struct RemoteMachinePage: View {
             }
             .accessibilityElement(children: .combine)
             let update = offersUpdate(status)
-            if offersSignIn(status) || update {
-                HStack(spacing: 8) {
+            if !offline && (offersSignIn(status) || update) {
+                HStack(spacing: Paper.Space.s) {
                     if offersSignIn(status) {
                         Button("Sign In…") { model.signingIn = RuntimeSignInTarget(host: host, runtime: status.runtime) }
                     }
@@ -250,21 +305,6 @@ struct RemoteMachinePage: View {
         }
     }
 
-    private func runtimeRecovery(_ problem: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(problem).foregroundStyle(Paper.secondary)
-            Button("Refresh Runtimes") {
-                refreshingRuntimes = true
-                Task {
-                    await model.refreshMachineRuntimes(host)
-                    refreshingRuntimes = false
-                }
-            }
-            .buttonStyle(.paper)
-            .disabled(refreshingRuntimes)
-        }
-    }
-
     private func offersUpdate(_ status: RuntimeStatus) -> Bool {
         status.outdated && status.runtime.install != nil && !status.availability.isInstalling
     }
@@ -275,48 +315,6 @@ struct RemoteMachinePage: View {
         host != .mac && status.signIn != nil && status.needsSignIn && model.host(host, has: Capability.runtimesSignIn1)
     }
 
-    /// "Is this machine OK?" (#3743): CPU, the load and the level (#4582), memory and the worst
-    /// disk, each in its tint; above them at near and full, why; under them, the starts that wait.
-    private func summary(_ usage: DaemonAPI.MachineUsageState) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let warning = CapacityWords.warning(usage.machine, name: name) {
-                Text(warning).foregroundStyle(Self.tint(usage.machine.capacity).style(or: .primary))
-            }
-            Text("CPU \(ProcessWords.machineCPU(usage.machine))"
-                + (usage.machine.loadPerCore.map { " · \(CapacityWords.load($0))" } ?? "")
-                + " · Memory \(ProcessWords.machineMemory(usage.machine))")
-            if let level = CapacityWords.level(usage.machine.capacity) {
-                Text(level).foregroundStyle(Self.tint(usage.machine.capacity).style(or: .primary))
-            }
-            if let disk = DiskSpace.headline(usage.disks, folders: []) {
-                Text(DiskSpace.summaryWords(disk)).foregroundStyle(Self.tint(disk.level).style(or: .primary))
-            }
-            // The starts that wait, and This Mac's leases that wait for the machine (#4748).
-            let leases = host == .mac ? CapacityWords.leasesInLine(model.work.leases?.resources ?? []) : 0
-            let waits = [CapacityWords.queued(model.work.agents.count { $0.host == host && $0.state == .queued }),
-                         CapacityWords.leasesInLine(leases)].compactMap { $0 }
-            if !waits.isEmpty {
-                Text(waits.joined(separator: " · ")).foregroundStyle(Paper.secondary)
-            }
-            // A read every 3 s says no age while it works; one that fails says how old this is (#5146).
-            if let failure {
-                LastUpdateTimeline(read: readAt ?? .distantPast) { now in
-                    Text(LastUpdate.banner(failure, read: readAt, now: now)).foregroundStyle(Paper.secondary)
-                }
-            }
-        }
-        .monospacedDigit()
-        .accessibilityElement(children: .combine)
-    }
-
-    private static func tint(_ level: DaemonAPI.CapacityLevel?) -> StateTint {
-        switch level {
-        case .ok, nil: .none
-        case .near: .warning
-        case .full: .failure
-        }
-    }
-
     private static func tint(_ level: DiskLevel) -> StateTint {
         switch level {
         case .ok: .none
@@ -325,15 +323,29 @@ struct RemoteMachinePage: View {
         }
     }
 
-    private func read() async {
+    private func retryUsage() {
+        usageFailed = false
+        usageUpdating = true
+        usageRetry += 1
+    }
+
+    private func readUsage() async {
+        defer { if !Task.isCancelled { usageUpdating = false } }
         do {
-            usage = try await model.machineUsage(host)
-            failure = nil
-            readAt = Date()
-        } catch let error as JSONRPCError {
-            failure = error.message
+            let read = try await model.machineUsage(host, project: wireProject)
+            try Task.checkCancellation()
+            usage = read
+            usageReadAt = Date()
+            usageFailed = false
         } catch {
-            failure = "\(name) cannot be asked now: \(error.localizedDescription)"
+            if !Task.isCancelled { usageFailed = true }
         }
+    }
+
+    private func refreshRuntimes() async {
+        refreshingRuntimes = true
+        defer { if !Task.isCancelled { refreshingRuntimes = false } }
+        await model.refreshMachineRuntimes(host, project: wireProject)
+        if !Task.isCancelled, model.runtimesFailure[host] == nil { runtimesReadAt = Date() }
     }
 }

@@ -113,6 +113,14 @@ public enum MachinePageWords {
 
     // MARK: Scope
 
+    /// Only folders of this project have names on the page. Count the other folders on this machine.
+    public static func folders(_ folders: [DaemonAPI.FolderSummary], on host: MachineRef, project: ProjectWindowKey?)
+        -> (named: [DaemonAPI.FolderSummary], otherCount: Int) {
+        let here = folders.filter { $0.host == host }
+        let named = here.filter { project?.holds($0) == true }
+        return (named, here.count - named.count)
+    }
+
     /// The project's folders on the machine: "Folders of shop on this Mac".
     public static func foldersTitle(project: String, isThisMac: Bool) -> String {
         "Folders of \(project) on \(isThisMac ? "this Mac" : "this machine")"

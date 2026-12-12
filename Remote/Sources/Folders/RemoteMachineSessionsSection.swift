@@ -1,26 +1,21 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The Remote's Sessions section on a machine's page (#5491, specs/machine-sessions), first on
-/// the page, in the Mac's words: `N sessions · M running`, then Working, Waiting and Done, newest
-/// activity first, a group of more than 5 with "Show N more". The Remote has no machine rows
-/// with a count in its sidebar (tier mac+web, #2798). An offline machine's list is the last it
-/// sent, headed "Last update <time ago>" (#5139).
+/// The sessions on this machine in the project in view.
 struct RemoteMachineSessionsSection: View {
     @Environment(RemoteModel.self) private var model
     let host: MachineRef
+    let folders: Set<FolderKey>
     private static let shown = 5
     @State private var expanded: Set<MachineSessions.Group> = []
 
     var body: some View {
-        let sessions = MachineSessions(model.work.agents.filter { $0.host == host })
+        let sessions = MachineSessions(model.work.agents.filter {
+            $0.host == host && folders.contains(FolderKey(host: host, folder: $0.folderPath))
+        })
         Section {
-            // One "Last update" on the page (#9237): the stale banner says it while nothing answers.
-            if model.machineOffline(host), !model.isStale, let read = model.lastReadAt {
-                LastUpdateText(read: read)
-            }
             if sessions.total == 0 {
-                Text("No sessions on \(model.machineName(host)).").foregroundStyle(Paper.secondary)
+                Text("No project sessions on \(model.machineName(host)).").foregroundStyle(Paper.secondary)
             }
             ForEach(MachineSessions.Group.allCases, id: \.self) { group in
                 let agents = sessions.agents(group)
