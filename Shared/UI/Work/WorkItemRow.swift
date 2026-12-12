@@ -11,6 +11,9 @@ struct WorkItemRow: View {
     /// The list shows more than one repo: the row says its own.
     let several: Bool
     var compact = false
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    #endif
     /// The latest release of its repo: a green Latest chip after its name (#4421).
     var latest = false
     /// Sets the list's Label filter to a chip (Mac); nil leaves the chips as words.
@@ -25,7 +28,9 @@ struct WorkItemRow: View {
 
     var body: some View {
         Group {
-            if compact {
+            if stackedForge {
+                stackedForgeRow
+            } else if compact {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     WorkStateIcon(kind: row.node.kind, state: row.state, draft: row.draft, stateReason: row.stateReason)
                         .frame(width: 16)
@@ -42,6 +47,35 @@ struct WorkItemRow: View {
         .accessibilityActions {
             if let session, let openSession {
                 Button("Open the session") { openSession(session.id) }
+            }
+        }
+    }
+
+    private var stackedForge: Bool {
+        #if os(iOS)
+        row.node.kind != "release" && (compact || typeSize.isAccessibilitySize)
+        #else
+        false
+        #endif
+    }
+
+    private var stackedForgeRow: some View {
+        PaperRow(plainTitle, place: several ? WorkList.repoName(row.repo) : nil,
+                 detail: WorkLook.rowLine(row, compact: true), size: .reading,
+                 state: stateWords, startsWithState: waits, trailingWords: trailingWords,
+                 placeOnDetail: true, titleLines: 2) {
+            lead
+        } trailing: {
+            EmptyView()
+        } footer: {
+            WrappingHStack(spacing: Paper.Space.xs) {
+                WorkOnHoldChip(onHold: row.onHold)
+                ForEach(labels.prefix(WorkLook.rowChips), id: \.name) { WorkLabelChip(label: $0) }
+                sessionMark
+                if let checks = WorkLook.checks(row.checks) { WorkChecksGlyph(checks: checks) }
+                if let review = WorkLook.reviewWord(row.review) {
+                    Text(review).appText(.fine).foregroundStyle(Paper.secondary)
+                }
             }
         }
     }

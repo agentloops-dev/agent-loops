@@ -213,13 +213,28 @@ private struct WorkListPane: View {
     /// The filter bar (lists.md section 1): the search field, State, Repo (this project's), Label,
     /// Assignee, Board, Clear, and Sort at the trailing edge. No Project filter: a window shows its own project (#8762).
     private var filters: some View {
-        WorkFilterBar(kind: kind, text: $list.filter.text, compact: compact) { folded in
+        WorkFilterBar(kind: kind, text: $list.filter.text, compact: compact, showCompactMore: showCompactMore) { folded in
             choices(.bar(folded: folded))
         } more: {
             choices(.more)
         } trailing: {
             WorkFilterMenu(name: "Sort", selection: $list.sort, options: kind.sorts, words: \.title, compact: compact, named: true)
         }
+    }
+
+    private var remoteForgePage: Bool {
+        #if os(iOS)
+        kind.fromForge
+        #else
+        false
+        #endif
+    }
+
+    private var phoneForgeFilters: Bool { compact && kind.fromForge }
+
+    private var showCompactMore: Bool {
+        phoneForgeFilters && (!list.choices.labels.isEmpty || !list.choices.assignees.isEmpty ||
+                              !list.filter.label.isEmpty || !list.filter.assignee.isEmpty)
     }
 
     /// Where a filter menu is drawn: in the bar (with `folded`, only the ones set), or in More.
@@ -241,10 +256,15 @@ private struct WorkListPane: View {
         if kind.fromForge, place != .more {
             WorkFilterMenu(name: "State", selection: $list.filter.state, options: kind.states, words: \.title, compact: compact)
         }
-        choice("Repo", any: "All", selection: $list.filter.repo, options: offered.repos, words: WorkList.repoName, place: place)
-        choice("Label", any: "Any", selection: $list.filter.label, options: offered.labels, place: place)
-        if kind.fromForge {
-            choice("Assignee", any: "Any", selection: $list.filter.assignee, options: offered.assignees, place: place)
+        if !phoneForgeFilters || place != .more {
+            choice("Repo", any: "All", selection: $list.filter.repo, options: offered.repos, words: WorkList.repoName, place: place)
+        }
+        if !phoneForgeFilters || place == .more {
+            choice("Label", any: "Any", selection: $list.filter.label, options: offered.labels, place: place, alwaysInMore: phoneForgeFilters)
+            if kind.fromForge {
+                choice("Assignee", any: "Any", selection: $list.filter.assignee, options: offered.assignees,
+                       place: place, alwaysInMore: phoneForgeFilters)
+            }
         }
         #if os(macOS)
         // Boards are the Mac's and the web page's (#3282, tier Mac + web): the machines narrow to one as they read.
@@ -270,8 +290,9 @@ private struct WorkListPane: View {
 
     @ViewBuilder
     private func choice(_ label: String, any: String, selection: Binding<String>, options: [String],
-                        words: @escaping (String) -> String = { $0 }, place: Place) -> some View {
-        if !options.isEmpty || !selection.wrappedValue.isEmpty, place.shows(set: !selection.wrappedValue.isEmpty) {
+                        words: @escaping (String) -> String = { $0 }, place: Place, alwaysInMore: Bool = false) -> some View {
+        let shown = alwaysInMore || place.shows(set: !selection.wrappedValue.isEmpty)
+        if !options.isEmpty || !selection.wrappedValue.isEmpty, shown {
             WorkFilterMenu(name: label, selection: selection, options: options, words: words, any: "", anyWords: any,
                            compact: compact, inMore: place == .more)
         }
@@ -286,8 +307,8 @@ private struct WorkListPane: View {
             if !lines.isEmpty {
                 // A failed update keeps the rows, with their age in the banner (#8767).
                 let kept = !list.all.isEmpty
-                WorkUpdateFailedBanner(title: kept ? WorkLook.couldNotUpdate(kind) : WorkLook.couldNotRead(kind), lines: lines,
-                                       read: kept ? list.shownRead : nil) {
+                WorkUpdateFailedBanner(title: kept ? WorkLook.couldNotUpdate(kind) : WorkLook.couldNotRead(kind),
+                                       lines: remoteForgePage ? [] : lines, read: kept ? list.shownRead : nil) {
                     Button(WorkLook.tryAgain) { list.asked += 1 }
                     if !kept, let action = connectors(lines) {
                         Button(action.title, action: action.run)

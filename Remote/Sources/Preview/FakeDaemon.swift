@@ -39,6 +39,7 @@ private actor FakeState {
     private var merged = false
     private let reportProject = "4d8a9a2a-6d4d-4506-916a-89eefb4595b9"
     private var promptBarWalk: Bool { UserDefaults.standard.bool(forKey: "fakePromptBar") }
+    private var workMode: String? { UserDefaults.standard.string(forKey: "fakeWork") }
     private var reportsMode: String? { UserDefaults.standard.string(forKey: "fakeReports") }
 
     private func checkReportProject(_ params: JSONValue?) throws {
@@ -61,6 +62,7 @@ private actor FakeState {
             try? await Task.sleep(for: .milliseconds(350))
         }
         do {
+            if workMode != nil, let work = try workAnswer(method, params: params) { return .success(work) }
             switch method {
             case DaemonAPI.Method.ping:
                 return .success(.object([:]))
@@ -74,7 +76,7 @@ private actor FakeState {
 
             case DaemonAPI.Method.foldersList:
                 var folders = Canned.folders(for: agents)
-                if reportsMode != nil || promptBarWalk {
+                if reportsMode != nil || promptBarWalk || workMode != nil {
                     for index in folders.indices { folders[index].project = reportProject }
                 }
                 return .success(try JSONValue.encoding(folders))
@@ -233,6 +235,60 @@ private actor FakeState {
             }
         } catch {
             return .failure(JSONRPCError(code: -32603, message: "\(error)"))
+        }
+    }
+
+    private func workAnswer(_ method: String, params: JSONValue?) throws -> JSONValue? {
+        guard [DaemonAPI.Method.workTimeline, DaemonAPI.Method.workGoalStrip, DaemonAPI.Method.workLaneBoard,
+               DaemonAPI.Method.forgeIssues, DaemonAPI.Method.forgePulls].contains(method) else { return nil }
+        let scope = try params?.decode(DaemonAPI.ProjectScope.self)
+        guard scope?.project == reportProject else {
+            throw JSONRPCError(code: -32602, message: "Expected the Work project")
+        }
+        if workMode == "failed" { throw JSONRPCError(code: -32603, message: "Scratch forge unavailable") }
+        let empty = workMode == "empty"
+        let now = Date()
+        let folder = Canned.folders(for: agents).first?.key.folder.path(percentEncoded: false)
+        let epic = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#41"),
+                                       title: "Ship the Harbor dashboard", state: "open", updatedAt: now, level: "epic")
+        let issue = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#42"),
+                                        title: "Add a summary of open requests", state: "open", folder: folder,
+                                        labels: [.init(name: "enhancement")], assignees: ["sam"], updatedAt: now)
+        switch method {
+        case DaemonAPI.Method.workTimeline:
+            let from = now.addingTimeInterval(-3600)
+            let closed = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:example/harbor#40"),
+                                             title: "Draw the dashboard", state: "closed", updatedAt: now)
+            let children: [DaemonAPI.WorkTimelineChild] = [
+                .init(item: closed, createdAt: from, startedAt: from, closedAt: now),
+                .init(item: issue, createdAt: from, startedAt: from),
+            ]
+            let finish = now.addingTimeInterval(3600)
+            let row = DaemonAPI.WorkTimelineEpic(item: epic, createdAt: from, children: children,
+                                                 forecast: .init(low: finish, mid: finish, high: finish))
+            return try JSONValue.encoding(DaemonAPI.WorkTimeline(epics: empty ? [] : [row]))
+        case DaemonAPI.Method.workGoalStrip:
+            let goal: JSONValue = .object([
+                "ref": .string("github:goal:example/harbor#dashboard"), "title": .string("Make requests easy to find"),
+                "description": .string("Put open requests on the dashboard."), "done": .int(1), "total": .int(2),
+                "open": .int(1), "blocked": .int(0), "unresolved": .int(0), "status": .string("inProgress"),
+                "issueRefs": .array([.string(epic.node.ref)]),
+            ])
+            return .object(["goals": .array(empty ? [] : [goal]), "resolving": .bool(false)])
+        case DaemonAPI.Method.workLaneBoard:
+            let lane: JSONValue = .object([
+                "ref": .string("github:lane:example/harbor#dashboard"), "title": .string("Dashboard delivery"),
+                "description": .string("Build the dashboard in small changes."), "issues": .array([]),
+                "incomplete": .bool(false),
+            ])
+            return .object(["lanes": .array(empty ? [] : [lane]), "resolving": .bool(false)])
+        case DaemonAPI.Method.forgeIssues:
+            return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [issue]))
+        default:
+            let pull = DaemonAPI.ForgeItem(node: .init(kind: "pr", ref: "github:example/harbor#43"),
+                                           title: "Show the request count", state: "open", folder: folder, labels: issue.labels,
+                                           assignees: issue.assignees, updatedAt: now, checks: "passing", review: "approved")
+            return try JSONValue.encoding(DaemonAPI.ForgeList(items: empty ? [] : [pull]))
         }
     }
 

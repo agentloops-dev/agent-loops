@@ -901,7 +901,14 @@ final class WorkLists {
     }
     /// What every list is read from (#6152), given to each: a change reads an open list again.
     var source = "" {
-        didSet { if source != oldValue { for state in byKind.values { state.source = source } } }
+        didSet {
+            guard source != oldValue else { return }
+            for state in byKind.values { state.source = source }
+            #if os(iOS)
+            // The Work index can read the Timeline before its machines join.
+            timeline.asked += 1
+            #endif
+        }
     }
 
     subscript(kind: WorkList.Kind) -> WorkListState {

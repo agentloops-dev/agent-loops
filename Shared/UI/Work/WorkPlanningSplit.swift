@@ -49,10 +49,8 @@ struct WorkPlanningRecord: Identifiable {
 }
 
 /// The list of goals or lanes and the selected one's detail (#8027). The detail's issues are in the order of
-/// forge/next, each with its priority and on-hold status. Wide (a Mac window, an
-/// iPad), the list is a column at the leading side and the detail fills the rest. Narrow (a
-/// phone, a Mac window under 700 points), the list fills the page, and a selection opens the
-/// detail at full width with Back to the list.
+/// forge/next, each with its priority and on-hold status. The Remote pushes the detail.
+/// A Mac window shows a column beside the detail when wide enough, or shows each at full width.
 struct WorkPlanningSplit: View {
     let kind: WorkList.Kind
     let records: [WorkPlanningRecord]
@@ -64,9 +62,6 @@ struct WorkPlanningSplit: View {
     var edit: WorkPlanningEdit?
     /// The window's project (#9433), which the lane lead link opens on the web page; nil where Work has none.
     var project: String?
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
     @State private var selection: String?
     @State private var width: CGFloat = 0
     /// The web page's lane lead controls (#7949): a Web + Mac link (#4937), so the Remote, which sets
@@ -78,9 +73,6 @@ struct WorkPlanningSplit: View {
     static var listWidth: CGFloat { 280 }
 
     private var narrow: Bool {
-        #if os(iOS)
-        if sizeClass == .compact { return true }
-        #endif
         return width > 0 && width < WorkSidePanel<EmptyView>.narrowUnder
     }
 
@@ -90,6 +82,30 @@ struct WorkPlanningSplit: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        ScrollView {
+            LazyVStack(spacing: Paper.Space.xs) {
+                ForEach(records) { record in
+                    Button { selection = record.id } label: {
+                        PaperRow(record.title, detail: record.line, size: .reading, icon: kind.sidebarIcon, time: nil)
+                    }
+                    .paperRowButton()
+                }
+            }
+            .paperPageEdge()
+            .padding(.vertical, Paper.Space.s)
+        }
+        .refreshable { refresh() }
+        .accessibilityLabel(kind.title)
+        .navigationDestination(item: $selection) { id in
+            if let record = records.first(where: { $0.id == id }) {
+                detail(record, back: false)
+                    .navigationTitle(kind.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.hidden, for: .tabBar)
+            }
+        }
+        #else
         Group {
             if narrow {
                 if let selected {
@@ -111,6 +127,7 @@ struct WorkPlanningSplit: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        #endif
     }
 
     private func list(selectedID: String?) -> some View {
@@ -221,7 +238,12 @@ struct WorkPlanningSplit: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(record.issues.enumerated()), id: \.element.id) { index, issue in
-                        WorkPlanningIssueRow(position: index + 1, issue: issue, edit: edit, open: { open(issue.ref) })
+                        WorkPlanningIssueRow(position: index + 1, issue: issue, edit: edit, open: {
+                            #if os(iOS)
+                            selection = nil
+                            #endif
+                            open(issue.ref)
+                        })
                     }
                 }
             }
