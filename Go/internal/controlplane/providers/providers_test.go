@@ -119,6 +119,44 @@ func TestProvidersAreReadBackAfterARestart(t *testing.T) {
 	}
 }
 
+func TestStoppedDropletInventoryAfterControlPlaneRestart(t *testing.T) {
+	const droplet = "629011214"
+	h := newHarness(t, func(o *harnessOptions) {
+		o.workspaces = []MachineInfo{{ID: droplet, Name: "lifecycle-8778-check", State: "running"}}
+	})
+	h.link(h.add(), devbox, droplet)
+	h.must(MethodHostsStop, MachineStop{Host: devbox})
+	h.waitFor("stopped", devbox, 5, func(r row) bool { return r.Workspace != nil && r.Workspace.CanStart })
+	h.providers.Stop()
+
+	// Use a fresh control-plane provider service with the same store. The provider
+	// cannot answer the first list, as when its carrying machine has yet to reconnect.
+	var available atomic.Bool
+	provider := &retryMakeProvider{Provider: h.provider, list: func() ([]MachineInfo, error) {
+		if !available.Load() {
+			return nil, &ProviderFailure{Words: "The carrying machine is offline."}
+		}
+		return h.provider.List()
+	}}
+	again := NewProviders(Config{Store: h.store, Records: h.records, Router: h.router, Methods: h.methods,
+		Timing: quickTiming(),
+		Hooks:  Hooks{Connect: func(ProviderRecord, map[string]string) (Provider, error) { return provider, nil }}})
+	again.Start()
+	defer again.Stop()
+	before := again.forAgent("", false).Providers[0]
+	if before.InventoryConfirmed == nil || *before.InventoryConfirmed || len(before.Workspaces) != 0 {
+		t.Fatalf("inventory before reconnect: %+v", before)
+	}
+
+	available.Store(true)
+	again.Refresh("")
+	after := again.forAgent("", false).Providers[0]
+	if !deref(after.InventoryConfirmed) || len(after.Workspaces) != 1 ||
+		after.Workspaces[0].ID != droplet || after.Workspaces[0].State != "stopped" {
+		t.Fatalf("inventory after reconnect: %+v", after)
+	}
+}
+
 func TestALinkedHostsWorkspaceSaysItsProvidersIdleTimeout(t *testing.T) {
 	h := newHarness(t, func(o *harnessOptions) {
 		o.workspaces = []MachineInfo{{ID: "agents-devbox", Name: "agents-devbox", State: "stopped",

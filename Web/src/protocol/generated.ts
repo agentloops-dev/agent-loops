@@ -654,6 +654,11 @@ export interface AgentMachinesProvider {
   canMake: boolean;
   canDelete: boolean;
   options?: JSONValue;
+  /**
+   * True after a successful, current provider inventory list. False during startup or after a list
+   * failure. Absent from older control planes.
+   */
+  inventoryConfirmed?: boolean;
   workspaces: AgentMachinesMachine[];
 }
 
@@ -23048,7 +23053,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AgentMachines: { required: ["providers"], optional: ["hosts"] },
   AgentMachinesHost: { required: ["name", "state"], optional: ["capacity", "loadPerCore5", "capacityAt", "platform"] },
   AgentMachinesMachine: { required: ["id", "name", "state"], optional: ["host", "hostState", "cost", "reason", "addresses", "setup", "stoppedThrough", "power"] },
-  AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options"] },
+  AgentMachinesProvider: { required: ["id", "name", "canMake", "canDelete", "workspaces"], optional: ["options", "inventoryConfirmed"] },
   AgentRemovedNotification: { required: ["agentID"], optional: ["project"] },
   AgentRequest: { required: ["agentID"], optional: ["project"] },
   AgentSecretOffer: { required: ["offer", "name", "savedAt", "sealed"], optional: ["needsApproval", "description", "agent"] },

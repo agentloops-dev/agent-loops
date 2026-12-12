@@ -401,14 +401,14 @@ func TestPowerChangesGiveOneEventEachAcrossLooksAndHolders(t *testing.T) {
 	}
 }
 
-func TestMachineDisappearsDuringWatcherHandover(t *testing.T) {
+func TestMachineWatcherWaitsForInventoryAfterControlPlaneRestart(t *testing.T) {
 	first, _ := start(t, t.TempDir())
 	second, _ := start(t, t.TempDir())
 
 	var holder *Daemon
 	var kept string
 	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
-		ID: "p", Name: "Provider",
+		ID: "p", Name: "DigitalOcean", InventoryConfirmed: new(true),
 		Workspaces: []wire.AgentMachinesMachine{
 			{ID: "1", Name: "box-1", State: "running", Power: []wire.MachinePowerChange{{Key: 2, Type: "started"}}},
 			{ID: "2", Name: "box-2", State: "failed"},
@@ -445,7 +445,28 @@ func TestMachineDisappearsDuringWatcherHandover(t *testing.T) {
 	ctx := context.Background()
 	var a, b machineWatch
 	first.lookAtMachines(ctx, &a)
+	stopped := listed.Providers[0].Workspaces
+	stopped[0].State = "stopped"
+	stopped[0].Power = append(stopped[0].Power, wire.MachinePowerChange{Key: 3, Type: "stopped"})
 	first.letGoMachineLease(&a)
+
+	// The control plane serves an empty list before it can reach the provider.
+	listed.Providers[0].InventoryConfirmed = new(false)
+	listed.Providers[0].Workspaces = nil
+	second.lookAtMachines(ctx, &b)
+	if len(second.eventsNamed(machineDeleted)) != 0 || b.last["p/1"].id != "1" || b.keys["p/1"] != 2 {
+		t.Fatalf("unconfirmed inventory dropped the machine or its power history: %+v", b)
+	}
+
+	// The same droplet is still present and off once the provider answers.
+	listed.Providers[0].InventoryConfirmed = new(true)
+	listed.Providers[0].Workspaces = stopped
+	second.lookAtMachines(ctx, &b)
+	if len(second.eventsNamed(machineDeleted)) != 0 || len(second.eventsNamed(machineCreated)) != 0 ||
+		len(second.eventsNamed(machineStopped)) != 1 || b.last["p/1"].state != "stopped" {
+		t.Fatalf("watcher did not keep the same stopped machine: %+v", b)
+	}
+
 	listed.Providers[0].Workspaces = nil
 	second.lookAtMachines(ctx, &b)
 	second.lookAtMachines(ctx, &b)

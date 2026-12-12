@@ -202,6 +202,26 @@ func machinesSeen(listed wire.AgentMachines) map[string]machineSeen {
 	return out
 }
 
+// machineInventory keeps the last row for each machine missing from an unconfirmed list.
+// A provider that is no longer visible cannot confirm a deletion.
+func machineInventory(listed wire.AgentMachines, last map[string]machineSeen) map[string]machineSeen {
+	seen := machinesSeen(listed)
+	confirmed := make(map[string]bool, len(listed.Providers))
+	for _, p := range listed.Providers {
+		confirmed[string(p.ID)] = p.InventoryConfirmed != nil && *p.InventoryConfirmed
+	}
+	for key, prior := range last {
+		provider, _, _ := strings.Cut(key, "/")
+		current, visible := confirmed[provider]
+		if !visible {
+			delete(last, key)
+		} else if _, present := seen[key]; !present && !current {
+			seen[key] = prior
+		}
+	}
+	return seen
+}
+
 // machinePower is whether a provider's state is up (1), down (-1) or neither (0): making,
 // failed, terminated (that begins deleted, not a stop: #9033), or a word the watcher does
 // not know.
@@ -524,7 +544,7 @@ func (d *Daemon) lookAtMachines(ctx context.Context, w *machineWatch) {
 		log.Printf("machine events: %v", err)
 		return
 	}
-	seen := machinesSeen(listed)
+	seen := machineInventory(listed, w.last)
 	for _, c := range lifecycleChanges(w.last, seen, w.keys, nowFunc()) {
 		d.raiseMachineChange(c)
 	}

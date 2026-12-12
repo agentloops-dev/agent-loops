@@ -748,7 +748,8 @@ func (p *Providers) forAgent(person string, withOptions bool) AgentMachines {
 			workspaces = append(workspaces, aw)
 		}
 		out.Providers = append(out.Providers, AgentProvider{ID: summary.ID, Name: summary.Name, CanMake: canMake,
-			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces})
+			CanDelete: canDelete, Options: jsonValue(options), Workspaces: workspaces,
+			InventoryConfirmed: new(summary.ListedAt != nil && summary.Current)})
 	}
 	// Every machine of the person's, made by a provider or not, for start_session (#2887).
 	out.Hosts = []AgentHost{}
