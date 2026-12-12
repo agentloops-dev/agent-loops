@@ -55,7 +55,7 @@ private struct RemoteWorkIndex: View {
                                          icon: row.workIcon, time: typeSize.isAccessibilitySize ? nil : values[row])
                                     .paperRowSelected(selected == row.item)
                             }
-                            .buttonStyle(.plain)
+                            .paperRowButton()
                             .listRowInsets(EdgeInsets(top: 0, leading: Paper.Space.s, bottom: 0, trailing: Paper.Space.s))
                             .accessibilityAddTraits(selected == row.item ? .isSelected : [])
                         }
