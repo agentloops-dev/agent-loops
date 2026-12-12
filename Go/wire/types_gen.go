@@ -11741,6 +11741,9 @@ type MachinePolicy struct {
 
 // One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). "failed" and words it does not know are neither.
 type MachinePowerChange struct {
+	// Person when a stop came from a client. Omitted for other power changes.
+	By *string `json:"by,omitzero"`
+
 	// The change's key. It only grows, also across a restart of the control plane.
 	Key int64 `json:"key"`
 

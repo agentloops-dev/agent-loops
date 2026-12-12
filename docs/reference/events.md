@@ -240,7 +240,8 @@ failed or stuck in its set-up, started, stopped, deleted, or asking to join. Any
 machines can wait for them, and a workflow can trigger on them. Each one has a `machine`
 filter: `where: {"machine": "machine-3"}`. `machine.created`, `machine.started`,
 `machine.stopped` and `machine.deleted` also have a `by` filter (#8712): `by: provider`
-hears only the changes that no agent's tool call made.
+hears changes observed at the provider. For `machine.stopped`, `by: person` hears
+stops requested from the Mac window or web page.
 
 The **Fix machine set-up** workflow (`.agents/workflows/fix-machine-setup.md`, #8711) runs on
 `machine.setup_failed`: it runs the failed step again once with `retry_machine_setup`, and
@@ -257,13 +258,14 @@ when it does not come back, it asks for help.
 | `machine.setup_failed` | machine | machine, host, step, error, started_at, change | A set-up step failed: its make, its join, an install, a compare, a sign-in or a set-up script. `step` is the step's id (`create`, `join`, `install`, `compare`, `runtimes`, `projects`, `signIn`, `smoke`, `root`, `user`). `error` is the last 1,000 characters of the step's error. `started_at` is when that attempt of the step started: a retry that fails again is a new event. |
 | `machine.stuck` | machine | machine, host, step, since, started_at, change | A running set-up step said nothing for 30 minutes while its machine was online (#9034): its installer may hang, or it did not go on after a restart. `since` is the time of the step's last report. It is not an end: a later report moves the set-up on (then `machine.ready` or `machine.setup_failed`), and **Try Again** or `retry_machine_setup` runs the step again. A new silence after a report is a new event. Create, join and sign-in are never stuck: they have their own waits. |
 | `machine.started` | machine, by | machine, host, by, agent, change | The machine was started: `start_machine`, or the provider started it. |
-| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped: `stop_machine`, or the provider stopped it (an idle stop, a spot reclaim, a crash). |
+| `machine.stopped` | machine, by | machine, host, by, agent, change | The machine was stopped by `stop_machine`, from the Mac window or web page, or at the provider. |
 | `machine.deleted` | machine, by | machine, id, host, by, agent, change | The machine was deleted: `delete_machine`, the provider reported it terminated, or it went from its provider's list (a pool, the window, the provider's console). This is the last event for that machine. Deleting the row of a make that failed raises nothing. |
 | `machine.join_requested` | machine | machine, who, kind, change | A machine asks to join your lock, and waits until you approve it on one of your devices. `who` is the name it asks with; `kind` is the kind of client. |
 
 - **`by`** is `agent` when an agent's tool call made the change, with `agent` naming that
   agent ("Claude (fix-login)"), or `provider` when the watcher saw a change that no call on
-  that machine made: the window, the web page, a pool or the provider itself. To tell a stop
+  that machine made. A stop from the window or web page carries `by: person`,
+  including after a control-plane restart. To tell a stop
   that a person or Dragon Rider asked for from one the provider made alone, `list_machines`
   says `stopped by <who> through Dragon Rider` on a machine whose last stop went through the
   control plane (a person's client, an agent, or an idle stop; #8712). The control plane keeps

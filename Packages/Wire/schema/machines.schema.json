@@ -3552,6 +3552,11 @@
       "type": "object",
       "description": "One start or stop of a machine as the control plane saw it (#9032): a change of its provider's state from down to up (started) or from up to down (stopped). \"failed\" and words it does not know are neither.",
       "properties": {
+        "by": {
+          "type": "string",
+          "enum": ["person"],
+          "description": "Person when a stop came from a client. Omitted for other power changes."
+        },
         "key": {
           "type": "integer",
           "description": "The change's key. It only grows, also across a restart of the control plane."

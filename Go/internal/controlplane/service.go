@@ -792,6 +792,10 @@ func (s *Service) Stop() {
 	sockets := s.sockets
 	s.sockets = map[*Conn]bool{}
 	s.mu.Unlock()
+	// Mark provider calls as interrupted before closing their carrier connections.
+	if s.providers != nil {
+		s.providers.Stop()
+	}
 	for _, srv := range servers {
 		srv.Close()
 	}
@@ -812,9 +816,6 @@ func (s *Service) Stop() {
 	_ = s.cfg.Store.Delete(context.Background(), controlCapacityKey(s.copyID))
 	if tunnels != nil {
 		tunnels.Stop()
-	}
-	if s.providers != nil {
-		s.providers.Stop()
 	}
 	if s.mesh != nil {
 		s.mesh.stop()
