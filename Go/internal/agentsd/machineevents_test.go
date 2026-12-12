@@ -416,13 +416,15 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 	skillPath := skillChangePath(recoveryWorkflow)
 	skill, err := os.ReadFile(filepath.Join(repoRoot, skillPath))
 	must(t, err)
-	scratchSkill := filepath.Join(dir, skillPath)
-	must(t, os.MkdirAll(filepath.Dir(scratchSkill), 0o755))
-	must(t, os.WriteFile(scratchSkill, skill, 0o644))
+	scratchRoot, err := os.OpenRoot(dir)
+	must(t, err)
+	t.Cleanup(func() { must(t, scratchRoot.Close()) })
+	must(t, scratchRoot.MkdirAll(filepath.Dir(skillPath), 0o700))
+	must(t, scratchRoot.WriteFile(skillPath, skill, 0o600))
 	// Select Copilot as the recorded scratch run did. Keep the shipped trigger and mode.
 	scratch := strings.Replace(string(workflow), "agent: new\n", "agent: new\nruntime: copilot\n", 1)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))
-	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), recoveryWorkflow+".md"), []byte(scratch), 0o644))
+	must(t, scratchRoot.MkdirAll(workflowsRel, 0o700))
+	must(t, scratchRoot.WriteFile(filepath.Join(workflowsRel, recoveryWorkflow+".md"), []byte(scratch), 0o600))
 	approveAll(t, c, store.FolderURL(dir))
 
 	event := d.raise(wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
@@ -445,7 +447,7 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 		if !strings.Contains(task, "scratch-box") || strings.Contains(strings.Join(before, "\n"), "MEMORY.md") {
 			t.Fatal("the recovery turn needs the scratch event and must leave personal memory alone")
 		}
-	case <-time.After(5 * time.Second):
+	case <-afterLimit(t):
 		got, err := d.oneWorkflow(dir, recoveryWorkflow)
 		t.Fatalf("the provider stop did not start Copilot: problem %s, outcome %s, error %v",
 			mustJSON(got.Workflow.Problem), mustJSON(got.LastOutcome), err)
@@ -460,32 +462,7 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 		return true
 	})
 
-	// The control plane lists a stopped fixture and permits a start only for its host.
-	var running atomic.Bool
-	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
-		call, ok := params.(wire.MachineWorkspaceCall)
-		if !ok {
-			return json.RawMessage(`{}`), nil
-		}
-		switch call.Method {
-		case machinesForAgent:
-			state := "stopped"
-			if running.Load() {
-				state = "running"
-			}
-			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
-				ID: "scratch", Name: "Scratch provider", Workspaces: []wire.AgentMachinesMachine{{
-					ID: "box", Name: "scratch-box", State: state, Host: new("scratch-host"),
-				}},
-			}}})
-		case hostsStart:
-			if argString(objectOf(call.Params), "host") == "scratch-host" {
-				running.Store(true)
-				return json.RawMessage(`{"state":"starting"}`), nil
-			}
-		}
-		return nil, &controllink.AskError{Code: wire.FailureNotPermitted, Message: "Outside scratch scope."}
-	})
+	setRecoveryControl(d)
 	m := appClient(t, d, id)
 	m.post("initialize", map[string]any{}, 1)
 	if out, failed := m.tool(2, "list_sessions", map[string]any{}); failed {
@@ -519,6 +496,35 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 	if rules := recoveryToolRules(a); len(rules) != 0 {
 		t.Fatalf("a regular session received recovery rules: %q", rules)
 	}
+}
+
+func setRecoveryControl(d *Daemon) {
+	// The control plane lists a stopped fixture and permits a start only for its host.
+	var running atomic.Bool
+	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		call, ok := params.(wire.MachineWorkspaceCall)
+		if !ok {
+			return json.RawMessage(`{}`), nil
+		}
+		switch call.Method {
+		case machinesForAgent:
+			state := "stopped"
+			if running.Load() {
+				state = "running"
+			}
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+				ID: "scratch", Name: "Scratch provider", Workspaces: []wire.AgentMachinesMachine{{
+					ID: "box", Name: "scratch-box", State: state, Host: new("scratch-host"),
+				}},
+			}}})
+		case hostsStart:
+			if argString(objectOf(call.Params), "host") == "scratch-host" {
+				running.Store(true)
+				return json.RawMessage(`{"state":"starting"}`), nil
+			}
+		}
+		return nil, &controllink.AskError{Code: wire.FailureNotPermitted, Message: "Outside scratch scope."}
+	})
 }
 
 // #9032 (tla/MachinePower.tla, MachinePowerFixed): the watcher raises one event for each of

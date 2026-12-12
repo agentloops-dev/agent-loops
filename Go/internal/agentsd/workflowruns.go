@@ -624,7 +624,7 @@ func (d *Daemon) runAgent(w wire.Workflow, run workflowRun, fr fireRequest) (wir
 	if event != nil {
 		r.WorksOn = d.eventWorkRefs(*event)
 	}
-	id, err := d.startFor(r, startedBy{owner: wire.SessionLabelOwnerAgent, workflow: &w.WorkflowID})
+	id, err := d.startForWorkflow(r, startedBy{owner: wire.SessionLabelOwnerAgent}, &w.WorkflowID)
 	if err != nil {
 		_, msg := errMessage(err)
 		return "", &wire.WorkflowRefusal{Unreadable: &wire.WorkflowRefusalUnreadable{Value: msg}}
