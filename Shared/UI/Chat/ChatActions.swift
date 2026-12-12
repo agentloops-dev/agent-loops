@@ -143,6 +143,7 @@ struct ChatActions {
     var undoTurn: (@MainActor (UUID, Bool) async throws -> DaemonAPI.UndoTurnResult)? = nil
     /// The buttons under "Its allowance ran out" (#5919). Nil draws neither.
     var allowanceOut: AllowanceOutActions? = nil
+    var openTasks: (@MainActor () -> Void)? = nil
 }
 
 extension EnvironmentValues {

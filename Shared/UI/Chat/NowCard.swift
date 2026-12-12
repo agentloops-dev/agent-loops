@@ -178,14 +178,13 @@ struct NowTopCard: View {
     let agent: Agent
     @Environment(\.chatSharpened) private var sharpened
 
-    /// The plan in force, which the Mac's Tasks pane shows instead on the approved design
-    /// (#9094): the card keeps only the goal there. The Remote keeps it here, on both looks,
-    /// until its Tasks pane (R3.5 and R3.6 of epic #9231) shows it.
+    var showsPlan = true
+
     private var plan: Plan? {
         #if os(macOS)
         sharpened ? nil : agent.planInForce
         #else
-        agent.planInForce
+        showsPlan ? agent.planInForce : nil
         #endif
     }
 
@@ -235,6 +234,7 @@ struct NowCard: View {
     /// An Ask is drawn over the card, under its own "Waiting for you".
     var hasAsks = false
     var showsTaskCount = false
+    var openTasks: (@MainActor () -> Void)?
 
     /// The person's choice; nil follows the card: open while it shows a live picture.
     @State private var chosen: Bool?
@@ -297,11 +297,20 @@ struct NowCard: View {
             let title = agent.state == .starting ? AgentState.startingLabel
                 : writesReply ? NowWords.writing : NowWords.working
             let count = showsTaskCount ? agent.planInForce?.taskCount : nil
-            NowHead(title: title, detail: tool, meta: count, since: count == nil ? since : nil,
-                    stacksAtAccessibilitySizes: showsTaskCount) {
-                WorkingRing(size: 16, doing: tool != nil)
+            if let count, let openTasks {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Paper.Space.s) {
+                        workingHead(title: title, tool: tool)
+                        taskButton(count, open: openTasks)
+                    }
+                    VStack(alignment: .leading, spacing: Paper.Space.xs) {
+                        workingHead(title: title, tool: tool)
+                        taskButton(count, open: openTasks)
+                    }
+                }
+            } else {
+                workingHead(title: title, tool: tool, count: count, since: count == nil ? since : nil)
             }
-            .accessibilityLabel([tool.map(RunningToolWords.label) ?? title, count].compactMap { $0 }.joined(separator: ". "))
         } else if isQueued, capacityStart == nil {
             NowHead(title: HelperLimit.queuedLabel(position: nil), closedMeta: summary) {
                 Image(icon: "clock").foregroundStyle(.secondary)
@@ -327,6 +336,27 @@ struct NowCard: View {
                 Image(icon: "layers").foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func workingHead(title: String, tool: String?, count: String? = nil, since: Date? = nil) -> some View {
+        NowHead(title: title, detail: tool, meta: count, since: since,
+                stacksAtAccessibilitySizes: showsTaskCount) {
+            WorkingRing(size: 16, doing: tool != nil)
+        }
+        .accessibilityLabel([tool.map(RunningToolWords.label) ?? title, count].compactMap { $0 }.joined(separator: ". "))
+    }
+
+    private func taskButton(_ count: String, open: @escaping @MainActor () -> Void) -> some View {
+        Button(action: open) {
+            Text(count)
+                .appText(.fine)
+                .foregroundStyle(Paper.accent)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the Tasks pane")
     }
 
     /// The meta of the card's own line: the first lease, else how much runs in the background.
@@ -365,7 +395,8 @@ extension NowCard {
                   writesReply: writesReply,
                   since: since,
                   hasAsks: cards.contains(where: \.asks),
-                  showsTaskCount: showsTaskCount)
+                  showsTaskCount: showsTaskCount,
+                  openTasks: actions.openTasks)
     }
 }
 
