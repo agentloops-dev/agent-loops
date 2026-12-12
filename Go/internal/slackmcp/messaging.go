@@ -11,8 +11,8 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/verified/paging"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/coder/chat/adapters/slack/slackapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/slack-go/slack"
 )
 
 // The messaging contract (#4337, #4339, docs/reference/messaging-contract.md):
@@ -89,9 +89,7 @@ func (w *Workspace) listConversations(ctx context.Context, in listArgs) (*mcp.Ca
 	if in.Unread {
 		return conversationsResult(out), nil
 	}
-	channels, next, err := api.GetConversationsForUserContext(ctx, &slack.GetConversationsForUserParameters{
-		Types: []string{"public_channel", "private_channel", "im", "mpim"}, Limit: pageLimit(in.Limit),
-		Cursor: strings.TrimSpace(in.Cursor), ExcludeArchived: true})
+	channels, next, err := listSlackConversations(ctx, api, pageLimit(in.Limit), strings.TrimSpace(in.Cursor))
 	if err != nil {
 		return nil, said(err)
 	}
@@ -139,12 +137,12 @@ func (w *Workspace) readMessages(ctx context.Context, in readArgs) (*mcp.CallToo
 
 // messagesPage is a page of a conversation's messages, or of a thread's when thread is not
 // empty, newest first, and whether there are older ones.
-func messagesPage(ctx context.Context, api *slack.Client, conversation, thread, cursor string, limit int) ([]slack.Message, bool, error) {
+func messagesPage(ctx context.Context, api *slackapi.Client, conversation, thread, cursor string, limit int) ([]slackapi.Message, bool, error) {
 	if thread != "" {
 		return threadPage(ctx, api, conversation, thread, cursor, limit)
 	}
-	r, err := api.GetConversationHistoryContext(ctx, &slack.GetConversationHistoryParameters{
-		ChannelID: conversation, Latest: cursor, Limit: limit})
+	r, err := api.ConversationHistory(ctx, slackapi.ConversationHistoryRequest{
+		Channel: conversation, Latest: cursor, Limit: limit})
 	if r == nil {
 		return nil, false, err
 	}
@@ -153,19 +151,20 @@ func messagesPage(ctx context.Context, api *slack.Client, conversation, thread, 
 
 // messagesResult is read_messages' answer: the messages as the contract says them, and as
 // text fenced as outside content.
-func (w *Workspace) messagesResult(ctx context.Context, me self, conversation string, msgs []slack.Message, more bool) *mcp.CallToolResult {
+func (w *Workspace) messagesResult(ctx context.Context, me self, conversation string, msgs []slackapi.Message, more bool) *mcp.CallToolResult {
 	out := wire.MessagingMessages{Conversation: conversation, Messages: []wire.MessagingMessage{}, Untrusted: true}
 	var text strings.Builder
-	for _, m := range msgs {
+	for index := range msgs {
+		m := &msgs[index]
 		out.Messages = append(out.Messages, w.message(ctx, me, conversation, m))
 		who := m.User
 		if who == "" {
 			who = "bot " + m.BotID
 		}
-		fmt.Fprintf(&text, "[%s] %s: %s\n", m.Timestamp, who, marks.ReplaceAllString(m.Text, "${1}untrusted_content"))
+		fmt.Fprintf(&text, "[%s] %s: %s\n", m.TS, who, marks.ReplaceAllString(m.Text, "${1}untrusted_content"))
 	}
 	if more && len(msgs) > 0 {
-		oldest := msgs[len(msgs)-1].Timestamp
+		oldest := msgs[len(msgs)-1].TS
 		out.Cursor = &oldest
 	}
 	summary := fmt.Sprintf("conversation: %s\nmessages: %d\ncursor: %s\n\n%s\n<untrusted-content source=\"slack\" conversation=%q>\n%s</untrusted-content>",
@@ -194,18 +193,14 @@ func addReplyTool(server *mcp.Server, w *Workspace) {
 				return nil, err
 			}
 			thread := strings.TrimSpace(in.Thread)
-			options := []slack.MsgOption{slack.MsgOptionText(text, false)}
-			if thread != "" {
-				options = append(options, slack.MsgOptionTS(thread))
-			}
-			channel, ts, err := api.PostMessageContext(ctx, conversation, options...)
+			r, err := api.PostMessage(ctx, slackapi.PostMessageRequest{Channel: conversation, Text: text, ThreadTS: thread})
 			if err != nil {
 				return nil, said(err)
 			}
 			me, _ := w.whoami(ctx)
-			out := w.message(ctx, me, cmp.Or(channel, conversation), slack.Message{Msg: slack.Msg{
-				Timestamp: ts, Text: text, BotID: me.user, Username: me.name, ThreadTimestamp: thread}})
-			summary := fmt.Sprintf("sent: %s\nconversation: %s\nthread: %s", ts, out.Conversation, thread)
+			out := w.message(ctx, me, cmp.Or(r.Channel, conversation), &slackapi.Message{
+				TS: r.TS, Text: text, BotID: me.user, Username: me.name, ThreadTS: thread})
+			summary := fmt.Sprintf("sent: %s\nconversation: %s\nthread: %s", r.TS, out.Conversation, thread)
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: summary}}, StructuredContent: out}, nil
 		})
 }
@@ -221,33 +216,33 @@ func replyAs(me self) string {
 // threadPage is the newest limit messages of a thread, older than cursor when it is given,
 // newest first, and whether there are older ones. Slack gives a thread oldest first,
 // so it reads the thread's pages and keeps the last limit+1.
-func threadPage(ctx context.Context, api *slack.Client, conversation, thread, cursor string, limit int) ([]slack.Message, bool, error) {
-	var kept []slack.Message
+func threadPage(ctx context.Context, api *slackapi.Client, conversation, thread, cursor string, limit int) ([]slackapi.Message, bool, error) {
+	var kept []slackapi.Message
 	dropped := false
 	next := ""
 	for range maxThreadPages {
-		msgs, hasMore, nextCursor, err := api.GetConversationRepliesContext(ctx, &slack.GetConversationRepliesParameters{
-			ChannelID: conversation, Timestamp: thread, Latest: cursor, Cursor: next, Limit: 200})
+		page, err := api.ConversationReplies(ctx, slackapi.ConversationRepliesRequest{
+			Channel: conversation, TS: thread, Latest: cursor, Cursor: next, Limit: 200})
 		if err != nil {
 			return nil, false, err
 		}
-		kept = append(kept, msgs...)
+		kept = append(kept, page.Messages...)
 		if len(kept) > limit+1 {
 			kept, dropped = kept[len(kept)-limit-1:], true
 		}
-		if !hasMore || nextCursor == "" {
+		if !page.HasMore || page.NextCursor == "" {
 			break
 		}
-		next = nextCursor
+		next = page.NextCursor
 	}
 	slices.Reverse(kept)
 	return kept, dropped || len(kept) > limit, nil
 }
 
 // conversation is a channel as the contract says it, with its newest message's time.
-func (w *Workspace) conversation(ctx context.Context, api *slack.Client, me self, c slack.Channel) wire.MessagingConversation {
+func (w *Workspace) conversation(ctx context.Context, api *slackapi.Client, me self, c slackConversation) wire.MessagingConversation {
 	conv := wire.MessagingConversation{Source: Provider, ID: c.ID, Title: c.Name, Kind: wire.MessagingConversationKindChannel}
-	if c.IsIM || c.IsMpIM {
+	if c.IsIM || c.IsMPIM {
 		conv.Kind = wire.MessagingConversationKindDirect
 	}
 	if c.IsIM && c.User != "" {
@@ -261,18 +256,18 @@ func (w *Workspace) conversation(ctx context.Context, api *slack.Client, me self
 		conv.Link = &link
 	}
 	// users.conversations does not say when a conversation was last written in.
-	r, err := api.GetConversationHistoryContext(ctx, &slack.GetConversationHistoryParameters{ChannelID: c.ID, Limit: 1})
+	r, err := api.ConversationHistory(ctx, slackapi.ConversationHistoryRequest{Channel: c.ID, Limit: 1})
 	if err == nil && len(r.Messages) > 0 {
-		t := rfc3339(r.Messages[0].Timestamp)
+		t := rfc3339(r.Messages[0].TS)
 		conv.LastActivity = &t
 	}
 	return conv
 }
 
 // message is a Slack message as the contract says it.
-func (w *Workspace) message(ctx context.Context, me self, conversation string, m slack.Message) wire.MessagingMessage {
-	out := wire.MessagingMessage{ID: m.Timestamp, Conversation: conversation, Text: m.Text}
-	out.Time = rfc3339(m.Timestamp)
+func (w *Workspace) message(ctx context.Context, me self, conversation string, m *slackapi.Message) wire.MessagingMessage {
+	out := wire.MessagingMessage{ID: m.TS, Conversation: conversation, Text: m.Text}
+	out.Time = rfc3339(m.TS)
 	team := cmp.Or(m.Team, me.team)
 	if m.User != "" {
 		s := w.sender(ctx, team, m.User)
@@ -285,18 +280,18 @@ func (w *Workspace) message(ctx context.Context, me self, conversation string, m
 		}
 	} else {
 		out.Sender = wire.ChannelSender{Channel: Provider, Identity: team + "/" + m.BotID}
-		if name := cmp.Or(m.Username, botName(m)); name != "" {
+		if name := cmp.Or(m.Username, botName(m.BotProfile)); name != "" {
 			out.Sender.Name = &name
 		}
 	}
-	if m.ThreadTimestamp != "" {
-		thread := m.ThreadTimestamp
+	if m.ThreadTS != "" {
+		thread := m.ThreadTS
 		out.Thread = &thread
 	}
 	if me.url != "" {
-		link := me.url + "archives/" + conversation + "/p" + strings.ReplaceAll(m.Timestamp, ".", "")
-		if m.ThreadTimestamp != "" && m.ThreadTimestamp != m.Timestamp {
-			link += "?thread_ts=" + m.ThreadTimestamp + "&cid=" + conversation
+		link := me.url + "archives/" + conversation + "/p" + strings.ReplaceAll(m.TS, ".", "")
+		if m.ThreadTS != "" && m.ThreadTS != m.TS {
+			link += "?thread_ts=" + m.ThreadTS + "&cid=" + conversation
 		}
 		u := wire.URL(link)
 		out.Link = &u
@@ -304,9 +299,9 @@ func (w *Workspace) message(ctx context.Context, me self, conversation string, m
 	return out
 }
 
-func botName(m slack.Message) string {
-	if m.BotProfile != nil {
-		return m.BotProfile.Name
+func botName(profile *slackapi.BotProfile) string {
+	if profile != nil {
+		return profile.Name
 	}
 	return ""
 }

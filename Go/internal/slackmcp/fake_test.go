@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/coder/chat/adapters/slack/slackapi"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/slack-go/slack"
 )
 
 // fakeSlack is Slack's Web API and its Socket Mode, on this machine: enough for the tools
@@ -52,12 +52,26 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			if err != nil {
 				return
 			}
-			defer conn.CloseNow()
+			defer func() { _ = conn.CloseNow() }()
 			f.serveSocket(conn)
 			return
 		}
 		method := strings.TrimPrefix(r.URL.Path, "/api/")
 		_ = r.ParseForm()
+		if r.Header.Get("Content-Type") == "application/json" {
+			var body map[string]json.RawMessage
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			for key, raw := range body {
+				var value string
+				if json.Unmarshal(raw, &value) != nil {
+					value = string(raw)
+				}
+				r.Form.Set(key, value)
+			}
+		}
 		f.mu.Lock()
 		f.calls[method] = append(f.calls[method], r.Form)
 		answer, ok := f.answers[method]
@@ -133,7 +147,7 @@ func (f *fakeSlack) acked() []string {
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func mustClient(t *testing.T, w *Workspace) *slack.Client {
+func mustClient(t *testing.T, w *Workspace) *slackapi.Client {
 	t.Helper()
 	api, err := w.client()
 	if err != nil {
