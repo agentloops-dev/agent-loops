@@ -274,10 +274,25 @@ private struct ChartHead: View {
     @Binding var showsTable: Bool
     let isFocused: Bool
 
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    #endif
+
     var body: some View {
-        HStack(spacing: Paper.Space.s) {
+        #if os(iOS)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Paper.Space.s))
+            : AnyLayout(HStackLayout(spacing: Paper.Space.s))
+        #else
+        let layout = HStackLayout(spacing: Paper.Space.s)
+        #endif
+        layout {
             Text(title).appText(.label).foregroundStyle(Paper.ink)
+            #if os(iOS)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            #else
             Spacer(minLength: 0)
+            #endif
             #if os(iOS)
             Button(showsTable ? "Show as Chart" : "Show as Table",
                    icon: showsTable ? "chart.bar" : "list.bullet.rectangle") { showsTable.toggle() }

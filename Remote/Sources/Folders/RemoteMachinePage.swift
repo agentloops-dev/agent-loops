@@ -220,7 +220,7 @@ struct RemoteMachinePage: View {
                           line: MachinePageWords.noFolders(project: model.shownProjectName ?? "this project", name: name))
             }
             ForEach(projectFolders) { folder in
-                Label(folder.name, systemImage: "folder")
+                Label(folder.name, icon: "folder")
             }
             let otherCount = folderScope.otherCount
             if otherCount > 0 {

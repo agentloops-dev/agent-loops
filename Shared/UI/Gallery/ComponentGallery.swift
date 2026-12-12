@@ -835,6 +835,12 @@ extension ComponentGallery {
             GalleryEntry("Report project chip", "locked", width: 240, height: 44) {
                 ReportProjectChip(name: "shop").frame(maxWidth: .infinity, maxHeight: .infinity)
             },
+            GalleryEntry("Project achievement card", "earned", width: 320, height: 92) {
+                ProjectAchievementCard(achievement: .firstAgent, at: galleryNow).padding(Paper.Space.s)
+            },
+            GalleryEntry("Project achievement card", "unearned", width: 320, height: 92) {
+                ProjectAchievementCard(achievement: .firstWorkflow, at: nil).padding(Paper.Space.s)
+            },
             GalleryEntry("Stacked bar chart", "legend", width: 480, height: 280) { stacked() },
             GalleryEntry("Stacked bar chart", "tip", width: 480, height: 300) { stacked(picked: "Wed") },
             GalleryEntry("Stacked bar chart", "table", width: 480, height: 340) { stacked(table: true) },
