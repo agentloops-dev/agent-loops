@@ -172,6 +172,17 @@ private actor FakeState {
             case DaemonAPI.Method.velocityHistory:
                 return .success(try JSONValue.encoding(Canned.velocity))
 
+            case DaemonAPI.Method.usageProject:
+                guard let request = try params?.decode(DaemonAPI.ProjectUsageRequest.self), !request.project.isEmpty else {
+                    return .failure(JSONRPCError(code: -32602, message: "A project is required"))
+                }
+                let mode = UserDefaults.standard.string(forKey: "fakeCost")
+                if mode == "failed" || (mode == "failed-update" && request.range != .month) {
+                    return .failure(JSONRPCError(code: -32603, message: "Cost is unavailable"))
+                }
+                let usage = mode == "empty" ? DaemonAPI.ProjectUsage(range: request.range) : Canned.cost(request)
+                return .success(try JSONValue.encoding(usage))
+
             case DaemonAPI.Method.cycletimeHistory:
                 return .success(try JSONValue.encoding(Canned.cycleTime))
 

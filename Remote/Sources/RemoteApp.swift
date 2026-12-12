@@ -496,19 +496,13 @@ struct RemoteActivityPage: View {
         case .velocity: RemoteVelocityPage().paperGround()
         case .cycletime: RemoteCycleTimePage().paperGround()
         case .spending:
-            ScrollView {
-                UsageChartsSection(metric: .cost, load: { await model.usageHistory() }, refresh: model.work.costStateReadAt,
-                                   loadSpend: { await model.usageSpend($0) },
-                                   projectName: { model.projectNames.name(of: $0) ?? $0 })
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Paper.Space.l)
+            if let project = model.shownProject, let name = model.shownProjectName, !model.showsNoProject {
+                RemoteProjectCostPage(project: project, name: name).id(project)
+            } else {
+                NothingPickedPage()
             }
-            .staleBanner()
-            .paperGround()
-            .navigationTitle("Cost")
-            .toolbarTitleDisplayMode(.inline)
         case .work: WorkView(model: model).staleBanner().paperGround()
-        // Tokens and Time are Mac + web (#2798).
+        // Tokens and Time are tabs within Cost.
         default: NothingPickedPage()
         }
     }

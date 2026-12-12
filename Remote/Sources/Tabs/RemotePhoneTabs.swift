@@ -226,8 +226,6 @@ private struct RemoteMoreRoot: View {
 /// Status's or Reports' pages, a row each, as the sidebar drew them.
 struct RemotePagesList: View {
     @Environment(RemoteModel.self) private var model
-    /// The list column beside an iPad's rail (#9240): the section's root, with a large title.
-    @Environment(\.onRail) private var onRail
     let section: PhoneTabs.Section
     let items: [SidebarItem]
     /// The root of a tab (the view with no project, #9241): a large title.
@@ -247,15 +245,15 @@ struct RemotePagesList: View {
                     Text("Same in every project")
                 }
             } else {
+                if let name = model.shownProjectName { ReportProjectChip(name: name) }
                 links(items)
             }
         }
         .phoneList()
         .navigationTitle(section.rawValue)
-        .navigationBarTitleDisplayMode(onRail || isRoot || section == .status ? .large : .inline)
-        // A section's root beside an iPad's rail has the project title menu (#9241).
-        .projectTitleMenu(onRail || (section == .status && !isRoot))
-        .shows([.runtimes, .allowances])
+        .navigationBarTitleDisplayMode(.large)
+        .projectTitleMenu(!isRoot)
+        .shows(section == .reports ? [] : [.runtimes, .allowances])
     }
 
     private func links(_ pages: [SidebarItem]) -> some View {

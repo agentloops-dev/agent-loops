@@ -259,6 +259,24 @@ enum Canned {
         }
     }
 
+    static func cost(_ request: DaemonAPI.ProjectUsageRequest) -> DaemonAPI.ProjectUsage {
+        let stamps = ProjectCost.stamps(request.range, now: Date())
+        let periods = stamps.suffix(14).enumerated().map { index, stamp in
+            let units = (index * 3) % 7 + 1
+            return DaemonAPI.ProjectUsagePeriod(at: stamp, cost: ["USD": Decimal(units)],
+                                               inputTokens: units * 5000, outputTokens: units * 1300,
+                                               cachedReadTokens: units * 21_000, cachedWriteTokens: units * 800,
+                                               turns: units, workingSeconds: Double(units * 1800))
+        }
+        let total = ["USD": periods.reduce(Decimal.zero) { $0 + ($1.cost["USD"] ?? 0) }]
+        let folder = request.folders?.first ?? "Harbor"
+        return .init(range: request.range, periods: periods,
+                     byFolder: [.init(key: folder, cost: total)], byRuntime: [.init(key: "codex", cost: total)],
+                     byFeature: [.init(key: "reports", cost: total)], byEpic: [.init(key: "#9260", cost: total)],
+                     today: periods.last ?? .init(at: ""), allTime: total, since: periods.first?.at,
+                     folders: [folder], runtimes: ["codex"])
+    }
+
     /// One conversation, long enough to page. The first forty lines exist so that
     /// scrolling back asks for another page and the join can be looked at.
     static func transcript(for agentID: UUID?) -> [TranscriptEntry] {
