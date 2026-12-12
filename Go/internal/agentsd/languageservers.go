@@ -1,7 +1,6 @@
 package agentsd
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,12 +11,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/sourcegraph/jsonrpc2"
 )
 
 // Language servers for the file editor (#844): files/diagnostics asks the language server
@@ -282,7 +281,7 @@ func (p *languageServers) drop(s *languageServer) {
 func (p *languageServers) reapWhenIdle(s *languageServer) {
 	for {
 		select {
-		case <-s.dead:
+		case <-s.conn.DisconnectNotify():
 			p.drop(s)
 			return
 		case <-time.After(time.Minute):
@@ -298,16 +297,12 @@ func (p *languageServers) reapWhenIdle(s *languageServer) {
 type languageServer struct {
 	key      string
 	cmd      *exec.Cmd
-	in       io.WriteCloser
-	writeMu  sync.Mutex
+	conn     *jsonrpc2.Conn
 	mu       sync.Mutex
-	nextID   int64
-	pending  map[int64]chan json.RawMessage
 	diags    map[string][]wire.FileDiagnostic
 	notify   map[string]chan struct{}
 	versions map[string]int
 	lastUsed time.Time
-	dead     chan struct{}
 	// started is when it was started, and answered whether it has published anything since
 	// (#1687): until then, an empty list says it is starting.
 	started  time.Time
@@ -316,6 +311,16 @@ type languageServer struct {
 
 // errStarting is a diagnose that gave up before the server's first answer (#1687).
 var errStarting = errors.New("starting")
+
+// languageServerPipes joins the process's two stdio pipes for jsonrpc2.
+type languageServerPipes struct {
+	io.ReadCloser
+	io.WriteCloser
+}
+
+func (p languageServerPipes) Close() error {
+	return errors.Join(p.ReadCloser.Close(), p.WriteCloser.Close())
+}
 
 func startLanguageServer(root string, command []string) (*languageServer, error) {
 	cmd := exec.Command(command[0], command[1:]...)
@@ -327,17 +332,24 @@ func startLanguageServer(root string, command []string) (*languageServer, error)
 	}
 	outPipe, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = in.Close()
 		return nil, err
 	}
 	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	s := &languageServer{cmd: cmd, in: in, pending: map[int64]chan json.RawMessage{},
+	s := &languageServer{cmd: cmd,
 		diags: map[string][]wire.FileDiagnostic{}, notify: map[string]chan struct{}{}, versions: map[string]int{},
-		lastUsed: time.Now(), dead: make(chan struct{}), started: time.Now()}
-	go s.read(bufio.NewReader(outPipe))
-	go func() { _ = cmd.Wait(); s.markDead() }()
+		lastUsed: time.Now(), started: time.Now()}
+	stream := jsonrpc2.NewBufferedStream(languageServerPipes{outPipe, in}, jsonrpc2.VSCodeObjectCodec{})
+	s.conn = jsonrpc2.NewConn(context.Background(), stream, s)
+	go func() {
+		// Read stdout to the end before Wait closes the process pipes.
+		<-s.conn.DisconnectNotify()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	init := map[string]any{
@@ -351,7 +363,7 @@ func startLanguageServer(root string, command []string) (*languageServer, error)
 		s.stop()
 		return nil, err
 	}
-	if err := s.send(map[string]any{"jsonrpc": "2.0", "method": "initialized", "params": map[string]any{}}); err != nil {
+	if err := s.conn.Notify(ctx, "initialized", map[string]any{}); err != nil {
 		s.stop()
 		return nil, err
 	}
@@ -360,20 +372,10 @@ func startLanguageServer(root string, command []string) (*languageServer, error)
 
 func (s *languageServer) alive() bool {
 	select {
-	case <-s.dead:
+	case <-s.conn.DisconnectNotify():
 		return false
 	default:
 		return true
-	}
-}
-
-func (s *languageServer) markDead() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	select {
-	case <-s.dead:
-	default:
-		close(s.dead)
 	}
 }
 
@@ -385,11 +387,8 @@ func (s *languageServer) used() time.Time {
 }
 
 func (s *languageServer) stop() {
-	_ = s.in.Close()
-	if s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
-	}
-	s.markDead()
+	_ = s.cmd.Process.Kill()
+	_ = s.conn.Close()
 }
 
 // diagnose opens the file, or says its new text, and waits for what the server publishes.
@@ -405,7 +404,7 @@ func (s *languageServer) diagnose(path, languageID, text string) ([]wire.FileDia
 	}
 	select {
 	case <-published:
-	case <-s.dead:
+	case <-s.conn.DisconnectNotify():
 		return nil, fmt.Errorf("it ended")
 	case <-time.After(languageServerWait):
 		// Nothing new in time: what it said last, which may be of the text before.
@@ -425,12 +424,12 @@ func (s *languageServer) sync(uri, languageID, text string) error {
 	s.versions[uri] = version
 	s.mu.Unlock()
 	if version == 1 {
-		return s.send(map[string]any{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{
-			"textDocument": map[string]any{"uri": uri, "languageId": languageID, "version": version, "text": text}}})
+		return s.conn.Notify(context.Background(), "textDocument/didOpen", map[string]any{
+			"textDocument": map[string]any{"uri": uri, "languageId": languageID, "version": version, "text": text}})
 	}
-	return s.send(map[string]any{"jsonrpc": "2.0", "method": "textDocument/didChange", "params": map[string]any{
+	return s.conn.Notify(context.Background(), "textDocument/didChange", map[string]any{
 		"textDocument":   map[string]any{"uri": uri, "version": version},
-		"contentChanges": []map[string]any{{"text": text}}}})
+		"contentChanges": []map[string]any{{"text": text}}})
 }
 
 // complete is what the server would write at line and column (from 1, UTF-16 as LSP counts).
@@ -504,84 +503,35 @@ func completionItems(raw json.RawMessage) []wire.FileCompletion {
 }
 
 func (s *languageServer) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	s.mu.Lock()
-	s.nextID++
-	id := s.nextID
-	reply := make(chan json.RawMessage, 1)
-	s.pending[id] = reply
-	s.mu.Unlock()
-	if err := s.send(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}); err != nil {
-		return nil, err
-	}
-	select {
-	case r := <-reply:
-		return r, nil
-	case <-s.dead:
-		return nil, fmt.Errorf("it ended")
-	case <-ctx.Done():
+	var result json.RawMessage
+	err := s.conn.Call(ctx, method, params, &result)
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return nil, fmt.Errorf("%s took too long", method)
+	case errors.Is(err, jsonrpc2.ErrClosed):
+		return nil, fmt.Errorf("it ended")
 	}
+	return result, err
 }
 
-// send writes one message, framed as LSP frames them.
-func (s *languageServer) send(message any) error {
-	b, err := json.Marshal(message)
-	if err != nil {
-		return err
+func (s *languageServer) Handle(ctx context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
+	if req.Method == "textDocument/publishDiagnostics" && req.Params != nil {
+		s.published(*req.Params)
 	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	_, err = fmt.Fprintf(s.in, "Content-Length: %d\r\n\r\n%s", len(b), b)
-	return err
-}
-
-// read takes each message the server sends: replies, the problems it publishes, and the
-// requests it makes of a client, each answered with nothing.
-func (s *languageServer) read(r *bufio.Reader) {
-	defer s.markDead()
-	for {
-		body, err := readFrame(r)
-		if err != nil {
-			return
-		}
-		var m struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
-			Result json.RawMessage `json:"result"`
-		}
-		if json.Unmarshal(body, &m) != nil {
-			continue
-		}
-		switch {
-		case m.Method == "textDocument/publishDiagnostics":
-			s.published(m.Params)
-		case m.Method != "" && len(m.ID) > 0:
-			// A request of the client's (configuration, progress, registration): an empty
-			// answer of the shape it wants.
-			var result any
-			if m.Method == "workspace/configuration" {
-				var p struct {
-					Items []any `json:"items"`
-				}
-				_ = json.Unmarshal(m.Params, &p)
-				result = make([]any, len(p.Items))
-			}
-			_ = s.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
-		case m.Method == "" && len(m.ID) > 0:
-			id, err := strconv.ParseInt(string(m.ID), 10, 64)
-			if err != nil {
-				continue
-			}
-			s.mu.Lock()
-			reply := s.pending[id]
-			delete(s.pending, id)
-			s.mu.Unlock()
-			if reply != nil {
-				reply <- m.Result
-			}
-		}
+	if req.Notif {
+		return
 	}
+	var result any
+	if req.Method == "workspace/configuration" {
+		var params struct {
+			Items []any `json:"items"`
+		}
+		if req.Params != nil {
+			_ = json.Unmarshal(*req.Params, &params)
+		}
+		result = make([]any, len(params.Items))
+	}
+	_ = conn.Reply(ctx, req.ID, result)
 }
 
 func (s *languageServer) published(params json.RawMessage) {
@@ -642,30 +592,6 @@ func severityName(n int) string {
 		return "hint"
 	}
 	return "info"
-}
-
-// readFrame is one LSP message's body: headers to a blank line, then Content-Length bytes.
-func readFrame(r *bufio.Reader) ([]byte, error) {
-	length := -1
-	for {
-		line, err := r.ReadString('\n')
-		if err != nil {
-			return nil, err
-		}
-		line = strings.TrimRight(line, "\r\n")
-		if line == "" {
-			break
-		}
-		if name, value, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(name), "Content-Length") {
-			length, _ = strconv.Atoi(strings.TrimSpace(value))
-		}
-	}
-	if length < 0 {
-		return nil, fmt.Errorf("a message with no length")
-	}
-	body := make([]byte, length)
-	_, err := io.ReadFull(r, body)
-	return body, err
 }
 
 func fileURI(path string) string {
