@@ -213,36 +213,8 @@ struct BarChart: View {
             }
         }
         .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = $0 }
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                if selection != nil, let picked, let plot = proxy.plotFrame, let x = proxy.position(forX: picked) {
-                    // The picked bar's column, outlined in the accent (#8588).
-                    let frame = geometry[plot]
-                    let width = frame.width / CGFloat(max(series.bars.count, 1))
-                    RoundedRectangle(cornerRadius: Paper.Radius.bar)
-                        .strokeBorder(Paper.accent, lineWidth: 1.5)
-                        .frame(width: width, height: frame.height)
-                        .position(x: frame.minX + x, y: frame.midY)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                Rectangle().fill(.clear).contentShape(Rectangle())
-                    .onTapGesture { point in
-                        guard let selection, let plot = proxy.plotFrame,
-                              let bar = proxy.value(atX: point.x - geometry[plot].origin.x, as: String.self) else { return }
-                        // A second click on the picked bar puts it down.
-                        selection.wrappedValue = selection.wrappedValue == bar ? nil : bar
-                    }
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let point):
-                            guard let plot = proxy.plotFrame else { return }
-                            hovered = proxy.value(atX: point.x - geometry[plot].origin.x, as: String.self)
-                        case .ended:
-                            hovered = nil
-                        }
-                    }
-            }
+        .chartOverlay {
+            ChartBarInteraction(proxy: $0, hovered: $hovered, selection: selection, outlinedBars: series.bars.count)
         }
         .frame(height: height)
         .accessibilityElement(children: .contain)
@@ -331,14 +303,25 @@ private extension View {
     }
 }
 
-/// The bar under the pointer, by its x value.
-private struct ChartHover: View {
+/// A chart bar can show a tip on hover or stay selected after a tap.
+private struct ChartBarInteraction: View {
     let proxy: ChartProxy
     @Binding var hovered: String?
     var selection: Binding<String?>?
+    var outlinedBars: Int?
 
     var body: some View {
         GeometryReader { geometry in
+            if let outlinedBars, let picked = selection?.wrappedValue, let plot = proxy.plotFrame,
+               let x = proxy.position(forX: picked) {
+                let frame = geometry[plot]
+                RoundedRectangle(cornerRadius: Paper.Radius.bar)
+                    .strokeBorder(Paper.accent, lineWidth: 1.5)
+                    .frame(width: frame.width / CGFloat(max(outlinedBars, 1)), height: frame.height)
+                    .position(x: frame.minX + x, y: frame.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             Rectangle().fill(.clear).contentShape(Rectangle())
                 .onTapGesture { point in
                     guard let selection, let plot = proxy.plotFrame,
@@ -463,9 +446,9 @@ struct StackedBarChart: View {
         .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = $0 }
         .chartOverlay {
             #if os(iOS)
-            ChartHover(proxy: $0, hovered: $hovered, selection: $picked)
+            ChartBarInteraction(proxy: $0, hovered: $hovered, selection: $picked)
             #else
-            ChartHover(proxy: $0, hovered: $hovered)
+            ChartBarInteraction(proxy: $0, hovered: $hovered)
             #endif
         }
         .frame(height: height)
