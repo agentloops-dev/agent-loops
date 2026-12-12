@@ -8,9 +8,6 @@ import SwiftUI
 /// window and the Remote (#3256): on a phone the filters scroll sideways and a row wraps.
 struct WorkView: View {
     let model: any WorkModel
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
 
     var body: some View {
         let place = model.workPlace
@@ -22,9 +19,7 @@ struct WorkView: View {
             } else if place.ref != nil {
                 WorkItemPage(model: model, place: place).id(place)
             } else if place.kind == .deploy {
-                #if os(macOS)
                 WorkDeploysPane(model: model, state: model.workLists.deploys)
-                #endif
             } else if place.kind == .timeline {
                 WorkTimelinePane(model: model, state: model.workLists.timeline)
             } else if place.kind == .goals {
@@ -45,8 +40,7 @@ struct WorkView: View {
         // page says its number, *#4331*, as the bar's title (#4401).
         .navigationTitle(Self.title(place))
         #if os(iOS)
-        // A phone's list has a large title (lists.md section 3); an item's page and the iPad keep it small.
-        .navigationBarTitleDisplayMode(sizeClass == .compact && place.ref == nil && place.kind.fromForge ? .large : .inline)
+        .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
             // The Remote's item page has its own bar: ‹ Issues, ↑ ↓ and Open on GitHub (#4401).
@@ -71,6 +65,7 @@ struct WorkView: View {
     private static func title(_ place: WorkPlace) -> String {
         #if os(iOS)
         if let ref = place.ref { return WorkList.shortRef(ref) }
+        if place.kind == .next { return "Next" }
         #endif
         return place.kind.title
     }

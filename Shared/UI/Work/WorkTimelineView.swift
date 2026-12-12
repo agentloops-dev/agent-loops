@@ -67,7 +67,9 @@ final class WorkTimelineState {
 
     /// The project of the window that shows this Timeline (#8764, epic #8761): only its epics, with no Project
     /// menu, and every read sends it. Nil where the Timeline has no project's window (the Remote).
-    let fixed: WorkList.Project?
+    var fixed: WorkList.Project? {
+        didSet { if fixed != oldValue { asked += 1 } }
+    }
 
     /// Show as Table (⌥⌘T, #8764): the epics as rows of figures, not the plot.
     var table = false
@@ -281,7 +283,7 @@ final class WorkTimelineState {
                         refs = list?.items.map(\.node.ref) ?? []
                         if list == nil || list?.items.isEmpty == true && list?.errors?.isEmpty == false { boardFailed = true }
                     }
-                    let words = read.error?.localizedDescription ?? (forgeFailed ? answer?.errors?.joined(separator: "\n") : nil)
+                    let words = read.error.map(WorkList.failureWords) ?? (forgeFailed ? answer?.errors?.joined(separator: "\n") : nil)
                     let problem = words.map { machines.count > 1 ? "\(machine.name): \($0)" : $0 }
                     return .answer(index, t, refs, problem, boardFailed: boardFailed)
                 }

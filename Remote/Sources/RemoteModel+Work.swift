@@ -12,6 +12,36 @@ extension RemoteModel {
         sidebarItem = .work(place.kind)
     }
 
+    var shownWorkProject: WorkList.Project? {
+        guard let key = featuredProject, let group = key.group(in: projectGroups) else { return nil }
+        return WorkList.Project(id: ProjectPick.wireProject(key) ?? key.stored, name: projectName(of: group),
+                                folders: Set(shownFolders.map {
+                                    WorkList.folderKey(host: $0.key.host, path: $0.key.folder.path(percentEncoded: false))
+                                }))
+    }
+
+    var hasWorkProject: Bool {
+        guard let project = shownWorkProject else { return false }
+        return workLists.project == project
+    }
+
+    func syncWorkProject() {
+        let project = shownWorkProject
+        guard project != workLists.project else { return }
+        if project?.id == workLists.project?.id {
+            workLists.project = project
+        } else {
+            if workLists.project != nil { workHistory = LineageHistory<WorkPlace>() }
+            workLists = project.map { WorkLists(project: $0, sharing: workLists) } ?? WorkLists()
+        }
+    }
+
+    var isProjectWindow: Bool { true }
+
+    var deploysMachines: [(id: MachineRef, name: String)] {
+        workMachines { $0.has(Capability.deploysTargets1) && $0.state != "offline" }
+    }
+
     /// Work's part of this device's copy (#4930).
     var workCopy: LocalCopy? { localCopy?.copy }
 
@@ -22,7 +52,7 @@ extension RemoteModel {
     var workSaves: WorkSaves? { workCacheStore == nil ? nil : workSavesStore }
 
     /// Every machine's live folders this phone knows (#6152): Work's lists read again when one is added or goes.
-    var workFolders: [FolderKey] { folders.map(\.key) }
+    var workFolders: [FolderKey] { shownFolders.map(\.key) }
 
     var forgeMachines: [(id: MachineRef, name: String)] {
         workMachines { $0.has(Capability.forge1) && $0.state != "offline" }

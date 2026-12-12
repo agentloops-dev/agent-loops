@@ -123,6 +123,8 @@ extension RemoteModel {
                 // The list's row: its list, or the place in it still open (#4004).
                 if workPlace.kind != kind { workHistory.go(WorkPlace(kind: kind)) }
                 openActivity = newValue
+            case .docs, .messages:
+                openActivity = newValue
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.
                 openActivity = newValue
@@ -130,9 +132,8 @@ extension RemoteModel {
                 // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
             case .tokens, .time, .archivedSessions, .archivedWorkflows,
-                 .folderMCPServers, .docs, .messages, .allMachines, .projectArtifacts, .card:
-                // Tokens, Time, a folder's connectors and Docs are Mac + web (#2798,
-                // #3321): the Remote opens none of them.
+                 .folderMCPServers, .allMachines, .projectArtifacts, .card:
+                // Tokens, Time and a folder's connectors are Mac + web (#2798).
                 // The Machines page comes to the Remote in #5568. A card (#8951) is the Mac's.
                 break
             }
