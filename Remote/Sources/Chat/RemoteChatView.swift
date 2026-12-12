@@ -929,14 +929,7 @@ private struct ChatMenu: View, Equatable {
         }
         .sheet(isPresented: $charging) {
             if let agent = model.work.agent(id) {
-                ChargePicker(cost: Cost.total(of: agent.costToDate), offersFeatures: true) { query in
-                    try await model.forgeList(.issue, .init(folder: agent.folderPath.path, state: "open", query: query, limit: 50),
-                                              on: agent.host)
-                } choose: { target, _ in
-                    let request = DaemonAPI.ChargeSessionRequest(agentID: id, target: target)
-                    _ = try await model.client(for: request).call(DaemonAPI.Method.agentsCharge, request, returning: Agent.self)
-                }
-                .paperSheet()
+                SessionChargePicker(agent: agent)
             }
         }
     }

@@ -422,7 +422,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 - **The prompt bar** floats above the home indicator and rides the keyboard. On iPhone the
   mic is in the field's row, and one row of pills (model, level, Charge to with the cost
   centre, Reach) scrolls sideways; its right edge fades. Charge to and Reach open
-  medium-detent sheets. An Ask card is never under the keyboard. A message that was not
+  medium-detent sheets. `PromptPillRow` draws the scroll and trailing fade in both
+  chat and New Session. An Ask card is never under the keyboard. A message that was not
   sent shows "Not sent", Try Again and Edit.
 
 ### Sheets and Settings

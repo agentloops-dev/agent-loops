@@ -168,14 +168,6 @@ extension RemoteModel {
         return NewSessionProject.choices(SidebarOrder.folders(folders, servers: servers))
     }
 
-    /// A new session in the project, in the folder last used in it (#3279): the Remote is
-    /// no machine of the project's, so "this machine" is the one last used.
-    func showProject(_ choice: NewSessionProject.Choice) {
-        let remembered = rememberedProjectFolders[choice.id].flatMap(FolderKey.init(stored:))
-        guard let key = NewSessionProject.folder(in: choice, isHere: { _ in false }, remembered: remembered) else { return }
-        sidebarItem = .folder(key)
-    }
-
     /// A machine listed its folders, or left the control plane (`listed` empty): what the
     /// Remote keeps by folder there goes for each folder it no longer has (#3750). An offline
     /// machine lists nothing, so its folds stay. The Remote lists no archived folders and
