@@ -352,7 +352,7 @@ func (s *Service) runtimeReadyOn(host, runtime string) bool {
 		return false
 	}
 	for _, r := range list {
-		if runtime == "auto" && hostsetup.RuntimeCanRun(r) {
+		if runtime == "auto" && hostsetup.RuntimeCanRun(&r) {
 			return true
 		}
 		if r.Runtime.ID == runtime && r.Availability.Available != nil {

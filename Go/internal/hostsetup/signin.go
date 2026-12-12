@@ -106,19 +106,7 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		}
 		// The states go in order, also when an answer is slow (#6340): the first pass says
 		// running, and needs-you comes only after running was said.
-		elapsed := time.Since(begun)
-		state, line := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "+strings.Join(waiting, ", ")
-		if asked || last != "" && elapsed > d.KeyWait {
-			state, line = wire.MachineSetupStateNeedsYou, "Waiting for you: "+strings.Join(waiting, ", ")
-		}
-		if len(out) > 0 {
-			allowance := "Wait for allowance to reset for " + strings.Join(out, ", ") + "."
-			if len(waiting) > 0 {
-				line += ". " + allowance
-			} else {
-				line = allowance
-			}
-		}
+		state, line := signInWaitStatus(waiting, out, asked || last != "" && time.Since(begun) > d.KeyWait)
 		if state == wire.MachineSetupStateNeedsYou && !asked {
 			asked = true
 			var cancel context.CancelFunc
@@ -144,6 +132,22 @@ func SignIn(ctx context.Context, o Options, d Deps, rep *Reporter, say func(stri
 		case <-time.After(d.Poll):
 		}
 	}
+}
+
+func signInWaitStatus(waiting, out []string, needsYou bool) (wire.MachineSetupState, string) {
+	state, prefix := wire.MachineSetupStateRunning, "Looking for keys in Secrets: "
+	if needsYou {
+		state, prefix = wire.MachineSetupStateNeedsYou, "Waiting for you: "
+	}
+	line := prefix + strings.Join(waiting, ", ")
+	if len(out) == 0 {
+		return state, line
+	}
+	allowance := "Wait for allowance to reset for " + strings.Join(out, ", ") + "."
+	if len(waiting) == 0 {
+		return state, allowance
+	}
+	return state, line + ". " + allowance
 }
 
 func signInFailure(ctx context.Context, rep *Reporter, err error, instructions string) error {
@@ -183,7 +187,7 @@ func signInRuntimes(ctx context.Context, d Deps, retry *setupRetry, shouldYield 
 
 // signedInOn says whether a runtime on this machine is signed in: available, and, for the
 // runtimes the host can tell for (Claude and Codex), signed in on that machine.
-func signedInOn(r wire.RuntimeStatus) bool {
+func signedInOn(r *wire.RuntimeStatus) bool {
 	if r.Availability.Available == nil {
 		return false
 	}
@@ -194,7 +198,7 @@ func signedInOn(r wire.RuntimeStatus) bool {
 }
 
 // RuntimeCanRun checks the runtime status from the target machine.
-func RuntimeCanRun(r wire.RuntimeStatus) bool {
+func RuntimeCanRun(r *wire.RuntimeStatus) bool {
 	return signedInOn(r) && (r.IsOut == nil || !*r.IsOut)
 }
 
@@ -229,7 +233,7 @@ func splitSignedIn(all []wire.RuntimeStatus, ids []string) (waiting, ready, out 
 				if r.Runtime.Name != "" {
 					name = r.Runtime.Name
 				}
-				signedIn, canRun = signedInOn(r), RuntimeCanRun(r)
+				signedIn, canRun = signedInOn(&r), RuntimeCanRun(&r)
 			}
 		}
 		switch {
