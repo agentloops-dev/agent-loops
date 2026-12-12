@@ -45,6 +45,8 @@ protocol WorkModel: AnyObject, Sendable {
     var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
     var workProjects: [WorkList.Project] { get }
+    /// Projects that can open a blocker from Work Next.
+    var workLinkProjects: [WorkList.Project] { get }
     /// Every machine's live folders, as this app knows them: Work's lists read again when they change (#6152).
     var workFolders: [FolderKey] { get }
     /// The machines that keep links, the home one first.
@@ -117,6 +119,7 @@ extension WorkModel {
     var isOwnWindow: Bool { false }
     var isProjectWindow: Bool { false }
     var workProjects: [WorkList.Project] { [] }
+    var workLinkProjects: [WorkList.Project] { workProjects }
     var timelineProjects: [WorkList.Project] { workProjects }
     func askWorkConnectors() -> Bool { false }
     func showWorkDoc(_ ref: String) -> Bool { false }

@@ -58,9 +58,10 @@ extension RemoteModel {
         case .list(.next):
             let folders = WorkNext.folders(project, hosts: forgeMachines.map(\.id))
             guard let folder = folders.first else { throw WorkReadFailure.unavailable }
-            let answer = try await forge(DaemonAPI.Method.forgeNext,
-                                         DaemonAPI.ForgeNextRequest(folder: folder.path, level: "epic", blocked: true),
-                                         returning: DaemonAPI.ForgeNext.self, on: folder.host)
+            let answer = try await statusRead(DaemonAPI.Method.forgeNext,
+                                              DaemonAPI.ForgeNextRequest(folder: folder.path, level: "epic", blocked: true),
+                                              project: project.scope.map(ProjectWindowKey.project), on: folder.host,
+                                              returning: DaemonAPI.ForgeNext.self)
             guard answer.errors?.isEmpty != false else { throw WorkReadFailure.unavailable }
             return "\(answer.rows.filter { $0.ready == true }.count) ready"
         case .list(.autopilot):

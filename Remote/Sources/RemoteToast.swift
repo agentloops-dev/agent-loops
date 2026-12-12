@@ -9,6 +9,7 @@ import SwiftUI
 /// A machine the provider would not make opens New Machine again with its reason (#4634).
 enum RemoteToast: Identifiable, Equatable {
     case problem(String, UUID)
+    case workProject(String, ProjectWindowKey, UUID)
     case reported(String, URL?, UUID)
     case sessionChange(String, Retry, UUID)
 
@@ -36,6 +37,7 @@ enum RemoteToast: Identifiable, Equatable {
     var id: String {
         switch self {
         case .problem(_, let id), .reported(_, _, let id), .sessionChange(_, _, let id): "problem-\(id)"
+        case .workProject(_, _, let id): "work-project-\(id)"
         case .archived(let undo): "archived-\(undo.id)"
         case .changed(let undo): "changed-\(undo.id)"
         }
@@ -45,6 +47,7 @@ enum RemoteToast: Identifiable, Equatable {
     var text: String {
         switch self {
         case .problem(let text, _), .reported(let text, _, _), .sessionChange(let text, _, _): "Could not finish that. \(text)"
+        case .workProject: "Opened the blocker"
         case .archived(let undo): undo.line
         case .changed(let undo): undo.line
         }
@@ -57,6 +60,7 @@ enum RemoteToast: Identifiable, Equatable {
         switch self {
         case .problem(let text, _): if model.problem == text { model.dismissProblem() }
         case .reported, .sessionChange: if model.reportedProblem == self { model.reportedProblem = nil }
+        case .workProject: if model.workProjectReturn == self { model.workProjectReturn = nil }
         case .archived(let undo): model.dismissArchiveUndo(undo)
         case .changed(let undo): model.dismissSessionUndo(undo)
         }
@@ -102,6 +106,9 @@ struct RemoteToasts: ViewModifier {
             .onChange(of: model.reportedProblem, initial: true) { _, problem in
                 if let problem { show(problem) }
             }
+            .onChange(of: model.workProjectReturn, initial: true) { _, jump in
+                if let jump { show(jump) }
+            }
             .onChange(of: model.archiveUndo?.id, initial: true) {
                 if let undo = model.archiveUndo {
                     show(.archived(undo))
@@ -136,6 +143,13 @@ struct RemoteToasts: ViewModifier {
     @ViewBuilder
     private func view(of shown: RemoteToast) -> some View {
         switch shown {
+        case .workProject(let name, let project, _):
+            Toast(tone: .success, text: shown.text, id: shown.id, undo: true, dismiss: { close(shown) }) {
+                Button("Back to \(name)") {
+                    close(shown)
+                    model.openProjectWork(project, at: WorkPlace(kind: .next))
+                }
+            }
         case .archived(let undo):
             ArchiveUndoStrip(undo: undo,
                              perform: { Task { await model.undoArchive() } },

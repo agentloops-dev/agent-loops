@@ -20,6 +20,7 @@ extension WorkModelForwarding {
     var timelineProjects: [WorkList.Project] { workBase.timelineProjects }
     var deploysMachines: [(id: MachineRef, name: String)] { workBase.deploysMachines }
     var workProjects: [WorkList.Project] { workBase.workProjects }
+    var workLinkProjects: [WorkList.Project] { workBase.workLinkProjects }
     var workFolders: [FolderKey] { workBase.workFolders }
     var lineageMachines: [(id: MachineRef, name: String)] { workBase.lineageMachines }
     var lineageChanges: Int { workBase.lineageChanges }

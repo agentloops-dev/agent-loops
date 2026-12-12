@@ -15,6 +15,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
     @ViewBuilder let sessions: () -> Sessions
     @SceneStorage("remote.phoneTab") private var tab = PhoneTabs.first
     @State private var workPath: [PhoneTabs.Place] = []
+    @State private var workPathProject: ProjectWindowKey?
     @State private var machinesPath: [PhoneTabs.Place] = []
     @State private var morePath: [PhoneTabs.Place] = []
 
@@ -30,6 +31,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
                 NavigationStack(path: $workPath) {
                     RemoteWorkRoot { item in
                         if case .work(let kind) = item { model.openWorkList(kind) }
+                        workPathProject = model.featuredProject
                         workPath = [.page(item)]
                     }
                     .phonePages()
@@ -73,7 +75,9 @@ struct RemotePhoneTabs<Sessions: View>: View {
             }
         }
         .onDisappear { model.phoneTabs = false }
-        .onChange(of: model.featuredProject) { _, _ in workPath = [] }
+        .onChange(of: model.featuredProject) { _, project in
+            if workPathProject != project { workPath = [] }
+        }
         .onChange(of: model.phoneOpen, initial: true) { _, item in
             guard let item else { return }
             model.phoneOpen = nil
@@ -103,7 +107,9 @@ struct RemotePhoneTabs<Sessions: View>: View {
         guard let place = PhoneTabs.open(item) else { return }
         tab = place.tab
         switch place.tab {
-        case .work: workPath = place.path
+        case .work:
+            workPathProject = model.featuredProject
+            workPath = place.path
         case .machines: machinesPath = place.path
         case .more: morePath = place.path
         case .sessions, .search: break
