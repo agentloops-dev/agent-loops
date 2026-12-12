@@ -227,9 +227,6 @@ struct AgentsCommands: Commands {
             Button("Clone folder from Git URL…") { requests.folderSheet = .clone() }
                 .keyboardShortcut(MenuKeys.cloneFolder)
                 .needsProject(needsProject)
-            // Let's build your idea, again (#5132): the question page, for a person who is set up.
-            Button(FirstBuild.newAppItem) { newApp() }
-                .disabled(model.needsFirstRun || model.asksFirstBuild)
             // On a server (037).
             FolderOnMenus(model: model, requests: requests)
             // As the Machines header's `+` (#3973): the sheet, on the default provider (#4634).
@@ -715,11 +712,6 @@ struct AgentsCommands: Commands {
         show()
     }
 
-    /// New App… (#5132): the question page in the main window, in front.
-    private func newApp() {
-        inMain { model.newApp() }
-    }
-
     /// ⌘K (#4787): the active project or folder window's command menu.
     private func openCommandMenu() {
         guard let folderWindow else { return }
@@ -805,8 +797,6 @@ struct AgentsCommands: Commands {
         add(ProjectMenus.addMachine, keywords: ["server", "host"]) { addMachine() }
         add("Add folder…", MenuKeys.addFolder) { addFolder() }
         add("Clone folder from Git URL…", MenuKeys.cloneFolder) { requests.folderSheet = .clone() }
-        add(FirstBuild.newAppItem, keywords: ["Let's build your idea", "first build"],
-            when: !model.needsFirstRun && !model.asksFirstBuild) { newApp() }
         add("Show in Finder", when: folderForFinder != nil) { showInFinder() }
         add("Events", MenuKeys.events) { model.showEvents() }
         add("Resources", MenuKeys.resources) { model.showResources() }

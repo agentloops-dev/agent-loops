@@ -121,7 +121,7 @@ struct KeyValueBoundsTests {
         #expect(asked == 0)
     }
 
-    // MARK: Drafts and the first build
+    // MARK: Drafts
 
     @Test func aStartFormOverTheLimitLeavesTheEarlierOne() {
         let store = DraftStore(defaults: MemoryDefaults())
@@ -145,11 +145,6 @@ struct KeyValueBoundsTests {
         defaults.set(try JSONEncoder().encode(long), forKey: former)
         store.clear(project)
         #expect(store.draft(for: project) == nil, "a draft that was sent does not come back")
-    }
-
-    @Test func anIdeaOverTheLimitIsTooLong() {
-        #expect(!FirstBuild.isTooLong(String(repeating: "x", count: FirstBuild.ideaBytes)))
-        #expect(FirstBuild.isTooLong(String(repeating: "x", count: FirstBuild.ideaBytes + 1)))
     }
 
     // MARK: The Live Activity's turns

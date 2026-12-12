@@ -40,30 +40,8 @@ final class AppModel {
     /// launch, and only for a runtime not already offered on this root.
     var isOfferingInstall = false
     var hasWeighedInstallOffer = false
-    /// The question page shows after the window has paired, until Submit (#5050). Kept on
-    /// this root, so a newcomer who quits before Submit sees it again. See `AppModel+FirstBuild`.
-    var asksFirstBuild = FirstBuildStore.asking
-    /// The idea a newcomer submitted on the question page, for the plan page (#5053). Kept
-    /// on this root with the plan page's other state: see `FirstBuildStore`.
-    var firstBuildIdea: String? = FirstBuildStore.idea
-    /// The plan page shows: from Submit until **Open Agents**, or the first-build session is
-    /// archived (#5053, spec section 5).
-    var firstBuildPlanning = FirstBuildStore.planning
-    /// The starter the plan page shows: picked from the words, or chosen there.
-    var firstBuildStarter: FirstBuild.Starter? = FirstBuildStore.starter
-    /// The pages were opened by **New App…** (#5132), not a newcomer's first open: the question
-    /// page has Cancel, and Submit starts one more first build.
-    var firstBuildAnother = FirstBuildStore.another
-    /// The session the plan page started or found, so a second app's page shows its own.
-    var firstBuildAgentID: UUID? = FirstBuildStore.agentID
-    /// The runtime the plan page's first task sets up: Claude unless the person picks another.
-    var firstBuildRuntimeID = "claude"
-    /// The `github` connector on this Mac is connected: the plan page's second task.
-    var firstBuildGitHubConnected = false
-    /// What went wrong starting the first-build agent, said on the plan page.
-    var firstBuildProblem: String?
-    /// `firstBuild/start` is on its way.
-    var firstBuildStarting = false
+    var getStartedCard = GetStartedStore.kept
+    var hasSeenAgentRun = GetStartedStore.ranAgent
     /// The achievements this window has shown a card for (#984); nil before its first look
     /// on this root. See `AppModel+Achievements`.
     var achievementsSeen: Set<String>? = AchievementsSeenStore.seen
@@ -3231,7 +3209,7 @@ final class AppModel {
             pruneFolderDefaults(of: .mac, listed: listed)
             hasLoadedFolders = true
             settleFolderSelection()
-            weighFirstBuild()
+            weighGetStarted()
         } catch {
             // A list that failed is not worth an alert: the notification that follows
             // the next change will bring it back.
@@ -4592,7 +4570,7 @@ final class AppModel {
                 self.work.notePoint(snapshot.agentChanges, of: .mac)
             }
             self.hasLoadedAgents = true
-            self.weighFirstBuild()
+            self.weighGetStarted()
             Perf.sinceLaunch("first-list")
             // Whatever the list already shows was spent before this window opened, so
             // the session total starts from here rather than from the beginning of time.
@@ -4828,7 +4806,7 @@ final class AppModel {
                                                        returning: [RuntimeStatus].self)
             if self.runtimeReads.keeps(read, for: .mac) { self.runtimes = RuntimeCatalog.sortedByName(listed) }
         }
-        if listed { weighInstallOffer() }
+        if listed { weighGetStarted() }
     }
 
     /// Install a missing runtime on this Mac (048). Answers at once; the rest arrives on
@@ -4872,10 +4850,7 @@ final class AppModel {
     }
 
     func weighInstallOffer() {
-        // A newcomer's offer is the plan page's runtime task (#5057): the sheet waits until
-        // the question and plan pages have gone.
-        guard !hasWeighedInstallOffer, !runtimes.isEmpty, !needsFirstRun,
-              !asksFirstBuild, !firstBuildPlanning else { return }
+        guard !hasWeighedInstallOffer, !runtimes.isEmpty, !needsFirstRun, getStartedCard == .gone else { return }
         hasWeighedInstallOffer = true
         let offered = InstallOffer.offered
         if missingRuntimes.contains(where: { !offered.contains($0.id) }) { isOfferingInstall = true }

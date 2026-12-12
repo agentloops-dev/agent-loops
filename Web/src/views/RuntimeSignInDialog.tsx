@@ -20,14 +20,14 @@ export function signInRuntime(store: Store, target: RuntimeSignInTarget): void {
   store.runtimeSignIn.value = target;
 }
 
-/** The one sign-in panel, at the page's root; `closed` runs when it goes (the first build reads the runtimes again). */
-export function RuntimeSignInPanel({ store, closed }: { store: Store; closed?: (host: string) => void }) {
+/** The one sign-in panel at the page's root. */
+export function RuntimeSignInPanel({ store }: { store: Store }) {
   const target = store.runtimeSignIn.value;
   if (!target) return null;
   return (
     <RuntimeSignInDialog key={`${target.host}|${target.runtimeID}`} store={store} host={target.host}
       runtimeID={target.runtimeID} runtimeName={target.runtimeName} machine={target.machine}
-      close={() => { store.runtimeSignIn.value = null; closed?.(target.host); }} />
+      close={() => { store.runtimeSignIn.value = null; }} />
   );
 }
 

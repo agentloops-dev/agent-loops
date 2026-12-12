@@ -159,7 +159,7 @@ inbox, no cross-project Work view and no All Folders window.
 |---|---|
 | **Project window** | The rail, the section's list, the page or chat, the inspector. Title: the project. Subtitle: "section · page". |
 | **Open Project… (⌘O)** | A small window of its own (560 × 480, level 2), never a sheet. Two groups: **Open** (chip "Open") and **Recent**. The primary is **Show Window** for an open project (it brings that window to the front), else **Open**. Foot link: New Project…. States: search, no match, first load, failed (a banner; the projects this Mac knows stay), empty. A project that is gone shows but cannot be chosen. |
-| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and only the machine and account cards. No sessions. With `section-rail` on it has the rail, with four sections for the app (#9548). Projects lists recent projects and links to project health. Workflows lists personal workflows. Machines lists all machines. Status shows app-wide pages, with a red dot only when the runtime list confirms that none can start. ⌘1–⌘4 show the sections in rail order. |
+| **Welcome to Dragon Rider (⇧⌘1)** | The no-project window. It shows at start-up with nothing to restore, on the first run, from ⇧⌘1, or from a machine or account notification when there is no project yet. It has recent projects, Open / New / Clone, and the machine and account cards. The Get started card helps a newcomer set up and run a first session. No sessions. With `section-rail` on it has the rail, with four sections for the app (#9548). Projects lists recent projects and links to project health. Workflows lists personal workflows. Machines lists all machines. Status shows app-wide pages, with a red dot only when the runtime list confirms that none can start. ⌘1–⌘4 show the sections in rail order. |
 | **App Settings (⌘,)** | One window for the app, "Same in every window": You (Account, Sign-ins, Connectors, Secrets), This app, Agents, Machines (This Mac, Machines with Add Machine…, Machine Providers, Warm pools, Runtimes, …), Control plane. Its rail uses the grey selection, not the accent fill. |
 | **Project Settings (⌥⌘,)** | A `settings` sheet (820) on the project's window, titled "shop · General", chip "shop only", Done. |
 | **Folder Settings (⌃⌥⌘,)** | From the folder's ⋯ menu: a `wide` sheet (640). Move… is the only picker that moves a folder to another project. |
@@ -182,7 +182,7 @@ inbox, no cross-project Work view and no All Folders window.
   machines are offline opens with the warning banner. A removed project does not open, and
   a failure toast says so. With nothing to restore, the no-project window shows.
 - **Menu bar:** File has New Project…, Open Project… ⌘O, Open Recent (the last 10, then
-  Clear Menu), Add Folder… ⇧⌘A, Folder Settings…; New app… has no key. Window has one item
+  Clear Menu) and Add Folder… ⇧⌘A, as well as Folder Settings…. Window has one item
   per window, "project — section · page", and Welcome to Dragon Rider (⇧⌘1); "Dragon Rider
   (All folders)" and "Open folder…" go. The Dragon Rider menu has Add Machine….
 - **Dock:** the badge counts each card once, over all projects. The menu lists the project
@@ -707,6 +707,8 @@ hand-off, sandbox and policy stops).
   actions; `AskCode` is a code to compare. The gallery's sharpened Request card pictures
   show each size, kind and state. The sidebar cards and the chat's asks move to it in #8559
   and the chat epic.
+
+The Get started card uses `ChecklistRow` for each setup step in the Mac welcome window.
 
 ### Chat (Approved, #8582, #8586)
 
