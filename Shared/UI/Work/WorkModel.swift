@@ -41,7 +41,6 @@ protocol WorkModel: AnyObject, Sendable {
     /// have no Project filter, New Session's projects (#6044).
     var timelineProjects: [WorkList.Project] { get }
     /// The machines that say their deploys' targets (`deploys/targets`, #5270), the home one first.
-    /// None on the Remote: Work ▸ Deploys is Mac + web.
     var deploysMachines: [(id: MachineRef, name: String)] { get }
     /// The person's projects (#3283), for Work's Project filter: Mac + web, so the Remote has none.
     var workProjects: [WorkList.Project] { get }

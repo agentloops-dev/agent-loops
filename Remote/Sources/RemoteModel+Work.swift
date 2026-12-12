@@ -61,7 +61,7 @@ extension RemoteModel {
     var isProjectWindow: Bool { true }
 
     var deploysMachines: [(id: MachineRef, name: String)] {
-        workMachines { $0.has(Capability.deploysTargets1) && $0.state != "offline" }
+        workMachines(includingAway: true) { $0.has(Capability.deploysTargets1) }
     }
 
     /// Work's part of this device's copy (#4930).
@@ -121,12 +121,12 @@ extension RemoteModel {
     /// The control plane's machines that run agents, can do `can` and answer this phone: the
     /// home host first, as `.mac`, then the rest by name. Empty without a control plane, as on
     /// the Mac.
-    private func workMachines(_ can: (DaemonAPI.ControlMachine) -> Bool) -> [(id: MachineRef, name: String)] {
+    private func workMachines(includingAway: Bool = false, _ can: (DaemonAPI.ControlMachine) -> Bool) -> [(id: MachineRef, name: String)] {
         controlHosts
             .filter { can($0) }
             .compactMap { row -> (id: MachineRef, name: String)? in
                 let id: MachineRef = row.id == controlHome ? .mac : row.id
-                return hostClient(id) == nil ? nil : (id: id, name: row.name)
+                return includingAway || hostClient(id) != nil ? (id: id, name: row.name) : nil
             }
             .sorted { ($0.id == .mac ? 0 : 1, $0.name) < ($1.id == .mac ? 0 : 1, $1.name) }
     }

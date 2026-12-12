@@ -75,9 +75,7 @@ extension RemoteModel {
         case .list(.deploy):
             await lists.deploys.load(model: self)
             guard lists.deploys.problem == nil else { throw WorkReadFailure.unavailable }
-            let targets = lists.deploys.targets ?? []
-            let failed = targets.filter { $0.failed != nil }.count
-            return failed == 0 ? String(targets.count) : "\(failed) failed"
+            return lists.deploys.indexValue ?? "0"
         }
     }
 
@@ -144,5 +142,15 @@ extension RemoteModel {
     private func projectFolder(_ project: WorkList.Project) throws -> (host: MachineRef, path: String) {
         guard let host = project.hosts.first, let path = project.folder(on: host) else { throw WorkReadFailure.unavailable }
         return (host, path)
+    }
+}
+
+extension WorkDeploysState {
+    var failedCount: Int { targets?.count(where: { $0.failed != nil }) ?? 0 }
+
+    var indexValue: String? {
+        guard let targets else { return nil }
+        let failed = failedCount
+        return failed == 0 ? String(targets.count) : "\(failed) failed"
     }
 }
