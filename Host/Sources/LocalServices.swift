@@ -126,7 +126,15 @@ struct LocalServices {
 
     /// Its login item, as `SMAppService` has it. A scratch set-up has none.
     func loginStatus(_ job: Job) -> LoginItemStatus {
-        guard !paths.scratch else { return .scratch }
+        if paths.scratch {
+            #if DEBUG
+            // Walk the approval notice without changing the Mac's Login Items.
+            if job == .daemon, ProcessInfo.processInfo.environment["AGENTS_TEST_LOGIN_ITEM_APPROVAL"] == "1" {
+                return .requiresApproval
+            }
+            #endif
+            return .scratch
+        }
         switch SMAppService.agent(plistName: plist(job)).status {
         case .enabled: return .enabled
         case .requiresApproval: return .requiresApproval

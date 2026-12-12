@@ -86,6 +86,7 @@ struct ProjectWindow: View {
         // Window ▸ "project — section · page" (#8734).
         .projectWindowsMenuItem()
         .tint(Paper.accent)
+        .hostLooking(HostScenes.recoveryModel)
     }
 
     /// Its state once its folders are known, and its project's name.

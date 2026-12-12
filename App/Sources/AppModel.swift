@@ -5684,6 +5684,9 @@ final class AppModel {
     /// (#4793). One toast at a time: it and Archive's replace each other.
     var sessionUndo: SessionUndo?
 
+    /// The result of Repair from this Mac's offline notice.
+    var macRepairSuccess: String?
+
     /// The row being dragged onto a lead in the sidebar (#7539), while the drag lasts.
     var parentDrag: ParentDrag?
     /// The session tree the pickers and the drag read, until the sessions change (#7978).
