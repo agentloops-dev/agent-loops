@@ -24,6 +24,34 @@ struct ProjectReportsTests {
             now: "2026-11-09T20", timeZone: "America/Los_Angeles")
     }
 
+    @Test("The phone’s 14 days limit the bars and figures to the same days")
+    func phoneWindow() {
+        let days = ["2026-11-09", "2026-10-27", "2026-10-26"]
+        let velocity = VelocityHistory(days: [
+            days[0]: [web: VelocityBucket(merged: 2), api: VelocityBucket(merged: 5)],
+            days[1]: [web: VelocityBucket(merged: 1, reverted: 1)],
+            days[2]: [web: VelocityBucket(merged: 9, reverted: 2)]
+        ], now: history.now, timeZone: history.timeZone)
+        let chart = VelocityChart(velocity, range: .month, repo: web, calendar: pacific, monthDays: 14)
+        #expect(chart.bars.count == 14)
+        #expect(chart.bars.first?.stamp == days[1])
+        #expect(chart.total == 3)
+        #expect(chart.reverted == 1)
+        #expect(VelocityChart(velocity, range: .month, repo: web, calendar: pacific).total == 12)
+
+        let cycle = CycleTimeHistory(days: [
+            days[0]: CycleTimeBucket(samples: [CycleTimeSample(cycle: 3600, repo: web),
+                                               CycleTimeSample(cycle: 9000, repo: api)]),
+            days[1]: CycleTimeBucket(noStart: 1),
+            days[2]: CycleTimeBucket(samples: [CycleTimeSample(cycle: 7200, repo: web)], noStart: 2)
+        ], now: history.now, timeZone: history.timeZone)
+        let cycleChart = CycleTimeChart(cycle, range: .month, repo: web, calendar: pacific, monthDays: 14)
+        #expect(cycleChart.bars.count == 14)
+        #expect(cycleChart.count == 1)
+        #expect(cycleChart.median == 3600)
+        #expect(cycleChart.noStart == 1)
+    }
+
     @Test("Velocity's 3M bars are weeks, named by their first day, with the average rule")
     func velocitySeries() {
         let chart = VelocityChart(history, range: .threeMonths, calendar: pacific)

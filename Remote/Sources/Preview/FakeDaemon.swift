@@ -37,6 +37,17 @@ private actor FakeState {
     private(set) var forms: [ElicitationRequest] = [Canned.form]
     private var multiplierAsks = 0
     private var merged = false
+    private let reportProject = "4d8a9a2a-6d4d-4506-916a-89eefb4595b9"
+    private var reportsMode: String? { UserDefaults.standard.string(forKey: "fakeReports") }
+
+    private func checkReportProject(_ params: JSONValue?) throws {
+        guard let scope = try params?.decode(DaemonAPI.ProjectScope.self), scope.project == reportProject else {
+            throw JSONRPCError(code: -32602, message: "Expected the report project")
+        }
+        if reportsMode == "failed" {
+            throw JSONRPCError(code: -32603, message: "Report is unavailable")
+        }
+    }
 
     func hold(_ connection: JSONRPCConnection) {
         self.connection = connection
@@ -61,7 +72,11 @@ private actor FakeState {
                 return .success(try JSONValue.encoding(Canned.workflows(in: request?.folder)))
 
             case DaemonAPI.Method.foldersList:
-                return .success(try JSONValue.encoding(Canned.folders(for: agents)))
+                var folders = Canned.folders(for: agents)
+                if reportsMode != nil {
+                    for index in folders.indices { folders[index].project = reportProject }
+                }
+                return .success(try JSONValue.encoding(folders))
 
             case DaemonAPI.Method.permissionsPending:
                 return .success(try JSONValue.encoding(permissions))
@@ -161,6 +176,13 @@ private actor FakeState {
             // The Multiplier page (#4116): 3.2×, then a merge 4 s after the page asks (the
             // second ask: the first is the catch-up's), or `— ×` with `-fakeMultiplier none`.
             case DaemonAPI.Method.multiplierState:
+                if reportsMode != nil, let scope = try params?.decode(DaemonAPI.ProjectScope.self), scope.project != nil {
+                    try checkReportProject(params)
+                    if reportsMode == "empty" {
+                        let empty = DaemonAPI.Multiplier(since: Date(), baseline: Canned.multiplier(merged: false).baseline)
+                        return .success(try JSONValue.encoding(empty))
+                    }
+                }
                 multiplierAsks += 1
                 if multiplierAsks == 2, !Canned.noMultiplier { Task { await merge() } }
                 return .success(try JSONValue.encoding(Canned.multiplier(merged: merged)))
@@ -170,7 +192,9 @@ private actor FakeState {
 
             // Velocity (#4758): 13 weeks of scratch PRs, or none with `-fakeMultiplier none`.
             case DaemonAPI.Method.velocityHistory:
-                return .success(try JSONValue.encoding(Canned.velocity))
+                if reportsMode != nil { try checkReportProject(params) }
+                let history = Canned.velocity
+                return .success(try JSONValue.encoding(reportsMode == "empty" ? VelocityHistory(now: history.now) : history))
 
             case DaemonAPI.Method.usageProject:
                 guard let request = try params?.decode(DaemonAPI.ProjectUsageRequest.self), !request.project.isEmpty else {
@@ -184,7 +208,9 @@ private actor FakeState {
                 return .success(try JSONValue.encoding(usage))
 
             case DaemonAPI.Method.cycletimeHistory:
-                return .success(try JSONValue.encoding(Canned.cycleTime))
+                if reportsMode != nil { try checkReportProject(params) }
+                let history = Canned.cycleTime
+                return .success(try JSONValue.encoding(reportsMode == "empty" ? CycleTimeHistory(now: history.now) : history))
 
             default:
                 return .failure(JSONRPCError(code: -32601, message: "Not in the fake: \(method)"))

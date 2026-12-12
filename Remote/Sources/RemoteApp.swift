@@ -492,9 +492,12 @@ struct RemoteActivityPage: View {
         case .accountsStatus: RemoteStatusSecretsPage(kind: .accounts).staleBanner().paperGround()
         case .environmentStatus: RemoteEnvironmentPage().staleBanner().paperGround()
         case .machine(let host): RemoteMachinePage(host: host).id(host).paperGround()
-        case .achievements: RemoteAchievementsPage().paperGround()
-        case .velocity: RemoteVelocityPage().paperGround()
-        case .cycletime: RemoteCycleTimePage().paperGround()
+        case .achievements, .velocity, .cycletime:
+            if let project = ProjectPick.wireProject(model.featuredProject), let name = model.shownProjectName {
+                RemoteProjectReportPage(item: item, project: project, name: name).id(project)
+            } else {
+                PageEmpty("Choose a project", icon: "folder", line: "Reports show one project at a time.")
+            }
         case .spending:
             if let project = model.shownProject, let name = model.shownProjectName, !model.showsNoProject {
                 RemoteProjectCostPage(project: project, name: name).id(project)
@@ -596,40 +599,6 @@ private struct RuntimeSignInAsk: ViewModifier {
 struct NothingPickedPage: View {
     var body: some View {
         RemoteAchievementsPage()
-    }
-}
-
-/// Velocity (#4758): the window's bars (`VelocityChartsSection`), from the Mac's host, read on
-/// open and again on `multiplier/changed`. Full width on a phone, the detail column on an iPad.
-struct RemoteVelocityPage: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        ScrollView {
-            VelocityChartsSection(load: { await model.velocityHistory() }, refresh: model.work.multiplier)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .paperPageEdge(.all)
-        }
-        .staleBanner()
-        .navigationTitle("Velocity")
-        .toolbarTitleDisplayMode(.inline)
-    }
-}
-
-struct RemoteCycleTimePage: View {
-    @Environment(RemoteModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        ScrollView {
-            CycleTimeChartsSection(load: { await model.cycleTimeHistory() }, refresh: model.work.multiplier)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .paperPageEdge(.all)
-        }
-        .staleBanner()
-        .navigationTitle("Cycle time")
-        .toolbarTitleDisplayMode(.inline)
     }
 }
 

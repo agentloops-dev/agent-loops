@@ -48,18 +48,19 @@ public struct CycleTimeChart: Sendable, Hashable {
 
     public init(_ history: CycleTimeHistory, range: Range,
                 breakdown: Breakdown = .level, repo: String? = nil,
-                calendar: Calendar = .current) {
+                calendar: Calendar = .current, monthDays: Int = 30) {
         self.range = range
         self.breakdown = breakdown
         self.repo = repo
         let now = UsageChart.date(history.now, calendar: calendar) ?? Date()
         let slots = UsageChart.slots(range, today: calendar.startOfDay(for: now), calendar: calendar)
+        let visibleSlots = range == .month ? Array(slots.suffix(max(0, monthDays))) : slots
         let tier = range == .day ? history.hours : history.days
 
         var bars: [Bar] = []
         var all: [CycleTimeSample] = []
         var noStart = 0
-        for slot in slots {
+        for slot in visibleSlots {
             var samples: [CycleTimeSample] = []
             for key in slot.keys {
                 guard let bucket = tier[key] else { continue }
