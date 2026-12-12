@@ -63,16 +63,29 @@ struct PhoneTabsTests {
 
     @Test func pagesTheRemoteDoesNotHaveOpenNothing() {
         #expect(PhoneTabs.open(.tokens) == nil)
-        #expect(PhoneTabs.open(.docs) == nil)
-        #expect(PhoneTabs.open(.work(.deploy)) == nil)
         #expect(PhoneTabs.open(.projectArtifacts(harbor)) == nil)
         #expect(PhoneTabs.open(.folderMCPServers(harbor)) == nil)
     }
 
-    @Test func workHasPlanAndForgeWithoutTheMacsLists() {
-        let groups = PhoneTabs.workGroups()
-        #expect(groups.map(\.group) == [.plan, .forge])
-        #expect(groups.map(\.kinds) == [[.goals, .lanes, .timeline], [.issue, .pr, .release]])
+    @Test func workOpensEveryPlanForgeAndTeamPage() {
+        #expect(PhoneTabs.workRows == [
+            .list(.goals), .list(.next), .list(.lanes), .list(.timeline), .list(.autopilot),
+            .list(.issue), .list(.pr), .list(.release), .list(.deploy), .messages, .docs,
+        ])
+        for row in PhoneTabs.workRows {
+            #expect(PhoneTabs.open(row.item)?.tab == .work)
+            #expect(PhoneTabs.open(row.item)?.path == [.page(row.item)])
+            #expect(PadColumns.section(of: row.item) == .work)
+        }
+    }
+
+    @Test func workCountDeduplicatesCopiesAndMarksPartialReads() {
+        let item = DaemonAPI.ForgeItem(node: .init(kind: "issue", ref: "github:issue:sample/harbor#1"),
+                                       title: "Set up Harbor", state: "open", updatedAt: .now)
+        #expect(WorkSectionList.openCount([.init()]) == "0 open")
+        #expect(WorkSectionList.openCount([.init(items: [item], cursor: "next", total: 38)]) == "38 open")
+        #expect(WorkSectionList.openCount([.init(items: [item]), .init(items: [item])]) == "1 open")
+        #expect(WorkSectionList.openCount([.init(items: [item], cursor: "next")]) == "1+ open")
     }
 
     @Test func moreHasOneDotTheMostSevere() {

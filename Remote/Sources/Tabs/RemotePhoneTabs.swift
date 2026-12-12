@@ -28,9 +28,9 @@ struct RemotePhoneTabs<Sessions: View>: View {
             }
             Tab(value: PhoneTabs.Tab.work) {
                 NavigationStack(path: $workPath) {
-                    RemoteWorkRoot { kind in
-                        model.openWorkList(kind)
-                        workPath = [.page(.work(kind))]
+                    RemoteWorkRoot { item in
+                        if case .work(let kind) = item { model.openWorkList(kind) }
+                        workPath = [.page(item)]
                     }
                     .phonePages()
                 }
@@ -73,6 +73,7 @@ struct RemotePhoneTabs<Sessions: View>: View {
             }
         }
         .onDisappear { model.phoneTabs = false }
+        .onChange(of: model.featuredProject) { _, _ in workPath = [] }
         .onChange(of: model.phoneOpen, initial: true) { _, item in
             guard let item else { return }
             model.phoneOpen = nil
@@ -150,35 +151,6 @@ private struct RemotePhonePage: View {
         case .page(let item): RemoteActivityPage(item: item)
         case .allProjects: RemoteNoProjectProjects()
         }
-    }
-}
-
-// MARK: Work
-
-/// Work's root (#9124): its pages in the Mac's groups, Plan then Forge, each pushing its list.
-struct RemoteWorkRoot: View {
-    @Environment(RemoteModel.self) private var model
-    let open: (WorkList.Kind) -> Void
-
-    var body: some View {
-        List {
-            ForEach(PhoneTabs.workGroups(), id: \.group) { group in
-                Section(group.group.rawValue) {
-                    ForEach(group.kinds) { kind in
-                        Button {
-                            open(kind)
-                        } label: {
-                            PhoneRow(title: kind.title, icon: kind.sidebarIcon)
-                        }
-                        .accessibilityHint(kind.sidebarHelp)
-                    }
-                }
-            }
-        }
-        .phoneRoot(PhoneTabs.Tab.work.title)
-        // Its first list read ahead, so the page draws at once (#4930), and again when a machine
-        // joins or a folder is added (#6152).
-        .task(id: model.workSource) { await model.prefetchWork() }
     }
 }
 

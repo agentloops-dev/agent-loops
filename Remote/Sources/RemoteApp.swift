@@ -251,6 +251,7 @@ struct RemoteView: View {
         }
         // One project at a time (#8961): its ID on each call once the folders say which.
         .task(id: model.featuredProject?.stored) { await model.projectChanged() }
+        .onChange(of: model.shownWorkProject, initial: true) { model.syncWorkProject() }
         // ⌘K, the command menu (#4792), over the whole window, as on the Mac.
         .modifier(commandMenu)
         .environment(\.usesPadMenu, sizeClass == .regular)
@@ -504,7 +505,12 @@ struct RemoteActivityPage: View {
             } else {
                 NothingPickedPage()
             }
-        case .work: WorkView(model: model).staleBanner().paperGround()
+        case .work:
+            if model.hasWorkProject {
+                WorkView(model: model).id(model.workLists.project?.id).staleBanner().paperGround()
+            }
+        case .docs: RemoteWorkTeamPage(row: .docs)
+        case .messages: RemoteWorkTeamPage(row: .messages)
         // Tokens and Time are tabs within Cost.
         default: NothingPickedPage()
         }

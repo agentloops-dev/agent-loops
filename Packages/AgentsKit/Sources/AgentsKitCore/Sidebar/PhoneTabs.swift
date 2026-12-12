@@ -92,11 +92,13 @@ public enum PhoneTabs {
     /// Where a pick from outside a tab opens (a notification, a widget, a link in a chat): its
     /// tab, and the stack to show there, from the tab's root. Nil for what the Sessions tab
     /// shows (a session, a folder's pages, its archive), and for a page the Remote does not
-    /// have (Tokens, Time, Docs, Messages, connectors, artifacts: #2798, #9269, #9270).
+    /// have (Tokens, Time, connectors, artifacts: #2798, #9269, #9270).
     public static func open(_ pick: SidebarItem) -> (tab: Tab, path: [Place])? {
         switch pick {
         case .work(let kind):
-            return remoteLeavesOut.contains(kind) ? nil : (.work, [.page(pick)])
+            return workRows.contains(.list(kind)) ? (.work, [.page(pick)]) : nil
+        case .docs, .messages:
+            return (.work, [.page(pick)])
         case .machine:
             return (.machines, [.page(pick)])
         // Resources are a section of This Mac's page (#4027).
@@ -130,20 +132,6 @@ public enum PhoneTabs {
         dot.map { "\(tab.title), \($0.words)" } ?? tab.title
     }
 
-    /// The Remote's rows of Work's root (#9124): Plan, then Forge, each a group of the Mac's
-    /// rows (`WorkSectionList`), without what is Mac + web (Deploys, Messages, Docs) or on hold
-    /// for the Remote (Next, #8214; Autopilot). Team has none left, so it is not drawn.
-    public static func workGroups() -> [(group: WorkSectionList.Group, kinds: [WorkList.Kind])] {
-        WorkSectionList.Group.allCases.compactMap { group in
-            let kinds = WorkSectionList.rows(group).compactMap { row -> WorkList.Kind? in
-                guard case .list(let kind) = row, !remoteLeavesOut.contains(kind) else { return nil }
-                return kind
-            }
-            return kinds.isEmpty ? nil : (group, kinds)
-        }
-    }
-
-    /// Work's lists the Remote does not draw: Deploys is Mac + web, Next is on hold (#8214),
-    /// and Autopilot is the Mac's.
-    public static let remoteLeavesOut: Set<WorkList.Kind> = [.deploy, .next, .autopilot]
+    /// The same project pages in the phone tab and the iPad list column.
+    public static let workRows = WorkSectionList.Group.allCases.flatMap(WorkSectionList.rows)
 }

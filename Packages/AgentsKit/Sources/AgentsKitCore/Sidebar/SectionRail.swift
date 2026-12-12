@@ -191,6 +191,14 @@ public enum WorkSectionList {
         }
     }
 
+    /// Counts one copy of each open item. A single forge may also know the total past this page.
+    public static func openCount(_ answers: [DaemonAPI.ForgeList]) -> String {
+        let count = Set(answers.flatMap(\.items).map(\.node.ref)).count
+        let total = answers.count == 1 ? answers.first?.total : nil
+        let more = total == nil && answers.contains { $0.cursor != nil }
+        return "\(total ?? count)\(more ? "+" : "") open"
+    }
+
     /// The rows of each group, in order. The Dashboard is not in Team: it is being removed (#8894).
     public static func rows(_ group: Group) -> [Row] {
         switch group {

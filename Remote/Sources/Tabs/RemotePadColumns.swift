@@ -132,9 +132,9 @@ struct RemotePadColumns<Detail: View>: View {
         switch section {
         case .sessions: RemoteSidebar()
         case .work:
-            RemoteWorkRoot { kind in
-                model.openWorkList(kind)
-                model.sidebarItem = .work(kind)
+            RemoteWorkRoot { item in
+                if case .work(let kind) = item { model.openWorkList(kind) }
+                model.sidebarItem = item
             }
         case .workflows: RemoteWorkflowsList()
         case .machines: RemoteMachinesRoot()
