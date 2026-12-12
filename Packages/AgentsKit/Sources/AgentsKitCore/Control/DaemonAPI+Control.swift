@@ -130,7 +130,11 @@ public extension DaemonAPI {
         public var environment: PushToken.Environment
         public var startedAt: Date
 
-        public init(agentID: UUID, token: Data?, environment: PushToken.Environment, startedAt: Date) {
+        public var project: String?
+
+        public init(agentID: UUID, token: Data?, environment: PushToken.Environment, startedAt: Date,
+                    project: String? = nil) {
+            self.project = project
             self.agentID = agentID
             self.token = token.map { $0.map { String(format: "%02x", $0) }.joined() }
             self.environment = environment

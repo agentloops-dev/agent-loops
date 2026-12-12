@@ -25,14 +25,14 @@ struct AttentionProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (AttentionEntry) -> Void) {
-        completion(AttentionEntry(date: Date(), snapshot: AttentionSnapshotStore.read()))
+        completion(AttentionEntry(date: Date(), snapshot: AttentionSnapshotStore.projectContainer.flatMap { AttentionSnapshotStore.read(from: $0) }))
     }
 
     /// An entry each time the "Last update" words change (#5141), so "Last update 5 min ago"
     /// goes on counting between readings: each minute for the first hour, then each hour.
     func getTimeline(in context: Context, completion: @escaping (Timeline<AttentionEntry>) -> Void) {
         let now = Date()
-        let snapshot = AttentionSnapshotStore.read()
+        let snapshot = AttentionSnapshotStore.projectContainer.flatMap { AttentionSnapshotStore.read(from: $0) }
         let dates = snapshot.map { Self.changes(since: $0.readAt(now: now), from: now) } ?? [now]
         completion(Timeline(entries: dates.map { AttentionEntry(date: $0, snapshot: snapshot) },
                             policy: .after(now.addingTimeInterval(15 * 60))))
@@ -60,8 +60,24 @@ struct AttentionEntry: TimelineEntry {
     let snapshot: AttentionSnapshot?
 
     /// Nothing waiting, or nothing known: the two are different and must not look alike.
-    var isEmpty: Bool { snapshot?.total == 0 }
-    var isUnknown: Bool { snapshot == nil }
+    var isEmpty: Bool { !isUnknown && snapshot?.total == 0 }
+    var isUnknown: Bool { snapshot?.hasReading != true }
+
+    var unknownTitle: String {
+        switch snapshot?.refreshState {
+        case .refreshing: "Updating"
+        case .failed: "Update failed"
+        case nil: "Open Dragon Rider"
+        }
+    }
+
+    var unknownHint: String {
+        switch snapshot?.refreshState {
+        case .refreshing: "Reading what needs you."
+        case .failed: "Open Dragon Rider to try again."
+        case nil: "Open the app to see what needs you."
+        }
+    }
     var count: Int { snapshot?.total ?? 0 }
 
     /// The rows a size draws, newest first.

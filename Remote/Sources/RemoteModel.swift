@@ -1,7 +1,6 @@
 import BackgroundTasks
 import SwiftUI
 import UIKit
-import WidgetKit
 import AgentsKitCore
 import Foundation
 import Observation
@@ -455,9 +454,9 @@ final class RemoteModel {
         work.onOversized = { [weak self] agentID, entryID, index in
             Task { await self?.loadOversized(entryID, of: agentID, at: index) }
         }
-        liveActivities.tokenChanged = { [weak self] agentID, token, startedAt in
+        liveActivities.tokenChanged = { [weak self] agentID, token, startedAt, project in
             guard let self, isConnected else { return }
-            Task { await self.sendActivityToken(agentID, token, startedAt) }
+            Task { await self.sendActivityToken(agentID, token, startedAt, project: project) }
         }
     }
 
@@ -554,12 +553,12 @@ final class RemoteModel {
         liveActivities.endAll()
         notifier.forgetAll()
         AttentionSnapshotStore.clear()
+        clearProjectAttention()
         // What was shared for New session is not for the next pairing (#4915).
         SharedInbox.clear()
         sharedFor = nil
         lastPublished = nil
         notifier.setBadgeCount(0)
-        WidgetCenter.shared.reloadTimelines(ofKind: AttentionSnapshot.widgetKind)
     }
 
     /// The workflow whose page is open, if one is. Its id rather than a copy, for the

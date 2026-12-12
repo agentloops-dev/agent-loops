@@ -399,7 +399,12 @@ extension RemoteModel {
         defer { isStarting = false }
         startRefusal = nil
         // Its Live Activity begins once the Mac says which session it made (#1657).
-        if let requestID = request.requestID { liveActivities.askedToStart(requestID) }
+        syncLiveActivityProject()
+        if let requestID = request.requestID,
+           let folder = work.folder(FolderKey(host: host, folder: request.cwd)),
+           featuredProject?.holds(folder) == true {
+            liveActivities.askedToStart(requestID)
+        }
         // A stopped workspace that starts when used: kept, and shown on this page until the
         // agent it makes opens (#691 US3, layouts.md L6a).
         if host != .mac, isStale(on: host), startsWhenUsed(host) {

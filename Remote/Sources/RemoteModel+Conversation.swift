@@ -516,6 +516,7 @@ extension RemoteModel {
 
     /// A prompt went from here: its turn in the Live Activity (#1657, #2991).
     func turnSent(to agentID: UUID) {
+        syncLiveActivityProject()
         liveActivities.sent(to: agentID, in: work)
     }
 

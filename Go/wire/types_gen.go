@@ -138,7 +138,7 @@ type Achievements struct {
 	Earned []EarnedAchievement `json:"earned"`
 }
 
-// clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one session it speaks for (#2991: one activity for every turn sent from the device, so one token for several sessions), for the control plane to update it by APNs while the Remote is not running. startedAt is when the session's turn began. No token takes the session out of it.
+// clients/setActivityToken (#1744): the push token of this device's Live Activity, in hex, for one session it speaks for (#2991: one activity for turns sent from the device in the project in view, so one token for several sessions), for the control plane to update it by APNs while the Remote is not running. startedAt is when the session's turn began. No token takes the session out of it.
 type ActivityToken struct {
 	AgentID UUID `json:"agentID"`
 
@@ -147,6 +147,9 @@ type ActivityToken struct {
 	Environment PushEnvironment `json:"environment"`
 
 	StartedAt Date `json:"startedAt"`
+
+	// The project ID of the activity, when the folder belongs to a project.
+	Project *string `json:"project,omitzero"`
 }
 
 type AddAccountRequest struct {

@@ -25,7 +25,7 @@ Alex chose tiers on 2026-10-27 (#2796). Each row has a **Tier** cell after its F
 - **Mac only, Web only and Remote only (#4759; was One client):** one client only, by design. No follow-up, no link and no parity issue. The tier names the client, so a count and a list say which is which:
   - **Mac only:** hover, keyboard, Finder, the menu bar, the Mac's own host and what only a Mac can do.
   - **Web only:** the web page has it and the Mac window has no link to it. It differs from Web + Mac link, where the Mac window shows a link to the page.
-  - **Remote only:** none now.
+  - **Remote only:** the Attention widget and the Live Activity for the project in view (#9266).
 
 **Core** is:
 - the session list, chat, question and permission cards, the prompt bar, approvals, notices and the Brief (the first list in #2796);
