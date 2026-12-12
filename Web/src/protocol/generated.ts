@@ -43,7 +43,6 @@ export const enum Failure {
   fileChanged = -32081,
   fileGone = -32032,
   fileNotReadable = -32033,
-  firstBuildRunning = -32106,
   folderGone = -32004,
   folderHasLiveAgents = -32013,
   folderInTheWay = -32025,
@@ -6999,36 +6998,6 @@ export interface FindResult {
   matches: FindMatch[];
   more: boolean;
 }
-
-/**
- * firstBuild/start (#5056, spec 5048 section 7): the newcomer's idea, as typed, the starter the
- * plan page shows, and the runtime its first task set up. The host makes the folder
- * ~/.agents/first-build when it is not there, writes the first prompt itself, so every client sends
- * the same, and labels the session first-build. It answers with the session's id. While a
- * first-build session that is not archived is there, it refuses with firstBuildRunning, with that
- * session's id as the data, unless another is true (New App…, #5132).
- */
-export interface FirstBuildStartRequest {
-  /** The person's words, as typed. Not empty. */
-  idea: string;
-  starter: FirstBuildStarter;
-  /** The runtime that the plan page's first task set up, as agents/start takes it. */
-  runtimeID: string;
-  /**
-   * New App… (#5132): start one more first build, also while a first-build session is there. Absent
-   * or false keeps the newcomer's rule: refuse with firstBuildRunning.
-   */
-  another?: boolean;
-}
-
-/**
- * The starter that a first build begins from (#5048): iphone-app is
- * agentloops-dev/iphone-app-starter, web-service is agentloops-dev/web-service-starter, as
- * make_app_repository names them.
- */
-export type FirstBuildStarter =
-  | "iphone-app"
-  | "web-service";
 
 /** console/fleet's answer (#1804): every machine on the control plane, for an admin. */
 export interface FleetBoard {
@@ -22253,7 +22222,6 @@ export interface Methods {
   "files/read": { params: FilesReadRequest; result: FileReading };
   "files/unwatch": { params: FilesWatchRequest; result: Empty };
   "files/watch": { params: FilesWatchRequest; result: Empty };
-  "firstBuild/start": { params: FirstBuildStartRequest; result: UUID };
   "folders/add": { params: AddFolderRequest; result: FolderSummary };
   "folders/archive": { params: FolderRequest; result: FolderSummary };
   "folders/clone": { params: CloneRequest; result: FolderSummary };
@@ -22750,7 +22718,6 @@ export const HostMethods = new Set<keyof Methods>([
   "files/read",
   "files/unwatch",
   "files/watch",
-  "firstBuild/start",
   "folders/add",
   "folders/archive",
   "folders/clone",
@@ -23489,7 +23456,6 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   FindMatch: { required: ["index", "entryID", "line"], optional: [] },
   FindRequest: { required: ["agentID", "text"], optional: ["project", "limit"] },
   FindResult: { required: ["matches", "more"], optional: [] },
-  FirstBuildStartRequest: { required: ["idea", "starter", "runtimeID"], optional: ["another"] },
   FleetBoard: { required: ["machines"], optional: [] },
   FleetMachine: { required: ["host", "ownerName", "bot"], optional: ["running", "heardAt"] },
   Folder: { required: ["folder", "addedAt"], optional: ["archivedAt", "helperLimits", "autopilot", "diskSpace", "pinned", "prCostComment", "workingHours"] },
