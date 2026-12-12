@@ -501,7 +501,15 @@
         },
         "mostWorking": {
           "type": "integer",
-          "description": "The folder's limit on running sessions started by sessions."
+          "description": "Legacy working limit for older clients."
+        },
+        "total": {
+          "type": "integer",
+          "description": "Project session places in use; absent when the count could not be read."
+        },
+        "mostTotal": {
+          "type": "integer",
+          "description": "Project limit on sessions not archived; absent when the count could not be read."
         },
         "places": {
           "type": "array",

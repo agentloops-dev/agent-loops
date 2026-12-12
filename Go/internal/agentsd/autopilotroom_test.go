@@ -29,6 +29,7 @@ func TestAutopilotStatusSaysTheRoom(t *testing.T) {
 	mustUnmarshal(t, c.call(t, 4, "autopilot/status", map[string]any{"folder": url}), &st)
 	r := st.Room
 	if r == nil || r.Working != 0 || r.MostWorking != int64(sessionadmission.DefaultLimits().Working) || r.MostOpenPRs != 0 || r.OpenPRs != nil ||
+		r.Total == nil || *r.Total != 0 || r.MostTotal == nil || *r.MostTotal != d.helperTotalIn(dir) ||
 		r.Capacity != wire.CapacityLevelOk || r.Places == nil || len(r.Places) != 0 {
 		t.Fatalf("%+v", r)
 	}

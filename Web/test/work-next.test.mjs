@@ -195,7 +195,7 @@ test("each reason offers its fix", () => {
     { ref: "#15", kind: "lead", state: "waiting", reason: "main red", since: 0 },
     { ref: "main", kind: "lead", state: "paused", reason: "main has been red since 10:42.", session: "fixmain", since: 0, url: "https://github.com/o/r/actions/runs/1" },
   ];
-  const room = { working: 5, mostWorking: 5, places: ["s1"], openPRs: 3, mostOpenPRs: 7, capacity: "ok" };
+  const room = { working: 5, mostWorking: 5, places: ["s1"], openPRs: 3, mostOpenPRs: 7, capacity: "ok", total: 12, mostTotal: 50 };
   const st = { mode: "on", lastRunAt: 0, rows, room };
   const fixes = (number, opts = {}) => { const r = row(number, 1, opts); return n.rowFixes(n.rowState(st, r, false), r, st); };
   const over = row(655, 1);
@@ -207,7 +207,7 @@ test("each reason offers its fix", () => {
   assert.deepEqual(fixes(701, { ready: false, waitsFor: [blocker] }), [{ kind: "goTo", ref: blocker.ref }]);
   assert.deepEqual(fixes(733, { onHold: true }), [{ kind: "takeOffHold", ref: "github:issue:alexec/agents#733" }]);
   assert.deepEqual(fixes(4208), [{ kind: "showPlaces" }, { kind: "limits" }]);
-  assert.equal(n.stateDetail({ kind: "waits", why: "limit running" }, row(4208, 1), [], 0, st), "5 of 5 places");
+  assert.equal(n.stateDetail({ kind: "waits", why: "limit running" }, row(4208, 1), [], 0, st), "12 of 50 sessions · 38 places available");
   assert.deepEqual(fixes(11), []);
   assert.equal(n.stateDetail({ kind: "waits", why: "limit open-prs" }, row(11, 1), [], 0, st), undefined);
   assert.deepEqual(fixes(12), [{ kind: "machineUse" }]);
@@ -237,15 +237,15 @@ test("activity lines offer the same fix (#8278)", () => {
 });
 
 test("the summary says the room (#8278)", () => {
-  const room = { working: 5, mostWorking: 5, places: [], openPRs: 3, mostOpenPRs: 7, capacity: "ok" };
+  const room = { working: 5, mostWorking: 5, places: [], openPRs: 3, mostOpenPRs: 7, capacity: "ok", total: 12, mostTotal: 50 };
   assert.equal(n.nextSummary({ mode: "on", lastRunAt: 0, rows: [], room }, undefined, null, 0).room,
-    "5 of 5 places working · capacity OK");
-  assert.equal(n.roomWords({ ...room, openPRs: undefined, capacity: "full" }), "5 of 5 places working · capacity full");
+    "12 of 50 sessions · 38 places available · capacity OK");
+  assert.equal(n.roomWords({ ...room, openPRs: undefined, capacity: "full" }), "12 of 50 sessions · 38 places available · capacity full");
   const off = n.nextSummary({ mode: "off", rows: [] }, undefined, null, 0);
   assert.equal(off.off, true);
   assert.equal(off.room, undefined);
   assert.equal(n.nextSummary({ mode: "on", lastRunAt: 0, rows: [] }, undefined, null, 0).room, undefined);
-  assert.equal(n.placesHead(room), "5 of 5 places working");
+  assert.equal(n.placesHead(room), "12 of 50 sessions · 38 places available");
   // An epic's own pause is on its row, not the strip.
   const over = { ref: "#655", kind: "lead", state: "paused", reason: "over budget: $48 spent", since: 0 };
   assert.equal(n.autopilotStrip({ mode: "on", lastRunAt: 0, rows: [over] }, 0).paused, false);

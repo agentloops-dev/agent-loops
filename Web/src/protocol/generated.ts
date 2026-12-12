@@ -1934,8 +1934,12 @@ export interface AutopilotResumeRequest {
 export interface AutopilotRoom {
   /** Sessions started by sessions or by Autopilot that run now, with the ones still starting. */
   working: number;
-  /** The folder's limit on running sessions started by sessions. */
+  /** Legacy working limit for older clients. */
   mostWorking: number;
+  /** Project session places in use; absent when the count could not be read. */
+  total?: number;
+  /** Project limit on sessions not archived; absent when the count could not be read. */
+  mostTotal?: number;
   /** The running sessions that use the places, the oldest first. */
   places: UUID[];
   /** The repo's open pull requests that are not drafts; absent when the forge could not be read. */
@@ -23133,7 +23137,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   AutopilotLogEntry: { required: ["at", "kind", "reason", "run"], optional: ["ref", "role", "session", "place", "machine"] },
   AutopilotRequest: { required: ["folder"], optional: ["project"] },
   AutopilotResumeRequest: { required: ["folder", "ref"], optional: ["project"] },
-  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["openPRs"] },
+  AutopilotRoom: { required: ["working", "mostWorking", "places", "mostOpenPRs", "capacity"], optional: ["total", "mostTotal", "openPRs"] },
   AutopilotRow: { required: ["ref", "kind", "state", "reason", "since"], optional: ["session", "budget", "url"] },
   AutopilotSetRequest: { required: ["folder", "mode"], optional: ["project"] },
   AutopilotStatus: { required: ["mode", "rows"], optional: ["lastRunAt", "room"] },

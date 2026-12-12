@@ -1995,8 +1995,14 @@ type AutopilotRoom struct {
 	// Sessions started by sessions or by Autopilot that run now, with the ones still starting.
 	Working int64 `json:"working"`
 
-	// The folder's limit on running sessions started by sessions.
+	// Legacy working limit for older clients.
 	MostWorking int64 `json:"mostWorking"`
+
+	// Project session places in use; absent when the count could not be read.
+	Total *int64 `json:"total,omitzero"`
+
+	// Project limit on sessions not archived; absent when the count could not be read.
+	MostTotal *int64 `json:"mostTotal,omitzero"`
 
 	// The running sessions that use the places, the oldest first.
 	Places []UUID `json:"places"`

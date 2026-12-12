@@ -294,7 +294,7 @@ public enum WorkNext {
             guard let b = autopilotRow(status, row.item.node.ref)?.budget, b.estimate > 0 else { return nil }
             return "spent \(times(b.spent / b.estimate)) its estimate"
         case .waits(limitRunning, _):
-            return status?.room.map { "\($0.working) of \($0.mostWorking) places" }
+            return status?.room.flatMap(sessionPlaces)
         case let .waits(why, _) where why.hasPrefix("blocked by"):
             guard let first = row.waitsFor?.first else { return nil }
             let title = first.title.isEmpty ? number(first.ref) : first.title
@@ -322,7 +322,7 @@ public enum WorkNext {
         public var paused: Bool
         public var starts: String?
         public var lastRun: String?
-        /// "5 of 5 places working · capacity OK" (#8278); nil from an older machine.
+        /// The project session totals and machine capacity.
         public var room: String?
         /// Autopilot is off: the summary offers **Turn on…** (wireframes v2).
         public var off: Bool = false
@@ -344,11 +344,14 @@ public enum WorkNext {
                        room: status.mode == .off ? nil : status.room.map(roomWords), off: status.mode == .off)
     }
 
-    /// "5 of 5 places working · capacity OK" (#8278).
     public static func roomWords(_ room: DaemonAPI.AutopilotRoom) -> String {
-        var parts = ["\(room.working) of \(room.mostWorking) \(room.mostWorking == 1 ? "place" : "places") working"]
-        parts.append(capacityWords(room.capacity))
-        return parts.joined(separator: " · ")
+        "\(placesHead(room)) · \(capacityWords(room.capacity))"
+    }
+
+    private static func sessionPlaces(_ room: DaemonAPI.AutopilotRoom) -> String? {
+        guard let total = room.total, let limit = room.mostTotal else { return nil }
+        let available = max(0, limit - total)
+        return "\(total) of \(limit) sessions · \(available) \(available == 1 ? "place" : "places") available"
     }
 
     public static func capacityWords(_ level: DaemonAPI.CapacityLevel) -> String {
@@ -773,11 +776,9 @@ public enum WorkNext {
 
     // MARK: Show places (#8278)
 
-    public static let placesTitle = "Places working"
-    public static let noPlaces = "No session started by a session runs now."
-
-    /// "5 of 5 places working": the popover's head.
+    public static let placesTitle = "Project session totals unavailable"
+    public static let noPlaces = "No sessions are working."
     public static func placesHead(_ room: DaemonAPI.AutopilotRoom) -> String {
-        "\(room.working) of \(room.mostWorking) places working"
+        sessionPlaces(room) ?? placesTitle
     }
 }
