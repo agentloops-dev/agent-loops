@@ -110,20 +110,7 @@ func TestDiskStatusUsesCurrentFreeSpace(t *testing.T) {
 				must(t, os.WriteFile(filepath.Join(root, "disk-free-override"), fmt.Appendf(nil, "%d", step.free), 0o600))
 				d.checkDisk()
 				if previous != wire.DiskLevelOk && step.want == wire.DiskLevelOk {
-					c.until(t, "disk/changed with no alarms", func(method string, params json.RawMessage) bool {
-						if method != wire.NotifyDiskChanged.Name {
-							return false
-						}
-						var update wire.DiskState
-						mustUnmarshal(t, params, &update)
-						if len(update.Alarms) != 0 {
-							return false
-						}
-						if update.Alarms == nil {
-							t.Fatalf("disk/changed must send an empty array when the last alarm clears: %s", params)
-						}
-						return true
-					})
+					expectDiskClear(t, c)
 				}
 				var usage wire.MachineUsageState
 				mustUnmarshal(t, c.call(t, 2+i*2, "machine/usage", nil), &usage)
@@ -144,4 +131,22 @@ func TestDiskStatusUsesCurrentFreeSpace(t *testing.T) {
 			}
 		})
 	}
+}
+
+func expectDiskClear(t *testing.T, c *conn) {
+	t.Helper()
+	c.until(t, "disk/changed with no alarms", func(method string, params json.RawMessage) bool {
+		if method != wire.NotifyDiskChanged.Name {
+			return false
+		}
+		var update wire.DiskState
+		mustUnmarshal(t, params, &update)
+		if len(update.Alarms) != 0 {
+			return false
+		}
+		if update.Alarms == nil {
+			t.Fatalf("disk/changed must send an empty array when the last alarm clears: %s", params)
+		}
+		return true
+	})
 }
