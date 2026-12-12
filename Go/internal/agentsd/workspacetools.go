@@ -189,6 +189,35 @@ func (d *Daemon) listMachines(agent wire.UUID, _ map[string]json.RawMessage) (st
 	return note, nil
 }
 
+// currentMachineSetupResult answers a wait after a retry ended before the wait started.
+func (d *Daemon) currentMachineSetupResult(agent wire.UUID, name string) (string, error) {
+	listed, err := d.agentWorkspacesWithin(agent, cardCheckPatience)
+	if err != nil {
+		return "", err
+	}
+	_, machine, err := findMachine(name, "", listed, "checked")
+	if err != nil {
+		return "", err
+	}
+	if machine == nil || machine.Setup == nil {
+		return "", Invalid("No set-up state is available for %s. Nothing is waiting.", name)
+	}
+	if machine.Setup.ReadyAt != nil {
+		return "The current set-up state of " + machine.Name + " is ready (machine.ready).", nil
+	}
+	for _, step := range machine.Setup.Steps {
+		if step.RetryQueued != nil && *step.RetryQueued {
+			return "", nil
+		}
+	}
+	for _, change := range setupChanges(nil, machineSeen{name: machine.Name, setup: machine.Setup}) {
+		if change.name == machineSetupFailed {
+			return change.sentence + " Current state (machine.setup_failed): " + change.details["error"], nil
+		}
+	}
+	return "", nil
+}
+
 // startMachine is start_machine.
 func (d *Daemon) startMachine(agent wire.UUID, args map[string]json.RawMessage) (string, error) {
 	host, machine, err := d.machineHost(agent, args, "started")

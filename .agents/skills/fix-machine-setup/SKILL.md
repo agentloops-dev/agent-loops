@@ -92,17 +92,24 @@ ask for help.
 retry_machine_setup(host: <machine>, step: <step>, description: "…")
 ```
 
-Then wait for the result on that machine:
+Then check the result on that machine. Use the machine name from `list_machines`:
 
 ```text
 wait_for_event(events: ["machine.ready", "machine.setup_failed"],
-               where: {"machine": "<machine>"}, until_minutes: 60)
+               where: {"machine": "<machine>"}, check_machine_setup: true,
+               until_minutes: 60)
 ```
 
-- `machine.ready`: it is fixed. Go on to the next machine, or step 6.
-- `machine.setup_failed`: the try failed. Go to step 5 for it. Do not try again.
-- No event in 60 minutes: run `list_machines`. A step that still runs is not a failure:
-  wait once more. A step that failed is: go to step 5.
+The call reads current set-up state before it waits. It can report a result that
+arrived while the wait needed permission.
+
+- Current state is ready, or `machine.ready` arrives: go on to the next machine,
+  or step 6.
+- Current state is failed, or `machine.setup_failed` arrives: go to step 5 once.
+  Use the reported step and error. Do not retry.
+- No event in 60 minutes: call the same wait once more. It checks the state again
+  before it waits. If it times out again, check `list_machines` and report the
+  current state. Ask for help only if set-up failed.
 - `retry_machine_setup` refuses (the machine has not joined, or the control plane is older
   than the tool): go to step 5, and say what it said.
 
