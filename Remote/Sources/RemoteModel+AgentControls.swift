@@ -566,17 +566,20 @@ extension RemoteModel {
 
     /// Mark as Unread / Mark as Read, from the card's menu (#70).
     func setUnread(_ agentID: UUID, _ unread: Bool) async {
-        let host = work.agent(agentID)?.host ?? .mac
-        guard !isStale(on: host) else {
-            problem = notAnswering(host, "that could not be sent.")
-            return
-        }
-        do {
-            // The mark is kept by the agent's own host, and told from there (#238).
-            let request = DaemonAPI.SetUnreadRequest(agentID: agentID, unread: unread)
-            try await client(for: request).call(DaemonAPI.Method.agentsSetUnread, request)
-        } catch {
-            problem = away(error, "that could not be sent.") ?? "That did not reach \(macName)."
+        guard let agent = work.agent(agentID), agent.state == .finished,
+              changingSessionUnread.insert(agentID).inserted else { return }
+        defer { changingSessionUnread.remove(agentID) }
+        let write = AgentWrite.unread(unread)
+        await work.optimistically(write, on: agentID) {
+            do {
+                let request = DaemonAPI.SetUnreadRequest(agentID: agentID, unread: unread)
+                try await client(for: request, on: agent.host).call(DaemonAPI.Method.agentsSetUnread, request)
+                return true
+            } catch {
+                let reason = away(error, "that could not be sent.") ?? sentence(for: error)
+                reportedProblem = .sessionChange(write.failure(reason), .unread(agentID, unread), UUID())
+                return false
+            }
         }
     }
 

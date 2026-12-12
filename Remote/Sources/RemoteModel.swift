@@ -53,6 +53,7 @@ final class RemoteModel {
     var sessionsSnapshot = SessionsSnapshot.waiting
     var sessionsLastRead: Date?
     @ObservationIgnored var changingSessionPins: Set<UUID> = []
+    @ObservationIgnored var changingSessionUnread: Set<UUID> = []
     var problem: String?
     var reportedProblem: RemoteToast?
     /// Words for one chat's prompt bar, from elsewhere in the chat: an edit to a queued
