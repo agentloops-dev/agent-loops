@@ -2888,7 +2888,13 @@ final class AppModel {
     /// The machine runs the control plane and the person sees it as one (#6591). This Mac too,
     /// which `hosts.controlRows` leaves out.
     func runsControlPlane(_ host: MachineRef) -> Bool {
-        showsControlPlaneMachine && runsControlCopy(controlPlaneHost(host))
+        showsControlPlaneMachine && ControlPlaneMachine.showsCopy(
+            controlPlaneHost(host), copies: controlCapacity.readLooks, controlMachines: controlPlaneMachineCount
+        )
+    }
+
+    func showsControlPlanePage(_ host: MachineRef) -> Bool {
+        runsControlPlane(host) && ControlPlaneMachine.controlOnly(controlPlaneHost(host))
     }
 
     /// The latest look of the control plane on that machine; nil when it runs none, or before the first.

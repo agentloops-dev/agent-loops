@@ -181,14 +181,7 @@ struct FolderListView: View {
                 Section(isExpanded: $showsMachines) {
                     // The control plane's machines first, for an admin with its flag (#6591).
                     ForEach(controlFirst(rows.machines), id: \.self) { host in
-                        Group {
-                            if model.runsControlPlane(host), ControlPlaneMachine.controlOnly(model.controlPlaneHost(host)) {
-                                ControlPlaneRow(host: host) { picked = [.machine(host)] }
-                            } else {
-                                MachineRow(host: host) { picked = [.machine(host)] }
-                            }
-                        }
-                        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
+                        SidebarMachineRow(host: host) { picked = [.machine(host)] }
                     }
                     // The machines New Machine is making, and the ones the control plane gave up
                     // waiting for (#4610), and every other machine of the person's that never

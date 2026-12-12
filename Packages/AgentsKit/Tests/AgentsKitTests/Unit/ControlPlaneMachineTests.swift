@@ -77,6 +77,22 @@ struct ControlPlaneMachineTests {
         #expect(ControlPlaneMachine.look(for: ref, in: [unnamed], controlMachines: 2) == nil)
     }
 
+    @Test func anEmptyCapacityBoardKeepsTheControlPlaneRowAndPage() throws {
+        let control = try row("vm-1", roles: ["control"])
+        let agents = try row("box", roles: ["agents"])
+        let copies: [DaemonAPI.ControlCapacityCopy] = []
+        #expect(ControlPlaneMachine.showsCopy(control, copies: copies, controlMachines: 1))
+        #expect(!ControlPlaneMachine.showsCopy(agents, copies: copies, controlMachines: 1))
+        #expect(!ControlPlaneMachine.showsCopy(control, copies: [look("a", machine: "vm-2")], controlMachines: 2))
+
+        let reading = ControlPlaneMachine.look(for: control.id, in: copies, controlMachines: 1)
+        let words = ControlPlaneMachine.noReading
+        #expect(ControlPlaneMachine.icon(reading, reached: true) == .accent)
+        #expect(ControlPlaneMachine.statusLine(reading, reached: true, noReading: words) == words)
+        #expect(ControlPlaneMachine.icon(reading, reached: false) == .failure)
+        #expect(ControlPlaneMachine.statusLine(reading, reached: false, noReading: words) == "Offline · \(words)")
+    }
+
     @Test func theRowSaysTheLevelAndWhatSetIt() {
         #expect(ControlPlaneMachine.rowLine(nil) == "No capacity reading yet")
         #expect(ControlPlaneMachine.rowLine(look("a", machine: "m")) == "Near capacity · I/O pressure 16.7% · Load 1.4 per core")

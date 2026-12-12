@@ -210,8 +210,7 @@ struct MachineDestination: View {
     let host: MachineRef
 
     var body: some View {
-        if model.runsControlPlane(host),
-           ControlPlaneMachine.controlOnly(model.controlPlaneHost(host)) {
+        if model.showsControlPlanePage(host) {
             // A machine that only runs the control plane has its level and figures (#6591).
             ControlPlanePage(host: host).id(host).paperGround()
         } else {

@@ -47,6 +47,13 @@ public enum ControlPlaneMachine {
         return controlRole(row) && controlMachines == 1 && copies.count == 1 && copies[0].machine == nil
     }
 
+    /// Keep the control-only row and page when an empty read gives no capacity figures (#9546).
+    public static func showsCopy(_ row: DaemonAPI.ControlMachine?, copies: [DaemonAPI.ControlCapacityCopy]?,
+                                 controlMachines: Int) -> Bool {
+        if copies?.isEmpty == true, controlOnly(row) { return true }
+        return runsControl(row, copies: copies, controlMachines: controlMachines)
+    }
+
     /// The machine runs the control plane and no agents: nothing dials in with it, so it has no
     /// sessions, folders, start or stop.
     public static func controlOnly(_ row: DaemonAPI.ControlMachine?) -> Bool {

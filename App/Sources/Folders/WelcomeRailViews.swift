@@ -99,7 +99,8 @@ extension AppModel {
                                              hostLabel: { hosts.label($0) })
             return WelcomeRail.ProjectNeed(key: ProjectWindowKey(group.main), name: name, count: count)
         }
-        let machines = ((hasMacHost ? [MachineRef.mac] : []) + hosts.servers).filter { need(of: $0) != nil }
+        let machines = ((hasMacHost ? [MachineRef.mac] : []) + hosts.servers)
+            .filter { !showsControlPlanePage($0) && need(of: $0) != nil }
         return WelcomeRail.Needs(projects: projects, machines: machines,
                                  askingCards: askingAccountCards { _ in true })
     }
@@ -129,8 +130,7 @@ struct WelcomeMachinesList: View {
         List(selection: $pick) {
             Section {
                 ForEach(machines, id: \.self) { host in
-                    MachineRow(host: host) { pick = .machine(host) }
-                        .appText(.supporting).sidebarInk(.machine(host)).tag(SidebarItem.machine(host))
+                    SidebarMachineRow(host: host) { pick = .machine(host) }
                 }
             } header: {
                 Text(WelcomeRail.allMachines).appText(.label).foregroundStyle(Paper.secondary)
