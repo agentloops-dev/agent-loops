@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/sourcegraph/jsonrpc2"
 )
 
 // TestLanguageServerHelper is a fake language server when AGENTS_FAKE_LSP is set: each line
@@ -25,18 +26,17 @@ func TestLanguageServerHelper(t *testing.T) {
 		return
 	}
 	in := bufio.NewReader(os.Stdin)
+	codec := jsonrpc2.VSCodeObjectCodec{}
+	var firstDiagnostics map[string]any
 	write := func(m any) {
 		b, _ := json.Marshal(m)
 		fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(b), b)
 	}
 	for {
-		body, err := readFrame(in)
-		if err != nil {
-			os.Exit(0)
-		}
 		var m struct {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
+			Result json.RawMessage `json:"result"`
 			Params struct {
 				TextDocument struct {
 					URI  string `json:"uri"`
@@ -47,12 +47,16 @@ func TestLanguageServerHelper(t *testing.T) {
 				} `json:"contentChanges"`
 			} `json:"params"`
 		}
-		_ = json.Unmarshal(body, &m)
+		if err := codec.ReadObject(in, &m); err != nil {
+			os.Exit(0)
+		}
 		switch m.Method {
 		case "initialize":
 			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"capabilities": map[string]any{}}})
-			write(map[string]any{"jsonrpc": "2.0", "id": 99, "method": "workspace/configuration",
-				"params": map[string]any{"items": []any{map[string]any{}}}})
+		case "":
+			if string(m.ID) == `"configuration"` && string(m.Result) == "[null]" {
+				write(firstDiagnostics)
+			}
 		case "textDocument/completion":
 			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"isIncomplete": false, "items": []any{
 				map[string]any{"label": "Println", "insertText": "Println(${1:a})", "detail": "func(a ...any)"},
@@ -74,8 +78,16 @@ func TestLanguageServerHelper(t *testing.T) {
 						"end": map[string]any{"line": i, "character": at + 4}}, "severity": 2, "message": "a TODO is left", "source": "fake"})
 				}
 			}
-			write(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
-				"params": map[string]any{"uri": m.Params.TextDocument.URI, "diagnostics": diags}})
+			publication := map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+				"params": map[string]any{"uri": m.Params.TextDocument.URI, "diagnostics": diags}}
+			if firstDiagnostics == nil {
+				// Hold the first publication until the client answers the configuration request.
+				firstDiagnostics = publication
+				write(map[string]any{"jsonrpc": "2.0", "id": "configuration", "method": "workspace/configuration",
+					"params": map[string]any{"items": []any{map[string]any{}}}})
+			} else {
+				write(publication)
+			}
 		}
 	}
 }
@@ -143,15 +155,6 @@ func TestLanguageServerStartingIsNotNoProblems(t *testing.T) {
 	}
 	if n := pool.count(); n != 1 {
 		t.Fatalf("a starting server is kept: %d", n)
-	}
-}
-
-func TestReadFrame(t *testing.T) {
-	t.Parallel()
-
-	r := bufio.NewReader(strings.NewReader("Content-Type: x\r\nContent-Length: 2\r\n\r\n{}rest"))
-	if b, err := readFrame(r); err != nil || string(b) != "{}" {
-		t.Fatalf("%q %v", b, err)
 	}
 }
 
