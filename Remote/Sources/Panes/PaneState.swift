@@ -10,7 +10,11 @@ import Observation
 /// the session's machine that agents drive (#3800), is not a pane either: it is taken over
 /// on its own (`TakeOverView`, #4141).
 enum Pane: String, CaseIterable, Identifiable, Hashable {
-    case page, files, changes, terminal, exchanged, simulator
+    case page, files, changes, terminal, exchanged, simulator, tasks, background
+
+    static let phonePrimary: [Pane] = [.tasks, .changes, .files, .terminal]
+    static let phoneMore: [Pane] = [.page, .exchanged, .background, .simulator]
+    static let padPanes: [Pane] = [.page, .files, .changes, .terminal, .exchanged, .simulator]
 
     var id: String { rawValue }
 
@@ -22,6 +26,8 @@ enum Pane: String, CaseIterable, Identifiable, Hashable {
         case .terminal: "Terminal"
         case .exchanged: "Exchanged"
         case .simulator: "Simulator"
+        case .tasks: "Tasks"
+        case .background: "Background"
         }
     }
 }
@@ -64,6 +70,7 @@ final class PaneState {
     var scriptsAllowed: Set<String> = []
     /// A file the Changes pane should open when it appears.
     var changesPath: String?
+    var changeCount: Int?
     /// The terminal tabs, by shell number, left to right, as the window has them (055,
     /// #345). Filled from the Mac each time the pane is shown, so the phone opens on
     /// the shells still running rather than only the first.

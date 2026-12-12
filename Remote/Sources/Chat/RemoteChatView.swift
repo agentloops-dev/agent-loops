@@ -25,11 +25,6 @@ struct RemoteChatView: View {
     @State private var finding = false
     /// The Prompts list is up over the chat (#1658).
     @State private var showingPrompts = false
-    /// How wide the conversation is, so a pull can be told from the right edge (#1560).
-    @State private var conversationWidth: CGFloat = 0
-    /// How near the right edge a pull starts to bring in the panes: about the width of
-    /// the system's own left-edge Back (#1560).
-    private static let edgePull: CGFloat = 24
     /// Set in a scene of its own (#888): this session, not the selection.
     @Environment(\.poppedChat) private var popped
     /// The folder of the scene this is in, when it is a folder's own (#1089): Archive
@@ -200,24 +195,6 @@ struct RemoteChatView: View {
                     .background(Paper.ground)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { conversationWidth = $0 }
-        // A pull from the right edge brings what was exchanged in from that side, as the
-        // Mac's two-finger swipe does. Only from the edge: a swipe across the chat is a
-        // scroll, a little sideways or not (#1560). Left to right stays the system's Back.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30)
-                .onEnded { drag in
-                    guard let agent, drag.startLocation.x >= conversationWidth - Self.edgePull,
-                          drag.translation.width < -80,
-                          abs(drag.translation.width) > abs(drag.translation.height) * 2 else { return }
-                    model.panes.state(for: agent.id).show(.exchanged)
-                }
-        )
-        // The pull, for VoiceOver and Switch Control, which cannot easily pull from an edge
-        // now that the ··· menu has no panes (#2808).
-        .accessibilityAction(named: "Show Panes") {
-            if let agent { model.panes.state(for: agent.id).show(.exchanged) }
-        }
         .environment(\.chatActions, actions)
         .environment(\.orgSandboxSetBy, model.sandboxSettings.setBy)
         // A file a message links to is on the Mac: it opens in Files, as a file a tool
@@ -283,7 +260,7 @@ struct RemoteChatView: View {
                 // the agent last said it would do is the less urgent of the two.
                 if let agent {
                     // What it works towards: the goal (#2742) and the plan, one Now card (#5033).
-                    NowTopCard(agent: agent)
+                    NowTopCard(agent: agent, showsPlan: !PaneView.usesPhoneSheet)
                 }
             }
         }
@@ -352,17 +329,17 @@ struct RemoteChatView: View {
                     }
                 }
             }
-            if let agent, sizeClass == .regular {
+            if let agent {
                 ToolbarItem(placement: .topBarTrailing) {
-                    // The Mac's side panes: Page, Files, Terminal, Exchanged (034). One
-                    // tap opens the last one used; the switch at its top reaches the rest.
                     Button {
                         let state = model.panes.state(for: agent.id)
-                        if state.pane == nil { state.show(state.defaultPane) } else { state.pane = nil }
+                        if PaneView.usesPhoneSheet { state.show(.tasks) }
+                        else if state.pane == nil { state.show(state.defaultPane) }
+                        else { state.pane = nil }
                     } label: {
                         Label("Panes", icon: "sidebar.right")
                     }
-                    .accessibilityHint("Shows the page, files and terminal for this agent")
+                    .accessibilityHint("Shows the session’s panes")
                 }
             }
             if let agent {
@@ -700,7 +677,13 @@ struct RemoteChatView: View {
             // Ask for More on a Stopped by a policy card (#3262); the Remote has no Spending.
             askForMore: { [model] ask in try await PolicyLayersWords.askForMore(on: model.controlPlane, ask) },
             undoTurn: undoTurn,
-            allowanceOut: allowanceOut)
+            allowanceOut: allowanceOut,
+            openTasks: openTasks)
+    }
+
+    private var openTasks: (@MainActor () -> Void)? {
+        guard PaneView.usesPhoneSheet, let id = agent?.id else { return nil }
+        return { model.panes.state(for: id).show(.tasks) }
     }
 
     /// The buttons under "Its allowance ran out" (#5919, #7459). Nil unless this chat offers them
@@ -832,8 +815,7 @@ struct ChatMenuState: Equatable {
 }
 
 /// The rarer things to do with this agent, and on a phone, where the bar has no room
-/// for them, Pin and Archive (#586) and Carry on (#981). Not the panes, which the pull
-/// from the right edge brings in (#1560, #2808).
+/// for them, Pin and Archive (#586) and Carry on (#981). The toolbar opens Panes.
 ///
 /// Its body reads nothing that streams: only `state`, which the chat compares before
 /// drawing it again (#2808).

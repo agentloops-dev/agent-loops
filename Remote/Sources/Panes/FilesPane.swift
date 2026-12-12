@@ -40,6 +40,8 @@ struct FilesPane: View {
     @State private var listed = Listed.reading
     @State private var opened = Opened.reading
     @State private var generation = 0
+    @State private var listRefreshing = false
+    @State private var listUpdateProblem: String?
     /// The file the person just chose from a row, which is in view already.
     @State private var chosenFromRow: URL?
     @State private var changeIndex = ChangeTree.Index()
@@ -64,7 +66,11 @@ struct FilesPane: View {
             // as it was left: scrolled where it was, the file's row marked (#66).
             ZStack {
                 Group {
-                    if isTree { treeView } else { listingView }
+                    if isTree {
+                        treeView
+                    } else {
+                        listingView.safeAreaInset(edge: .top, spacing: 0) { listingBanner }
+                    }
                 }
                     .opacity(state.openFile == nil ? 1 : 0)
                     .allowsHitTesting(state.openFile == nil)
@@ -247,7 +253,16 @@ struct FilesPane: View {
         case .reading:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .problem(let message):
-            Said(message: message, symbol: "questionmark.folder") { Task { await relist() } }
+            ContentUnavailableView {
+                Label("Files could not be read", icon: "questionmark.folder")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Try Again") { Task { await relist() } }
+                    .buttonStyle(.paper)
+            }
+        case .listing(let listing) where listing.entries.isEmpty && !listing.isTruncated:
+            ContentUnavailableView("No files", icon: "folder")
         case .listing(let listing):
             let touched = model.touchedPaths(for: agent.id)
             ScrollViewReader { reader in
@@ -586,6 +601,23 @@ struct FilesPane: View {
         await model.loadTouchedHistory(for: agent.id)
     }
 
+    @ViewBuilder
+    private var listingBanner: some View {
+        if let listUpdateProblem {
+            PaneBanner(tone: .failure, "Files could not be updated", detail: listUpdateProblem) {
+                Button("Try Again") { Task { await relist(inBackground: true) } }
+            }
+            .paneBannerInset()
+        } else if listRefreshing {
+            PaneBanner(tone: .neutral, busy: true, announcement: "Updating files") {
+                Text("Updating files…")
+            } actions: {
+                EmptyView()
+            }
+            .paneBannerInset()
+        }
+    }
+
     /// Read the folder. A change the Mac reported keeps the old listing up until the
     /// new one is in hand; a folder opened by the person shows it is reading.
     private func relist(inBackground: Bool = false) async {
@@ -593,18 +625,23 @@ struct FilesPane: View {
         let mine = generation
         let folder = folder
         if !inBackground { listed = .reading }
+        if case .listing = listed { listRefreshing = true } else { listRefreshing = false }
+        listUpdateProblem = nil
+        defer { if mine == generation { listRefreshing = false } }
         do {
             let listing = try await model.files.list(agentID: agent.id, folder: folder)
             guard mine == generation else { return }
             listed = .listing(listing)
         } catch {
-            guard mine == generation else { return }
-            // Never leave a listing on screen that cannot be vouched for (FR-017),
-            // unless it is only that the Mac has gone quiet, which the banner says.
-            if model.isStale, case .listing = listed { return }
-            listed = .problem(RemoteFiles.isGone(error) && isAtTop
-                              ? "This agent's folder is gone."
-                              : RemoteFiles.describe(error, name: folder.lastPathComponent))
+            guard mine == generation, !Task.isCancelled else { return }
+            let gone = RemoteFiles.isGone(error)
+            let message = gone && isAtTop ? "This agent's folder is gone."
+                : RemoteFiles.describe(error, name: folder.lastPathComponent)
+            if !gone, case .listing = listed {
+                if !model.isStale { listUpdateProblem = message }
+            } else {
+                listed = .problem(message)
+            }
         }
     }
 

@@ -1,6 +1,6 @@
-// The Now card (#5033; specs/session-cards/spec.md, family 5): the goal and the plan are one card at
-// the top, and what the agent does or waits on is one card at the foot, the last before the prompt
-// bar, with its leases and background work as its detail. The words are the window's and the Remote's.
+// The Now card (#5033; specs/session-cards/spec.md, family 5): the goal is at the top.
+// Each client puts the current plan in the top card or its Tasks pane. The card at the foot
+// shows what the agent does or waits on, with its leases and background work.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -28,15 +28,16 @@ test("a plan in the transcript is one line with its count", () => {
   assert.match(read("Shared/UI/Chat/TranscriptRows.swift"), /PlanLine\(plan: plan\)/);
 });
 
-test("goal and plan are one card at the top", () => {
+test("the top Now card leaves the iPhone plan to the Tasks pane", () => {
   const chat = read("Web/src/views/Chat.tsx");
   assert.match(chat, /<NowTop agent=\{agent\} \/>/);
   assert.doesNotMatch(chat, /<GoalCard |<CurrentPlanStrip /);
-  for (const file of ["App/Sources/Chat/ChatView.swift", "Remote/Sources/Chat/RemoteChatView.swift"]) {
-    const view = read(file);
-    assert.match(view, /NowTopCard\(agent: agent\)/, file);
-    assert.doesNotMatch(view, /GoalCard\(|CurrentPlanStrip\(/, file);
-  }
+  const mac = read("App/Sources/Chat/ChatView.swift");
+  const remote = read("Remote/Sources/Chat/RemoteChatView.swift");
+  assert.match(mac, /NowTopCard\(agent: agent\)/);
+  assert.match(remote, /NowTopCard\(agent: agent, showsPlan: !PaneView\.usesPhoneSheet\)/);
+  assert.doesNotMatch(mac, /GoalCard\(|CurrentPlanStrip\(/);
+  assert.doesNotMatch(remote, /GoalCard\(|CurrentPlanStrip\(/);
 });
 
 test("one Now card at the foot, after Waiting for you, and nothing of it over the prompt", () => {
