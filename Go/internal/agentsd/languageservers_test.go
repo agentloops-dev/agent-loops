@@ -27,7 +27,7 @@ func TestLanguageServerHelper(t *testing.T) {
 	}
 	in := bufio.NewReader(os.Stdin)
 	codec := jsonrpc2.VSCodeObjectCodec{}
-	configured := false
+	var firstDiagnostics map[string]any
 	write := func(m any) {
 		b, _ := json.Marshal(m)
 		fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n%s", len(b), b)
@@ -50,14 +50,13 @@ func TestLanguageServerHelper(t *testing.T) {
 		if err := codec.ReadObject(in, &m); err != nil {
 			os.Exit(0)
 		}
-		if string(m.ID) == `"configuration"` {
-			configured = string(m.Result) == "[null]"
-		}
 		switch m.Method {
 		case "initialize":
 			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"capabilities": map[string]any{}}})
-			write(map[string]any{"jsonrpc": "2.0", "id": "configuration", "method": "workspace/configuration",
-				"params": map[string]any{"items": []any{map[string]any{}}}})
+		case "":
+			if string(m.ID) == `"configuration"` && string(m.Result) == "[null]" {
+				write(firstDiagnostics)
+			}
 		case "textDocument/completion":
 			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"isIncomplete": false, "items": []any{
 				map[string]any{"label": "Println", "insertText": "Println(${1:a})", "detail": "func(a ...any)"},
@@ -65,7 +64,7 @@ func TestLanguageServerHelper(t *testing.T) {
 				map[string]any{"label": "Printf"},
 			}}})
 		case "textDocument/didOpen", "textDocument/didChange":
-			if !configured || os.Getenv("AGENTS_FAKE_LSP_SILENT") == "1" {
+			if os.Getenv("AGENTS_FAKE_LSP_SILENT") == "1" {
 				continue // still starting: it says nothing (#1687)
 			}
 			text := m.Params.TextDocument.Text
@@ -79,8 +78,16 @@ func TestLanguageServerHelper(t *testing.T) {
 						"end": map[string]any{"line": i, "character": at + 4}}, "severity": 2, "message": "a TODO is left", "source": "fake"})
 				}
 			}
-			write(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
-				"params": map[string]any{"uri": m.Params.TextDocument.URI, "diagnostics": diags}})
+			publication := map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+				"params": map[string]any{"uri": m.Params.TextDocument.URI, "diagnostics": diags}}
+			if firstDiagnostics == nil {
+				// Hold the first publication until the client answers the configuration request.
+				firstDiagnostics = publication
+				write(map[string]any{"jsonrpc": "2.0", "id": "configuration", "method": "workspace/configuration",
+					"params": map[string]any{"items": []any{map[string]any{}}}})
+			} else {
+				write(publication)
+			}
 		}
 	}
 }
