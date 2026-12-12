@@ -392,7 +392,7 @@
       "properties": {
         "at": {
           "$ref": "core.schema.json#/definitions/WireDate",
-          "description": "When this decision was recorded."
+          "description": "When this decision was recorded, or the latest run time for a repeated skip."
         },
         "kind": {
           "$ref": "#/definitions/AutopilotLogKind"
@@ -404,6 +404,10 @@
         "run": {
           "$ref": "core.schema.json#/definitions/WireDate",
           "description": "The run this decision belongs to. Entries of one run share it, so the last 200 runs stay together."
+        },
+        "count": {
+          "type": "integer",
+          "description": "Consecutive skips with this reason, including the newest run. An older skip with no count represents one occurrence. Absent for other decisions."
         },
         "ref": {
           "type": "string",

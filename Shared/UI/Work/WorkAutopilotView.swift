@@ -90,7 +90,7 @@ struct WorkAutopilotPage: View {
             }
             Divider()
             middle(projects: projects, shown: shown)
-            WorkPageBar(state: footer(projects), count: held?.log != nil ? WorkLook.pageCount(shown.count, "run") : nil,
+            WorkPageBar(state: footer(projects), count: held?.log != nil ? WorkLook.pageCount(shown.count, "row") : nil,
                         read: held?.logRead) { asked += 1 }
         }
         .refreshAndRaise(reading: reading, raising: $raising, refresh: { asked += 1 }, raise: raise)
@@ -177,8 +177,16 @@ struct WorkAutopilotPage: View {
                 }
                 .width(min: 70, ideal: 90, max: 120)
                 TableColumn("What") { item in
-                    Text(WorkNext.activityWhat(item.entry))
-                        .fontWeight(item.entry.kind == .skipped ? .regular : .semibold)
+                    if item.entry.kind == .skipped {
+                        let count = item.entry.count ?? 1
+                        if count == 1 {
+                            Text("Skipped · 1 run")
+                        } else {
+                            Text("Skipped · \(count) runs")
+                        }
+                    } else {
+                        Text(WorkNext.activityWhat(item.entry)).fontWeight(.semibold)
+                    }
                 }
                 .width(min: 120, ideal: 130, max: 170)
                 TableColumn("Epic") { item in
