@@ -210,7 +210,13 @@ func (c *hostCalls) noteRefused(method string) {
 // answerHost runs one call and answers it on the link it came on, not on a newer one.
 func (r *Router) answerHost(host string, gen int64, call hostCall) {
 	began := time.Now()
-	result, err := r.handler.HostSaid(host, call.method, call.params)
+	var result any
+	var err error
+	if call.method == wire.CallMachineMapReport.Name {
+		result, err = r.acceptMapReport(host, gen, call.params)
+	} else {
+		result, err = r.handler.HostSaid(host, call.method, call.params)
+	}
 	if took := time.Since(began); took > slowHostCall {
 		r.log(fmt.Sprintf("host %s: %s took %.1fs", host, call.method, took.Seconds()))
 	}

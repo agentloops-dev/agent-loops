@@ -25,9 +25,10 @@ const capacityTrusted = 2 * time.Minute
 const runtimePatience = 3 * time.Second
 
 type capacityNote struct {
-	level wire.CapacityLevel
-	load5 *float64
-	at    time.Time
+	level   wire.CapacityLevel
+	load5   *float64
+	reasons []wire.CapacityReason
+	at      time.Time
 }
 
 // autoBook is what Auto keeps, in memory: each machine's last capacity push, and the
@@ -48,7 +49,20 @@ func (b *autoBook) noteCapacity(host string, r wire.CapacityReport, now time.Tim
 	if b.capacity == nil {
 		b.capacity = map[string]capacityNote{}
 	}
-	b.capacity[host] = capacityNote{level: r.Level, load5: r.LoadPerCore5, at: now}
+	b.capacity[host] = capacityNote{level: r.Level, load5: r.LoadPerCore5, reasons: capacityReportReasons(r.Reasons), at: now}
+}
+
+func capacityReportReasons(values []wire.CapacityReason) []wire.CapacityReason {
+	var out []wire.CapacityReason
+	for _, reason := range values {
+		switch reason {
+		case wire.CapacityReasonCpu, wire.CapacityReasonMemory, wire.CapacityReasonDisk:
+			if !slices.Contains(out, reason) {
+				out = append(out, reason)
+			}
+		}
+	}
+	return out
 }
 
 func (b *autoBook) capacityOf(host string) (capacityNote, bool) {

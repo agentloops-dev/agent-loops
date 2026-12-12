@@ -170,6 +170,7 @@ var own = methodSet(
 	"machines/lastHeard",
 	"machines/lastHeardAll",
 	"machines/list",
+	"machines/map",
 	"messages/conversationsAll",
 	"lineage/forecastAll",
 	"reports/featuresAll",
@@ -449,6 +450,8 @@ func (m *Methods) Handle(method string, params json.RawMessage, from Caller) (an
 		return m.machineGroupMethod(ctx, method, params, from)
 	case "machines/list":
 		return m.hostList(ctx, from, params)
+	case wire.CallMachinesMap.Name:
+		return m.machinesMap(ctx, from, params)
 	case "artifacts/get", "artifacts/getPolicy", "artifacts/list", "artifacts/put", "artifacts/restore", "artifacts/search", "artifacts/setPolicy", "artifacts/verify", "artifacts/versions":
 		return m.artifactsMethod(ctx, method, params, from)
 	case "clients/list", "devices/list":
@@ -1161,6 +1164,14 @@ func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMess
 			return nil, fail(invalidParams, "machines/list: %v", err)
 		}
 	}
+	rows, err := m.visibleMachineFacts(ctx, from, query.Project)
+	if err != nil {
+		return nil, err
+	}
+	return m.listMachines(rows, query)
+}
+
+func (m *Methods) visibleMachineFacts(ctx context.Context, from Caller, project *string) ([]machineFacts, error) {
 	var rows []machineFacts
 	groupNames := map[string]string{}
 	person := m.callerPerson(from)
@@ -1175,8 +1186,8 @@ func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMess
 	}
 	// A project's window lists only the machines with a folder in it (#9461).
 	var inProject map[string][]string
-	if query.Project != nil {
-		inProject = m.s.projectFolderPaths(*query.Project)
+	if project != nil {
+		inProject = m.s.projectFolderPaths(*project)
 	}
 	for _, h := range m.records.Machines() {
 		// A machine with only the control role is shown to admins only (#6609).
@@ -1184,7 +1195,7 @@ func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMess
 			if held.contains(&h) {
 				continue
 			}
-			if _, ok := inProject[h.ID]; query.Project != nil && !ok {
+			if _, ok := inProject[h.ID]; project != nil && !ok {
 				continue
 			}
 			groupID := deref(h.Group)
@@ -1196,7 +1207,7 @@ func (m *Methods) hostList(ctx context.Context, from Caller, params json.RawMess
 			rows = append(rows, m.machineFactsOf(h, name))
 		}
 	}
-	return m.listMachines(rows, query)
+	return rows, nil
 }
 
 // ownHostNamed is a machine as a caller names it: by its id, or by the name of one of the

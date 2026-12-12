@@ -3365,6 +3365,8 @@ type CapacityReport struct {
 	Level CapacityLevel `json:"level"`
 
 	LoadPerCore5 *float64 `json:"loadPerCore5,omitzero"`
+
+	Reasons []CapacityReason `json:"reasons,omitzero"`
 }
 
 // capacity/state and capacity/changed (#4748): the machine's level, pushed when it moves, so a machine's row says it with no page open.
@@ -11684,6 +11686,153 @@ type MachineListQuery struct {
 	Limit *int64 `json:"limit,omitzero"`
 
 	Cursor *string `json:"cursor,omitzero"`
+}
+
+type MachineMapAccepted struct {
+	Accepted bool `json:"accepted"`
+}
+
+type MachineMapActivity struct {
+	ObservedAt Date `json:"observedAt"`
+
+	Working *int64 `json:"working,omitzero"`
+
+	Waiting *int64 `json:"waiting,omitzero"`
+
+	ActiveTools *int64 `json:"activeTools,omitzero"`
+
+	BuildLeases *int64 `json:"buildLeases,omitzero"`
+}
+
+type MachineMapControl struct {
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+}
+
+type MachineMapCoverage string
+
+const MachineMapCoverageComplete MachineMapCoverage = "complete"
+const MachineMapCoveragePartial MachineMapCoverage = "partial"
+const MachineMapCoverageUnavailable MachineMapCoverage = "unavailable"
+
+type MachineMapDestination struct {
+	Kind string `json:"kind"`
+
+	Address string `json:"address"`
+
+	Calls *int64 `json:"calls,omitzero"`
+
+	SentBytes *int64 `json:"sentBytes,omitzero"`
+
+	ReceivedBytes *int64 `json:"receivedBytes,omitzero"`
+
+	SocketObserved *bool `json:"socketObserved,omitzero"`
+}
+
+type MachineMapOther struct {
+	Calls *int64 `json:"calls,omitzero"`
+
+	SentBytes *int64 `json:"sentBytes,omitzero"`
+
+	ReceivedBytes *int64 `json:"receivedBytes,omitzero"`
+
+	SocketObserved *bool `json:"socketObserved,omitzero"`
+}
+
+type MachineMapPage struct {
+	AsOf Date `json:"asOf"`
+
+	Revision string `json:"revision"`
+
+	Unchanged *bool `json:"unchanged,omitzero"`
+
+	Control *MachineMapControl `json:"control,omitzero"`
+
+	Machines []MachineMapRow `json:"machines,omitzero"`
+
+	Clients []ClientRecord `json:"clients,omitzero"`
+
+	NextMachineCursor *string `json:"nextMachineCursor,omitzero"`
+
+	NextClientCursor *string `json:"nextClientCursor,omitzero"`
+}
+
+type MachineMapQuery struct {
+	Filters *MachineListQuery `json:"filters,omitzero"`
+
+	MachineCursor *string `json:"machineCursor,omitzero"`
+
+	ClientCursor *string `json:"clientCursor,omitzero"`
+
+	Limit *int64 `json:"limit,omitzero"`
+
+	IfRevision *string `json:"ifRevision,omitzero"`
+}
+
+type MachineMapReport struct {
+	Seq int64 `json:"seq"`
+
+	IntervalStart Date `json:"intervalStart"`
+
+	IntervalEnd Date `json:"intervalEnd"`
+
+	ElapsedMs int64 `json:"elapsedMs"`
+
+	Activity *MachineMapActivity `json:"activity,omitzero"`
+
+	Traffic *MachineMapTraffic `json:"traffic,omitzero"`
+}
+
+type MachineMapReportState string
+
+const MachineMapReportStateCurrent MachineMapReportState = "current"
+const MachineMapReportStateStale MachineMapReportState = "stale"
+const MachineMapReportStateExpired MachineMapReportState = "expired"
+const MachineMapReportStateWaiting MachineMapReportState = "waiting"
+const MachineMapReportStateUnsupported MachineMapReportState = "unsupported"
+const MachineMapReportStateOffline MachineMapReportState = "offline"
+const MachineMapReportStateCacheLimit MachineMapReportState = "cacheLimit"
+const MachineMapReportStateUnavailable MachineMapReportState = "unavailable"
+
+type MachineMapRow struct {
+	ID MachineRef `json:"id"`
+
+	Name string `json:"name"`
+
+	State string `json:"state"`
+
+	LastSeen *Date `json:"lastSeen,omitzero"`
+
+	Capacity *CapacityLevel `json:"capacity,omitzero"`
+
+	CapacityAt *Date `json:"capacityAt,omitzero"`
+
+	LoadPerCore5 *float64 `json:"loadPerCore5,omitzero"`
+
+	CapacityReasons []CapacityReason `json:"capacityReasons,omitzero"`
+
+	ReceivedAt *Date `json:"receivedAt,omitzero"`
+
+	Report *MachineMapReport `json:"report,omitzero"`
+
+	ReportState MachineMapReportState `json:"reportState"`
+}
+
+type MachineMapTraffic struct {
+	Calls MachineMapCoverage `json:"calls"`
+
+	Bytes MachineMapCoverage `json:"bytes"`
+
+	Sockets MachineMapCoverage `json:"sockets"`
+
+	Destinations []MachineMapDestination `json:"destinations"`
+
+	Other *MachineMapOther `json:"other,omitzero"`
+
+	Truncated bool `json:"truncated"`
 }
 
 // A connector of messages/conversationsAll (#5571) that failed or did not answer in time, with its machine.

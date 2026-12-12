@@ -3308,6 +3308,7 @@ export type CapacityReason =
 export interface CapacityReport {
   level: CapacityLevel;
   loadPerCore5?: number;
+  reasons?: CapacityReason[];
 }
 
 /**
@@ -11467,6 +11468,106 @@ export interface MachineListQuery {
   sort?: "name" | "state" | "lastSeen" | "version" | "os" | "arch" | "provider";
   limit?: number;
   cursor?: string;
+}
+
+export interface MachineMapAccepted {
+  accepted: boolean;
+}
+
+export interface MachineMapActivity {
+  observedAt: WireDate;
+  working?: number;
+  waiting?: number;
+  activeTools?: number;
+  buildLeases?: number;
+}
+
+export interface MachineMapControl {
+  id: string;
+  name: string;
+  state: string;
+}
+
+export type MachineMapCoverage =
+  | "complete"
+  | "partial"
+  | "unavailable";
+
+export interface MachineMapDestination {
+  kind: "hostname" | "ip";
+  address: string;
+  calls?: number;
+  sentBytes?: number;
+  receivedBytes?: number;
+  socketObserved?: boolean;
+}
+
+export interface MachineMapOther {
+  calls?: number;
+  sentBytes?: number;
+  receivedBytes?: number;
+  socketObserved?: boolean;
+}
+
+export interface MachineMapPage {
+  asOf: WireDate;
+  revision: string;
+  unchanged?: boolean;
+  control?: MachineMapControl;
+  machines?: MachineMapRow[];
+  clients?: ClientRecord[];
+  nextMachineCursor?: string;
+  nextClientCursor?: string;
+}
+
+export interface MachineMapQuery {
+  filters?: MachineListQuery;
+  machineCursor?: string;
+  clientCursor?: string;
+  limit?: number;
+  ifRevision?: string;
+}
+
+export interface MachineMapReport {
+  seq: number;
+  intervalStart: WireDate;
+  intervalEnd: WireDate;
+  elapsedMs: number;
+  activity?: MachineMapActivity;
+  traffic?: MachineMapTraffic;
+}
+
+export type MachineMapReportState =
+  | "current"
+  | "stale"
+  | "expired"
+  | "waiting"
+  | "unsupported"
+  | "offline"
+  | "cacheLimit"
+  | "unavailable";
+
+export interface MachineMapRow {
+  id: MachineRef;
+  name: string;
+  state: string;
+  lastSeen?: WireDate;
+  capacity?: CapacityLevel;
+  capacityAt?: WireDate;
+  loadPerCore5?: number;
+  capacityReasons?: CapacityReason[];
+  receivedAt?: WireDate;
+  report?: MachineMapReport;
+  reportState: MachineMapReportState;
+}
+
+export interface MachineMapTraffic {
+  calls: MachineMapCoverage;
+  bytes: MachineMapCoverage;
+  sockets: MachineMapCoverage;
+  destinations: MachineMapDestination[];
+  other?: MachineMapOther;
+  truncated: boolean;
 }
 
 /**
@@ -23212,7 +23313,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   BusWantedPoll: { required: ["poll", "project", "server", "event"], optional: ["arguments"] },
   CancelWaitRequest: { required: ["agentID"], optional: ["project"] },
   CapReached: { required: ["user", "name", "spentUSD", "capUSD", "until"], optional: ["group"] },
-  CapacityReport: { required: ["level"], optional: ["loadPerCore5"] },
+  CapacityReport: { required: ["level"], optional: ["loadPerCore5", "reasons"] },
   CapacityState: { required: ["level"], optional: ["words", "reason", "reasons"] },
   CatalogApproval: { required: ["kind", "name", "by", "at"], optional: ["source", "group", "groupName", "user", "userName"] },
   CatalogApprovalList: { required: ["approvals"], optional: [] },
@@ -23788,6 +23889,16 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   MachineLink: { required: ["host", "provider", "workspace"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "trust"] },
   MachineList: { required: ["machines", "total", "counts"], optional: ["next"] },
   MachineListQuery: { required: [], optional: ["project", "group", "environment", "query", "state", "labels", "provider", "os", "arch", "version", "sort", "limit", "cursor"] },
+  MachineMapAccepted: { required: ["accepted"], optional: [] },
+  MachineMapActivity: { required: ["observedAt"], optional: ["working", "waiting", "activeTools", "buildLeases"] },
+  MachineMapControl: { required: ["id", "name", "state"], optional: [] },
+  MachineMapDestination: { required: ["kind", "address"], optional: ["calls", "sentBytes", "receivedBytes", "socketObserved"] },
+  MachineMapOther: { required: [], optional: ["calls", "sentBytes", "receivedBytes", "socketObserved"] },
+  MachineMapPage: { required: ["asOf", "revision"], optional: ["unchanged", "control", "machines", "clients", "nextMachineCursor", "nextClientCursor"] },
+  MachineMapQuery: { required: [], optional: ["filters", "machineCursor", "clientCursor", "limit", "ifRevision"] },
+  MachineMapReport: { required: ["seq", "intervalStart", "intervalEnd", "elapsedMs"], optional: ["activity", "traffic"] },
+  MachineMapRow: { required: ["id", "name", "state", "reportState"], optional: ["lastSeen", "capacity", "capacityAt", "loadPerCore5", "capacityReasons", "receivedAt", "report"] },
+  MachineMapTraffic: { required: ["calls", "bytes", "sockets", "destinations", "truncated"], optional: ["other"] },
   MachineMessagesError: { required: ["machine", "machineName", "error"], optional: [] },
   MachineOptions: { required: ["host"], optional: ["startWhenUsed", "stopWhenIdleMinutes", "startForSchedules"] },
   MachinePolicy: { required: [], optional: ["policy", "signature", "none"] },
