@@ -177,6 +177,10 @@
         "options": {
           "$ref": "core.schema.json#/definitions/JSONValue"
         },
+        "inventoryConfirmed": {
+          "description": "True after a successful, current provider inventory list. False during startup or after a list failure. Absent from older control planes.",
+          "type": "boolean"
+        },
         "workspaces": {
           "type": "array",
           "items": {

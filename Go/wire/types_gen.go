@@ -572,6 +572,9 @@ type AgentMachinesProvider struct {
 
 	Options JSONValue `json:"options,omitzero"`
 
+	// True after a successful, current provider inventory list. False during startup or after a list failure. Absent from older control planes.
+	InventoryConfirmed *bool `json:"inventoryConfirmed,omitzero"`
+
 	Workspaces []AgentMachinesMachine `json:"workspaces"`
 }
 
