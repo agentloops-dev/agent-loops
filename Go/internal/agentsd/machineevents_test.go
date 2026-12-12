@@ -64,6 +64,39 @@ func TestLifecycleChangesMadeStartedStoppedDeleted(t *testing.T) {
 	}
 }
 
+func TestLifecycleChangesDigitalOceanMake(t *testing.T) {
+	t.Parallel()
+	// The recorded DigitalOcean create in #9557 appeared under these two IDs.
+	const name = "lifecycle-8778-opencode"
+	listed := wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+		ID: "p", Name: "DigitalOcean", InventoryConfirmed: new(true),
+	}}}
+	w := machineWatch{last: machineInventory(listed, nil), keys: map[string]int64{}}
+	at := time.Date(2026, 12, 12, 0, 35, 36, 744_000_000, time.UTC)
+
+	listed.Providers[0].Workspaces = []wire.AgentMachinesMachine{{
+		ID: "making-" + name, Name: name, State: "starting",
+	}}
+	making := machineInventory(listed, w.last)
+	sameLifecycle(t, lifecycleChanges(w.last, making, w.keys, at))
+
+	// The next watcher can get the pending row from the previous holder's lease.
+	w.last = making
+	var next machineWatch
+	next.restore(w.keep())
+	at = time.Date(2026, 12, 12, 0, 36, 6, 147_000_000, time.UTC)
+	listed.Providers[0].Workspaces = []wire.AgentMachinesMachine{{
+		ID: "629042297", Name: name, State: "running",
+	}}
+	final := machineInventory(listed, next.last)
+	sameLifecycle(t, lifecycleChanges(next.last, final, next.keys, at), "machine.created "+name+" 629042297")
+	sameLifecycle(t, lifecycleChanges(final, final, next.keys, at))
+
+	listed.Providers[0].Workspaces = nil
+	sameLifecycle(t, lifecycleChanges(final, machineInventory(listed, final), next.keys, at),
+		"machine.deleted "+name+" 629042297")
+}
+
 // A provider state of terminated is deleted, with the machine's id, and nothing follows
 // it (#9033). The caller's deleted and the watcher's deleted are the same id.
 func TestTerminatedRaisesDeletedAndNothingAfter(t *testing.T) {
