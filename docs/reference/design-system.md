@@ -400,7 +400,9 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 - **Sessions is one flat list** (#9131): the Needs you card first (**one** card on a phone
   and on a compact list, then "N more"), then the sessions that need you (#9214), then pinned
   sessions (a pin mark, no header), then newest created (#9217). Rows have two lines, with "–" when the agent wrote none (#8914). A folder chip
-  shows only when the project has more than one folder.
+  shows only when the project has more than one folder, on the row’s second line
+  (`PaperRow` with `placeOnDetail`). A divider follows Needs you when it and the pinned
+  or recent rows both have content (#9246).
 - **Selection:** on iPhone a press is `selection` grey and no selection stays. On iPad the
   rail and the list keep the Mac's grey and 3 pt accent bar.
 - **Swipes** use token fills. Leading: Pin (accent), Mark as Unread. Trailing: Archive (a

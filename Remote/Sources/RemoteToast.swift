@@ -10,13 +10,29 @@ import SwiftUI
 enum RemoteToast: Identifiable, Equatable {
     case problem(String, UUID)
     case reported(String, URL?, UUID)
+    case sessionChange(String, Retry, UUID)
+
+    enum Retry: Equatable {
+        case pin(UUID, Bool)
+        case archive(UUID, Bool)
+
+        @MainActor
+        func perform(in model: RemoteModel) async {
+            switch self {
+            case .pin(let id, let pinned):
+                if let agent = model.work.agent(id), agent.state != .archived { await model.setPinned(agent, pinned) }
+            case .archive(let id, let leavesChat):
+                await model.archive(id, andLeave: leavesChat)
+            }
+        }
+    }
     case archived(ArchiveUndo)
     /// Undo after Unarchive, Rename, the labels, Mute or Later (#4793).
     case changed(SessionUndo)
 
     var id: String {
         switch self {
-        case .problem(_, let id), .reported(_, _, let id): "problem-\(id)"
+        case .problem(_, let id), .reported(_, _, let id), .sessionChange(_, _, let id): "problem-\(id)"
         case .archived(let undo): "archived-\(undo.id)"
         case .changed(let undo): "changed-\(undo.id)"
         }
@@ -25,7 +41,7 @@ enum RemoteToast: Identifiable, Equatable {
     /// The words say what happened, then what to do.
     var text: String {
         switch self {
-        case .problem(let text, _), .reported(let text, _, _): "Could not finish that. \(text)"
+        case .problem(let text, _), .reported(let text, _, _), .sessionChange(let text, _, _): "Could not finish that. \(text)"
         case .archived(let undo): undo.line
         case .changed(let undo): undo.line
         }
@@ -37,7 +53,7 @@ enum RemoteToast: Identifiable, Equatable {
     func closed(in model: RemoteModel) {
         switch self {
         case .problem(let text, _): if model.problem == text { model.dismissProblem() }
-        case .reported: if model.reportedProblem == self { model.reportedProblem = nil }
+        case .reported, .sessionChange: if model.reportedProblem == self { model.reportedProblem = nil }
         case .archived(let undo): model.dismissArchiveUndo(undo)
         case .changed(let undo): model.dismissSessionUndo(undo)
         }
@@ -128,6 +144,13 @@ struct RemoteToasts: ViewModifier {
         case .reported(_, let settings?, _):
             Toast(tone: .failure, text: shown.text, id: shown.id, dismiss: { close(shown) }) {
                 Button("Open Settings") { openURL(settings) }
+            }
+        case .sessionChange(_, let retry, _):
+            Toast(tone: .failure, text: shown.text, id: shown.id, dismiss: { close(shown) }) {
+                Button("Try Again") {
+                    close(shown)
+                    Task { await retry.perform(in: model) }
+                }
             }
         case .problem, .reported:
             Toast(tone: .failure, text: shown.text, id: shown.id, dismiss: { close(shown) })

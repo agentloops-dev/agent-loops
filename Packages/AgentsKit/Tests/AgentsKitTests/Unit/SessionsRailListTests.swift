@@ -46,6 +46,21 @@ struct SessionsRailListTests {
         #expect(list.count == 6)
     }
 
+    @Test func flatListKeepsOnlySessionsInTheProject() {
+        let model = AgentsModel()
+        let waiting = agent(api, .waitingOnUser, "Ask", started: 1, active: 1)
+        let recent = agent(api, .finished, "Recent", started: 2, active: 2)
+        let other = agent(web, .waitingOnUser, "Another project", started: 3, active: 3)
+        model.replaceAgents([waiting, recent, other])
+        model.replacePins([FolderPins(folder: web, pins: [], sessions: [other.id])])
+
+        let list = SessionsRailList([keys[0]], in: model)
+        #expect(list.waitingRows.map(\.id) == [waiting.id])
+        #expect(list.pinned.isEmpty)
+        #expect(list.recentRows.map(\.id) == [recent.id])
+        #expect(list.count == 2)
+    }
+
     @Test func aRowDoesNotMoveWhenItsSessionWritesALine() {
         let model = AgentsModel()
         let old = agent(api, .running, "old", started: 1, active: 10)

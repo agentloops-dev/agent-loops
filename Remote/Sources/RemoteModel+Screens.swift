@@ -58,11 +58,6 @@ extension RemoteModel {
             if case .work = openActivity { return .work(workPlace.kind) }
             if let openActivity { return openActivity }
             guard let key = selectedKey else { return nil }
-            switch openArchive {
-            case .sessions: return .archivedSessions(key)
-            case .workflows: return .archivedWorkflows(key)
-            case nil: break
-            }
             if let openPin { return .pin(openPin, in: key) }
             if let openWorkflow { return .workflow(openWorkflow, in: key) }
             if let selection { return .session(selection) }
@@ -87,14 +82,12 @@ extension RemoteModel {
                 selection = nil
                 openWorkflow = nil
                 openPin = nil
-                openArchive = nil
                 openReview = nil
             case .folder(let key):
                 selectedKey = key
                 selection = nil
                 openPin = nil
                 openWorkflow = nil
-                openArchive = nil
                 openReview = nil
                 // The next New Session at the sidebar's top starts here too (#495).
                 rememberNewSessionFolder(key)
@@ -102,21 +95,18 @@ extension RemoteModel {
                 if let agent = work.agent(id) { selectedKey = FolderKey(host: agent.host, folder: agent.folderPath) }
                 openPin = nil
                 openWorkflow = nil
-                openArchive = nil
                 openReview = nil
                 selection = id
             case .workflow(let id, let key):
                 selectedKey = key
                 openPin = nil
                 selection = nil
-                openArchive = nil
                 openReview = nil
                 openWorkflow = id
             case .pin(let path, let key):
                 selectedKey = key
                 openWorkflow = nil
                 selection = nil
-                openArchive = nil
                 openReview = nil
                 openPin = path
             case .review(let id, let key):
@@ -125,7 +115,6 @@ extension RemoteModel {
                 selection = nil
                 openPin = nil
                 openWorkflow = nil
-                openArchive = nil
                 openReview = id
             case .resources, .events, .runtimes, .secretsStatus, .accountsStatus, .environmentStatus:
                 openActivity = newValue
@@ -133,22 +122,13 @@ extension RemoteModel {
                 // The list's row: its list, or the place in it still open (#4004).
                 if workPlace.kind != kind { workHistory.go(WorkPlace(kind: kind)) }
                 openActivity = newValue
-            case .archivedSessions(let key), .archivedWorkflows(let key):
-                // One of the folder's archive pages (#495, #4448), with what is opened from
-                // it pushed over it.
-                selectedKey = key
-                selection = nil
-                openPin = nil
-                openWorkflow = nil
-                openReview = nil
-                if case .archivedSessions = newValue { openArchive = .sessions } else { openArchive = .workflows }
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.
                 openActivity = newValue
             case .achievements, .velocity, .cycletime, .spending:
                 // The Achievements page (#4116), Velocity (#4758) and Cycle time (#6648).
                 openActivity = newValue
-            case .tokens, .time,
+            case .tokens, .time, .archivedSessions, .archivedWorkflows,
                  .folderMCPServers, .docs, .messages, .allMachines, .projectArtifacts, .card:
                 // Tokens, Time, a folder's connectors and Docs are Mac + web (#2798,
                 // #3321): the Remote opens none of them.

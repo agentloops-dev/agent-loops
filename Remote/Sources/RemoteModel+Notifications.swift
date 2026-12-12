@@ -104,6 +104,7 @@ extension RemoteModel {
             await running.value
             return
         }
+        sessionsSnapshot = .loading
         let running = Task { await runCatchUp() }
         catchingUp = running
         await running.value
@@ -119,7 +120,10 @@ extension RemoteModel {
         var carried: DaemonAPI.CatchUpSnapshot?
         for step in plan.steps {
             switch step {
-            case .snapshot: carried = await refreshSnapshot(with: plan.parts)
+            case .snapshot:
+                carried = await refreshSnapshot(with: plan.parts)
+                if carried != nil { sessionsLastRead = Date() }
+                sessionsSnapshot = carried == nil ? .failed : .ready
             case .chat: await loadTranscript()
             case .part(let part):
                 if carried?.carried.contains(part) != true { await load(part) }
@@ -201,7 +205,7 @@ extension RemoteModel {
             work.replaceMCPHealth(leases.health)
         }
         await refreshRequests()
-        if let selectedFolder { await fillFolder(selectedFolder) }
+        for folder in shownFolders where folder.host == .mac { await fillFolder(folder.key.folder) }
         return snapshot
     }
 

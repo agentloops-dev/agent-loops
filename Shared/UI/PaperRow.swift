@@ -85,6 +85,7 @@ struct PaperRowTime: View {
 struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     let title: String
     var place: String?
+    var placeOnDetail: Bool
     var detail: String?
     /// The second line ends with a clock counting up from this moment ("0:37", "1:02:10"),
     /// which the system redraws on its own: no timer, and no body each second (#9204).
@@ -124,11 +125,12 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil, detailSince: Date? = nil,
+         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder footer: () -> Footer) {
         self.detailSince = detailSince
         self.title = title
         self.place = place
+        self.placeOnDetail = placeOnDetail
         self.detail = detail
         self.marks = marks
         self.isUnread = isUnread
@@ -167,7 +169,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                             .foregroundStyle(availability == .available ? Paper.ink : Paper.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        if let place {
+                        if let place, !placeOnDetail {
                             Text(place)
                                 .appText(.fine)
                                 .foregroundStyle(Paper.tertiary)
@@ -192,12 +194,19 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
                         .layoutPriority(1)
                 }
                 if let detail {
-                    detailText(detail)
-                        .appText(isReading ? .supporting : .fine)
-                        .foregroundStyle(Paper.secondary)
-                        .lineLimit(isReading ? 2 : 1)
-                        .truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if placeOnDetail, let place {
+                        PaperRowTitleLine(placeShare: 0.4) {
+                            detailLine(detail)
+                            Text(place)
+                                .appText(.fine)
+                                .foregroundStyle(Paper.secondary)
+                                .lineLimit(1)
+                                .padding(.horizontal, Paper.Space.xs)
+                                .background(Paper.wash, in: Capsule())
+                        }
+                    } else {
+                        detailLine(detail)
+                    }
                 }
                 footer
             }
@@ -229,6 +238,15 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityWords)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func detailLine(_ detail: String) -> some View {
+        detailText(detail)
+            .appText(isReading ? .supporting : .fine)
+            .foregroundStyle(Paper.secondary)
+            .lineLimit(isReading ? 2 : 1)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var minHeight: CGFloat {
@@ -320,11 +338,11 @@ extension PaperRow where Footer == EmptyView {
     init(_ title: String, place: String? = nil, detail: String? = nil, marks: [PaperRowMark] = [],
          isUnread: Bool = false, level: Int = 0, size: PaperRowSize = .list,
          availability: PaperRowAvailability = .available, state: String? = nil, startsWithState: Bool = false,
-         trailingWords: String? = nil, detailSince: Date? = nil,
+         trailingWords: String? = nil, detailSince: Date? = nil, placeOnDetail: Bool = false,
          @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, place: place, detail: detail, marks: marks, isUnread: isUnread, level: level, size: size,
                   availability: availability, state: state, startsWithState: startsWithState,
-                  trailingWords: trailingWords, detailSince: detailSince, lead: lead, trailing: trailing, footer: { EmptyView() })
+                  trailingWords: trailingWords, detailSince: detailSince, placeOnDetail: placeOnDetail, lead: lead, trailing: trailing, footer: { EmptyView() })
     }
 }
 

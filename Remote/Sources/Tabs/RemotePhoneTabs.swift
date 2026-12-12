@@ -14,13 +14,12 @@ struct RemotePhoneTabs<Sessions: View>: View {
     @Environment(RemoteModel.self) private var model
     @ViewBuilder let sessions: () -> Sessions
     @SceneStorage("remote.phoneTab") private var tab = PhoneTabs.first
-    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     @State private var workPath: [PhoneTabs.Place] = []
     @State private var machinesPath: [PhoneTabs.Place] = []
     @State private var morePath: [PhoneTabs.Place] = []
 
     var body: some View {
-        let badges = model.projectBadges(smartOff: smartOff)
+        let badges = model.projectBadges()
         TabView(selection: $tab) {
             Tab(value: PhoneTabs.Tab.sessions) {
                 sessions()

@@ -53,10 +53,7 @@ extension RemoteModel {
     }
 }
 
-/// A folder on its own (#1089): a sidebar of only this folder — New Session, its Pinned
-/// and Needs You, its sessions, workflows and pages — and what it picks. In a scene of its
-/// own on an iPad, beside the main one; on an iPhone, the screen, with ‹ All to go back.
-/// The sidebar of every folder is not touched by it.
+/// The flat Sessions list for one folder and the chat it opens.
 struct RemoteFolderScene: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -182,19 +179,12 @@ private struct RemoteFolderColumns: View {
 /// The folder's own sidebar (#1089): no Status, no Usage and no other folders.
 private struct RemoteFolderSidebar: View {
     @Environment(RemoteModel.self) private var model
-    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     let state: RemoteFolderState
     let summary: DaemonAPI.FolderSummary
     let back: (() -> Void)?
     /// Its own folds: Sessions folded here leaves the main sidebar's folder open.
     @State private var folds = SidebarFolds(scope: ".folderScene")
     @Environment(\.horizontalSizeClass) private var sizeClass
-
-    /// Pinned and Needs You, as Settings ▸ Sidebar has them on: Working and Unread are
-    /// this folder's sessions, so they stay in its list.
-    private var groups: Set<SidebarSmartRow> {
-        SidebarSmartRow.on(off: smartOff).intersection([.pinned, .needsYou])
-    }
 
     private var label: String { SidebarOrder.label(summary) { model.hostLabel($0) } }
 
@@ -212,11 +202,7 @@ private struct RemoteFolderSidebar: View {
                     .appText(.supporting)
                     .paperTag(SidebarItem.folder(summary.key))
             }
-            ForEach(SidebarSmartRow.allCases.filter(groups.contains), id: \.self) { row in
-                RemoteSmartFold(row: row, folders: [summary], folds: folds, query: "", groups: groups)
-            }
-            RemoteFolderFold(summary: summary, folds: folds, query: "", label: label,
-                              smartGroups: groups, inScene: true)
+            RemoteSessionRows(folders: [summary], query: "", folds: folds, showsDeviceCards: false)
             ElsewhereRow(key: summary.key, back: back)
         }
         .environment(\.sidebarPick, state.pick)
@@ -235,13 +221,13 @@ private struct RemoteFolderSidebar: View {
                 }
             }
         }
-        .shows([.workflows, .pins, .leases])
+        .shows([.pins, .leases])
         // On an iPhone the folder covers every folder's list and its banner (#5147); beside
         // the detail on an iPad, the detail says it, as `RemoteSidebar`'s.
         .safeAreaInset(edge: .top, spacing: 0) {
             if sizeClass == .compact { StaleBanner() }
         }
-        .onAppear { folds.set(summary.key, open: true) }
+        .task(id: summary.key) { await model.fillFolder(summary.key.folder) }
     }
 }
 

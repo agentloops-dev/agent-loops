@@ -2,17 +2,7 @@ import AgentsKitCore
 import SwiftUI
 import UIKit
 
-/// The Mac's one sidebar, on an iPad or an iPhone (#226, #498): Work, then Status, then what wants the person across every folder — Pinned, Needs You,
-/// Working, Unread — then a group per folder, its sessions newest first with their state
-/// the row's mark, its workflows, and one Archived row opening a page; then the archived
-/// folders, folded, each with Unarchive (#343). Never more than two levels deep (#495).
-/// New Session and New Machine are in the + at the top (#5447), and a folder's long press.
-///
-/// The rules are the Mac's own, from `SidebarFolderFold`, `SidebarSmartRow`,
-/// `SidebarOrder` and `SidebarFolds` in AgentsKitCore: the same groups, order, pins and
-/// folds, kept the same way. Usage, connectors and folder management are Mac + web (#2798); the Achievements page is first under Status (#4116), and Velocity after it (#4758). The views are this device's: on an iPad the list sits beside
-/// what it picked; on an iPhone it is the screen the app opens on and a pick is pushed
-/// over it. Swipe actions and a long press stand in for the Mac's context menus.
+/// The project’s Sessions list, in the iPhone tab or beside the iPad rail.
 struct RemoteSidebar: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -23,8 +13,6 @@ struct RemoteSidebar: View {
     /// The field's words once typing pauses, so a keystroke costs the field and not a
     /// pass over every folder (#176).
     @State private var searched = ""
-    /// Folders whose every archived match is on show, past the first few (#176).
-    @State private var showingAllMatches: Set<FolderKey> = []
     /// Status, open until folded, and kept so, as the window keeps it. It keeps Activity's
     /// key (#915), so it opens as Activity was left.
     @AppStorage("showsActivity") private var showsStatus = true
@@ -38,8 +26,6 @@ struct RemoteSidebar: View {
     @State private var showsAllMachines = false
     /// Reports (#5454), open until folded, and kept so, as the window keeps it.
     @AppStorage("showsReports") private var showsReports = true
-    /// The smart groups turned off in Settings ▸ Sidebar (#846).
-    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
     /// Settings (#846), opened from the sidebar's foot.
     @State private var showsSettings = false
     /// The Sessions tab of an iPhone (#9239): Work, Status, Machines, Reports, the workflows,
@@ -70,9 +56,8 @@ struct RemoteSidebar: View {
         RuntimeTally(model.runtimes, allowances: model.runtimeAllowances)
     }
 
-    /// Work, Status, Machines, Reports and the smart groups, once there is a folder: a
-    /// builder of its own, so the sidebar's list type-checks in time (#8961).
-    @ViewBuilder private func pagesAndSmartGroups(folders: [DaemonAPI.FolderSummary], labels: [FolderKey: String]) -> some View {
+    /// Pages shown in the split view before the tabs or rail are available.
+    @ViewBuilder private func pages() -> some View {
         if !model.folders.isEmpty {
             // Work, Status, Machines, then Reports, as the window has them (#5454). New Session
             // is in the + (#5447), and a folder's long press.
@@ -143,13 +128,7 @@ struct RemoteSidebar: View {
                 }
             }
 
-            // Pinned, Needs You, Working, Unread: a group each across every folder
-            // and host (#495), headed and folding as a folder's is.
-            // A group turned off in Settings ▸ Sidebar is not drawn (#846).
-            let on = SidebarSmartRow.on(off: smartOff)
-            ForEach(SidebarSmartRow.allCases.filter(on.contains), id: \.self) { row in
-                RemoteSmartFold(row: row, folders: folders, folds: folds, query: searched, places: labels)
-            }
+
         }
     }
 
@@ -221,9 +200,6 @@ struct RemoteSidebar: View {
         let choices = SidebarProjects.groups(every)
         let shown = ProjectPick.shown(choices, picked: model.pickedProject)
         let folders = every.filter { shown?.holds($0) ?? true }
-        // One group per project (#3278): a project's folders on every machine together.
-        let groups = SidebarProjects.groups(folders)
-        let labels = groupLabels(choices)
         List(selection: selection) {
             // The ⌘K command menu from the search (#4792), for a phone with no keyboard: what
             // is typed, found in the actions, folders, issues and pull requests too.
@@ -236,106 +212,10 @@ struct RemoteSidebar: View {
                     .accessibilityHint(CommandMenuWords.label)
                 }
             }
-            // A machine asking to join as this person (#994): at the top, as it waits on
-            // an answer and its code lasts ten minutes.
-            let joining = model.people.open()
-            if !joining.isEmpty {
-                Section {
-                    ForEach(joining) { request in
-                        JoinRequestCard(request: request, you: model.people.you?.id,
-                                        isAnswering: model.people.answering.contains(request.request),
-                                        answer: { approve in Task { await model.answerJoin(request, approve: approve) } })
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                }
-            }
-            // This device, not in the person's machine lock yet, and the clients asking to join it (#3490).
-            if model.lock.showsThisDevice || model.lock.recoveryCard != .none || !model.lock.open().isEmpty {
-                Section {
-                    if model.lock.showsThisDevice {
-                        ThisDeviceLockCard(place: model.lock.place, isBusy: model.lock.recoveryBusy,
-                                           askAgain: { Task { await model.askLockAgain() } },
-                                           useRecovery: { await model.useLockRecovery($0) },
-                                           startNewLock: { Task { await model.startNewLock() } })
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                    if model.lock.recoveryCard != .none {
-                        RecoveryKeyCard(card: model.lock.recoveryCard, isBusy: model.lock.recoveryBusy,
-                                        make: { Task { await model.makeLockRecovery() } },
-                                        dismiss: { model.dismissLockRecovery() })
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                    ForEach(model.lock.open()) { request in
-                        LockJoinCard(request: request, step: model.lock.step(request),
-                                     isAnswering: model.lock.answering.contains(request.request),
-                                     failure: model.lock.failures[request.request],
-                                     compare: { Task { await model.compareLock(request) } },
-                                     approve: { Task { await model.approveLock(request) } },
-                                     deny: { Task { await model.denyLock(request) } })
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                }
-            }
-            // A secret an agent saved on a machine of the person's, until it is theirs (#5308). The
-            // Remote does not seal, so it shows the card and the choice is made on the Mac or the web.
-            if !model.userScope.offers.isEmpty {
-                Section {
-                    ForEach(model.userScope.offers) { offer in
-                        SecretOfferCard(offer: offer, isAnswering: false, failure: nil, choose: nil)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                }
-            }
-            // A new client that signed in with GitHub as this person (#995), beside them.
-            let signingIn = model.signIn.open()
-            if !signingIn.isEmpty {
-                Section {
-                    ForEach(signingIn) { request in
-                        SignInRequestCard(request: request, isAnswering: model.signIn.answering.contains(request.request),
-                                          answer: { approve, code in Task { await model.answerSignIn(request, approve: approve, code: code) } })
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                }
-            }
-            // A channel identity asking to act as this person (#1762), beside the machines.
-            let linking = model.people.openLinks()
-            if !linking.isEmpty {
-                Section {
-                    ForEach(linking) { request in
-                        ChannelLinkCard(request: request, people: model.people.linkPeople,
-                                        isAnswering: model.people.answering.contains(request.request),
-                                        answer: { approve, to in Task { await model.answerLink(request, approve: approve, to: to) } })
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    }
-                }
-            }
+            pages()
+            RemoteSessionRows(folders: folders, query: searched, folds: folds)
+                .id(shown)
 
-            pagesAndSmartGroups(folders: folders, labels: labels)
-
-            // One group per project (#495, #3278), its name the group's heading, its
-            // sessions the rows: Mail's accounts rather than a Folders heading with folds
-            // under it. A project with one folder is that folder's group, as before.
-            ForEach(groups) { group in
-                RemoteFolderFold(summary: group.main, folds: folds, query: searched,
-                                  label: labels[group.id] ?? group.main.name,
-                                  showsAllMatches: showingAllMatches.contains(group.id),
-                                  showAllMatches: { showingAllMatches.insert(group.id) },
-                                  others: group.others)
-            }
             // A host had more matches than its page: the next page, on asking (#176, #533).
             if !searched.isEmpty, model.searchHasMore {
                 Button("More matches…") { Task { await model.searchMore() } }
@@ -396,7 +276,6 @@ struct RemoteSidebar: View {
             guard !Task.isCancelled else { return }
             if words != searched {
                 searched = words
-                showingAllMatches = []
             }
             await model.searchSessions(words)
         }
@@ -405,11 +284,15 @@ struct RemoteSidebar: View {
         .shows([.workflows, .pins, .leases, .runtimes, .allowances])
         .safeAreaInset(edge: .top, spacing: 0) {
             if showsBanner { StaleBanner() }
+            if !model.isStale {
+                RemoteSessionsUpdateBanner()
+            }
         }
         .overlay {
             // Not over a machine's ask to join (#994): the card is the list's, and the
             // waiting view in the middle would lie over the rows under it.
-            if model.folders.isEmpty, model.people.open().isEmpty, model.people.openLinks().isEmpty, model.signIn.open().isEmpty,
+            if model.folders.isEmpty, model.needsPairing || model.isStale || model.sessionsSnapshot == .ready,
+               model.people.open().isEmpty, model.people.openLinks().isEmpty, model.signIn.open().isEmpty,
                model.lock.open().isEmpty, !model.lock.showsThisDevice, model.lock.recoveryCard == .none,
                model.userScope.offers.isEmpty {
                 Waiting()
@@ -428,14 +311,6 @@ struct RemoteSidebar: View {
         Set(SidebarProjects.sharedProjects(choices)).union(choices.compactMap { ProjectPick.wireProject(ProjectWindowKey($0.main)) })
     }
 
-    /// Each folder's group name (#3278): `server:Folder` alone, or its project's name.
-    private func groupLabels(_ groups: [SidebarProjects.Group]) -> [FolderKey: String] {
-        SidebarProjects.labels(groups, projectName: { model.projectNames.name(of: $0) }) { model.hostLabel($0) }
-    }
-
-    /// Said once on the screen. Beside the detail on a wide iPad, the detail carries the
-    /// line; and with no folders yet, the waiting view in the middle says the same thing
-    /// in more words.
     private var showsBanner: Bool {
         if sizeClass == .regular { return false }
         if model.folders.isEmpty, model.needsPairing || model.isStale { return false }
@@ -443,149 +318,31 @@ struct RemoteSidebar: View {
     }
 }
 
-/// One of the groups at the top of the sidebar (#495, #498): Pinned, Needs You, Working
-/// or Unread, across every folder and host, each row naming its folder. The window's
-/// `SmartFold`. Folded, it reads its count off each folder's shelf and lists nothing
-/// (#356).
-struct RemoteSmartFold: View {
+private struct RemoteSessionsUpdateBanner: View {
     @Environment(RemoteModel.self) private var model
-    /// Compact: the stale banner over the sidebar carries the one "Last update" (#9237).
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    let row: SidebarSmartRow
-    /// The folders in the sidebar, in its order.
-    let folders: [DaemonAPI.FolderSummary]
-    let folds: SidebarFolds
-    /// The search's words, already trimmed; empty when there is no search.
-    let query: String
-    /// The smart groups turned off in Settings ▸ Sidebar (#846): their sessions are listed
-    /// by the next group they fit.
-    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
-    /// The groups drawn, when not those Settings ▸ Sidebar turns on: a folder's own
-    /// scene has Pinned and Needs You only (#1089).
-    var groups: Set<SidebarSmartRow>? = nil
-    /// Each folder's group name (#3278): its project's, when it shares one with other folders.
-    var places: [FolderKey: String] = [:]
-    private var on: Set<SidebarSmartRow> { groups ?? SidebarSmartRow.on(off: smartOff) }
 
     var body: some View {
-        let keys = folders.map(\.key)
-        // Empty, or with no match for a search, the group is not drawn (#507); Unread
-        // with nothing unread still is while it keeps the open session.
-        if row.isShown(in: model.work, folders: keys, query: query, on: on) || keptUnread != nil {
-            fold(keys)
-        }
-    }
-
-    private func fold(_ keys: [FolderKey]) -> some View {
-        let isOpen = folds.isOpen(row)
-        return Section(isExpanded: Binding(get: { isOpen }, set: { folds.set(row, open: $0) })) {
-            if isOpen {
-                if row == .pinned {
-                    ForEach(keys, id: \.self) { key in pinnedRows(key) }
-                } else {
-                    // Each request to the person first (#3864), as the window lists them.
-                    ForEach(row.requests(in: model.work, folders: keys, query: query), id: \.request.id) { item in
-                        RemoteRequestRow(request: item.request, place: place(of: item.folder))
-                    }
-                    // Each under the session that started it when this group lists that too (#835).
-                    ForEach(SidebarTree.rows(shown(keys), in: model.work, folds: folds)) { row in
-                        if let agent = model.work.agent(row.id) {
-                            SidebarSessionRow(agent: agent, place: place(of: agent), tree: row, folds: folds)
-                        }
-                    }
-                    // Then everything else waiting for an OK (#773), as the window lists it.
-                    ForEach(row.approvals(in: model.work, folders: keys, query: query), id: \.approval.id) { item in
-                        if item.approval.opensItsSubject {
-                            RemoteFailedWorkflowRow(approval: item.approval, folder: item.folder,
-                                                    place: place(of: item.folder))
-                        } else {
-                            RemoteApprovalRow(approval: item.approval, folder: item.folder, place: place(of: item.folder))
-                        }
-                    }
-                    // For Review's pull requests waiting for an approval (#3330), after its sessions.
-                    ForEach(row.pulls(in: model.work, folders: keys, query: query), id: \.pull.id) { item in
-                        RemoteReviewPullRow(pull: item.pull, folder: item.folder, place: place(of: item.folder))
-                    }
-                    // Needs You's folded Later group (#4235), at its end, as the window has it.
-                    RemoteLaterRows(requests: row.laterRequests(in: model.work, folders: keys, query: query)) {
-                        place(of: $0)
-                    }
-                }
+        if model.sessionsSnapshot == .failed {
+            LastUpdateTimeline(read: model.sessionsLastRead ?? model.lastReadAt ?? .distantPast) { now in
+                PaneBanner(tone: .attention, symbol: "exclamationmark.triangle",
+                           line: LastUpdate.banner("Could not update sessions from \(model.macName).",
+                                                   read: model.sessionsLastRead ?? model.lastReadAt, now: now),
+                           primary: StripButton(title: "Try Again") { Task { await model.catchUp() } })
             }
-        } header: {
-            SmartHeading(row: row, count: row.count(in: model.work, folders: keys, on: on),
-                         // One "Last update" on the page (#9237): the stale banner's, when it shows.
-                         updatedAt: row == .needsYou && !(sizeClass == .compact && model.isStale) ? model.needsYouUpdatedAt : nil)
+            .paneBannerInset()
+        } else if model.sessionsSnapshot == .loading, let read = model.sessionsLastRead ?? model.work.copyReadAt {
+            LastUpdateTimeline(read: read) { now in
+                PaneBanner(tone: .neutral, line: LastUpdate.banner("Updating sessions…", read: read, now: now))
+            }
+            .paneBannerInset()
         }
-    }
-
-    /// What the group lists. Unread keeps the session opened from it (`keptInUnread`) in
-    /// its place, read now, until another is opened: its count has already dropped.
-    private func shown(_ keys: [FolderKey]) -> [Agent] {
-        var agents = row.agents(in: model.work, folders: keys, query: query, on: on)
-        if let kept = keptUnread, !agents.contains(where: { $0.id == kept.id }) {
-            let at = agents.firstIndex { $0.createdAt < kept.createdAt } ?? agents.endIndex
-            agents.insert(kept, at: at)
-        }
-        return agents
-    }
-
-    /// The session Unread keeps, read, while it is the one open, or For Review when it had a
-    /// file to see (#3194); none while searching.
-    private var keptUnread: Agent? {
-        row == SidebarSmartRow.keeper(fileToSee: model.keptHadFile, on: on)
-            ? SidebarSmartRow.keptInUnread(model.keptInUnread, in: model.work, query: query, on: on, keptBy: row) : nil
-    }
-
-    /// One folder's pinned sessions (#180), then its pinned workflows (#432), each
-    /// dragged in the list's edit mode into the order wanted among its own folder's and
-    /// its own kind, or moved from a row's menu.
-    @ViewBuilder
-    private func pinnedRows(_ key: FolderKey) -> some View {
-        let searching = !query.isEmpty
-        let sessions = SidebarSmartRow.pinned.agents(in: model.work, folders: [key], query: query)
-        ForEach(sessions) { agent in
-            SidebarSessionRow(agent: agent, place: place(of: agent))
-        }
-        // The whole order, which a search shows only some of.
-        .onMove { from, to in
-            guard !searching else { return }
-            var ids = sessions.map(\.id)
-            ids.move(fromOffsets: from, toOffset: to)
-            let shown = Set(ids)
-            let rest = model.pinnedSessions(in: key.folder).filter { !shown.contains($0) }
-            Task { await model.arrangeSessionPins(ids + rest, in: key.folder) }
-        }
-        let flows = SidebarSmartRow.pinned.workflows(in: model.work, folders: [key], query: query).map(\.workflow)
-        ForEach(flows) { summary in
-            SidebarWorkflowRow(summary: summary, folder: key)
-        }
-        .onMove { from, to in
-            guard !searching else { return }
-            var ids = flows.map(\.workflowID)
-            ids.move(fromOffsets: from, toOffset: to)
-            let shown = Set(ids)
-            let rest = model.pinnedWorkflows(in: key.folder).filter { !shown.contains($0) }
-            Task { await model.arrangeWorkflowPins(ids + rest, in: key.folder) }
-        }
-    }
-
-    /// The folder's name as its group in the sidebar says it: `server:Folder` on a server.
-    private func place(of agent: Agent) -> String? {
-        place(of: FolderKey(host: agent.host, folder: agent.folderPath))
-    }
-
-    private func place(of key: FolderKey) -> String? {
-        if let place = places[key] { return place }
-        guard let summary = folders.first(where: { $0.host == key.host && $0.folder.folder == key.folder }) else { return nil }
-        return SidebarOrder.label(summary) { model.hostLabel($0) }
     }
 }
 
 /// One thing waiting for an OK under Needs You (#773), the window's `ApprovalListRow`: a
 /// tap opens its Review page (#1472), pushed on an iPhone; a long press answers at once, and
 /// so do Approve, a leading swipe, and Deny, a trailing one (#3763).
-private struct RemoteApprovalRow: View {
+struct RemoteApprovalRow: View {
     @Environment(RemoteModel.self) private var model
     let approval: Approval
     let folder: FolderKey
@@ -631,7 +388,7 @@ private struct RemoteApprovalRow: View {
 /// `ReviewPullListRow`: a tap opens its Work page, with its screenshots, or its forge page when
 /// the host said no ref; Dismiss is a swipe and in
 /// the long press, and takes it out for good.
-private struct RemoteReviewPullRow: View {
+struct RemoteReviewPullRow: View {
     @Environment(RemoteModel.self) private var model
     @Environment(\.openURL) private var openURL
     let pull: ReviewPull
@@ -673,7 +430,7 @@ private struct RemoteReviewPullRow: View {
 ///
 /// Later (#4235) is a trailing swipe, after Deny, that asks when, and a menu in the long press,
 /// with the window's choices. In Later, Bring Back Now is a leading swipe and in the long press.
-private struct RemoteRequestRow: View {
+struct RemoteRequestRow: View {
     @Environment(RemoteModel.self) private var model
     let request: NeedRequest
     let place: String?
@@ -744,50 +501,10 @@ private struct RemoteRequestRow: View {
     }
 }
 
-/// Needs You's folded Later group (#4235), the window's `LaterRows`: at its end, a row that
-/// folds it and says how many, then the deferred requests, each saying when it comes back.
-/// In no count. Folded at first, and kept as it was left on this device.
-private struct RemoteLaterRows: View {
-    let requests: [(folder: FolderKey, request: NeedRequest)]
-    let place: (FolderKey) -> String?
-    @AppStorage("sidebar.needsYou.laterOpen") private var open = false
-
-    var body: some View {
-        if !requests.isEmpty {
-            Button { withAnimation(ResponseMotion.snappy) { open.toggle() } } label: {
-                HStack(spacing: 10) {
-                    Image(icon: "chevron.right")
-                        .imageScale(.small)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        .frame(width: 16)
-                    Text("Later")
-                    Text("\(requests.count)")
-                        .monospacedDigit()
-                        .appText(.fine)
-                    Spacer(minLength: 4)
-                }
-                .foregroundStyle(Paper.secondary)
-                .contentShape(Rectangle())
-            }
-            .paperRowButton()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Later, \(requests.count)")
-            .accessibilityValue(open ? "unfolded" : "folded")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { open.toggle() }
-            if open {
-                ForEach(requests, id: \.request.id) { item in
-                    RemoteRequestRow(request: item.request, place: place(item.folder))
-                }
-            }
-        }
-    }
-}
-
 /// A workflow that has stopped working, under Needs You (#989), the window's
 /// `FailedWorkflowRow`: a tap opens the run's agent, or the workflow when no agent ran;
 /// Dismiss is a swipe and in the long press.
-private struct RemoteFailedWorkflowRow: View {
+struct RemoteFailedWorkflowRow: View {
     @Environment(RemoteModel.self) private var model
     let approval: Approval
     let folder: FolderKey
@@ -825,318 +542,6 @@ private struct RemoteFailedWorkflowRow: View {
     }
 }
 
-/// A smart group's heading: its name, and how many, the count in the attention tint for
-/// Needs You and absent at none, so the heading stays put. No icon (Alex, #495): the
-/// sessions under it carry the marks.
-///
-/// Needs You says how old its count is while the Mac is out of reach (#1163, #5141): "Last
-/// update 5 min ago", so an old count does not pass for a live one.
-private struct SmartHeading: View {
-    let row: SidebarSmartRow
-    let count: Int
-    var updatedAt: Date?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(row.title).lineLimit(1)
-            if let updatedAt {
-                LastUpdateTimeline(read: updatedAt) { now in
-                    Text(LastUpdate.line(since: updatedAt, now: now))
-                        .appText(.fine)
-                        .foregroundStyle(Paper.tertiary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            if count > 0 {
-                Text("\(count)")
-                    .monospacedDigit()
-                    .foregroundStyle(row == .needsYou ? StateTint.attention.style(or: .secondary)
-                                                      : AnyShapeStyle(Paper.secondary))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([row.title, count > 0 ? "\(count)" : "none", updatedAt.map { LastUpdate.spoken(since: $0) }]
-            .compactMap { $0 }.joined(separator: ", "))
-    }
-}
-
-/// One folder in the sidebar (#495, #498): a group headed by its row, its pinned pages,
-/// then its live sessions newest started first, their state the row's mark, then its
-/// Workflows fold (#885), then one Archived row opening a page. Its pinned sessions and
-/// workflows are in Pinned at the top. The Mac's `FolderFold`, drawn from the same
-/// `SidebarFolderFold`.
-///
-/// In a folder's own scene (#1089) the same rows go under a Sessions heading: the scene
-/// is the folder, so its name is the title and not a heading.
-struct RemoteFolderFold: View {
-    @Environment(RemoteModel.self) private var model
-    let summary: DaemonAPI.FolderSummary
-    let folds: SidebarFolds
-    let query: String
-    let label: String
-    var showsAllMatches = false
-    var showAllMatches: () -> Void = {}
-
-    /// The smart groups turned off in Settings ▸ Sidebar (#846).
-    @AppStorage(SidebarSmartRow.offDefaultsKey) private var smartOff = SidebarSmartRow.offAtFirst
-    /// The smart groups the list draws, when not those Settings turns on (#1089).
-    var smartGroups: Set<SidebarSmartRow>? = nil
-    /// Drawn in a folder's own scene (#1089).
-    var inScene = false
-    /// The project's other folders (#3278), whose sessions are listed in this group too.
-    var others: [DaemonAPI.FolderSummary] = []
-    /// On an iPhone the workflows are More's (#9239): not under the folder.
-    @Environment(\.inPhoneTabs) private var inPhoneTabs
-    /// On an iPad the workflows are the rail's Workflows (#9240).
-    @Environment(\.onRail) private var onRail
-
-    private var key: FolderKey { summary.key }
-    private var group: SidebarProjects.Group { SidebarProjects.Group(main: summary, others: others) }
-
-    var body: some View {
-        let on = smartGroups ?? SidebarSmartRow.on(off: smartOff)
-        // Members, not sessions (#8922): a session that writes a line draws its own row only.
-        let fold = SidebarFolderFold(key, label: label, in: model.work, query: query, isOpen: folds.isOpen(key),
-                                      on: on, alsoIn: group.otherKeys, readsAgents: false)
-        let isOpen = fold.isUnfolded
-        if fold.isShown {
-            // A search holds every match open.
-            Section(isExpanded: Binding(get: { isOpen },
-                                        set: { if !fold.isSearching { folds.set(key, open: $0) } })) {
-                // Folded, nothing at all is under the heading (#356): see `isUnfolded`.
-                if fold.showsPinnedPages {
-                    PinnedPageRows(folder: key)
-                    // Then its servers' list views, without a pin (#2032).
-                    ServerViewRows(folder: key)
-                }
-                // Each under the session that started it, folded (#835). Under a Sessions
-                // row, as the workflows are under theirs (#2312), unless Settings turns it
-                // off; not in a folder's own scene, whose group is headed Sessions already.
-                sessionsFold(fold)
-                // Its workflows after the sessions (Alex, #495), in a Workflows fold of
-                // their own, one level in, as a mailbox's sub-mailboxes in Mail (#885).
-                if !fold.workflows.isEmpty, !inPhoneTabs, !onRail {
-                    workflowsFold(fold)
-                }
-                if fold.isSearching {
-                    // What matched in the archive, in the group while searching, so a
-                    // match is one tap away.
-                    searchMatches(fold)
-                } else if isOpen {
-                    // The archive, a row each for its sessions and its workflows opening a
-                    // page (#495, #4448): never a fold inside the group. Each only with
-                    // something in it; the count is VoiceOver's (#587).
-                    let sessions = fold.archivedCount(summary)
-                    if sessions > 0 {
-                        FolderPageRow(title: ArchivedPage.Sessions.title, systemImage: ArchivedPage.Sessions.systemImage,
-                                       count: sessions, item: .archivedSessions(key))
-                    }
-                    let flows = fold.archivedWorkflows.count
-                    if flows > 0, !inPhoneTabs, !onRail {
-                        FolderPageRow(title: ArchivedPage.Workflows.title, systemImage: ArchivedPage.Workflows.systemImage,
-                                       count: flows, item: .archivedWorkflows(key))
-                    }
-                }
-            } header: {
-                if inScene {
-                    Text("Sessions")
-                        .task(id: isOpen) {
-                            if isOpen { await model.fillFolder(summary.folder.folder) }
-                        }
-                } else {
-                    heading(isOpen)
-                }
-            }
-        }
-    }
-
-    /// The folder's row, heading its group in the sidebar of every folder.
-    private func heading(_ isOpen: Bool) -> some View {
-        FolderRow(summary: summary, label: label, isFolded: !isOpen, asHeading: true)
-            .foregroundStyle(model.hostIsOffline(summary.host) ? .secondary : .primary)
-            .contextMenu { FolderMenuItems(summary: summary, others: others) }
-            .accessibilityHint(isOpen ? "Folds the folder" : "Unfolds the folder")
-            // The rest of its live sessions when the first page did not hold them
-            // all, the project's other folders' too (#3278). On the heading, which is
-            // always there, not on every row.
-            .task(id: isOpen) {
-                guard isOpen else { return }
-                for folder in group.folders { await model.fillFolder(folder.folder.folder) }
-            }
-    }
-
-    /// The folder's live sessions, as the Mac's `FolderFold` draws them (#2312): under a
-    /// Sessions row, open until closed and kept per folder, held open by a search. The
-    /// only layout (#2381); not in a folder's own scene, whose group is Sessions already.
-    @ViewBuilder
-    private func sessionsFold(_ fold: SidebarFolderFold) -> some View {
-        let grouped = !inScene && !fold.members.isEmpty
-        let isOpen = !grouped || fold.isSearching || folds.isOpen(key, .sessions)
-        if grouped {
-            SidebarFoldRow(title: "Sessions", count: fold.members.count, isOpen: isOpen) {
-                folds.set(key, .sessions, open: !isOpen)
-            }
-        }
-        // A closed fold has no rows at all (#237).
-        ForEach(isOpen ? SidebarTree.rows(fold.members, in: model.work, folds: folds) : []) { row in
-            // A session on another machine of the project says which (#3278).
-            TreeSidebarSessionRow(tree: row, marksMachine: group.spansMachines, folds: folds, isNested: grouped)
-        }
-        // A search for an epic (#3900): what it found here, live and archived, under a heading
-        // for each of its issues, the epic's own first, as the Mac's `FolderFold` draws them.
-        ForEach(fold.issueGroups) { issue in
-            IssueGroupHeading(title: issue.title, count: issue.sessions.count)
-            ForEach(SidebarTree.rows(issue.sessions, in: model.work, folds: folds)) { row in
-                TreeSidebarSessionRow(tree: row, marksMachine: group.spansMachines, folds: folds, isNested: true)
-            }
-        }
-    }
-
-    /// The folder's live workflows, under a Workflows row with a chevron and a grey
-    /// count (Alex, #885). Closed until opened, kept per folder; a search opens it to
-    /// show what matched. The Mac's `FolderWorkflowRows`: a plain row rather than a
-    /// `DisclosureGroup`, whose chevron the list puts at the row's end (#1079).
-    @ViewBuilder
-    private func workflowsFold(_ fold: SidebarFolderFold) -> some View {
-        let isOpen = fold.isSearching || folds.isOpen(key, .workflows)
-        SidebarFoldRow(title: "Workflows", count: fold.workflows.count, isOpen: isOpen) {
-            folds.set(key, .workflows, open: !isOpen)
-        }
-        // A closed fold has no rows at all (#237).
-        if isOpen {
-            if !fold.folderWorkflows.isEmpty {
-                workflowGroup("Folder workflows", rows: fold.folderWorkflows)
-            }
-            if !fold.userWorkflows.isEmpty {
-                workflowGroup("User workflows", rows: fold.userWorkflows)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func workflowGroup(_ title: String, rows: [WorkflowSummary]) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Text("\(rows.count)").monospacedDigit()
-        }
-            .appText(.fine)
-            .foregroundStyle(Paper.secondary)
-            .padding(.leading, 30)
-        ForEach(rows) { summary in
-            SidebarWorkflowRow(summary: summary, folder: key, isNested: true)
-        }
-    }
-
-    /// While searching: the archived workflows and sessions that matched, after the live
-    /// ones, the sessions capped until Show all (#176).
-    @ViewBuilder
-    private func searchMatches(_ fold: SidebarFolderFold) -> some View {
-        ForEach(fold.archivedWorkflows) { summary in
-            SidebarWorkflowRow(summary: summary, folder: key)
-        }
-        let shown = fold.archivedShown(showingAll: showsAllMatches)
-        ForEach(shown) { agent in
-            SidebarSessionRow(agent: agent)
-        }
-        if fold.archived.count > shown.count {
-            Button("Show all \(fold.archived.count)", action: showAllMatches)
-                .appText(.fine)
-                .foregroundStyle(Paper.secondary)
-        }
-    }
-}
-
-/// A row under a folder that opens a page about it (#495, #498, #4448): its archived sessions
-/// or its archived workflows. One row each where there used to be folds inside the folder's fold.
-private struct FolderPageRow: View {
-    let title: String
-    let systemImage: String
-    let count: Int?
-    let item: SidebarItem
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(icon: systemImage)
-                .sidebarMark(Paper.accent)
-                .frame(width: 20)
-                .accessibilityHidden(true)
-            // Nothing at its end, which is only a session's (#587): the count is VoiceOver's.
-            Text(title)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-        }
-        .appText(.supporting)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([title, count.map(String.init)].compactMap { $0 }.joined(separator: ", "))
-        .paperTag(item)
-    }
-}
-
-/// The Workflows row of a folder's fold (#885), and its Sessions row (#2312): the chevron
-/// in the session rows' mark well, the word where their titles start, and the count at the
-/// end (#1079). A tap anywhere on it folds or unfolds it.
-/// The heading over one issue's sessions in a search for an epic (#3900): `#3898 Title` and
-/// how many, in line with a fold row's title. Not a fold: the search holds it open.
-private struct IssueGroupHeading: View {
-    let title: String
-    let count: Int
-
-    /// In line with a fold row's title, past its chevron's well (#750).
-    @ScaledMetric private var scale: CGFloat = 1
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(title).lineLimit(1)
-            Spacer(minLength: 4)
-            Text("\(count)").monospacedDigit()
-        }
-        .appText(.fine)
-        .foregroundStyle(Paper.secondary)
-        .padding(.leading, 30 * scale)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(count)")
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-private struct SidebarFoldRow: View {
-    let title: String
-    let count: Int
-    let isOpen: Bool
-    let toggle: () -> Void
-
-    /// The well grows with the text beside it (#750), as a session's mark does.
-    @ScaledMetric private var scale: CGFloat = 1
-
-    var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 10) {
-                Image(icon: "chevron.right")
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-                    .frame(width: 20 * scale)
-                Text(title).lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(count)")
-                    .monospacedDigit()
-                    .foregroundStyle(Paper.secondary)
-            }
-            .appText(.supporting)
-            .contentShape(Rectangle())
-        }
-        .paperRowButton()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(count)")
-        .accessibilityValue(isOpen ? "open" : "folded")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// A page about all the work in the sidebar's Activity group (#495): its icon, in the
-/// accent, before the row. Beside the row rather than a `Label`, whose title a sidebar
-/// list draws in its own style (#155). More's pages on an iPhone draw it too (#9239).
 extension View {
     /// Red when the page has something wrong to say (#587): the row has no figure at its
     /// end to colour, which is only a session's.
