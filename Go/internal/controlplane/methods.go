@@ -413,7 +413,8 @@ var writes = methodSet(
 // with a host code that makes the codespace the caller's; false for any other install.
 func (m *Methods) installCarried(params json.RawMessage, from Caller) (any, bool, error) {
 	var request wire.MachineInstall
-	if json.Unmarshal(params, &request) != nil {
+	if parsed := json.Unmarshal(params, &request) == nil; !parsed {
+		// Let the regular install path report parameter errors.
 		return nil, false, nil
 	}
 	person := m.callerPerson(from)

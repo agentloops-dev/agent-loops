@@ -21,18 +21,18 @@ const (
 	safeInteger = 1<<53 - 1
 )
 
-var invalidReport = errors.New("invalid Machines map report")
+var errInvalidReport = errors.New("invalid Machines map report")
 var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func Decode(raw json.RawMessage, now time.Time) (wire.MachineMapReport, error) {
 	var report wire.MachineMapReport
 	if len(raw) > ReportBytes {
-		return report, invalidReport
+		return report, errInvalidReport
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&report); err != nil || !validReport(report, now) {
-		return wire.MachineMapReport{}, invalidReport
+		return wire.MachineMapReport{}, errInvalidReport
 	}
 	return report, nil
 }
