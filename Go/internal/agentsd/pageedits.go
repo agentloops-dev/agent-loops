@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/aymanbagabas/go-udiff/lcs"
 )
 
 // Page edits (022 FR-016): the person typed on a live page, artifact/write put it on disk,
@@ -213,63 +214,26 @@ func passageHolding(line int, ps []passage) int {
 	return before
 }
 
-// lineDiffLimit bounds the table the line diff fills: past it, every line between the
-// common start and end counts as changed.
-const lineDiffLimit = 4_000_000
-
-// lineDiff is the lines of new that were inserted and the lines of old that were removed,
-// by index, from a longest common subsequence.
+// lineDiff returns the indexes of inserted lines in new and removed lines in old.
 func lineDiff(old, new []string) (inserted, removed map[int]bool) {
 	inserted, removed = map[int]bool{}, map[int]bool{}
-	pre := 0
-	for pre < len(old) && pre < len(new) && old[pre] == new[pre] {
-		pre++
+	start := 0
+	for start < len(old) && start < len(new) && old[start] == new[start] {
+		start++
 	}
-	suf := 0
-	for suf < len(old)-pre && suf < len(new)-pre && old[len(old)-1-suf] == new[len(new)-1-suf] {
-		suf++
+	// Keep common end lines anchored so a deletion between identical blank
+	// lines is reported at the same passage as before.
+	oldEnd, newEnd := len(old), len(new)
+	for oldEnd > start && newEnd > start && old[oldEnd-1] == new[newEnd-1] {
+		oldEnd--
+		newEnd--
 	}
-	a, b := old[pre:len(old)-suf], new[pre:len(new)-suf]
-	if len(a)*len(b) > lineDiffLimit {
-		for i := range a {
-			removed[pre+i] = true
+	for _, edit := range lcs.DiffLines(old[start:oldEnd], new[start:newEnd]) {
+		for i := edit.Start; i < edit.End; i++ {
+			removed[start+i] = true
 		}
-		for j := range b {
-			inserted[pre+j] = true
-		}
-		return
-	}
-	// The longest common run of a[i:] and b[j:] is filled a row at a time, two rows kept;
-	// of each cell only the way back is kept, one bit (#1853): whether
-	// an insertion goes before a removal there. A 4M-cell table is ~500 KB, not 32 MB.
-	n := len(b)
-	below, row := make([]int32, n+1), make([]int32, n+1)
-	insertFirst := make([]uint64, (len(a)*n+63)/64)
-	for i := len(a) - 1; i >= 0; i-- {
-		for j := n - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				row[j] = below[j+1] + 1
-				continue
-			}
-			row[j] = max(below[j], row[j+1])
-			if row[j+1] >= below[j] {
-				c := i*n + j
-				insertFirst[c/64] |= 1 << (c % 64)
-			}
-		}
-		below, row = row, below
-	}
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
-		switch {
-		case i < len(a) && j < len(b) && a[i] == b[j]:
-			i, j = i+1, j+1
-		case j < len(b) && (i == len(a) || insertFirst[(i*n+j)/64]&(1<<((i*n+j)%64)) != 0):
-			inserted[pre+j] = true
-			j++
-		default:
-			removed[pre+i] = true
-			i++
+		for j := edit.ReplStart; j < edit.ReplEnd; j++ {
+			inserted[start+j] = true
 		}
 	}
 	return

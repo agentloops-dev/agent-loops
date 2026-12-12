@@ -2,7 +2,6 @@ package agentsd
 
 import (
 	"fmt"
-	"maps"
 	"math/rand/v2"
 	goruntime "runtime"
 	"slices"
@@ -93,10 +92,9 @@ func TestPageEditsAreToldOnceAndBounded(t *testing.T) {
 	}
 }
 
-// lineDiffTable is lineDiff as it was before #1853, with the whole table, to hold the bit
-// table to the same answers.
-func lineDiffTable(a, b []string) (inserted, removed map[int]bool) {
-	inserted, removed = map[int]bool{}, map[int]bool{}
+// commonLineCount gives the length of a longest common subsequence for small
+// test inputs.
+func commonLineCount(a, b []string) int {
 	lcs := make([][]int, len(a)+1)
 	for i := range lcs {
 		lcs[i] = make([]int, len(b)+1)
@@ -110,24 +108,11 @@ func lineDiffTable(a, b []string) (inserted, removed map[int]bool) {
 			}
 		}
 	}
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
-		switch {
-		case i < len(a) && j < len(b) && a[i] == b[j]:
-			i, j = i+1, j+1
-		case j < len(b) && (i == len(a) || lcs[i][j+1] >= lcs[i+1][j]):
-			inserted[j] = true
-			j++
-		default:
-			removed[i] = true
-			i++
-		}
-	}
-	return
+	return lcs[0][0]
 }
 
-// The bit table gives the whole table's answers, on lines with many repeats.
-func TestLineDiffMatchesTheWholeTable(t *testing.T) {
+// Repeated lines can have several equally short edit sequences.
+func TestLineDiffKeepsALongestCommonSequence(t *testing.T) {
 	t.Parallel()
 
 	r := rand.New(rand.NewPCG(1, 2))
@@ -138,24 +123,31 @@ func TestLineDiffMatchesTheWholeTable(t *testing.T) {
 		}
 		return out
 	}
+	retained := func(lines []string, changed map[int]bool) []string {
+		var out []string
+		for i, line := range lines {
+			if !changed[i] {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
 	for range 500 {
-		a, b := lines(r.IntN(40)), lines(r.IntN(40))
-		// Unlike lineDiff, the reference trims nothing; a differing first and last line keep
-		// lineDiff from trimming either, so both see the same lines.
-		a, b = append(append([]string{"x"}, a...), "y"), append(append([]string{"z"}, b...), "w")
-		gi, gr := lineDiff(a, b)
-		wi, wr := lineDiffTable(a, b)
-		if !maps.Equal(gi, wi) || !maps.Equal(gr, wr) {
-			t.Fatalf("%q -> %q: %v %v, want %v %v", a, b, gi, gr, wi, wr)
+		old, new := lines(r.IntN(40)), lines(r.IntN(40))
+		inserted, removed := lineDiff(old, new)
+		keptOld, keptNew := retained(old, removed), retained(new, inserted)
+		want := commonLineCount(old, new)
+		if len(keptOld) != want || !slices.Equal(keptOld, keptNew) ||
+			len(removed) != len(old)-want || len(inserted) != len(new)-want {
+			t.Fatalf("%q -> %q: inserted %v, removed %v, want %d matching lines", old, new, inserted, removed, want)
 		}
 	}
 }
 
-// pageEditedFarApart is a 2,000-line page and the same page edited near lines 10 and 1990,
-// which fills the table between them (#1853).
+// pageEditedFarApart edits two passages beyond the old four-million-cell limit.
 func pageEditedFarApart() (string, string) {
 	var lines []string
-	for i := range 1600 {
+	for i := range 1920 {
 		lines = append(lines, fmt.Sprintf("Line %d of the page.", i))
 		if i%5 == 4 {
 			lines = append(lines, "")
@@ -166,8 +158,8 @@ func pageEditedFarApart() (string, string) {
 	return old, strings.Join(lines, "\n")
 }
 
-// A save of a long page edited far apart allocates under 2 MB, not the 31 MB the whole
-// table took, and marks only the two passages edited.
+// A save of a long page edited far apart allocates under 2 MB and marks only
+// the two edited passages.
 func TestChangedPassagesIsBounded(t *testing.T) {
 	old, new := pageEditedFarApart()
 	if got := changedPassages(old, new); len(got) != 2 {

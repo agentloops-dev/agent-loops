@@ -19,6 +19,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/diskjson"
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/aymanbagabas/go-udiff/lcs"
 )
 
 // The app's own files in a folder (#502, #531), as DaemonCore+GuardedFiles keeps them:
@@ -558,35 +559,23 @@ func diffLines(old, new string) []wire.GuardedDiffLine {
 		return l
 	}
 	a, b := split(old), split(new)
-	// The longest common subsequence, then removed and added around it.
-	lcs := make([][]int, len(a)+1)
-	for i := range lcs {
-		lcs[i] = make([]int, len(b)+1)
-	}
-	for i := len(a) - 1; i >= 0; i-- {
-		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				lcs[i][j] = lcs[i+1][j+1] + 1
-			} else {
-				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
-			}
-		}
-	}
 	out := []wire.GuardedDiffLine{}
-	i, j := 0, 0
-	for (i < len(a) || j < len(b)) && len(out) < 400 {
-		switch {
-		case i < len(a) && j < len(b) && a[i] == b[j]:
-			out = append(out, wire.GuardedDiffLine{Kind: wire.GuardedDiffLineKindSame, Text: a[i]})
-			i, j = i+1, j+1
-		case i < len(a) && (j >= len(b) || lcs[i+1][j] >= lcs[i][j+1]):
-			out = append(out, wire.GuardedDiffLine{Kind: wire.GuardedDiffLineKindRemoved, Text: a[i]})
-			i++
-		default:
-			out = append(out, wire.GuardedDiffLine{Kind: wire.GuardedDiffLineKindAdded, Text: b[j]})
-			j++
+	appendLines := func(lines []string, kind wire.GuardedDiffLineKind) {
+		for _, line := range lines[:min(len(lines), 400-len(out))] {
+			out = append(out, wire.GuardedDiffLine{Kind: kind, Text: line})
 		}
 	}
+	next := 0
+	for _, edit := range lcs.DiffLines(a, b) {
+		appendLines(a[next:edit.Start], wire.GuardedDiffLineKindSame)
+		appendLines(a[edit.Start:edit.End], wire.GuardedDiffLineKindRemoved)
+		appendLines(b[edit.ReplStart:edit.ReplEnd], wire.GuardedDiffLineKindAdded)
+		next = edit.End
+		if len(out) == 400 {
+			return out
+		}
+	}
+	appendLines(a[next:], wire.GuardedDiffLineKindSame)
 	return out
 }
 
