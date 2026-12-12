@@ -451,7 +451,8 @@ type machineLeaseRow struct {
 // keep returns the last look. If the rows do not fit, keep the power keys alone.
 func (w *machineWatch) keep() string {
 	rows := make(map[string]machineLeaseRow, len(w.last))
-	for key, m := range w.last {
+	for key := range w.last {
+		m := w.last[key]
 		rows[key] = machineLeaseRow{ID: m.id, Name: m.name, Provider: m.provider, State: m.state, Host: m.host}
 	}
 	data, _ := json.Marshal(machineLeaseNote{Keys: w.keys, Rows: rows})

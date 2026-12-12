@@ -760,8 +760,8 @@ func workspacesNoteAt(listed wire.AgentMachines, now time.Time) string {
 	if len(listed.Providers) == 0 {
 		lines = append(lines, "This control plane has no machine providers. The person adds them in Settings ▸ Machine Providers.")
 	}
-	for _, p := range listed.Providers {
-		lines = append(lines, workspacesNoteProvider(p)...)
+	for i := range listed.Providers {
+		lines = append(lines, workspacesNoteProvider(&listed.Providers[i])...)
 	}
 	if len(listed.Providers) > 0 {
 		lines = append(lines, "Start, stop or delete one by its name at the start of its line, or by its host's name. Making and deleting ask the person first.")
@@ -778,7 +778,7 @@ func workspacesNoteAt(listed wire.AgentMachines, now time.Time) string {
 
 // workspacesNoteProvider is list_machines's lines for one provider: what it can do, its
 // machines, and the options a new machine takes.
-func workspacesNoteProvider(p wire.AgentMachinesProvider) []string {
+func workspacesNoteProvider(p *wire.AgentMachinesProvider) []string {
 	var lines []string
 	var can []string
 	if p.CanMake {
