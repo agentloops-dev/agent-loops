@@ -52,12 +52,10 @@ struct RemotePadCommands: Commands {
                 }
                 .keyboardShortcut("0", modifiers: [.command, .option])
                 .disabled(pad.inspector == nil)
-                ForEach(Array(Self.panes.enumerated()), id: \.offset) { index, item in
-                    Button(item.title) {
-                        if let pane = item.pane { pad.show(pane) }
-                    }
+                ForEach(Array(Pane.padPanes.enumerated()), id: \.element) { index, pane in
+                    Button(pane.title) { pad.show(pane) }
                     .keyboardShortcut(Self.number(index + 1), modifiers: [.command, .option])
-                    .disabled(!pad.canShow(item.pane))
+                    .disabled(!pad.canShow(pane))
                 }
             }
         }
@@ -85,12 +83,6 @@ struct RemotePadCommands: Commands {
             }
         }
     }
-
-    /// Keep the Mac's numbers as each pane reaches the Remote (#9126).
-    private static let panes: [(title: String, pane: Pane?)] = [
-        ("Files", .files), ("Changes", .changes), ("Terminal", .terminal), ("Browser", nil),
-        ("Exchanged", .exchanged), ("Background", nil), ("Simulator", .simulator), ("Tasks", nil)
-    ]
 
     private static func number(_ value: Int) -> KeyEquivalent {
         KeyEquivalent(Character(String(value)))
@@ -134,17 +126,11 @@ struct RemotePadActions {
     }
 
     func toggleInspector() {
-        guard let inspector else { return }
-        if inspector.pane == nil {
-            inspector.show(model.macLacksPanes ? .exchanged : inspector.defaultPane)
-        } else {
-            inspector.pane = nil
-        }
+        inspector?.toggleInspector(hasFilePanes: !model.macLacksPanes)
     }
 
-    func canShow(_ pane: Pane?) -> Bool {
-        guard let pane, inspector != nil else { return false }
-        return !model.macLacksPanes || pane == .exchanged
+    func canShow(_ pane: Pane) -> Bool {
+        inspector != nil && (!model.macLacksPanes || !pane.needsFilePanes)
     }
 
     func show(_ pane: Pane) {

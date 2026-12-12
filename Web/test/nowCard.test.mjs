@@ -28,14 +28,14 @@ test("a plan in the transcript is one line with its count", () => {
   assert.match(read("Shared/UI/Chat/TranscriptRows.swift"), /PlanLine\(plan: plan\)/);
 });
 
-test("the top Now card leaves the iPhone plan to the Tasks pane", () => {
+test("the top Now card leaves the Remote plan to the Tasks pane", () => {
   const chat = read("Web/src/views/Chat.tsx");
   assert.match(chat, /<NowTop agent=\{agent\} \/>/);
   assert.doesNotMatch(chat, /<GoalCard |<CurrentPlanStrip /);
   const mac = read("App/Sources/Chat/ChatView.swift");
   const remote = read("Remote/Sources/Chat/RemoteChatView.swift");
   assert.match(mac, /NowTopCard\(agent: agent\)/);
-  assert.match(remote, /NowTopCard\(agent: agent, showsPlan: !PaneView\.usesPhoneSheet\)/);
+  assert.match(remote, /NowTopCard\(agent: agent, showsPlan: false\)/);
   assert.doesNotMatch(mac, /GoalCard\(|CurrentPlanStrip\(/);
   assert.doesNotMatch(remote, /GoalCard\(|CurrentPlanStrip\(/);
 });
