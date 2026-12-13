@@ -18131,8 +18131,8 @@ export type SessionPlacement =
   | "starter";
 
 /**
- * A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the
- * order high, medium, none, low.
+ * A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order
+ * urgent, high, medium, none, low, lowest.
  */
 export type SessionPriority =
   | "urgent"

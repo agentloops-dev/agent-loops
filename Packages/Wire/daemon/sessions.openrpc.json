@@ -1284,7 +1284,7 @@
     },
     {
       "name": "agents/setPriority",
-      "x-capability": "agents/1",
+      "x-capability": "agents/2",
       "tags": [
         {
           "name": "web"
@@ -1381,7 +1381,7 @@
     },
     {
       "name": "agents/start",
-      "x-capability": "agents/1",
+      "x-capability": "agents/2",
       "tags": [
         {
           "name": "web"

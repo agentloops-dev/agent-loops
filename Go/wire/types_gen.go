@@ -18434,7 +18434,7 @@ const SessionPlacementUnder SessionPlacement = "under"
 const SessionPlacementTop SessionPlacement = "top"
 const SessionPlacementStarter SessionPlacement = "starter"
 
-// A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the order high, medium, none, low.
+// A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order urgent, high, medium, none, low, lowest.
 type SessionPriority string
 
 const SessionPriorityUrgent SessionPriority = "urgent"
