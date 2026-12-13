@@ -624,7 +624,7 @@ func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, que
 			log.Printf("agent %s: card answer: %v", agent, err)
 		}
 	}
-	note, answered, err := d.askForm(agent, map[string]json.RawMessage{"title": t, "questions": q}, late, since.Add(formHoldLimit))
+	note, answered, err := d.askForm(agent, map[string]json.RawMessage{"title": t, "questions": q}, late, since.Add(formHoldLimit), false)
 	if err != nil {
 		return "", err
 	}

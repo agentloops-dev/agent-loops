@@ -6267,6 +6267,7 @@ export interface ElicitationRequest {
   askedAt: WireDate;
   secret?: ElicitationSecret;
   handOff?: ElicitationHandOff;
+  keepOnArchive?: boolean;
 }
 
 export type ElicitationRequestMode =
@@ -23526,7 +23527,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ElicitationAnswer: { required: ["question", "answer"], optional: [] },
   ElicitationHandOff: { required: ["step"], optional: ["reason", "window"] },
   ElicitationNotification: { required: ["agentID", "requestID"], optional: ["project", "request"] },
-  ElicitationRequest: { required: ["id", "agentID", "mode", "scope", "askedAt"], optional: ["elicitationID", "message", "secret", "handOff"] },
+  ElicitationRequest: { required: ["id", "agentID", "mode", "scope", "askedAt"], optional: ["elicitationID", "message", "secret", "handOff", "keepOnArchive"] },
   ElicitationSchema: { required: ["properties"], optional: ["title", "description"] },
   ElicitationSchemaProperty: { required: ["name", "isRequired", "kind"], optional: ["title", "description", "defaultValue"] },
   ElicitationSchemaPropertyChoice: { required: ["value", "title"], optional: ["description"] },

@@ -6370,6 +6370,8 @@ type ElicitationRequest struct {
 	Secret *ElicitationSecret `json:"secret,omitzero"`
 
 	HandOff *ElicitationHandOff `json:"handOff,omitzero"`
+
+	KeepOnArchive *bool `json:"keepOnArchive,omitzero"`
 }
 
 type ElicitationRequestMode struct {

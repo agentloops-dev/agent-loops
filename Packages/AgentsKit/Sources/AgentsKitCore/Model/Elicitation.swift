@@ -25,6 +25,8 @@ public struct ElicitationRequest: Codable, Hashable, Sendable, Identifiable {
     /// machine's browser. The form is one choice, Done or Can't do it; a client that shows
     /// the machine's browser adds Open the page. Nil for every other form.
     public var handOff: HandOff?
+    /// A workflow help request remains open after its session is archived.
+    public var keepOnArchive: Bool?
 
     /// One step on a page, handed to the person.
     public struct HandOff: Codable, Hashable, Sendable {

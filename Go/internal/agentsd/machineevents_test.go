@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -388,7 +389,7 @@ func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
 	}
 }
 
-func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.EventDraft, want []string) (*Daemon, wire.UUID) {
+func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.EventDraft, want []string) (*Daemon, *conn, wire.UUID, func()) {
 	t.Helper()
 	fakeRuntimes(t)
 	type turn struct {
@@ -407,7 +408,8 @@ func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.Ev
 	})
 	d, c := start(t, t.TempDir())
 	t.Cleanup(d.Shutdown)
-	t.Cleanup(func() { close(finish) })
+	finishTurn := sync.OnceFunc(func() { close(finish) })
+	t.Cleanup(finishTurn)
 	dir := folder(t, c, 1)
 	repoRoot := filepath.Join("..", "..", "..")
 	workflow, err := os.ReadFile(filepath.Join(repoRoot, ".agents", "workflows", workflowID+".md"))
@@ -456,13 +458,13 @@ func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.Ev
 		id = *got.Consequences[0].Fired.AgentID
 		return true
 	})
-	return d, id
+	return d, c, id, finishTurn
 }
 
 func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 	t.Parallel()
 
-	d, id := startScratchCopilotWorkflow(t, recoveryWorkflow, &wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
+	d, _, id, _ := startScratchCopilotWorkflow(t, recoveryWorkflow, &wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
 		Sentence: "The provider stopped scratch-box.",
 		Details:  map[string]string{"machine": "scratch-box", "by": "provider"}}, []string{
 		"agents(list_machines)", "agents(list_sessions)", "agents(read_session)", "agents(start_machine)",
@@ -511,6 +513,15 @@ func assertScratchCopilotProtections(t *testing.T, d *Daemon, id wire.UUID) {
 }
 
 func TestCopilotRecoveryOnSetupFailure(t *testing.T) {
+	for _, action := range []string{"answer", "dismiss"} {
+		t.Run(action, func(t *testing.T) {
+			checkCopilotRecoveryOnSetupFailure(t, action)
+		})
+	}
+}
+
+func checkCopilotRecoveryOnSetupFailure(t *testing.T, action string) {
+	t.Helper()
 	_, left := formHolds(t)
 	left()
 
@@ -520,7 +531,7 @@ func TestCopilotRecoveryOnSetupFailure(t *testing.T) {
 		ID: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
 		StartedAt: &started, Error: new("temporary failure"),
 	}}}
-	d, id := startScratchCopilotWorkflow(t, setupWorkflow, &wire.EventDraft{
+	d, c, id, finishTurn := startScratchCopilotWorkflow(t, setupWorkflow, &wire.EventDraft{
 		Name: machineSetupFailed, At: started, Scope: macScope(),
 		Sentence: "Set-up failed on scratch-box.",
 		Details:  map[string]string{"machine": machine, "host": host, "step": "user", "error": "temporary failure"},
@@ -582,11 +593,63 @@ func TestCopilotRecoveryOnSetupFailure(t *testing.T) {
 	}); failed || out != formStillOpen {
 		t.Fatal(out)
 	}
-	d.live(id).closeForms(false)
+	requests := listedRequests(t, c, 10, "open")
+	if len(requests) != 1 || requests[0].AskedBy == nil || *requests[0].AskedBy != id {
+		t.Fatalf("expected one help request from the workflow: %+v", requests)
+	}
+	request := requests[0].ID
+	assertScratchCopilotProtections(t, d, id)
+	// The fake runtime normally ends with a question. Use a completion report
+	// to exercise the shipped workflow's when-done archive path.
+	d.change(id, func(a *wire.Agent) {
+		a.Report = &wire.WorkReport{Outcome: wire.WorkOutcomeDone, Message: "Asked for help with set-up.", At: now()}
+	})
+	l := d.live(id)
+	l.mu.Lock()
+	l.reported = true
+	l.mu.Unlock()
+	finishTurn()
+	waitFor(t, "workflow archives", func() bool { return lastEvent(d, "agent.archived") != nil })
+	if e := lastEvent(d, "workflow.completed"); e == nil || e.Details["agent"] != string(id) {
+		t.Fatalf("workflow completion: %+v", e)
+	}
+	d.dropGoneAskers()
+	requests = listedRequests(t, c, 11, "open")
+	if len(requests) != 1 || requests[0].ID != request {
+		t.Fatalf("the workflow's help request must stay open: %+v", requests)
+	}
+	var snapshot wire.CatchUpSnapshot
+	mustUnmarshal(t, c.call(t, 12, "client/catchUp", nil), &snapshot)
+	if len(snapshot.Elicitations) != 1 || snapshot.Elicitations[0].ID != request {
+		t.Fatalf("the help card must be available to clients: %+v", snapshot.Elicitations)
+	}
+	if !slices.ContainsFunc(snapshot.Agents, func(a wire.Agent) bool {
+		return a.ID == id && a.State == wire.AgentStateArchived
+	}) {
+		t.Fatal("a reconnecting client must be able to open the archived session's chat")
+	}
+	if action == "answer" {
+		c.call(t, 13, "elicitations/answer", map[string]any{"requestID": request, "action": "accept",
+			"content": map[string]string{"reply": "The set-up script needs a new path."}})
+		if got := d.request(request); got.State != wire.RequestStateAnswered || got.Answer == nil ||
+			!strings.Contains(*got.Answer, "The set-up script needs a new path.") {
+			t.Fatalf("expected the saved answer: %+v", got)
+		}
+	} else {
+		c.call(t, 13, "elicitations/answer", map[string]any{"requestID": request, "action": "cancel"})
+		if got := d.request(request); got.State != wire.RequestStateAnswered {
+			t.Fatalf("expected the dismissal to close the request: %+v", got)
+		}
+	}
+	if open := listedRequests(t, c, 14, "open"); len(open) != 0 {
+		t.Fatalf("help request still open: %+v", open)
+	}
+	if a := d.Store.Agent(id); a.State != wire.AgentStateArchived || len(a.QueuedPrompts) != 0 {
+		t.Fatalf("the session should stay archived with an empty queue: %+v", a)
+	}
 	if got := retries.Load(); got != 1 {
 		t.Fatalf("got %d scratch retries, want one", got)
 	}
-	assertScratchCopilotProtections(t, d, id)
 }
 
 func setRecoveryControl(d *Daemon) {

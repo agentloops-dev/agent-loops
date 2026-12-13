@@ -155,6 +155,28 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 		Elicitations: d.pendingElicitationsOf(project),
 		Attention:    d.attentionPendingOf(project),
 		Resuming:     []wire.UUID{}, Disk: &disk, StoreNotes: &notes, Achievements: &achievements}
+	// On a full catch-up, include archived workflows that still have a help card.
+	// The clients need the session to open its chat from Needs You.
+	if list.ChangedSince == nil && !list.IncludeArchived && !list.ArchivedOnly &&
+		list.After == nil && list.AgentID == nil && list.Query == nil {
+		withArchive := list
+		withArchive.IncludeArchived = true
+		projects := projectsOfFolders{}
+		added := map[wire.UUID]bool{}
+		for _, a := range s.Agents {
+			added[a.ID] = true
+		}
+		for _, form := range s.Elicitations {
+			if !keepsFormOnArchive(&form) || added[form.AgentID] {
+				continue
+			}
+			if a := d.Store.Agent(form.AgentID); a != nil && a.State == wire.AgentStateArchived &&
+				listAgentsKeeps(a, withArchive, nil, projects) {
+				s.Agents = append(s.Agents, withProject(d.listed(*a, list), projects.of(a)))
+				added[a.ID] = true
+			}
+		}
+	}
 	s.AgentChanges = d.agentChanges(list, s.Agents, at)
 	for _, part := range r.Parts {
 		if part == "pins" {

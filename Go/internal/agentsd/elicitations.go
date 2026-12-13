@@ -298,16 +298,25 @@ func (l *live) elicitationFor(id wire.UUID) *pendingElicitation {
 
 // closeForms takes every form of the agent's turn down as the turn stops: the runtime
 // hears cancel, the record says nobody answered. A form left open (pendingElicitation.left)
-// is not the turn's, and stays, unless every one goes (the agent archived or deleted).
+// stays after the turn. Workflow help also stays after archive as a request without a live call.
 func (l *live) closeForms(every bool) {
+	a := l.d.Store.Agent(l.id)
+	archived := every && a != nil && a.State == wire.AgentStateArchived
 	l.mu.Lock()
 	var pes []*pendingElicitation
 	for id, pe := range l.elicitations {
 		if pe.left && !every {
 			continue
 		}
-		pes = append(pes, pe)
 		delete(l.elicitations, id)
+		if archived && keepsFormOnArchive(&pe.req) {
+			l.d.requests.mu.Lock()
+			delete(l.d.requests.held, id)
+			l.d.requests.mu.Unlock()
+			pe.reply <- cancelled()
+			continue
+		}
+		pes = append(pes, pe)
 	}
 	l.mu.Unlock()
 	for _, pe := range pes {
