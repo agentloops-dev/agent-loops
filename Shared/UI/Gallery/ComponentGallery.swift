@@ -1,6 +1,9 @@
 #if DEBUG
 import AgentsKitCore
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// The component gallery (#8629, epic #8625): each standard component of
 /// `design/components.json` in each of its states, light and dark, drawn from the real views
@@ -18,7 +21,7 @@ enum ComponentGallery {
     /// Every entry, in the order of `design/components.json`. The tests check that each
     /// component and state there has exactly one entry here.
     @MainActor static var entries: [GalleryEntry] {
-        buttons + compactButtons + requestCards + containers + messages + states + controls + macOnly + transcript
+        buttons + compactButtons + requestCards + containers + messages + states + controls + artifactPreviews + macOnly + transcript
     }
 }
 
@@ -484,14 +487,6 @@ extension ComponentGallery {
         return macButtons + paperRows + groupHeaders + popoverAndHelpTag + [
             GalleryEntry("Machine project choices", "normal", width: 420, height: 300) { section(search: false) },
             GalleryEntry("Machine project choices", "filtered", width: 420, height: 380) { section(search: true) },
-            preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
-            preview("image", type: "image/png", title: "chart.png", GalleryPictures.png),
-            // PDFKit draws a page after the view is laid out, so a picture of it is blank or not
-            // as it happens: the gallery draws it, the tests do not.
-            preview("PDF", type: "application/pdf", title: "report.pdf", GalleryPictures.pdf,
-                    notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
-            preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
-            preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
         ] + settings + toolbar + chatLines + startIn + pageFigures
         #else
         return []
@@ -725,6 +720,21 @@ extension ComponentGallery {
         ]
     }
 
+    #endif
+
+    @MainActor private static var artifactPreviews: [GalleryEntry] {
+        [
+            preview("document", type: "text/markdown", title: "README.md", Data("# Payments API\n\nRetries failed **Stripe** webhooks.".utf8)),
+            preview("image", type: "image/png", title: "chart.png", GalleryPictures.png),
+            // PDFKit draws a page after the view is laid out, so a picture of it is blank or not
+            // as it happens: the gallery draws it, the tests do not.
+            preview("PDF", type: "application/pdf", title: "report.pdf", GalleryPictures.pdf,
+                    notDrawn: "PDFKit draws its pages later than a picture is taken; see it in the gallery."),
+            preview("text", type: "application/json", title: "plan.json", Data(#"{"steps":["read","fix","test"]}"#.utf8)),
+            preview("other", type: "application/zip", title: "build.zip", Data([0x50, 0x4B, 0x03, 0x04])),
+        ]
+    }
+
     @MainActor private static func preview(_ state: String, type: String, title: String, _ data: Data,
                                            notDrawn: String? = nil) -> GalleryEntry {
         let layer = GalleryPictures.layer(type: type, title: title, data: data)
@@ -732,7 +742,6 @@ extension ComponentGallery {
             if let layer { StoredArtifactPreview(layer: layer) } else { Text("No layer") }
         }
     }
-    #endif
 
     @MainActor private static var transcript: [GalleryEntry] {
         let reply = TranscriptEntry(id: GalleryPictures.id(1), at: galleryNow,
@@ -946,7 +955,6 @@ enum GalleryPictures {
         UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", n)) ?? UUID()
     }
 
-    #if os(macOS)
     /// A stored layer from its parts: the type has no public initialiser, as the wire decodes it.
     static func layer(type: String, title: String, data: Data) -> DaemonAPI.StoredArtifactLayer? {
         let json: [String: Any] = ["mediaType": type, "digest": "sha256:0", "title": title, "size": data.count,
@@ -957,6 +965,7 @@ enum GalleryPictures {
 
     /// Three bars, as a chart's picture.
     @MainActor static var png: Data {
+        #if os(macOS)
         let image = NSImage(size: CGSize(width: 120, height: 80), flipped: false) { rect in
             NSColor.paperSelection.setFill()
             rect.fill()
@@ -968,6 +977,17 @@ enum GalleryPictures {
         }
         guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return Data() }
         return bitmap.representation(using: .png, properties: [:]) ?? Data()
+        #else
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 80))
+        return renderer.pngData { context in
+            UIColor(Paper.selection).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+            UIColor(Paper.ink).setFill()
+            for (index, height) in [30.0, 55, 42].enumerated() {
+                context.fill(CGRect(x: 15 + Double(index) * 35, y: 70 - height, width: 20, height: height))
+            }
+        }
+        #endif
     }
 
     /// One page with one line on it.
@@ -977,12 +997,15 @@ enum GalleryPictures {
         guard let consumer = CGDataConsumer(data: data as CFMutableData),
               let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
         context.beginPDFPage(nil)
+        #if os(macOS)
         context.setFillColor(NSColor.paperInk.cgColor)
+        #else
+        context.setFillColor(UIColor(Paper.ink).cgColor)
+        #endif
         context.fill(CGRect(x: 20, y: 50, width: 160, height: 20))
         context.endPDFPage()
         context.closePDF()
         return data as Data
     }
-    #endif
 }
 #endif
