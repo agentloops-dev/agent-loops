@@ -230,7 +230,7 @@ func parseChoices(v any) []wire.ElicitationSchemaPropertyChoice {
 	return choices
 }
 
-func elicitationTitle(r wire.ElicitationRequest) string {
+func elicitationTitle(r *wire.ElicitationRequest) string {
 	if r.Mode.Form != nil {
 		if r.Mode.Form.Value.Title != nil {
 			return *r.Mode.Form.Value.Title

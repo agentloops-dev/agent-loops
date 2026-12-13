@@ -157,15 +157,15 @@ func TestQuickAnswersForAForm(t *testing.T) {
 	t.Parallel()
 
 	two, _ := parseElicitation(json.RawMessage(`{"message":"Colour?","requestedSchema":{"propertyOrder":["question_0","question_0_custom"],"properties":{"question_0":{"type":"string","enum":["red","blue"]},"question_0_custom":{"type":"string"}}}}`), "A")
-	if a := formAnswers(two); len(a) != 2 || *a[0].Field != "question_0" || a[1].Title != "blue" {
+	if a := formAnswers(&two); len(a) != 2 || *a[0].Field != "question_0" || a[1].Title != "blue" {
 		t.Fatalf("%+v", a)
 	}
 	free, _ := parseElicitation(json.RawMessage(`{"message":"Name?","requestedSchema":{"properties":{"name":{"type":"string"}}}}`), "A")
-	if a := formAnswers(free); len(a) != 1 || a[0].Kind != wire.QuickAnswerKindReply || a[0].Title != "Reply" {
+	if a := formAnswers(&free); len(a) != 1 || a[0].Kind != wire.QuickAnswerKindReply || a[0].Title != "Reply" {
 		t.Fatalf("%+v", a)
 	}
 	many, _ := parseElicitation(json.RawMessage(`{"message":"x","requestedSchema":{"properties":{"a":{"type":"boolean"}}}}`), "A")
-	if formAnswers(many) != nil {
+	if formAnswers(&many) != nil {
 		t.Fatal("a yes or no is not a quick answer")
 	}
 	h := truncating(wire.Headline{H1: " ", H2: "", H3: strings.Repeat("x", 120)})

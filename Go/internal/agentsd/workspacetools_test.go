@@ -275,7 +275,7 @@ func TestAYesOnALostMakeCardMakesItOnTheNextCall(t *testing.T) {
 				Properties: []wire.ElicitationSchemaProperty{{Name: yesCardField, Title: &question, IsRequired: true,
 					Kind: wire.ElicitationSchemaPropertyKind{String: &wire.ElicitationSchemaPropertyKindString{Choices: []wire.ElicitationSchemaPropertyChoice{
 						{Value: "yes", Title: "Make it"}, {Value: "no", Title: "Don’t"}}}}}}}}}}
-		d.openFormRequest(req) // a request with no live form: what a restart leaves
+		d.openFormRequest(&req) // a request with no live form: what a restart leaves
 		return req
 	}
 	no := card("Make a new machine, third, at DigitalOcean?")

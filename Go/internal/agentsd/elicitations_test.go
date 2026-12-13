@@ -285,7 +285,7 @@ func TestAFormIsReadAsSwiftReadsIt(t *testing.T) {
 			"count":{"type":"integer","minimum":1,"maximum":3},
 			"ok":{"type":"boolean","default":true},
 			"tags":{"type":"array","items":{"anyOf":[{"const":"x","title":"Ex"},{"const":"y"}]},"maxItems":1}}}}`), "A")
-	if !ok || req.Scope != wire.ElicitationRequestScopeRequest || elicitationTitle(req) != "Setup" {
+	if !ok || req.Scope != wire.ElicitationRequestScopeRequest || elicitationTitle(&req) != "Setup" {
 		t.Fatalf("%v %+v", ok, req)
 	}
 	s := req.Mode.Form.Value

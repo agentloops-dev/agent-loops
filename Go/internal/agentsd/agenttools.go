@@ -281,10 +281,10 @@ func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late fun
 	if keepOnArchive {
 		req.KeepOnArchive = &keepOnArchive
 	}
-	if err := d.formRefused(req); err != nil {
+	if err := d.formRefused(&req); err != nil {
 		return "", false, err
 	}
-	r, answered := l.holdAskedForm(req, late, until)
+	r, answered := l.holdAskedForm(&req, late, until)
 	if !answered {
 		return "", false, nil
 	}

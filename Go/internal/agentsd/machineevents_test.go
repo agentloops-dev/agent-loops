@@ -593,12 +593,20 @@ func checkCopilotRecoveryOnSetupFailure(t *testing.T, action string) {
 	}); failed || out != formStillOpen {
 		t.Fatal(out)
 	}
+	assertScratchCopilotProtections(t, d, id)
+	checkArchivedSetupHelp(t, d, c, id, finishTurn, action)
+	if got := retries.Load(); got != 1 {
+		t.Fatalf("got %d scratch retries, want one", got)
+	}
+}
+
+func checkArchivedSetupHelp(t *testing.T, d *Daemon, c *conn, id wire.UUID, finishTurn func(), action string) {
+	t.Helper()
 	requests := listedRequests(t, c, 10, "open")
 	if len(requests) != 1 || requests[0].AskedBy == nil || *requests[0].AskedBy != id {
 		t.Fatalf("expected one help request from the workflow: %+v", requests)
 	}
 	request := requests[0].ID
-	assertScratchCopilotProtections(t, d, id)
 	// The fake runtime normally ends with a question. Use a completion report
 	// to exercise the shipped workflow's when-done archive path.
 	d.change(id, func(a *wire.Agent) {
@@ -646,9 +654,6 @@ func checkCopilotRecoveryOnSetupFailure(t *testing.T, action string) {
 	}
 	if a := d.Store.Agent(id); a.State != wire.AgentStateArchived || len(a.QueuedPrompts) != 0 {
 		t.Fatalf("the session should stay archived with an empty queue: %+v", a)
-	}
-	if got := retries.Load(); got != 1 {
-		t.Fatalf("got %d scratch retries, want one", got)
 	}
 }
 

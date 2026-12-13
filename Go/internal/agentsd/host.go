@@ -163,8 +163,8 @@ func (d *Daemon) catchUp(r wire.CatchUpRequest) wire.CatchUpSnapshot {
 		withArchive.IncludeArchived = true
 		projects := projectsOfFolders{}
 		added := map[wire.UUID]bool{}
-		for _, a := range s.Agents {
-			added[a.ID] = true
+		for i := range s.Agents {
+			added[s.Agents[i].ID] = true
 		}
 		for _, form := range s.Elicitations {
 			if !keepsFormOnArchive(&form) || added[form.AgentID] {
@@ -847,8 +847,8 @@ func (d *Daemon) agentChanges(list wire.ListRequest, agents []wire.Agent, at wir
 		return c
 	}
 	listed := map[wire.UUID]bool{}
-	for _, a := range agents {
-		listed[a.ID] = true
+	for i := range agents {
+		listed[agents[i].ID] = true
 	}
 	for _, id := range d.Store.RemovedSince(list.ChangedSince.Revision) {
 		if !listed[id] {
