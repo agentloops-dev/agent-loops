@@ -146,11 +146,13 @@ counting again from the next agent that works.
 | `autopilot.paused` | ref | ref, reason | Autopilot stopped starting work for `ref` in this folder. `reason` is what `autopilot/status` says, such as `paused: main red` or `paused: over budget`. |
 | `autopilot.resumed` | ref | ref, reason | `ref` was paused and is not now. `reason` is what was cleared. |
 
-The setting is `Folder.autopilot` (`off`, `high` or `on`; absent is `off`), chosen with `autopilot/set`.
+The setting is `Folder.autopilot`, chosen with `autopilot/set`. The mode is `off` or a minimum
+priority (`urgent`, `high`, `medium`, `none`, `low`, `lowest`). Absent is `off`, and legacy
+`on` reads as `lowest`. `autopilot/status` returns the normalized mode.
 `autopilot/status` gives the mode, when Autopilot last looked (`lastRunAt`) and at most 100 rows, one for
 each issue or epic: `kind` (`lead` or `lane`), `state` (`started`, `waiting` or `paused`), `reason` and `since`. A row
 waits for one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`,
-`blocked by #n` or `mode high`, or is paused for `paused: main red` or `paused: over budget`. The daemon keeps
+`blocked by #n` or `mode <minimum priority>`, or is paused for `paused: main red` or `paused: over budget`. The daemon keeps
 the rows in `autopilot-status.json`, a bounded small file (the newest 100 rows of each folder, 90 days). With the mode off there are no rows.
 `autopilot/resume { folder, ref }` drops a paused row, raises `autopilot.resumed` with the reason it cleared and wakes the loop (#5905); a `ref` that is not paused is left as it is.
 `autopilot/log` is the history of decisions (#8185), newest first: `kind` is `startedLead`, `startedLane`, `paused`, `resumed` or `skipped`, with `reason`, the `run` they belong to, and, when the decision has them, `ref`, `role`, `session`, `place` and `machine`. Consecutive skips with the same reason update one entry with the latest run time and an occurrence `count`. An older skip with no count represents one occurrence. The daemon keeps the last 200 run groups, and at most 500 entries, per folder in `autopilot-log/`. Turning Autopilot off does not clear it.

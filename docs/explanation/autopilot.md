@@ -10,27 +10,30 @@ Product Owner files it, and Autopilot starts it (#5897).
 
 ## The setting
 
-Autopilot is a setting on the folder, beside the helper limits: `off`, `high` (only
-`priority:high` work) or `on`. Absent is `off`, because it starts paid work with no press.
+Autopilot is a setting on the folder, beside the helper limits. It is `off` or a minimum
+priority: `urgent`, `high`, `medium`, `none`, `low` or `lowest`, in that order. Absent is
+`off`. Existing `high` settings keep a minimum of `high`, and legacy `on` reads as
+`lowest`, which allows all priorities.
 Set the mode on **Work ▸ Autopilot** on Mac or web. Turning it on from Off asks for confirmation.
 The page writes with `autopilot/set` and reads with `autopilot/status` (`docs/reference/events.md`,
 "Autopilot"). The daemon of the folder runs the loop, so it works with no control plane.
 
 ## What it starts
 
-In `forge/next`, a ready blocker can inherit the ordering key of open work it blocks.
+Both passes use the effective priority from `forge/next`. A ready blocker can inherit
+the ordering key of open work it blocks and qualify at the inherited priority.
 
-While the mode is `on` or `high`, the daemon reads `forge/next` with `level: epic` and starts a
+When enabled, the daemon reads `forge/next` with `level: epic` and starts a
 lead for the top open epic with no lead, as **Start lead** does: the lead prompt, the labels
 `#<n>` and `lead`, no worktree. It starts at most one lead for each run. A run happens when
 the forge changes, a session ends, a machine comes back or a PR merges, and at least every
-ten minutes. In `high` mode an epic that is not `priority:high` waits.
+ten minutes. An epic below the minimum priority waits.
 
 After the leads, it reads `forge/next` for issues and starts a lane (#5900) for the top row that
 has no parent and that no standing epic's query takes (their leads start those, so two starters
 never race): the Software Engineer persona, the labels `#<n>` and `lane`, the issue's own
-prompt. At most one lane starts for each run, in the same limits; in `high` mode only a
-`priority:high` issue. An issue with `os:macos`, `os:linux` or `os:windows` starts on an online
+prompt. At most one lane starts for each run, within the same limits and at or above
+the minimum priority. An issue with `os:macos`, `os:linux` or `os:windows` starts on an online
 machine with that OS, the project folder, the runtime and sufficient capacity. If no
 machine meets those conditions, the issue waits. The `linux-ok` label gives Linux
 preference. Without an OS requirement, Autopilot can start the lane on this machine
@@ -99,7 +102,7 @@ Running.
 
 Each epic that waits has a row in `autopilot/status` with the reason: `limit running`,
 `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `main red`,
-`mode high` or `lead to confirm`.
+`mode <minimum priority>` or `lead to confirm`.
 Each start, pause and resume is an event: `autopilot.started`, `autopilot.paused` and
 `autopilot.resumed`.
 

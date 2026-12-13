@@ -5,10 +5,10 @@ import Testing
 /// Project Settings ▸ Autopilot (#5904): the lines, as the web page says them.
 struct AutopilotWordsTests {
     @Test func turningItOnFromOffAsksOnce() {
-        #expect(AutopilotWords.needsConfirm(from: .off, to: .on))
+        #expect(AutopilotWords.needsConfirm(from: .off, to: .lowest))
         #expect(AutopilotWords.needsConfirm(from: .off, to: .high))
-        #expect(!AutopilotWords.needsConfirm(from: .high, to: .on))
-        #expect(!AutopilotWords.needsConfirm(from: .on, to: .off))
+        #expect(!AutopilotWords.needsConfirm(from: .high, to: .lowest))
+        #expect(!AutopilotWords.needsConfirm(from: .lowest, to: .off))
     }
 
     @Test func theLastRunLineCountsWhatStartedAndWaits() {
@@ -16,10 +16,10 @@ struct AutopilotWordsTests {
         func row(_ state: DaemonAPI.AutopilotRow.State) -> DaemonAPI.AutopilotRow {
             .init(ref: "#1", kind: .lane, state: state, since: ran)
         }
-        let status = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: ran, rows: [row(.started), row(.waiting), row(.waiting)])
+        let status = DaemonAPI.AutopilotStatus(mode: .lowest, lastRunAt: ran, rows: [row(.started), row(.waiting), row(.waiting)])
         let now = ran.addingTimeInterval(120)
         #expect(AutopilotWords.lastRunLine(status, now: now) == "Last run 2 min ago · 1 started, 2 waiting")
-        #expect(AutopilotWords.lastRunLine(.init(mode: .on), now: now) == AutopilotWords.never)
+        #expect(AutopilotWords.lastRunLine(.init(mode: .lowest), now: now) == AutopilotWords.never)
     }
 
     @Test func theStatusDecodesFromTheWire() throws {

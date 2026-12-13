@@ -200,8 +200,13 @@ func TestForgeNextBlockedView(t *testing.T) {
 	if dependent.Ready || len(dependent.WaitsFor) != 1 || dependent.WaitsFor[0].Ref != repo.issue(12).Ref || dependent.WaitsFor[0].Why != "open" {
 		t.Fatalf("blocked dependent row = %+v", dependent)
 	}
-	defaultView, err := d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder})
+	ranks := make(map[wire.LineageNode]int)
+	defaultView, err := d.forgeNextWithRanks(t.Context(), wire.ForgeNextRequest{Folder: folder}, ranks)
 	must(t, err)
+	rank, ok := ranks[repo.issue(12)]
+	if !ok || rank != standingRank(wire.ForgeItem{Priority: new("high")}) || !autopilotAllows(wire.AutopilotModeHigh, rank) {
+		t.Fatalf("ready blocker eligibility: rank = %d, present = %v", rank, ok)
+	}
 	var readyProjection []wire.LineageNode
 	for _, row := range got.Rows {
 		if row.Ready {

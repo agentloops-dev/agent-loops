@@ -15,13 +15,14 @@ public enum StatusSection {
     /// The App-wide group's first row and its page's title.
     public static let runtimes = "Runtimes and allowances"
 
-    /// The Autopilot row's grey line: "On", "Only high priority", "Off"; nil until read.
+    /// The Autopilot row's grey line: "On", "High priority and above", "Off"; nil until read.
     public static func autopilotWords(_ mode: DaemonAPI.AutopilotMode?) -> String? {
         mode.map {
             switch $0 {
             case .off: "Off"
-            case .on: "On"
-            case .high: "Only high priority"
+            case .lowest: "On"
+            case .high: "High priority and above"
+            default: AutopilotWords.title(of: mode)
             }
         }
     }

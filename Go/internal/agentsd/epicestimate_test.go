@@ -57,7 +57,7 @@ func TestSetEpicEstimateResumesAutopilotWhenUnderBudget(t *testing.T) {
 	if estimate.Kept == nil || estimate.Kept.Cost["USD"] != 120 {
 		t.Fatalf("estimate read after override: %+v", estimate.Kept)
 	}
-	if row := run(); row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotModeHigh {
+	if row := run(); row.State != wire.AutopilotRowStateWaiting || row.Reason != "mode high" {
 		t.Fatalf("row after raising estimate: %+v", row)
 	}
 

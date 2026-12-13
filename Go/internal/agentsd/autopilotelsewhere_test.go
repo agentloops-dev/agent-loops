@@ -91,7 +91,7 @@ func TestAutopilotSeesALeadOnAnotherMachine(t *testing.T) {
 	down, listed = false, []wire.ProjectSession{{Machine: "h-61", MachineName: "machine-61", Session: lead}}
 	mu.Unlock()
 	run()
-	if row := autopilotRowOf(t, d, folder, "#800"); row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotModeHigh {
+	if row := autopilotRowOf(t, d, folder, "#800"); row.State != wire.AutopilotRowStateWaiting || row.Reason != "mode high" {
 		t.Fatalf("row with no lead: %+v", row)
 	}
 }

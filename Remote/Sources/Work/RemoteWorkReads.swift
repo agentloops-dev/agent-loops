@@ -70,8 +70,9 @@ extension RemoteModel {
             guard let held = await WorkAutopilotHeld.ask(self, folders) else { throw WorkReadFailure.unavailable }
             switch held.status.mode {
             case .off: return "Off"
-            case .on: return "On"
-            case .high: return "High only"
+            case .lowest: return "On"
+            case .high: return "High and above"
+            default: return AutopilotWords.title(of: held.status.mode)
             }
         case .list(.deploy):
             await lists.deploys.load(model: self)
