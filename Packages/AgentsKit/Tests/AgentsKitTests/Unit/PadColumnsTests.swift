@@ -42,14 +42,14 @@ struct PadColumnsTests {
     }
 
     @Test func theRailHasTheSectionsTheRemoteDrawsInTheRailsOrder() {
-        #expect(PadColumns.railSections() == [.sessions, .work, .workflows, .artifacts, .machines, .reports, .status])
+        #expect(PadColumns.railSections() == [.sessions, .work, .workflows, .artifacts, .connectors, .machines, .reports, .status])
         #expect(PadColumns.railSections { _ in true } == ProjectWindowTitle.Section.allCases)
     }
 
     @Test func keyboardStepsThroughAvailableSectionsAndWraps() {
         #expect(PadColumns.stepSection(from: .workflows, forward: true) == .artifacts)
-        #expect(PadColumns.stepSection(from: .artifacts, forward: true) == .machines)
-        #expect(PadColumns.stepSection(from: .machines, forward: false) == .artifacts)
+        #expect(PadColumns.stepSection(from: .artifacts, forward: true) == .connectors)
+        #expect(PadColumns.stepSection(from: .machines, forward: false) == .connectors)
         #expect(PadColumns.stepSection(from: .status, forward: true) == .sessions)
         #expect(PadColumns.stepSection(from: .sessions, forward: false) == .status)
         #expect(SectionRail.keyNumber(of: .machines) == 6)
