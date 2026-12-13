@@ -244,27 +244,34 @@ func (t *keysRead) RoundTrip(req *http.Request) (*http.Response, error) {
 		return resp, err
 	}
 	b, err := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	closeErr := resp.Body.Close()
 	if err != nil {
 		return nil, err
 	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
 	resp.Body = io.NopCloser(bytes.NewReader(b))
+	t.o.recordKeys(b)
+	return resp, nil
+}
+
+func (o *OIDC) recordKeys(b []byte) {
 	var set struct {
 		Keys []struct {
 			Kid string `json:"kid"`
 		} `json:"keys"`
 	}
 	if json.Unmarshal(b, &set) != nil || len(set.Keys) == 0 {
-		return resp, nil
+		return
 	}
 	kids := make(map[string]bool, len(set.Keys))
 	for _, k := range set.Keys {
 		kids[k.Kid] = true
 	}
-	t.o.mu.Lock()
-	t.o.jwks, t.o.kids, t.o.fetched = b, kids, t.o.now()
-	t.o.mu.Unlock()
-	return resp, nil
+	o.mu.Lock()
+	o.jwks, o.kids, o.fetched = b, kids, o.now()
+	o.mu.Unlock()
 }
 
 // keysKept is the JWKS read last, if that was a minute ago at most.
