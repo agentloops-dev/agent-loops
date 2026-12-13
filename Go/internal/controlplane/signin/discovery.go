@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
 )
 
 // Org providers (#1002, spec D1, D2): an organisation's own OIDC issuer, which the control
@@ -30,6 +32,20 @@ type Discovery struct {
 	TokenAuthMethods      []string `json:"token_endpoint_auth_methods_supported"`
 	Algs                  []string `json:"id_token_signing_alg_values_supported"`
 	Scopes                []string `json:"scopes_supported"`
+
+	// config is the document as go-oidc reads it, whose key set checks the ID tokens
+	// (#9106).
+	config oidc.ProviderConfig
+}
+
+// discoveryFile is an issuer's discovery document: the endpoints go-oidc reads, and the
+// fields the code flow needs beside them.
+type discoveryFile struct {
+	oidc.ProviderConfig
+	ResponseTypes        []string `json:"response_types_supported"`
+	CodeChallengeMethods []string `json:"code_challenge_methods_supported"`
+	TokenAuthMethods     []string `json:"token_endpoint_auth_methods_supported"`
+	Scopes               []string `json:"scopes_supported"`
 }
 
 // discoveryKept is how long a discovery document is kept before it is read again (spec
@@ -52,11 +68,13 @@ func ReadDiscovery(ctx context.Context, client *http.Client, issuer, name string
 	if resp.StatusCode != http.StatusOK {
 		return nil, unavailable
 	}
-	var d Discovery
-	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&d) != nil {
+	var f discoveryFile
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&f) != nil {
 		return nil, &Refused{fmt.Sprintf("%s's discovery document is not readable.", name)}
 	}
-	return &d, nil
+	return &Discovery{Issuer: f.IssuerURL, AuthorizationEndpoint: f.AuthURL, TokenEndpoint: f.TokenURL,
+		JWKSURI: f.JWKSURL, ResponseTypes: f.ResponseTypes, CodeChallengeMethods: f.CodeChallengeMethods,
+		TokenAuthMethods: f.TokenAuthMethods, Algs: f.Algorithms, Scopes: f.Scopes, config: f.ProviderConfig}, nil
 }
 
 // Missing is what the document lacks for this control plane to sign in with it (FR-004):

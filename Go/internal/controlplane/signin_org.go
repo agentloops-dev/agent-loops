@@ -339,7 +339,7 @@ func (si *signIns) checker(p wire.OrgProvider, d *signin.Discovery) *signin.OIDC
 	o := si.org.checkers[p.ID]
 	if o == nil || o.JWKSURL != d.JWKSURI || !slices.Equal(o.Audiences, []string{p.ClientID}) || o.Issuers[0] != p.Issuer {
 		o = &signin.OIDC{Provider: p.ID, Name: p.Name, Issuers: []string{p.Issuer}, Audiences: []string{p.ClientID},
-			JWKSURL: d.JWKSURI, HTTP: si.cfg.HTTP, Algs: []string{"RS256", "ES256"}, Now: si.clock}
+			JWKSURL: d.JWKSURI, HTTP: si.cfg.HTTP, Algs: []string{"RS256", "ES256"}, Now: si.clock, Discovery: d}
 		si.org.checkers[p.ID] = o
 	}
 	o.Name = p.Name
