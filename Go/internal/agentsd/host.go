@@ -40,6 +40,7 @@ type quitState struct {
 }
 
 func (d *Daemon) registerHost() {
+	d.registerMachineMap()
 	On(d, wire.CallClientCatchUp, func(ctx context.Context, c *Client, r wire.CatchUpRequest) (wire.CatchUpSnapshot, error) {
 		return d.catchUp(r), nil
 	})

@@ -105,6 +105,7 @@ func (d *Daemon) toldUserSuspended(params json.RawMessage) {
 	} else {
 		log.Printf("user/suspended: %s was suspended by %s; stopping their work", note.User, note.Provider)
 		d.stopEveryTurn("Stopped. " + suspendedWords)
+		d.mapReport.Store(nil)
 		d.closeLocalWindows()
 	}
 	d.markEveryAgent()

@@ -3,7 +3,7 @@ package hostsetup
 import (
 	"context"
 	"encoding/json"
-	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,26 +58,52 @@ func TestEarlierRetryTakesInstallerLockFromSignIn(t *testing.T) {
 	}
 }
 
-func TestOpenCodeSetupSkipsSignIn(t *testing.T) {
+func TestSignInWaitsForAvailableAllowance(t *testing.T) {
+	o, l := options(t)
+	o.Runtimes = []string{"claude", "codex"}
+	rep, err := NewReporter(l.Root)
+	must(t, err)
+	var sawOut bool
+	d := Deps{Poll: time.Millisecond, KeyWait: time.Millisecond, Call: func(_ string, _ any) (json.RawMessage, error) {
+		last := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn)
+		if last != nil && last.State == wire.MachineSetupStateNeedsYou {
+			sawOut = last.Detail != nil && strings.Contains(*last.Detail, "Wait for allowance to reset for Claude.")
+		}
+		return json.Marshal([]wire.RuntimeStatus{
+			{
+				Runtime:      wire.Runtime{ID: "claude", Name: "Claude"},
+				Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{}},
+				SignIn:       &wire.RuntimeSignIn{SignedIn: true},
+				IsOut:        new(!sawOut),
+			},
+			{
+				Runtime:      wire.Runtime{ID: "codex", Name: "Codex"},
+				Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{}},
+				SignIn:       &wire.RuntimeSignIn{SignedIn: false},
+			},
+		})
+	}}
+	must(t, SignIn(signInContext(t), o, d, rep, func(string, ...any) {}))
+	last := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn)
+	if !sawOut || last == nil || last.State != wire.MachineSetupStateDone || last.Detail == nil || *last.Detail != "Claude signed in" {
+		t.Fatalf("waiting = %t, final sign-in report = %+v", sawOut, last)
+	}
+}
+
+func TestOpenCodeSetupChecksAvailabilityWithoutSignIn(t *testing.T) {
 	o, l := options(t)
 	o.Runtimes = []string{"opencode"}
-	if err := os.MkdirAll(l.Root, 0o700); err != nil {
-		t.Fatal(err)
-	}
 	rep, err := NewReporter(l.Root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := Deps{Call: func(method string, _ any) (json.RawMessage, error) {
-		t.Fatalf("OpenCode setup tried to check sign-in through %s", method)
-		return nil, nil
+	must(t, err)
+	d := Deps{Call: func(_ string, _ any) (json.RawMessage, error) {
+		return json.Marshal([]wire.RuntimeStatus{{
+			Runtime:      wire.Runtime{ID: "opencode"},
+			Availability: wire.RuntimeAvailability{Available: &wire.RuntimeAvailabilityAvailable{}},
+		}})
 	}}
-	if err := SignIn(signInContext(t), o, d, rep, func(string, ...any) {}); err != nil {
-		t.Fatal(err)
-	}
-	r := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn)
-	if r == nil || r.State != wire.MachineSetupStateDone {
-		t.Fatalf("expected setup to skip sign-in: %+v", r)
+	must(t, SignIn(signInContext(t), o, d, rep, func(string, ...any) {}))
+	if last := lastOf(reports(t, l), wire.MachineSetupStepIDSignIn); last == nil || last.State != wire.MachineSetupStateDone {
+		t.Fatalf("expected OpenCode to be ready: %+v", last)
 	}
 }
 

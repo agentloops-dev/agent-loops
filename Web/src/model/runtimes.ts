@@ -1,7 +1,7 @@
 // The order runtimes are listed in, as RuntimeCatalog.sortedByName (AgentsKitCore) has it (#154):
 // alphabetical by the name shown, case-insensitive and as the person's language would, the id
 // breaking a tie. A host on an older build still answers in its catalog's order.
-import type { AccountProfile, Agent, AllowanceReading, AllowanceState, OrgPolicy, PolicySetBy, RuntimeAllowances, RuntimeAllowancesRow, RuntimeStatus, WireDate } from "../protocol/generated";
+import type { AccountProfile, Agent, AllowanceReading, AllowanceState, OrgPolicy, PolicySetBy, RuntimeAllowances, RuntimeAllowancesRow, RuntimeSignInStep, RuntimeStatus, WireDate } from "../protocol/generated";
 import { namesWords } from "./machineNames";
 import { line, runtimeName, tokens } from "./orgPolicy";
 import { fromWireDate } from "../protocol/dates";
@@ -342,19 +342,26 @@ export function machinesWords(parts: readonly MachinesPart[], name: (host: strin
   return parts.map((p) => [p.words, namesWords(p.hosts.map(name))].filter(Boolean).join(" ")).join(" · ");
 }
 
+/** Grok supplies a complete link. Keep the URL as given and show only a separate code. */
+export function separateRuntimeSignInCode(step: RuntimeSignInStep): string | undefined {
+  const code = step.userCode;
+  if (code && URL.canParse(step.url) && new URL(step.url).searchParams.getAll("user_code").includes(code)) return undefined;
+  return code;
+}
+
 /** The words of the sheet that signs a runtime in on a machine with no browser. */
 export const machineSignInWords = {
   title: (runtime: string, machine: string) => `Sign In to ${runtime} on ${machine}`,
   asking: (runtime: string) => `Asking ${runtime} for a link…`,
-  openLink: "Open this link, and sign in to your account:",
-  copyLink: "Copy Link",
+  openSignInPage: "Open sign-in page",
+  copyCode: "Copy code",
   copied: "Copied",
   pasteCode: "Then paste the code the page gives:",
   pasteCodeLabel: "Paste Code",
-  newCode: "Get a new code",
+  newCode: "Get new code",
   codeFailed: "Could not sign in with that code. Try again for a new link.",
   pasteRefused: "Your browser did not allow the paste. Allow it for this page, then try again.",
-  typeCode: "Then type this code on the page:",
+  typeCode: "Paste this code on the sign-in page.",
   codexNote: "If OpenAI does not take the code, turn on device code sign-in in ChatGPT’s security settings.",
   /** Codex's page is ChatGPT. Grok's device code is not. */
   deviceNote: (runtimeID: string) => runtimeID === "codex"

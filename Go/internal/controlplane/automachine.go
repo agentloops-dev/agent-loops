@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/hostsetup"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -25,9 +26,10 @@ const capacityTrusted = 2 * time.Minute
 const runtimePatience = 3 * time.Second
 
 type capacityNote struct {
-	level wire.CapacityLevel
-	load5 *float64
-	at    time.Time
+	level   wire.CapacityLevel
+	load5   *float64
+	reasons []wire.CapacityReason
+	at      time.Time
 }
 
 // autoBook is what Auto keeps, in memory: each machine's last capacity push, and the
@@ -48,7 +50,20 @@ func (b *autoBook) noteCapacity(host string, r wire.CapacityReport, now time.Tim
 	if b.capacity == nil {
 		b.capacity = map[string]capacityNote{}
 	}
-	b.capacity[host] = capacityNote{level: r.Level, load5: r.LoadPerCore5, at: now}
+	b.capacity[host] = capacityNote{level: r.Level, load5: r.LoadPerCore5, reasons: capacityReportReasons(r.Reasons), at: now}
+}
+
+func capacityReportReasons(values []wire.CapacityReason) []wire.CapacityReason {
+	var out []wire.CapacityReason
+	for _, reason := range values {
+		switch reason {
+		case wire.CapacityReasonCpu, wire.CapacityReasonMemory, wire.CapacityReasonDisk:
+			if !slices.Contains(out, reason) {
+				out = append(out, reason)
+			}
+		}
+	}
+	return out
 }
 
 func (b *autoBook) capacityOf(host string) (capacityNote, bool) {
@@ -162,6 +177,9 @@ func autoPick(machines []autoMachine, lastUsed, runtime, os string, now time.Tim
 		}
 	}
 	if len(cands) == 0 {
+		if runtime == "auto" {
+			return none(wire.AutoMachineNoneNoRuntime, "No machine with this project has a runtime ready. Sign in to a runtime with available allowance.", nil)
+		}
 		return none(wire.AutoMachineNoneNoRuntime, "No machine with this project has "+runtime+" installed and signed in.", nil)
 	}
 	best := slices.MinFunc(cands, func(a, b autoMachine) int { return compareAutoMachines(a, b, lastUsed, now) })
@@ -348,8 +366,10 @@ func (s *Service) runtimeReadyOn(host, runtime string) bool {
 		return false
 	}
 	for _, r := range list {
-		// Auto (#5876) is ready where any runtime is.
-		if (r.Runtime.ID == runtime || runtime == "auto") && r.Availability.Available != nil {
+		if runtime == "auto" && hostsetup.RuntimeCanRun(&r) {
+			return true
+		}
+		if r.Runtime.ID == runtime && r.Availability.Available != nil {
 			return true
 		}
 	}
