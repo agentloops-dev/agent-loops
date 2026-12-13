@@ -327,7 +327,7 @@ const memoryBrief = "Keep what you must remember after this session as one fact 
 	"or delete a file that is wrong rather than add a second one."
 
 func memoryBriefFor(a *wire.Agent) string {
-	if a.StartedByWorkflow != nil && *a.StartedByWorkflow == recoveryWorkflow {
+	if a.StartedByWorkflow != nil && (*a.StartedByWorkflow == recoveryWorkflow || *a.StartedByWorkflow == setupWorkflow) {
 		return "Use the app's machine and session tools for recovery. Leave personal memory files alone."
 	}
 	return memoryBrief

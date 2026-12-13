@@ -155,23 +155,40 @@ func named(args map[string]json.RawMessage, key, what string) (string, error) {
 	return "", Invalid("Nothing was done: say which %s.", what)
 }
 
-const recoveryWorkflow = "recover-stopped-machine"
+const (
+	recoveryWorkflow = "recover-stopped-machine"
+	setupWorkflow    = "fix-machine-setup"
+)
 
-// recoveryToolRules lets Copilot use the recovery workflow's app tools without cards.
+// machineWorkflowToolRules lets Copilot use the workflow's named app tools without cards.
 // Copilot matches the MCP server and tool. The control plane still checks machine access.
-func recoveryToolRules(a *wire.Agent) []string {
-	if a.RuntimeID != "copilot" || a.StartedByWorkflow == nil || *a.StartedByWorkflow != recoveryWorkflow ||
+func machineWorkflowToolRules(a *wire.Agent) []string {
+	if a.RuntimeID != "copilot" || a.StartedByWorkflow == nil ||
 		a.Levels == nil || a.Levels.Permission == nil || *a.Levels.Permission != wire.PermissionLevelApproveForMe {
 		return nil
 	}
-	return []string{
-		appServerName + "(list_machines)",
-		appServerName + "(list_sessions)",
-		appServerName + "(read_session)",
-		appServerName + "(start_machine)",
-		appServerName + "(wait_for_event)",
-		appServerName + "(message_session)",
-		appServerName + "(need_user_help)",
+	switch *a.StartedByWorkflow {
+	case recoveryWorkflow:
+		return []string{
+			appServerName + "(list_machines)",
+			appServerName + "(list_sessions)",
+			appServerName + "(read_session)",
+			appServerName + "(start_machine)",
+			appServerName + "(wait_for_event)",
+			appServerName + "(message_session)",
+			appServerName + "(need_user_help)",
+		}
+	case setupWorkflow:
+		return []string{
+			appServerName + "(list_machines)",
+			appServerName + "(list_sessions)",
+			appServerName + "(read_session)",
+			appServerName + "(retry_machine_setup)",
+			appServerName + "(wait_for_event)",
+			appServerName + "(need_user_help)",
+		}
+	default:
+		return nil
 	}
 }
 

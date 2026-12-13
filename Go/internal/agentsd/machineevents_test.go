@@ -388,9 +388,8 @@ func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
 	}
 }
 
-func TestCopilotRecoveryOnProviderStop(t *testing.T) {
-	t.Parallel()
-
+func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.EventDraft, want []string) (*Daemon, wire.UUID) {
+	t.Helper()
 	fakeRuntimes(t)
 	type turn struct {
 		args   []string
@@ -407,13 +406,13 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 		}
 	})
 	d, c := start(t, t.TempDir())
-	defer d.Shutdown()
-	defer close(finish)
+	t.Cleanup(d.Shutdown)
+	t.Cleanup(func() { close(finish) })
 	dir := folder(t, c, 1)
 	repoRoot := filepath.Join("..", "..", "..")
-	workflow, err := os.ReadFile(filepath.Join(repoRoot, ".agents", "workflows", recoveryWorkflow+".md"))
+	workflow, err := os.ReadFile(filepath.Join(repoRoot, ".agents", "workflows", workflowID+".md"))
 	must(t, err)
-	skillPath := skillChangePath(recoveryWorkflow)
+	skillPath := skillChangePath(workflowID)
 	skill, err := os.ReadFile(filepath.Join(repoRoot, skillPath))
 	must(t, err)
 	scratchRoot, err := os.OpenRoot(dir)
@@ -424,12 +423,10 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 	// Select Copilot as the recorded scratch run did. Keep the shipped trigger and mode.
 	scratch := strings.Replace(string(workflow), "agent: new\n", "agent: new\nruntime: copilot\n", 1)
 	must(t, scratchRoot.MkdirAll(workflowsRel, 0o700))
-	must(t, scratchRoot.WriteFile(filepath.Join(workflowsRel, recoveryWorkflow+".md"), []byte(scratch), 0o600))
+	must(t, scratchRoot.WriteFile(filepath.Join(workflowsRel, workflowID+".md"), []byte(scratch), 0o600))
 	approveAll(t, c, store.FolderURL(dir))
 
-	event := d.raise(wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
-		Sentence: "The provider stopped scratch-box.",
-		Details:  map[string]string{"machine": "scratch-box", "by": "provider"}})
+	event := d.raise(*draft)
 	select {
 	case got := <-turns:
 		var allowed []string
@@ -438,8 +435,6 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 				allowed = append(allowed, rule)
 			}
 		}
-		want := []string{"agents(list_machines)", "agents(list_sessions)", "agents(read_session)",
-			"agents(start_machine)", "agents(wait_for_event)", "agents(message_session)", "agents(need_user_help)"}
 		if !slices.Equal(allowed, want) || slices.Contains(got.args, "--allow-all-paths") || slices.Contains(got.args, "--allow-all") {
 			t.Fatalf("unexpected Copilot arguments: %q", got.args)
 		}
@@ -448,8 +443,8 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 			t.Fatal("the recovery turn needs the scratch event and must leave personal memory alone")
 		}
 	case <-afterLimit(t):
-		got, err := d.oneWorkflow(dir, recoveryWorkflow)
-		t.Fatalf("the provider stop did not start Copilot: problem %s, outcome %s, error %v",
+		got, err := d.oneWorkflow(dir, workflowID)
+		t.Fatalf("the machine event did not start Copilot: problem %s, outcome %s, error %v",
 			mustJSON(got.Workflow.Problem), mustJSON(got.LastOutcome), err)
 	}
 	var id wire.UUID
@@ -460,6 +455,18 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 		}
 		id = *got.Consequences[0].Fired.AgentID
 		return true
+	})
+	return d, id
+}
+
+func TestCopilotRecoveryOnProviderStop(t *testing.T) {
+	t.Parallel()
+
+	d, id := startScratchCopilotWorkflow(t, recoveryWorkflow, &wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
+		Sentence: "The provider stopped scratch-box.",
+		Details:  map[string]string{"machine": "scratch-box", "by": "provider"}}, []string{
+		"agents(list_machines)", "agents(list_sessions)", "agents(read_session)", "agents(start_machine)",
+		"agents(wait_for_event)", "agents(message_session)", "agents(need_user_help)",
 	})
 
 	setRecoveryControl(d)
@@ -481,6 +488,11 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 		t.Fatal(out)
 	}
 
+	assertScratchCopilotProtections(t, d, id)
+}
+
+func assertScratchCopilotProtections(t *testing.T, d *Daemon, id wire.UUID) {
+	t.Helper()
 	file := wire.PermissionRequest{ToolCall: wire.ToolCall{Title: "Read personal MEMORY.md"},
 		Options: []wire.PermissionOption{{OptionID: "allow", Kind: wire.PermissionOptionKindAllowOnce}}}
 	if _, answered := d.live(id).permissionAnswerWithoutCard(file); answered {
@@ -488,14 +500,93 @@ func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 	}
 	a := d.Store.Agent(id)
 	a.Levels = &wire.Levels{Permission: new(wire.PermissionLevelAsk)}
-	if rules := recoveryToolRules(a); len(rules) != 0 {
+	if rules := machineWorkflowToolRules(a); len(rules) != 0 {
 		t.Fatalf("Ask received recovery rules: %q", rules)
 	}
 	a.Levels.Permission = new(wire.PermissionLevelApproveForMe)
 	a.StartedByWorkflow = nil
-	if rules := recoveryToolRules(a); len(rules) != 0 {
+	if rules := machineWorkflowToolRules(a); len(rules) != 0 {
 		t.Fatalf("a regular session received recovery rules: %q", rules)
 	}
+}
+
+func TestCopilotRecoveryOnSetupFailure(t *testing.T) {
+	_, left := formHolds(t)
+	left()
+
+	const machine, host = "scratch-box", "scratch-host"
+	started := now()
+	setup := &wire.MachineSetup{StartedAt: started, Steps: []wire.MachineSetupStep{{
+		ID: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
+		StartedAt: &started, Error: new("temporary failure"),
+	}}}
+	d, id := startScratchCopilotWorkflow(t, setupWorkflow, &wire.EventDraft{
+		Name: machineSetupFailed, At: started, Scope: macScope(),
+		Sentence: "Set-up failed on scratch-box.",
+		Details:  map[string]string{"machine": machine, "host": host, "step": "user", "error": "temporary failure"},
+	}, []string{
+		"agents(list_machines)", "agents(list_sessions)", "agents(read_session)", "agents(retry_machine_setup)",
+		"agents(wait_for_event)", "agents(need_user_help)",
+	})
+
+	var retries atomic.Int32
+	d.SetControlAsk(func(_ context.Context, _ string, params any) (json.RawMessage, error) {
+		call, ok := params.(wire.MachineWorkspaceCall)
+		if !ok {
+			return json.RawMessage(`{}`), nil
+		}
+		switch call.Method {
+		case machinesForAgent:
+			current := *setup
+			current.Steps = slices.Clone(setup.Steps)
+			if retries.Load() > 0 {
+				current.Steps[0].StartedAt = new(now())
+				current.Steps[0].Error = new("temporary failure after retry")
+			}
+			return json.Marshal(wire.AgentMachines{Providers: []wire.AgentMachinesProvider{{
+				ID: "scratch", Workspaces: []wire.AgentMachinesMachine{{Name: machine, Host: new(host), Setup: &current}},
+			}}})
+		case hostsRetrySetup:
+			args := objectOf(call.Params)
+			if argString(args, "host") == host && argString(args, "step") == "user" {
+				retries.Add(1)
+				return json.RawMessage(`{}`), nil
+			}
+		}
+		return nil, &controllink.AskError{Code: wire.FailureNoSuchHost, Message: "Outside scratch scope."}
+	})
+
+	m := appClient(t, d, id)
+	m.post("initialize", map[string]any{}, 1)
+	if out, failed := m.tool(2, "list_sessions", map[string]any{}); failed {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(3, "list_machines", map[string]any{}); failed || !strings.Contains(out, "set-up failed at user: temporary failure") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(4, "retry_machine_setup", map[string]any{"host": "other-host", "step": "user"}); !failed || out != "Outside scratch scope." {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(5, "retry_machine_setup", map[string]any{"host": machine, "step": "user"}); failed {
+		t.Fatal(out)
+	}
+	out, failed := m.tool(6, "wait_for_event", map[string]any{
+		"events": []string{machineReady, machineSetupFailed}, "where": map[string]string{"machine": machine},
+		"check_machine_setup": true, "until_minutes": 60,
+	})
+	if failed || !strings.Contains(out, machineSetupFailed) || !strings.Contains(out, "temporary failure after retry") {
+		t.Fatal(out)
+	}
+	if out, failed := m.tool(7, "need_user_help", map[string]any{
+		"blocker": "scratch-box user set-up failed again: temporary failure", "help_needed": "Check the setup script.",
+	}); failed || out != formStillOpen {
+		t.Fatal(out)
+	}
+	d.live(id).closeForms(false)
+	if got := retries.Load(); got != 1 {
+		t.Fatalf("got %d scratch retries, want one", got)
+	}
+	assertScratchCopilotProtections(t, d, id)
 }
 
 func setRecoveryControl(d *Daemon) {
