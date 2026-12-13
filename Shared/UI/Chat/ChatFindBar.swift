@@ -115,7 +115,7 @@ struct ChatFindBar: View {
 }
 
 /// The find bar's ground: a well before the approved design; level 1 on it (#8580): `raised`,
-/// a rule and `shadow.floating`, rounded as the prompt bar is.
+/// a rule and the same corner radius as the prompt bar.
 private struct FindBarLevel: ViewModifier {
     let sharpened: Bool
 

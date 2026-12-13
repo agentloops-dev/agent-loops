@@ -149,10 +149,6 @@
   --timeline-feature-red: light-dark(#ff3b30, #ff3b30);
   /* An epic with no feature, or on hold. */
   --timeline-feature-grey: light-dark(#8e8e93, #8e8e93);
-  /* Menus, the prompt bar, toasts, with a rule line. */
-  --shadow-floating: light-dark(0 4px 12px rgb(26 25 24 / 10%), 0 4px 12px rgb(0 0 0 / 40%));
-  /* Sheets and dialogs, over a dimmed page. */
-  --shadow-sheet: light-dark(0 12px 32px rgb(26 25 24 / 18%), 0 12px 32px rgb(0 0 0 / 55%));
   /* The ring's width. */
   --focus-width: 2px;
   /* The gap between the control and the ring. */

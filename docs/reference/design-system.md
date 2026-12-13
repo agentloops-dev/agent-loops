@@ -67,9 +67,8 @@ iPhone and iPad have their own design epic, #9120: see "iPhone and iPad" below.
 - **Paper, not glass (Paper v2, #4926).** Most of what the app shows is prose: a report, a
   transcript, a document that an agent writes. The ground is a warm near-white, not pure
   white, and the ink is a deep charcoal (17:1), not pure black.
-- **Lines, not shading.** A rule (1.5:1) sets things apart. Nothing on the page casts a
-  shadow, and there are few grey fills. Only what floats over the page (a menu, the prompt
-  bar, a toast, a sheet) has a short shadow. A control's edge is 3:1 or more (WCAG 1.4.11).
+- **Rules and fills.** A rule (1.5:1) sets surfaces apart. A scrim dims the page behind a
+  modal surface. A control's edge is 3:1 or more (WCAG 1.4.11).
 - **Flat, with light greys.** There are no gradients. The large greys (the rail, the
   sidebar, a well, hover, the selection) are one small step from the page.
 - **Colour never fills.** Colour is only in text, icons and lines (a state's edge, the
@@ -775,7 +774,7 @@ The five families stay: **Strip, Line, Object, Ask, Now**.
 
 ### Sheets and settings (Approved, #8585)
 
-- **Sheet** (`PaperSheet`, level 2): `raised`, `radius.floating`, `shadow.sheet`, over
+- **Sheet** (`PaperSheet`): `raised`, `radius.floating`, over
   the dimmed window (`scrim`), with the system's motion. Widths `narrow` 420, `regular`
   520, `wide` 640, and `settings` 820 for a sheet with a rail. Padding `space.xl`, gap
   `space.m`.
@@ -895,8 +894,6 @@ The chart colours pass the `dataviz` validator on `ground` and `raised`, light a
 | floating | `--radius-floating` | `Paper.Radius.floating` | `16px` | Sheets, menus, and the prompt bar. |
 | bar | `--radius-bar` | `Paper.Radius.bar` | `2px` | A bar in a chart: a little round at the corners, square in shape. |
 | pill | `--radius-pill` | `Paper.Radius.pill` | `99px` | A state badge: round ends. |
-| shadow.floating | `--shadow-floating` | `Paper.Shadow.floating` | `0 4px 12px rgb(26 25 24 / 10%)`; dark `0 4px 12px rgb(0 0 0 / 40%)` | Menus, the prompt bar, toasts, with a rule line. |
-| shadow.sheet | `--shadow-sheet` | `Paper.Shadow.sheet` | `0 12px 32px rgb(26 25 24 / 18%)`; dark `0 12px 32px rgb(0 0 0 / 55%)` | Sheets and dialogs, over a dimmed page. |
 | focus.width | `--focus-width` | `Paper.Focus.width` | `2px` | The ring's width. |
 | focus.gap | `--focus-gap` | `Paper.Focus.gap` | `2px` | The gap between the control and the ring. |
 <!-- /design.sh gen -->
@@ -986,22 +983,22 @@ shows the list or the detail.
 
 ## Depth and focus
 
-The `shadow` and `focus` rows are in the Shape table above: `shadow.floating` for a menu, the
-prompt bar and a toast, `shadow.sheet` for a sheet or a dialog, and a focus ring of
-`focus.width` in the accent, `focus.gap` from the control.
+Use fills and rules to separate app-owned surfaces. Do not draw drop shadows.
+Use a scrim behind modal surfaces. Draw a focus ring of `focus.width` in the accent,
+`focus.gap` from the control.
 
-**Approved (#8580): three levels of elevation, no more.**
+| Surface | Treatment |
+|---|---|
+| Page, cards, rows and pills | Use a rule where surfaces meet. Use `raised` for cards and pills. |
+| Prompt bar, menus, popovers, toasts, suggestions, floating panes, buttons and drag previews | Use `raised` with a rule. |
+| Sheets and dialogs | Use `raised` over `scrim`. |
 
-| Level | What | How |
-|---|---|---|
-| 0 · page | Ground, rail, sidebar, rows, cards, wells, the transcript, pills (also the pills in the prompt bar) | No shadow. A `rule` sets parts apart. A card is `raised` with a rule. A pill is `.paperPill()`: `raised`, a rule, no shadow (#8918). |
-| 1 · floating | The prompt bar, menus, popovers, toasts, suggestions, the find bar, a list or inspector over the page, a dragged row | `raised`, a rule, `shadow.floating`. |
-| 2 · modal | Sheets, alerts, Open Project… | `raised`, `shadow.sheet`, over a dimmed page (`scrim`). |
+The system draws the chrome for native menus, popovers, alerts, drag previews, and
+Remote toolbar and tab bar controls. Keep that presentation where the system has no
+separate shadow control.
 
-A capsule that floats over the page (Jump to end, a "3 new" button, the meeting capsule) is level 1. The design lint's `pill-shadow` rule fails on `.paperRaised(in: .capsule)` unless a `design-token-ignore pill-shadow:` comment says what it floats over.
-
-The web uses sharp inset shadows for rules that follow corners or leave the layout in
-place. Their tokens are in the `web` group in `design/tokens.json`. The web uses gradient
+The web uses sharp, zero-blur shadows for focus rings, status bars, and rules that
+follow corners or leave the layout in place. Their tokens are in the `web` group in `design/tokens.json`. The web uses gradient
 tokens to draw the spinner, show context use and hatch the queue wait in build reports.
 
 ## Icons (Approved, #8580)

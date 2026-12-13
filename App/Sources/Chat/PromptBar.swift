@@ -1125,7 +1125,7 @@ struct PromptBar: View {
                 }
             }
             // The raised capsules are drawn to their own edge, and a scroll view clips
-            // at its bounds. A point either side keeps their edge and shadow from being shaved.
+            // at its bounds. A point either side keeps their edges from being clipped.
             .padding(.vertical, 1)
             .frame(minWidth: optionsWidth, alignment: .leading)
         }
