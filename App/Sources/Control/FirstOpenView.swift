@@ -14,8 +14,10 @@ struct FirstOpenView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            // The mark of a team (#1007): no prompt here, so the Blobs only look around.
-            Huddle(promptFocused: false, pointer: nil)
+            Image(decorative: "DragonRiderMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 64, height: 64)
             if let firstOpen = HostScenes.firstOpen {
                 steps(firstOpen)
             } else {

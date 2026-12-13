@@ -311,7 +311,7 @@ func (d *Daemon) mcpSignIn(ctx context.Context, r wire.MCPSignInRequest) wire.MC
 		redirect.stop()
 		return refuse(err)
 	}
-	address, ok := mcpcatalog.AuthorizationURL(plan, registered, redirect.address(), state, mcpcatalog.Challenge(verifier))
+	address, ok := mcpcatalog.AuthorizationURL(plan, registered, redirect.address(), state, verifier)
 	if !ok {
 		redirect.stop()
 		return refuse(&mcpcatalog.OAuthFailure{Kind: "malformed"})
