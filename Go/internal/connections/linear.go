@@ -3,7 +3,6 @@ package connections
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +13,9 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/oauthhttp"
+	"golang.org/x/oauth2"
 )
 
 // Linear is the second provider (#1343).
@@ -91,17 +93,12 @@ type PKCE struct {
 // hand-back page sends the code to that origin only (by postMessage). With no origin, the
 // hand-back page sends it to agents://oauth/callback, for the Mac and the Remote.
 func NewPKCE(origin string) (PKCE, error) {
-	v := make([]byte, 32)
 	n := make([]byte, 16)
-	if _, err := rand.Read(v); err != nil {
-		return PKCE{}, err
-	}
 	if _, err := rand.Read(n); err != nil {
 		return PKCE{}, err
 	}
-	p := PKCE{Verifier: base64.RawURLEncoding.EncodeToString(v), State: hex.EncodeToString(n)}
-	sum := sha256.Sum256([]byte(p.Verifier))
-	p.Challenge = base64.RawURLEncoding.EncodeToString(sum[:])
+	p := PKCE{Verifier: oauth2.GenerateVerifier(), State: hex.EncodeToString(n)}
+	p.Challenge = oauth2.S256ChallengeFromVerifier(p.Verifier)
 	if origin != "" {
 		o, err := CleanOrigin(origin)
 		if err != nil {
@@ -140,82 +137,56 @@ func (f *CodeFlow) now() time.Time {
 	return time.Now()
 }
 
-// post sends form to the token endpoint and reads the answer. A failure says what failed,
-// never the form (which holds the code, the verifier or the refresh token).
-func (f *CodeFlow) post(ctx context.Context, form url.Values) (oauthAnswer, error) {
-	if f.ClientSecret != "" {
-		form.Set("client_secret", f.ClientSecret)
-	}
-	body, kind := form.Encode(), "application/x-www-form-urlencoded"
-	if f.JSON {
-		flat := map[string]string{}
-		for k := range form {
-			flat[k] = form.Get(k)
-		}
-		b, _ := json.Marshal(flat)
-		body, kind = string(b), "application/json"
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.Token, strings.NewReader(body))
-	if err != nil {
-		return oauthAnswer{}, fmt.Errorf("the request to %s could not be made", f.Name)
-	}
-	req.Header.Set("Content-Type", kind)
-	req.Header.Set("Accept", "application/json")
-	res, err := f.HTTP.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return oauthAnswer{}, ctx.Err()
-		}
-		return oauthAnswer{}, fmt.Errorf("%s could not be reached", f.Name)
-	}
-	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	var a oauthAnswer
-	if json.Unmarshal(b, &a) != nil {
-		return oauthAnswer{}, fmt.Errorf("%s answered %d with no JSON", f.Name, res.StatusCode)
-	}
-	if a.Error == "" && res.StatusCode != http.StatusOK {
-		return oauthAnswer{}, fmt.Errorf("%s answered %d", f.Name, res.StatusCode)
-	}
-	return a, nil
+func (f *CodeFlow) oauthConfig() oauth2.Config {
+	return oauth2.Config{ClientID: f.ClientID, ClientSecret: f.ClientSecret, RedirectURL: f.RedirectURI,
+		Endpoint: oauth2.Endpoint{TokenURL: f.Token, AuthStyle: oauth2.AuthStyleInParams}}
 }
 
 // Exchange spends the code, with the verifier, for a pair of tokens.
 func (f *CodeFlow) Exchange(ctx context.Context, code, verifier string) (Token, error) {
-	a, err := f.post(ctx, url.Values{"grant_type": {"authorization_code"}, "code": {code},
-		"redirect_uri": {f.RedirectURI}, "client_id": {f.ClientID}, "code_verifier": {verifier}})
-	if err != nil {
-		return Token{}, err
-	}
-	if a.Error != "" {
-		return Token{}, &Failure{Name: f.Name, Code: a.Error, Words: a.ErrorDescription}
-	}
-	return f.token(a)
+	var response oauthhttp.Response
+	config := f.oauthConfig()
+	tok, err := config.Exchange(oauthhttp.Context(ctx, f.HTTP, &response, f.JSON, false), code, oauth2.VerifierOption(verifier))
+	return f.token(ctx, tok, err, response.Status, false)
 }
 
 // Refresh spends the refresh token for a new pair: Linear's and Atlassian's refresh tokens rotate.
 func (f *CodeFlow) Refresh(ctx context.Context, refresh string) (Token, error) {
-	a, err := f.post(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh},
-		"client_id": {f.ClientID}})
-	if err != nil {
-		return Token{}, err
-	}
-	switch a.Error {
-	case "":
-		return f.token(a)
-	case "invalid_grant", "unauthorized_client", "invalid_client":
-		return Token{}, ErrRefused
-	}
-	return Token{}, &Failure{Name: f.Name, Code: a.Error, Words: a.ErrorDescription}
+	var response oauthhttp.Response
+	config := f.oauthConfig()
+	ctx = oauthhttp.Context(ctx, f.HTTP, &response, f.JSON, false)
+	tok, err := config.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	return f.token(ctx, tok, err, response.Status, true)
 }
 
-func (f *CodeFlow) token(a oauthAnswer) (Token, error) {
-	if a.AccessToken == "" {
+func (f *CodeFlow) token(ctx context.Context, tok *oauth2.Token, err error, status int, refresh bool) (Token, error) {
+	var rejected *oauth2.RetrieveError
+	if errors.As(err, &rejected) && rejected.ErrorCode != "" {
+		if refresh {
+			switch rejected.ErrorCode {
+			case "invalid_grant", "unauthorized_client", "invalid_client":
+				return Token{}, ErrRefused
+			}
+		}
+		return Token{}, &Failure{Name: f.Name, Code: rejected.ErrorCode, Words: rejected.ErrorDescription}
+	}
+	if status == 0 {
+		if ctx.Err() != nil {
+			return Token{}, ctx.Err()
+		}
+		return Token{}, fmt.Errorf("%s could not be reached", f.Name)
+	}
+	if status != http.StatusOK {
+		return Token{}, fmt.Errorf("%s answered %d", f.Name, status)
+	}
+	if err != nil {
 		return Token{}, fmt.Errorf("%s gave no token", f.Name)
 	}
-	t := Token{Access: a.AccessToken, Refresh: a.RefreshToken}
-	if a.ExpiresIn > 0 {
-		t.AccessExpiresAt = f.now().Add(time.Duration(a.ExpiresIn) * time.Second)
+	// A rotating connection expects a fresh refresh token in the reply.
+	rotated, _ := tok.Extra("refresh_token").(string)
+	t := Token{Access: tok.AccessToken, Refresh: rotated}
+	if tok.ExpiresIn > 0 {
+		t.AccessExpiresAt = f.now().Add(time.Duration(tok.ExpiresIn) * time.Second)
 	}
 	return t, nil
 }

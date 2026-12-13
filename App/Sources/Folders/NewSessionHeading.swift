@@ -6,21 +6,26 @@ struct NewSessionHeading: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowRequests.self) private var requests
     @Environment(\.startsInBackground) private var startsInBackground
+    @Environment(\.startIn) private var startIn
 
     let summary: DaemonAPI.FolderSummary
-    /// A folder's own window has a fixed folder.
+    /// Only forms that can change projects give the heading a project action.
     let move: ((FolderKey) -> Void)?
 
     var body: some View {
         VStack(spacing: 6) {
-            // No menu of folders in a folder's own window: the window is the folder.
             if let move {
                 projectMenu(move: move)
-                machineMenu(move: move)
+                if let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects) {
+                    machineMenu(folders: project.folders, move: move)
+                }
             } else {
                 Text(summary.name)
                     .appText(.title).fontWeight(.semibold)
                     .lineLimit(1)
+                if let startIn {
+                    machineMenu(folders: startIn.folders) { startIn.choose($0) }
+                }
             }
             PersonaChoice()
             Text(place)
@@ -86,9 +91,9 @@ struct NewSessionHeading: View {
     }
 
     /// On: Auto, then the machines that have a folder of this project.
-    @ViewBuilder private func machineMenu(move: @escaping (FolderKey) -> Void) -> some View {
-        if let project = NewSessionProject.choice(of: summary.key, in: model.newSessionProjects),
-           !project.hidesMachine {
+    @ViewBuilder private func machineMenu(folders: [FolderKey], move: @escaping (FolderKey) -> Void) -> some View {
+        let withFolder = Set(folders.map(\.host))
+        if withFolder.count > 1 {
             let pick = model.draftAutoMachinePick(for: summary.project)
             let named = startsInBackground ? model.backgroundNamedMachine : model.draftNamedMachine
             let os = machineOS.wrappedValue
@@ -96,7 +101,6 @@ struct NewSessionHeading: View {
             let ownsDraft = model.draftFolderKey == summary.key
                 && model.composingInBackground == startsInBackground
             let shown = onAuto ? AutoMachine.rowWords(pick) : model.hosts.label(summary.host)
-            let withFolder = Set(project.folders.map(\.host))
             MachinePicker(
                 label: "On",
                 value: onAuto ? nil : summary.host,
@@ -113,8 +117,8 @@ struct NewSessionHeading: View {
                     return
                 }
                 // A machine named by hand starts there and is not remembered (#5375).
-                if let key = project.folders.first(where: { $0 == summary.key && $0.host == picked })
-                    ?? project.folders.first(where: { $0.host == picked }) {
+                if let key = folders.first(where: { $0 == summary.key && $0.host == picked })
+                    ?? folders.first(where: { $0.host == picked }) {
                     machineOS.wrappedValue = nil
                     nameMachine(key)
                     move(key)
@@ -125,7 +129,7 @@ struct NewSessionHeading: View {
             .help(AutoMachine.offWords(pick) ?? "Start the session on another machine")
             // Asked again when the project, the machine or the runtime moves (#5375).
             .task(id: "\(ownsDraft)|\(summary.key.stored)|\(model.draftProjectID ?? "")|\(model.draftAutoMachineRuntime ?? "")|\(os ?? "")|"
-                  + project.folders.map { model.hostUnreachable($0.host) ? "0" : "1" }.joined()) {
+                  + folders.map { model.hostUnreachable($0.host) ? "0" : "1" }.joined()) {
                 if ownsDraft { await model.refreshDraftAutoMachine() }
             }
             if onAuto, ownsDraft { operatingSystemPicker(pick) }
