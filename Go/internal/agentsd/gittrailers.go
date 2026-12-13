@@ -154,7 +154,7 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 	}
 	wg.Wait()
 	if on["Fixes"] {
-		fixes, refs := d.fixesAndRefs(prNode, prItem, prRead, issues)
+		fixes, refs := d.fixesAndRefs(prNode, &prItem, prRead, issues)
 		for _, n := range fixes {
 			add("Fixes", shortRef(n.Ref, ref))
 		}
@@ -171,7 +171,7 @@ func (d *Daemon) trailerValues(ctx context.Context, a *wire.Agent, folder string
 		}
 	}
 	// The PR may be read for Fixes alone: gitTrailers leaves out Approved-by when it is off.
-	for _, login := range prApprovers(prItem) {
+	for _, login := range prApprovers(&prItem) {
 		add("Approved-by", login)
 	}
 	if on["Cost"] || on["Tokens"] || on["Duration"] {
@@ -285,7 +285,7 @@ func (d *Daemon) firstWork(issues []wire.LineageNode) wire.LineageNode {
 
 // fixesAndRefs is the issues Fixes names (those the PR closes, none with no PR) and those Refs
 // names (each other of issues).
-func (d *Daemon) fixesAndRefs(pr *wire.LineageNode, item wire.ForgeItemDetail, read bool, issues []wire.LineageNode) (fixes, refs []wire.LineageNode) {
+func (d *Daemon) fixesAndRefs(pr *wire.LineageNode, item *wire.ForgeItemDetail, read bool, issues []wire.LineageNode) (fixes, refs []wire.LineageNode) {
 	if pr != nil {
 		fixes = d.prCloses(*pr, item, read)
 	}
@@ -307,7 +307,7 @@ func (d *Daemon) prRead(ctx context.Context, pr wire.LineageNode) (wire.ForgeIte
 
 // prCloses is the issues pr closes, as Fixes names them (#8838): the forge's read of the PR
 // (item, when read), else the issues its body names in the cost ledger; never an epic.
-func (d *Daemon) prCloses(pr wire.LineageNode, item wire.ForgeItemDetail, read bool) []wire.LineageNode {
+func (d *Daemon) prCloses(pr wire.LineageNode, item *wire.ForgeItemDetail, read bool) []wire.LineageNode {
 	var closes []wire.LineageNode
 	if read {
 		for _, c := range item.Closes {
@@ -331,7 +331,7 @@ func (d *Daemon) trailerEpic(issue wire.LineageNode) bool {
 }
 
 // prApprovers is each login whose newest review of the PR, as item reads it, approves it.
-func prApprovers(item wire.ForgeItemDetail) []string {
+func prApprovers(item *wire.ForgeItemDetail) []string {
 	var out []string
 	for _, r := range item.Reviewers {
 		if r.State == wire.ForgeReviewerStateApproved && r.Login != "" {

@@ -206,7 +206,8 @@ func (b bitbucketForge) List(ctx context.Context, scope forgeScope, f forgeFilte
 	sf := bitbucketmcp.SearchFilter{PRs: f.PRs, State: f.State, Label: f.Label, Assignee: f.Assignee, Query: f.Query, Feature: f.Feature}
 	page, err := b.d.forgeBitbucket(s.root).Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for index := range page.Items {
+		i := &page.Items[index]
 		p.items = append(p.items, bitbucketItemOf(i, s.folderOf[strings.ToLower(i.Repo)]))
 	}
 	p.cursors, p.next = page.Cursors, page.Next
@@ -231,7 +232,7 @@ func (b bitbucketForge) Item(ctx context.Context, r forgeRef, cursor string) (wi
 		}
 		return wire.ForgeItemDetail{}, err
 	}
-	out := wire.ForgeItemDetail{Item: bitbucketItemOf(p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
+	out := wire.ForgeItemDetail{Item: bitbucketItemOf(&p.Item, folder), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
@@ -490,7 +491,7 @@ func (d *Daemon) forgeBitbucket(root string) forgeBitbucket {
 }
 
 // bitbucketItemOf is a Bitbucket item in the one model, from folder.
-func bitbucketItemOf(i bitbucketmcp.Item, folder string) wire.ForgeItem {
+func bitbucketItemOf(i *bitbucketmcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: bitbucketNode(i.Repo, i.Number, i.PR), Title: i.Title, State: i.State, URL: optional(i.URL),
 		Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, nil), Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), StateReason: optional(i.StateReason), Assignees: i.Assignees,
 		Milestone: optional(i.Milestone), UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt), Comments: int64(i.Comments)}

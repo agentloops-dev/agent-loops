@@ -101,8 +101,8 @@ func TestAutopilotSeesALeadOnAnotherMachine(t *testing.T) {
 func TestLeadElsewhereOf(t *testing.T) {
 	t.Parallel()
 
-	epic := forgeItemOf(planIssue(800, "open", "epic"), "")
-	other := forgeItemOf(planIssue(801, "open", "epic"), "")
+	epic := forgeItemOf(new(planIssue(800, "open", "epic")), "")
+	other := forgeItemOf(new(planIssue(801, "open", "epic")), "")
 	refs := forgeWorkRefs(epic)
 	if len(refs) == 0 {
 		t.Fatal("the epic has no work ref")

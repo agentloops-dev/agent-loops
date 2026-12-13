@@ -145,7 +145,7 @@ func (d *Daemon) forgeAzureBoards() (forgeAzureBoards, error) {
 }
 
 // boardsItemOf is a work item in the one model, from folder.
-func boardsItemOf(i azureboardsmcp.Item, folder string) wire.ForgeItem {
+func boardsItemOf(i *azureboardsmcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: boardsNode(i.Project, i.ID), Title: i.Title, State: i.State, Status: optional(i.Status),
 		URL: optional(i.URL), Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, nil), Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), StateReason: optional(i.StateReason),
 		Assignees: i.Assignees, UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt), Comments: int64(i.Comments)}
@@ -285,7 +285,8 @@ func (a azureBoardsForge) List(ctx context.Context, scope forgeScope, f forgeFil
 	}
 	page, err := ab.Search(ctx, projects, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for index := range page.Items {
+		i := &page.Items[index]
 		folder, named := s.projectFolder[i.Project]
 		if !named {
 			folder = home
@@ -316,13 +317,14 @@ func (a azureBoardsForge) Item(ctx context.Context, r forgeRef, cursor string) (
 	if err != nil {
 		return wire.ForgeItemDetail{}, boardsNotFound(itemMethod(r.Node.Kind), err)
 	}
-	out := wire.ForgeItemDetail{Item: boardsItemOf(p.Item, a.d.boardsFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
+	out := wire.ForgeItemDetail{Item: boardsItemOf(&p.Item, a.d.boardsFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
 		Cursor: optional(p.Before), Transitions: []wire.ForgeTransition{}, Children: []wire.ForgeLinked{}}
 	if p.PriorityField {
 		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "1", "": "2", "low": "3", "lowest": "4"})
 	}
 	out.Start = boardsStart(out.Item)
-	for _, c := range p.Children {
+	for index := range p.Children {
+		c := &p.Children[index]
 		out.Children = append(out.Children, wire.ForgeLinked{Node: boardsNode(c.Project, c.ID), Title: c.Title, State: c.State, URL: optional(c.URL)})
 	}
 	for _, c := range p.Thread {
@@ -357,9 +359,10 @@ func (a azureBoardsForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer
 	if err != nil {
 		return forgePlanAnswer{}, boardsNotFound("forge/plan", err)
 	}
-	out := forgePlanAnswer{epic: boardsItemOf(p.Epic, a.d.boardsFolder(p.Epic.Project))}
-	for _, c := range p.Children {
-		pc := planChild{item: boardsItemOf(c.Item, a.d.boardsFolder(c.Project))}
+	out := forgePlanAnswer{epic: boardsItemOf(&p.Epic, a.d.boardsFolder(p.Epic.Project))}
+	for index := range p.Children {
+		c := &p.Children[index]
+		pc := planChild{item: boardsItemOf(&c.Item, a.d.boardsFolder(c.Project))}
 		for _, b := range c.BlockedBy {
 			pc.blockedBy = append(pc.blockedBy, planRef{node: boardsNode(b.Project, b.ID), open: b.Open})
 		}

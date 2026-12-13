@@ -77,9 +77,9 @@ func readPriorityCursor(c string) (priorityPlace, error) {
 }
 
 // priorityBucket is the bucket an item's labels put it in: its highest priority, else noPriority.
-func priorityBucket(i Item) int {
+func priorityBucket(labels []string) int {
 	for n, p := range priorityLabels {
-		for _, l := range i.Labels {
+		for _, l := range labels {
 			if p != "" && strings.EqualFold(strings.TrimSpace(l), p) {
 				return n
 			}
@@ -238,7 +238,7 @@ func pageOfBuckets(asks []bucketAsk, conns map[int]gqlEdges, counts []int, first
 			}
 			item := node.item()
 			// GitHub's list matches one label, so an item with a higher priority as well is in that one.
-			if priorityBucket(item) != a.bucket {
+			if priorityBucket(item.Labels) != a.bucket {
 				continue
 			}
 			p.Items = append(p.Items, item)

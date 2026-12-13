@@ -299,7 +299,7 @@ type restHistory struct {
 // fields are what every search reads; comment is added for comments.
 var fields = []string{"summary", "status", "labels", "assignee", "creator", "reporter", "created", "updated", "priority", "project"}
 
-func (r restIssue) issue(site string) Issue {
+func (r *restIssue) issue(site string) Issue {
 	f := r.Fields
 	i := Issue{ID: r.ID, Key: r.Key, Title: f.Summary, URL: site + "/browse/" + r.Key, CreatedAt: f.Created, Labels: []string{}}
 	if f.Project != nil {
@@ -400,7 +400,8 @@ func (j *RealJira) Activity(ctx context.Context, kind Kind, project, since strin
 			return nil, false, err
 		}
 		var items []Activity
-		for _, r := range list {
+		for index := range list {
+			r := &list[index]
 			i := r.issue(site)
 			items = append(items, Activity{ID: i.ID, At: i.CreatedAt, Issue: i, Kind: Opened, By: i.Creator})
 		}
@@ -412,7 +413,8 @@ func (j *RealJira) Activity(ctx context.Context, kind Kind, project, since strin
 			return nil, false, err
 		}
 		var items []Activity
-		for _, r := range list {
+		for index := range list {
+			r := &list[index]
 			i := r.issue(site)
 			if r.Fields.Comment == nil {
 				continue
@@ -449,7 +451,8 @@ func (j *RealJira) changed(ctx context.Context, kind Kind, project, since string
 	}
 	var items []Activity
 	read := historyReader{kind: kind, me: me, done: &doneStatuses{j: j}}
-	for _, r := range list {
+	for index := range list {
+		r := &list[index]
 		if r.Changelog == nil {
 			continue
 		}

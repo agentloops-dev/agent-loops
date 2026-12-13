@@ -954,7 +954,7 @@ func (d *Daemon) forgeJira() (forgeJira, error) {
 }
 
 // forgeItemOf is a GitHub item in the one model, from folder.
-func forgeItemOf(i githubmcp.Item, folder string) wire.ForgeItem {
+func forgeItemOf(i *githubmcp.Item, folder string) wire.ForgeItem {
 	// Lineage refs are lower case; GitHub says the repo as its owner wrote it.
 	repo := forgeRepo{"github", strings.ToLower(i.Repo)}
 	node := repo.issue(i.Number)
@@ -1035,7 +1035,7 @@ func linearItemOf(i linearmcp.Item, folder string) wire.ForgeItem {
 }
 
 // jiraItemOf is a Jira issue in the one model, from folder.
-func jiraItemOf(i jiramcp.Item, folder string) wire.ForgeItem {
+func jiraItemOf(i *jiramcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: jiraNode(i.Key), Title: i.Title, State: i.State,
 		Status: optional(i.Status), URL: optional(i.URL), Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, nil),
 		Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), StateReason: optional(i.StateReason), Assignees: i.Assignees, Milestone: optional(i.Milestone), UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt),

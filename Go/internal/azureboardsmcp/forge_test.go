@@ -188,7 +188,8 @@ func forgeFake(t *testing.T) (*fakeBoards, *RealBoards) {
 
 func ids(items []Item) []int {
 	out := []int{}
-	for _, i := range items {
+	for index := range items {
+		i := &items[index]
 		out = append(out, i.ID)
 	}
 	return out

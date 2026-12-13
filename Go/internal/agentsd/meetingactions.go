@@ -265,7 +265,8 @@ func (d *Daemon) findOrCreateMeetingIssue(ctx context.Context, item wire.Meeting
 	if err != nil {
 		return nil, meetingRateLimited(err)
 	}
-	for _, candidate := range page.Items {
+	for index := range page.Items {
+		candidate := &page.Items[index]
 		if candidate.PR || !strings.EqualFold(candidate.Repo, repo) || candidate.Number < 1 {
 			continue
 		}

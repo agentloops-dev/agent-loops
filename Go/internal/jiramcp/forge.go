@@ -161,7 +161,7 @@ func stateReasonOf(resolution string) string {
 	return "not_planned"
 }
 
-func (r restIssue) item(site string) Item {
+func (r *restIssue) item(site string) Item {
 	f := r.Fields
 	base := r.issue(site)
 	i := Item{Key: r.Key, Project: base.Project, State: "open", Status: base.Status, Title: f.Summary, URL: base.URL,
@@ -469,7 +469,8 @@ func (j *RealJira) itemPage(ctx context.Context, key, before string, children bo
 	if children {
 		// The children are a nicety, as the plan reads them: a page still reads without them.
 		if list, _, err := j.search(ctx, "parent = "+quoted(key)+" ORDER BY created ASC", []string{"summary", "status"}, "", perPage); err == nil {
-			for _, r := range list {
+			for index := range list {
+				r := &list[index]
 				add(r.Key, r.Fields.Summary, r.issue(site).StatusCategory == "done")
 			}
 		}
@@ -480,7 +481,7 @@ func (j *RealJira) itemPage(ctx context.Context, key, before string, children bo
 // events are the label, assignee and resolution changes of the issue's changelog, oldest first
 // (#4626). A label change gives the labels before and after; a resolution set closes the issue,
 // and one cleared reopens it.
-func (r restIssue) events() []Event {
+func (r *restIssue) events() []Event {
 	out := []Event{}
 	if r.Changelog == nil {
 		return out
@@ -637,7 +638,8 @@ func (j *RealJira) Labels(ctx context.Context, key string) ([]string, map[string
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, r := range list {
+		for index := range list {
+			r := &list[index]
 			for _, l := range r.Fields.Labels {
 				seen[l] = true
 			}
@@ -890,7 +892,7 @@ func (j *RealJira) SetPriority(ctx context.Context, key, priority string) error 
 		if names, err := j.PriorityOptions(ctx, key); err == nil && len(names) > 0 {
 			name = jiraPriorityName(priority, names)
 			if name == "" {
-				return &JiraError{Kind: Failed, Message: fmt.Sprintf("the Jira priority field has no option for %s", priority)}
+				return &JiraError{Kind: Failed, Message: "the Jira priority field has no option for " + priority}
 			}
 		}
 		value = map[string]string{"name": name}

@@ -62,10 +62,10 @@ func TestAPriorityListReadsGitHubsListOnlyWhenItCan(t *testing.T) {
 
 func TestAnItemIsInItsHighestPriority(t *testing.T) {
 	t.Parallel()
-	if b := priorityBucket(Item{Labels: []string{"bug", "Priority:Low", "priority:medium"}}); b != 2 {
+	if b := priorityBucket([]string{"bug", "Priority:Low", "priority:medium"}); b != 2 {
 		t.Fatalf("bucket %d, want medium's", b)
 	}
-	if b := priorityBucket(Item{Labels: []string{"bug", "priority"}}); b != noPriority {
+	if b := priorityBucket([]string{"bug", "priority"}); b != noPriority {
 		t.Fatalf("a label that is no priority's put it in bucket %d", b)
 	}
 }
@@ -264,7 +264,7 @@ func wantOrder(items []fakeItem) []int {
 	var out []int
 	for b := 0; b < len(priorityLabels); b++ {
 		for _, i := range items {
-			if priorityBucket(Item{Labels: i.labels}) == b {
+			if priorityBucket(i.labels) == b {
 				out = append(out, i.number)
 			}
 		}
@@ -335,7 +335,8 @@ func listEvery(t *testing.T, gh *RealGitHub, repos []string, f SearchFilter, fir
 		if p.Next != "" && len(p.Items) != first {
 			t.Fatalf("page %d has %d items and goes on", pages, len(p.Items))
 		}
-		for _, i := range p.Items {
+		for index := range p.Items {
+			i := &p.Items[index]
 			got = append(got, i.Number)
 		}
 		if p.Next == "" {

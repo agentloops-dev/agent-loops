@@ -56,7 +56,7 @@ func TestAutopilotMainCIRecovery(t *testing.T) {
 	if rows[autopilotMainRef].State != wire.AutopilotRowStatePaused || len(d.Store.AgentsIn(folder)) != 0 {
 		t.Fatalf("red main must pause starts: %+v", rows)
 	}
-	refs := []string{forgeItemOf(epic, "").Node.Ref, forgeItemOf(issue, "").Node.Ref}
+	refs := []string{forgeItemOf(&epic, "").Node.Ref, forgeItemOf(&issue, "").Node.Ref}
 	for _, ref := range refs {
 		if row := rows[ref]; row.State != wire.AutopilotRowStateWaiting || row.Reason != autopilotMainRedWait {
 			t.Fatalf("%s: got %+v, want waiting for main", ref, row)
@@ -154,7 +154,7 @@ func TestAutopilotStrayHonoursEpicPause(t *testing.T) {
 	gh.open = append(gh.open, child)
 	gh.plan = githubmcp.Plan{Epic: epic, Children: []githubmcp.PlanChild{{Item: child}}}
 	gh.mu.Unlock()
-	epicRef := forgeItemOf(epic, "").Node.Ref
+	epicRef := forgeItemOf(&epic, "").Node.Ref
 
 	d.autopilotPause(folder, epicRef, wire.AutopilotRowKindLead, autopilotLeadStopping, nil)
 	d.autopilotLanes(t.Context(), folder, wire.AutopilotModeHigh)

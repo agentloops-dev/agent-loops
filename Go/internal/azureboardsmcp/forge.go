@@ -207,7 +207,7 @@ func (f *RealBoards) forgeItem(org string, w workItemJSON, states map[string]map
 		i.PriorityField = true
 		switch p := w.number(fieldPriority); p {
 		case 1, 2, 3, 4:
-			i.PriorityName = fmt.Sprint(p)
+			i.PriorityName = strconv.Itoa(p)
 			i.Priority = boardsPriorityLevels[p]
 		}
 	}
@@ -420,7 +420,9 @@ func (f *RealBoards) Search(ctx context.Context, projects []string, sf SearchFil
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].item.UpdatedAt > all[j].item.UpdatedAt })
 	taken := map[string]int{}
-	for _, x := range all[:min(first, len(all))] {
+	end := min(first, len(all))
+	for index := range end {
+		x := &all[index]
 		taken[x.org]++
 		at := map[string]int{}
 		for _, org := range orgs {
@@ -429,8 +431,8 @@ func (f *RealBoards) Search(ctx context.Context, projects []string, sf SearchFil
 		page.Items = append(page.Items, x.item)
 		page.Cursors = append(page.Cursors, cursorText(at))
 	}
-	for _, x := range all[min(first, len(all)):] {
-		more[x.org] = true
+	for index := end; index < len(all); index++ {
+		more[all[index].org] = true
 	}
 	for _, org := range orgs {
 		if more[org] {

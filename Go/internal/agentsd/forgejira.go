@@ -132,7 +132,8 @@ func (j jiraForge) List(ctx context.Context, scope forgeScope, f forgeFilter, cu
 	}
 	page, err := jr.Search(ctx, projects, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for index := range page.Items {
+		i := &page.Items[index]
 		folder, named := s.projectFolder[i.Project]
 		if !named {
 			folder = home
@@ -163,7 +164,7 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 	if err != nil {
 		return wire.ForgeItemDetail{}, jiraNotFound(method, err)
 	}
-	out := wire.ForgeItemDetail{Item: jiraItemOf(p.Item, j.d.jiraFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
+	out := wire.ForgeItemDetail{Item: jiraItemOf(&p.Item, j.d.jiraFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
 		Cursor: optional(p.Before), Transitions: []wire.ForgeTransition{}}
 	if p.PriorityField {
 		names := map[string]string{"urgent": "Highest", "high": "High", "medium": "Medium", "low": "Low", "lowest": "Lowest"}
@@ -223,9 +224,10 @@ func (j jiraForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, error
 	if err != nil {
 		return forgePlanAnswer{}, jiraNotFound("forge/plan", err)
 	}
-	out := forgePlanAnswer{epic: jiraItemOf(p.Epic, j.d.jiraFolder(p.Epic.Project))}
-	for _, c := range p.Children {
-		pc := planChild{item: jiraItemOf(c.Item, j.d.jiraFolder(c.Project))}
+	out := forgePlanAnswer{epic: jiraItemOf(&p.Epic, j.d.jiraFolder(p.Epic.Project))}
+	for index := range p.Children {
+		c := &p.Children[index]
+		pc := planChild{item: jiraItemOf(&c.Item, j.d.jiraFolder(c.Project))}
 		for _, b := range c.BlockedBy {
 			pc.blockedBy = append(pc.blockedBy, planRef{node: jiraNode(b.Key), open: b.Open})
 		}
