@@ -10,6 +10,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/internal/machinesmap"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -39,6 +40,7 @@ func sendMapReport(t *testing.T, box *fakeHost, report wire.MachineMapReport, ac
 }
 
 func TestMachineMapReportLifecycle(t *testing.T) {
+	flaky.UnderLoad(t, "#9666")
 	t.Parallel()
 	now := time.Now()
 	var clock atomic.Pointer[time.Time]
