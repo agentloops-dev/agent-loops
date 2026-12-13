@@ -818,8 +818,7 @@ struct PromptBar: View {
         .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : "")
     }
 
-    /// Queue on the approved design: a pill, `list-end` and "Queue", next to Stop. Not a second
-    /// meaning of Send: two round buttons with arrows are easy to mix up (#8582).
+    /// Queue shows the `list-end` icon next to Stop (#9564).
     private var queueButton: some View {
         Button(action: send) {
             HStack(spacing: Paper.Space.xs) {
@@ -828,7 +827,8 @@ struct PromptBar: View {
                 } else {
                     Image(icon: PromptWords.queueSymbol).glyph(size: 12)
                 }
-                Text(PromptWords.sendLabel(willQueue: true))
+                // Keep the original pill width and hit area.
+                Text(PromptWords.sendLabel(willQueue: true)).hidden()
             }
             .appText(.fine)
             .padding(.horizontal, 10)
