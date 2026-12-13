@@ -109,9 +109,10 @@ func TestLeaseLineOrdersSessionPriorities(t *testing.T) {
 	d.loadLeases()
 	e := &leaseEntry{Kind: "named", DisplayName: "build", Rules: standardRules, Line: []waiter{},
 		Leases: []wire.Lease{{Resource: "build", DisplayName: "build", Holder: holder, GrantedAt: at, ExpiresAt: wire.DateOf(at.Time().Add(time.Hour))}}}
-	var places []int
-	for i, id := range []wire.UUID{lowestID, none1, none2, lowID, highID, urgentID} {
-		places = append(places, joinLine(e, waiter{AgentID: id, AskedAt: wire.DateOf(at.Time().Add(time.Duration(i) * time.Second))}, d.lineRank))
+	arrivals := []wire.UUID{lowestID, none1, none2, lowID, highID, urgentID}
+	places := make([]int, len(arrivals))
+	for i, id := range arrivals {
+		places[i] = joinLine(e, waiter{AgentID: id, AskedAt: wire.DateOf(at.Time().Add(time.Duration(i) * time.Second))}, d.lineRank)
 	}
 	ahead := higherAhead(e, none2, d.lineRank)
 	d.book.Entries["build"] = e
@@ -185,9 +186,10 @@ func TestStartQueueOrdersSessionPriorities(t *testing.T) {
 	lowID := savePrioritised(t, d, folder, wire.AgentStateQueued, 20, &low)
 	highID := savePrioritised(t, d, folder, wire.AgentStateQueued, 30, &high)
 	first := savePrioritised(t, d, folder, wire.AgentStateQueued, 40, &urgent)
-	var got []wire.UUID
-	for _, a := range d.helperQueue(folder) {
-		got = append(got, a.ID)
+	queue := d.helperQueue(folder)
+	got := make([]wire.UUID, len(queue))
+	for i, a := range queue {
+		got[i] = a.ID
 	}
 	if want := []wire.UUID{first, highID, lowID, last}; !slices.Equal(got, want) {
 		t.Fatalf("queue %v, want %v", got, want)
