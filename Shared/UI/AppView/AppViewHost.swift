@@ -249,7 +249,7 @@ final class AppViewHost {
 
     /// The policy's network rules, or nil when they did not compile within their deadline.
     private func compileRules() async -> WKContentRuleList? {
-        let settled = ManagedAtomicFlag()
+        let settled = AtomicFlag()
         return await withCheckedContinuation { (done: CheckedContinuation<WKContentRuleList?, Never>) in
             WKContentRuleListStore.default().compileContentRuleList(
                 forIdentifier: policy.rulesIdentifier, encodedContentRuleList: policy.contentRules) { list, _ in

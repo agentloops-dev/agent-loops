@@ -1,5 +1,6 @@
 #if !os(Linux)
 import Foundation
+import Synchronization
 import Security
 
 /// The apps' way to the control plane (058, research R7, spike S2): a `URLSession`
@@ -9,7 +10,7 @@ import Security
 ///
 /// With a pin, only a certificate whose public key hashes to it is accepted, whatever its
 /// name (R6). Without one, the certificate must be publicly trusted, as for any HTTPS.
-public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDelegate, @unchecked Sendable {
+public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDelegate, Sendable {
     public struct Failure: Error, Sendable, CustomStringConvertible {
         public var description: String
         public init(_ description: String) { self.description = description }
@@ -18,13 +19,15 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
     static let pingEvery: Duration = .seconds(20)
 
     private let pin: String?
-    private let lock = NSLock()
-    private var session: URLSession?
-    private var task: URLSessionWebSocketTask?
-    private var opening: CheckedContinuation<Void, any Error>?
-    private var pinger: Task<Void, Never>?
-    /// A ping is out and its pong has not come back.
-    private var awaitingPong = false
+    private struct State {
+        var session: URLSession?
+        var task: URLSessionWebSocketTask?
+        var opening: CheckedContinuation<Void, any Error>?
+        var pinger: Task<Void, Never>?
+        /// A ping is out and its pong has not come back.
+        var awaitingPong = false
+    }
+    private let state = Mutex(State())
     private let stream: AsyncThrowingStream<String, any Error>
     private let continuation: AsyncThrowingStream<String, any Error>.Continuation
 
@@ -59,25 +62,25 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         let task = session.webSocketTask(with: url)
         task.maximumMessageSize = 64 * 1024 * 1024
-        lock.withLock {
-            self.session = session
-            self.task = task
+        state.withLock { state in
+            state.session = session
+            state.task = task
         }
         try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, any Error>) in
-            lock.withLock { opening = waiting }
+            state.withLock { $0.opening = waiting }
             task.resume()
         }
         receive()
-        pinger = Task { [weak self] in
+        state.withLock { $0.pinger = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pingEvery)
                 self?.ping()
             }
-        }
+        } }
     }
 
     private func receive() {
-        guard let task = lock.withLock({ self.task }) else { return }
+        guard let task = state.withLock({ $0.task }) else { return }
         task.receive { [weak self] result in
             guard let self else { return }
             switch result {
@@ -103,26 +106,26 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
     }
 
     private func ping() {
-        guard let task = lock.withLock({ self.task }) else { return }
+        guard let task = state.withLock({ $0.task }) else { return }
         // The last ping still has no pong a whole interval later: the far end is gone
         // without closing (a Mac asleep or switched off, a network that changed), and the
         // socket would look open until TCP gave up minutes from now. Let it go, so the
         // app reconnects and says it is reconnecting (073).
-        let unanswered = lock.withLock { () -> Bool in
-            defer { awaitingPong = true }
-            return awaitingPong
+        let unanswered = state.withLock { state -> Bool in
+            defer { state.awaitingPong = true }
+            return state.awaitingPong
         }
         if unanswered {
             finish(Failure("no answer to a ping in \(Self.pingEvery)"))
             return
         }
         task.sendPing { [weak self] error in
-            if let error { self?.finish(error) } else { self?.lock.withLock { self?.awaitingPong = false } }
+            if let error { self?.finish(error) } else { self?.state.withLock { $0.awaitingPong = false } }
         }
     }
 
     public func write(line: String) throws {
-        guard let task = lock.withLock({ self.task }) else { throw Failure("the WebSocket has closed") }
+        guard let task = state.withLock({ $0.task }) else { throw Failure("the WebSocket has closed") }
         task.send(.string(line)) { [weak self] error in
             if let error { self?.finish(error) }
         }
@@ -131,9 +134,9 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
     public func lines() -> AsyncThrowingStream<String, any Error> { stream }
 
     public func close() {
-        let (task, session) = lock.withLock { () -> (URLSessionWebSocketTask?, URLSession?) in
-            defer { self.task = nil; self.session = nil }
-            return (self.task, self.session)
+        let (task, session, pinger) = state.withLock { state in
+            defer { state.task = nil; state.session = nil; state.pinger = nil }
+            return (state.task, state.session, state.pinger)
         }
         pinger?.cancel()
         task?.cancel(with: .normalClosure, reason: nil)
@@ -142,10 +145,9 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
     }
 
     private func finish(_ error: (any Error)?) {
-        let (waiting, task, session) = lock.withLock {
-            () -> (CheckedContinuation<Void, any Error>?, URLSessionWebSocketTask?, URLSession?) in
-            defer { opening = nil }
-            return (opening, self.task, self.session)
+        let (waiting, task, session, pinger) = state.withLock { state in
+            defer { state.opening = nil; state.pinger = nil }
+            return (state.opening, state.task, state.session, state.pinger)
         }
         pinger?.cancel()
         // A refusal (suspended, over a plan's limit, #2235): the handshake's own answer
@@ -155,14 +157,14 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
            let kind = response.value(forHTTPHeaderField: ControlRefusal.header) {
             Task {
                 let line = await Self.refusalLine(session: session, socketURL: task?.originalRequest?.url, kind: kind)
-                self.lock.withLock { self.task = nil; self.session = nil }
+                self.state.withLock { $0.task = nil; $0.session = nil }
                 session?.invalidateAndCancel()
                 waiting.resume(throwing: ControlRefusal(line: line, kind: kind))
                 self.continuation.finish(throwing: error)
             }
             return
         }
-        lock.withLock { self.task = nil; self.session = nil }
+        state.withLock { $0.task = nil; $0.session = nil }
         session?.invalidateAndCancel()
         if let waiting {
             waiting.resume(throwing: error ?? Failure("the WebSocket closed before it opened"))
@@ -201,9 +203,9 @@ public final class WebSocketLink: NSObject, LineTransport, URLSessionWebSocketDe
 
     public func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                            didOpenWithProtocol protocol: String?) {
-        let waiting = lock.withLock { () -> CheckedContinuation<Void, any Error>? in
-            defer { opening = nil }
-            return opening
+        let waiting = state.withLock { state -> CheckedContinuation<Void, any Error>? in
+            defer { state.opening = nil }
+            return state.opening
         }
         waiting?.resume()
     }

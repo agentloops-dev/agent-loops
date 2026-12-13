@@ -24,7 +24,7 @@ func TestHelloKeepsTheControlPlanesCapabilities(t *testing.T) {
 		told := make(chan []string, 1)
 		addressed := make(chan string, 1)
 		u := &Uplink{OnCapabilities: func(list []string) { told <- list }, OnAddress: func(a string) { addressed <- a }}
-		u.out = &sender{out: make(chan string, 1), done: make(chan struct{})}
+		u.out = &sender{out: make(chan queuedLine, 1), done: make(chan struct{})}
 		u.hello(context.Background(), MachineHello{Version: "1"})
 		if u.ControlCapabilities() != nil {
 			t.Fatal("a list before the control plane answered")
@@ -36,7 +36,7 @@ func TestHelloKeepsTheControlPlanesCapabilities(t *testing.T) {
 				Method string `json:"method"`
 			} `json:"m"`
 		}
-		if err := json.Unmarshal([]byte(<-u.out.out), &frame); err != nil || frame.C != 0 || frame.M.Method != "machine/hello" {
+		if err := json.Unmarshal([]byte((<-u.out.out).text), &frame); err != nil || frame.C != 0 || frame.M.Method != "machine/hello" {
 			t.Fatalf("first line %+v, %v", frame, err)
 		}
 		u.message(0, `{"jsonrpc":"2.0","id":`+strconv.FormatInt(frame.M.ID, 10)+`,"result":`+tc.result+`}`)

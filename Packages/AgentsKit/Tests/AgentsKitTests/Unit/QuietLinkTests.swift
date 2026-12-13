@@ -13,7 +13,7 @@ struct QuietLinkTests {
     /// A Mac that answers pings until it is told to stop, then says nothing at all:
     /// the TLS handshake done, the daemon behind the bridge not answering.
     final class Mac: DaemonLink, @unchecked Sendable {
-        let quiet = ManagedAtomicFlag()
+        let quiet = AtomicFlag()
 
         func transport() async throws -> any LineTransport {
             let (near, far) = PairedTransport.pair()

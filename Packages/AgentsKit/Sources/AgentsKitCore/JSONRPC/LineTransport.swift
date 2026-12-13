@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Something that carries one JSON object per line, in both directions.
 ///
@@ -37,13 +38,13 @@ public extension LineTransport {
 /// instead: a socket is shut down, which returns its `read` zero, and a pipe — which
 /// cannot be shut down — is read only once `poll` says so, beside a pipe of its own that
 /// `close` closes. The thread lets the descriptor go as it leaves.
-public final class FDTransport: LineTransport, @unchecked Sendable {
+public final class FDTransport: LineTransport, Sendable {
     private let readFD: Int32
     private let writeFD: Int32
     private let ends: Ends
     private let stream: AsyncThrowingStream<String, any Error>
     private let continuation: AsyncThrowingStream<String, any Error>.Continuation
-    private var closed: ManagedAtomicFlag { ends.closed }
+    private var closed: AtomicFlag { ends.closed }
     /// The line `lines()` gives in place of one longer than this, or nil for no limit.
     /// See `LineSplitter.cut`.
     public let maximumLine: Int?
@@ -54,20 +55,19 @@ public final class FDTransport: LineTransport, @unchecked Sendable {
 
     /// What the reading thread and `close` share, so the thread holds no reference to the
     /// transport and a transport dropped without closing still reaches `deinit`.
-    private final class Ends: @unchecked Sendable {
-        let closed = ManagedAtomicFlag()
-        let writeLock = NSLock()
+    private final class Ends: Sendable {
+        let closed = AtomicFlag()
+        let writeLock = Mutex(())
         /// A pipe's wake-up, read end and write end; -1 for a socket.
-        var wake: (read: Int32, write: Int32) = (-1, -1)
-        private let lock = NSLock()
+        let wake = Mutex<(read: Int32, write: Int32)>((-1, -1))
         /// A socket is read and written on the one descriptor, so it is closed only once
         /// the thread has left and `close` has been called, whichever is last.
-        private var holders = 2
+        private let holders = Mutex(2)
 
         func letGoOfSocket(_ fd: Int32) {
-            let last = lock.withLock { holders -= 1; return holders == 0 }
+            let last = holders.withLock { $0 -= 1; return $0 == 0 }
             guard last else { return }
-            writeLock.withLock { _ = POSIX.close(fd) }
+            writeLock.withLock { _ in _ = POSIX.close(fd) }
         }
     }
 
@@ -91,7 +91,7 @@ public final class FDTransport: LineTransport, @unchecked Sendable {
             var wake: [Int32] = [-1, -1]
             if pipe(&wake) == 0 {
                 for fd in wake { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
-                ends.wake = (wake[0], wake[1])
+                ends.wake.withLock { $0 = (wake[0], wake[1]) }
             }
         }
         var c: AsyncThrowingStream<String, any Error>.Continuation!
@@ -118,13 +118,13 @@ public final class FDTransport: LineTransport, @unchecked Sendable {
                     ends.letGoOfSocket(fd)
                 } else {
                     POSIX.close(fd)
-                    if ends.wake.read >= 0 { POSIX.close(ends.wake.read) }
+                    if let wake = ends.wake.withLock({ $0.read >= 0 ? $0.read : nil }) { POSIX.close(wake) }
                 }
             }
             while true {
-                if !isSocket, ends.wake.read >= 0 {
+                if !isSocket, let wake = ends.wake.withLock({ $0.read >= 0 ? $0.read : nil }) {
                     var fds = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
-                               pollfd(fd: ends.wake.read, events: Int16(POLLIN), revents: 0)]
+                               pollfd(fd: wake, events: Int16(POLLIN), revents: 0)]
                     let ready = poll(&fds, 2, -1)
                     if ready < 0 {
                         if errno == EINTR { continue }
@@ -157,30 +157,30 @@ public final class FDTransport: LineTransport, @unchecked Sendable {
 
     public func write(line: String) throws {
         let data = Array((line + "\n").utf8)
-        ends.writeLock.lock()
-        defer { ends.writeLock.unlock() }
-        // Asked under the lock `close` closes under, so a write never lands on a number
-        // given back a moment ago.
-        guard !closed.isSet else { throw JSONRPCTransportError.closed }
-        var offset = 0
-        while offset < data.count {
-            let written = data[offset...].withUnsafeBufferPointer {
-                POSIX.write(writeFD, $0.baseAddress, $0.count)
-            }
-            if written > 0 {
-                offset += written
-            } else {
-                if errno == EINTR { continue }
-                if errno == EAGAIN {
-                    // A write end set not to block, and a reader not reading: wait for
-                    // room a moment at a time, so a `close` waiting for the lock is kept
-                    // that moment at most and this write stops once it comes (#209).
-                    var out = pollfd(fd: writeFD, events: Int16(POLLOUT), revents: 0)
-                    _ = poll(&out, 1, Self.writeWaitMilliseconds)
-                    if closed.isSet { throw JSONRPCTransportError.closed }
-                    continue
+        try ends.writeLock.withLock { _ in
+            // Asked under the lock `close` closes under, so a write never lands on a number
+            // given back a moment ago.
+            guard !closed.isSet else { throw JSONRPCTransportError.closed }
+            var offset = 0
+            while offset < data.count {
+                let written = data[offset...].withUnsafeBufferPointer {
+                    POSIX.write(writeFD, $0.baseAddress, $0.count)
                 }
-                throw JSONRPCTransportError.writeFailed(errno: errno)
+                if written > 0 {
+                    offset += written
+                } else {
+                    if errno == EINTR { continue }
+                    if errno == EAGAIN {
+                        // A write end set not to block, and a reader not reading: wait for
+                        // room a moment at a time, so a `close` waiting for the lock is kept
+                        // that moment at most and this write stops once it comes (#209).
+                        var out = pollfd(fd: writeFD, events: Int16(POLLOUT), revents: 0)
+                        _ = poll(&out, 1, Self.writeWaitMilliseconds)
+                        if closed.isSet { throw JSONRPCTransportError.closed }
+                        continue
+                    }
+                    throw JSONRPCTransportError.writeFailed(errno: errno)
+                }
             }
         }
     }
@@ -207,8 +207,8 @@ public final class FDTransport: LineTransport, @unchecked Sendable {
             // in progress on a write end that does not block (a runtime's stdin) gives up
             // within `writeWaitMilliseconds` of the latch above, so this waits that long
             // at most.
-            ends.writeLock.withLock { _ = POSIX.close(writeFD) }
-            if ends.wake.write >= 0 { POSIX.close(ends.wake.write) }
+            ends.writeLock.withLock { _ in _ = POSIX.close(writeFD) }
+            if let wake = ends.wake.withLock({ $0.write >= 0 ? $0.write : nil }) { POSIX.close(wake) }
         }
     }
 }
@@ -502,24 +502,17 @@ public struct TopLevelFields: Sendable {
 
 /// A one-way latch, so closing twice is not an error and cannot double-close a
 /// descriptor that some other process has since been given.
-public final class ManagedAtomicFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
+public final class AtomicFlag: Sendable {
+    private let value = Atomic<Bool>(false)
 
     public init() {}
 
-    public var isSet: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return value
-    }
+    public var isSet: Bool { value.load(ordering: .acquiring) }
 
     /// Sets the flag. Returns true only for the caller that set it.
     @discardableResult
     public func set() -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if value { return false }
-        value = true
-        return true
+        value.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged
     }
 }
 
@@ -527,7 +520,7 @@ public final class ManagedAtomicFlag: @unchecked Sendable {
 public final class PairedTransport: LineTransport, @unchecked Sendable {
     private let outbound: AsyncThrowingStream<String, any Error>.Continuation
     private let inbound: AsyncThrowingStream<String, any Error>
-    private let closed = ManagedAtomicFlag()
+    private let closed = AtomicFlag()
 
     private init(outbound: AsyncThrowingStream<String, any Error>.Continuation,
                  inbound: AsyncThrowingStream<String, any Error>) {

@@ -11,7 +11,7 @@ struct PairingAttemptTests {
     }
 
     @Test func aControlPlaneThatNeverAnswersEndsAtTheDeadline() async throws {
-        let gaveUp = ManagedAtomicFlag()
+        let gaveUp = AtomicFlag()
         let started = ContinuousClock.now
         await #expect(throws: PairingAttempt.NoAnswer.self) {
             try await PairingAttempt.run(within: .milliseconds(200)) {
@@ -29,7 +29,7 @@ struct PairingAttemptTests {
     }
 
     @Test func cancellingTheCallerCancelsTheWork() async throws {
-        let gaveUp = ManagedAtomicFlag()
+        let gaveUp = AtomicFlag()
         let caller = Task {
             try await PairingAttempt.run(within: .seconds(30)) {
                 try? await Task.sleep(for: .seconds(30))

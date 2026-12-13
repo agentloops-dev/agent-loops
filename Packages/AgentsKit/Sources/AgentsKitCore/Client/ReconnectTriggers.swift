@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(Network)
 import Network
 #endif
@@ -38,7 +39,7 @@ public struct PathChange: Sendable {
 /// app names (the Mac window's `NSWorkspace.didWakeNotification`). Each says so to
 /// `onTrigger`, on `queue` (the main queue unless a process without one names another);
 /// what to do about it is the caller's.
-public final class ReconnectTriggers: @unchecked Sendable {
+public final class ReconnectTriggers: Sendable {
     public enum Reason: String, Sendable {
         case wake
         case network
@@ -58,12 +59,14 @@ public final class ReconnectTriggers: @unchecked Sendable {
     private let wakes: [Wake]
     private let watchesPaths: Bool
     private let queue: DispatchQueue
-    private let lock = NSLock()
-    private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
-    private var paths = PathChange()
-    #if canImport(Network)
-    private var monitor: NWPathMonitor?
-    #endif
+    private struct State {
+        var observers: [(NotificationCenter, any NSObjectProtocol)] = []
+        var paths = PathChange()
+        #if canImport(Network)
+        var monitor: NWPathMonitor?
+        #endif
+    }
+    private let state = Mutex(State())
 
     /// `watchesPaths` false leaves the system's paths out, for a test that gives its own.
     public init(wakes: [Wake] = [], watchesPaths: Bool = true, queue: DispatchQueue = .main,
@@ -75,40 +78,40 @@ public final class ReconnectTriggers: @unchecked Sendable {
     }
 
     public func start() {
-        lock.withLock {
-            guard observers.isEmpty else { return }
+        state.withLock { state in
+            guard state.observers.isEmpty else { return }
             for wake in wakes {
                 let observer = wake.center.addObserver(forName: wake.name, object: nil, queue: nil) { [weak self] _ in
                     guard let self else { return }
                     self.queue.async { self.fire(.wake) }
                 }
-                observers.append((wake.center, observer))
+                state.observers.append((wake.center, observer))
             }
             #if canImport(Network)
             guard watchesPaths else { return }
             let monitor = NWPathMonitor()
             monitor.pathUpdateHandler = { [weak self] path in self?.pathChanged(Self.describe(path)) }
             monitor.start(queue: queue)
-            self.monitor = monitor
+            state.monitor = monitor
             #endif
         }
     }
 
     public func stop() {
-        let ended = lock.withLock {
-            defer { observers = [] }
+        let ended = state.withLock { state in
+            defer { state.observers = [] }
             #if canImport(Network)
-            monitor?.cancel()
-            monitor = nil
+            state.monitor?.cancel()
+            state.monitor = nil
             #endif
-            return observers
+            return state.observers
         }
         for (center, observer) in ended { center.removeObserver(observer) }
     }
 
     /// A path report, from the monitor or a test.
     public func pathChanged(_ path: PathChange.Path) {
-        let retries = lock.withLock { paths.retries(after: path) }
+        let retries = state.withLock { $0.paths.retries(after: path) }
         if retries { fire(.network) }
     }
 
