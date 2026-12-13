@@ -51,8 +51,8 @@ struct FolderAgentsView: View {
         }
         .pageTitle(summary.name)
         .onAppear { adopt(folder) }
-        .onChange(of: folder) { _, folder in
-            adopt(folder)
+        .onChange(of: summary.key) { _, key in
+            adopt(key.folder, again: true)
         }
         // One draft for every window: it follows the one in front (#1089), and the
         // form of the one at the back is parked (#8888).
