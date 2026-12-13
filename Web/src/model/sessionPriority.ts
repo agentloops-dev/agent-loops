@@ -6,13 +6,13 @@ import { labelKind } from "./labels";
 
 export const priorityMenu = "Priority";
 
-const levelWords: Record<SessionPriority, string> = { high: "High", medium: "Medium", low: "Low" };
+const levelWords: Record<SessionPriority, string> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low", lowest: "Lowest" };
 
 type Prioritised = Pick<Agent, "priority" | "prioritySet" | "prioritySource" | "labels">;
 
 /** High or Low for the row's chip; null for medium and none. */
 export function priorityChip(agent: Prioritised): string | null {
-  return agent.priority === "high" || agent.priority === "low" ? levelWords[agent.priority] : null;
+  return agent.priority === "urgent" || agent.priority === "high" || agent.priority === "low" || agent.priority === "lowest" ? levelWords[agent.priority] : null;
 }
 
 /** The first label that links the session to an issue, else to a pull request: #5849, ENG-4, P#5895. */
@@ -42,7 +42,7 @@ export function hasIssue(agent: Prioritised): boolean {
 /** One item of Priority ▸: a level, or `follow`, which clears the set priority. */
 export type PriorityChoice = SessionPriority | "follow";
 
-export const priorityChoices: readonly PriorityChoice[] = ["high", "medium", "low", "follow"];
+export const priorityChoices: readonly PriorityChoice[] = ["urgent", "high", "medium", "low", "lowest", "follow"];
 
 /** The item's title: High, Medium, Low, then "From issue (High)", "From issue", or "None" with no issue. */
 export function priorityTitle(choice: PriorityChoice, agent: Prioritised): string {
@@ -60,7 +60,7 @@ export function priorityChecked(agent: Prioritised): PriorityChoice {
 /** A workflow's Priority menu (#8048): a level, or `none`, which takes `priority:` out of the file. */
 export type WorkflowPriorityChoice = SessionPriority | "none";
 
-export const workflowPriorityChoices: readonly WorkflowPriorityChoice[] = ["none", "high", "medium", "low"];
+export const workflowPriorityChoices: readonly WorkflowPriorityChoice[] = ["none", "urgent", "high", "medium", "low", "lowest"];
 
 /** The workflow menu's item: "Priority: High", or "No priority" for none (SessionPriorityWords.workflowTitle). */
 export function workflowPriorityTitle(choice: WorkflowPriorityChoice): string {
@@ -70,9 +70,11 @@ export function workflowPriorityTitle(choice: WorkflowPriorityChoice): string {
 /** The sentence beside a workflow's Priority menu: what its priority does to the sessions its runs start. */
 export function workflowPrioritySentence(priority: SessionPriority | undefined): string {
   switch (priority) {
+    case "urgent": return "Priority urgent: the sessions it starts go first for a lease or a place.";
     case "high": return "Priority high: the sessions it starts go first for a lease or a place.";
     case "medium": return "Priority medium: the sessions it starts go before those with none.";
     case "low": return "Priority low: the sessions it starts go after the others.";
+    case "lowest": return "Priority lowest: the sessions it starts go after the others.";
     default: return "No priority: the sessions it starts follow their issue.";
   }
 }
