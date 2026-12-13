@@ -388,7 +388,7 @@ func TestRecoverAStoppedMachineWorkflowReads(t *testing.T) {
 	}
 }
 
-func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft wire.EventDraft, want []string) (*Daemon, wire.UUID) {
+func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft *wire.EventDraft, want []string) (*Daemon, wire.UUID) {
 	t.Helper()
 	fakeRuntimes(t)
 	type turn struct {
@@ -426,7 +426,7 @@ func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft wire.Eve
 	must(t, scratchRoot.WriteFile(filepath.Join(workflowsRel, workflowID+".md"), []byte(scratch), 0o600))
 	approveAll(t, c, store.FolderURL(dir))
 
-	event := d.raise(draft)
+	event := d.raise(*draft)
 	select {
 	case got := <-turns:
 		var allowed []string
@@ -462,7 +462,7 @@ func startScratchCopilotWorkflow(t *testing.T, workflowID string, draft wire.Eve
 func TestCopilotRecoveryOnProviderStop(t *testing.T) {
 	t.Parallel()
 
-	d, id := startScratchCopilotWorkflow(t, recoveryWorkflow, wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
+	d, id := startScratchCopilotWorkflow(t, recoveryWorkflow, &wire.EventDraft{Name: machineStopped, At: now(), Scope: macScope(),
 		Sentence: "The provider stopped scratch-box.",
 		Details:  map[string]string{"machine": "scratch-box", "by": "provider"}}, []string{
 		"agents(list_machines)", "agents(list_sessions)", "agents(read_session)", "agents(start_machine)",
@@ -520,7 +520,7 @@ func TestCopilotRecoveryOnSetupFailure(t *testing.T) {
 		ID: wire.MachineSetupStepIDUser, State: wire.MachineSetupStateFailed,
 		StartedAt: &started, Error: new("temporary failure"),
 	}}}
-	d, id := startScratchCopilotWorkflow(t, setupWorkflow, wire.EventDraft{
+	d, id := startScratchCopilotWorkflow(t, setupWorkflow, &wire.EventDraft{
 		Name: machineSetupFailed, At: started, Scope: macScope(),
 		Sentence: "Set-up failed on scratch-box.",
 		Details:  map[string]string{"machine": machine, "host": host, "step": "user", "error": "temporary failure"},
