@@ -19,7 +19,7 @@ import (
 
 func TestAPriorityCursorReadsBackItsPlace(t *testing.T) {
 	t.Parallel()
-	for _, want := range []priorityPlace{{}, {Bucket: 1, After: "Y3Vyc29y", Read: 4}, {Bucket: 3, After: "a:b", Counts: []int{1, 0, 2, 9}}} {
+	for _, want := range []priorityPlace{{}, {Bucket: 1, After: "Y3Vyc29y", Read: 4}, {Bucket: 3, After: "a:b", Counts: []int{1, 0, 2, 9, 0, 0}}} {
 		got, err := readPriorityCursor(want.text())
 		if err != nil || got.Bucket != want.Bucket || got.After != want.After || got.Read != want.Read || !slices.Equal(got.Counts, want.Counts) {
 			t.Fatalf("read %+v, %v; want %+v", got, err, want)
@@ -62,7 +62,7 @@ func TestAPriorityListReadsGitHubsListOnlyWhenItCan(t *testing.T) {
 
 func TestAnItemIsInItsHighestPriority(t *testing.T) {
 	t.Parallel()
-	if b := priorityBucket(Item{Labels: []string{"bug", "Priority:Low", "priority:medium"}}); b != 1 {
+	if b := priorityBucket(Item{Labels: []string{"bug", "Priority:Low", "priority:medium"}}); b != 2 {
 		t.Fatalf("bucket %d, want medium's", b)
 	}
 	if b := priorityBucket(Item{Labels: []string{"bug", "priority"}}); b != noPriority {
@@ -72,7 +72,7 @@ func TestAnItemIsInItsHighestPriority(t *testing.T) {
 
 func TestALaterPageAsksOnlyThePrioritiesItReaches(t *testing.T) {
 	t.Parallel()
-	counts := []int{30, 0, 5, 100}
+	counts := []int{0, 30, 0, 5, 100, 0}
 	buckets := func(asks []bucketAsk) []int {
 		out := []int{}
 		for _, a := range asks {
@@ -80,15 +80,15 @@ func TestALaterPageAsksOnlyThePrioritiesItReaches(t *testing.T) {
 		}
 		return out
 	}
-	if got := buckets(priorityPlace{}.plan(25)); !slices.Equal(got, []int{0, 1, 2, 3}) {
+	if got := buckets(priorityPlace{}.plan(25)); !slices.Equal(got, []int{0, 1, 2, 3, 4, 5}) {
 		t.Fatalf("the first page asks %v", got)
 	}
-	if got := buckets(priorityPlace{Bucket: 0, Read: 0, Counts: counts}.plan(25)); !slices.Equal(got, []int{0}) {
+	if got := buckets(priorityPlace{Bucket: 1, Read: 0, Counts: counts}.plan(25)); !slices.Equal(got, []int{1}) {
 		t.Fatalf("a page that High fills asks %v", got)
 	}
-	// High has 10 left: Medium has none, so it is left out; Low's 5 do not fill the page, so none comes too.
-	asks := priorityPlace{Bucket: 0, Read: 20, Counts: counts}.plan(25)
-	if got := buckets(asks); !slices.Equal(got, []int{0, 2, 3}) {
+	// High has 10 left: Medium has none, so it is left out; the 5 with none do not fill the page, so Low comes too.
+	asks := priorityPlace{Bucket: 1, Read: 20, Counts: counts}.plan(25)
+	if got := buckets(asks); !slices.Equal(got, []int{1, 3, 4}) {
 		t.Fatalf("a page across priorities asks %v", got)
 	}
 	if asks[1].first != 15 || asks[2].first != 10 {
@@ -253,16 +253,16 @@ func byPriorityLabel(n int) []string {
 	switch {
 	case n == 2:
 		return []string{"priority:medium", "priority:high"}
-	case n%5 == 0:
+	case n%7 == 0:
 		return []string{"bug"}
 	}
-	return []string{priorityLabels[n%3]}
+	return []string{[]string{"priority:urgent", "priority:high", "priority:medium", "priority:low", "priority:lowest"}[n%5]}
 }
 
 // wantOrder is the order of a list in priority order: High, Medium, Low, none, each newest first.
 func wantOrder(items []fakeItem) []int {
 	var out []int
-	for b := 0; b <= noPriority; b++ {
+	for b := 0; b < len(priorityLabels); b++ {
 		for _, i := range items {
 			if priorityBucket(Item{Labels: i.labels}) == b {
 				out = append(out, i.number)
@@ -385,7 +385,7 @@ func TestAPriorityWithNoItemsIsNotAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	// High's last 2 and the 2 newest with none: Medium and Low have none, so they are left out.
-	if got := fake.aliases(); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"b0", "b3"}) {
+	if got := fake.aliases(); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"b1", "b3"}) {
 		t.Fatalf("the second page asks %v", got)
 	}
 }
@@ -429,7 +429,7 @@ func bigProject() *priorityGitHub {
 		if n%5 != 0 {
 			return []string{"bug"}
 		}
-		return []string{priorityLabels[n%3]}
+		return []string{[]string{"priority:urgent", "priority:high", "priority:medium", "priority:low", "priority:lowest"}[n%5]}
 	})}
 }
 

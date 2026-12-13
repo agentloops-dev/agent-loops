@@ -236,6 +236,7 @@ func (b bitbucketForge) Item(ctx context.Context, r forgeRef, cursor string) (wi
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
 	if !p.PR {
+		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "blocker", "high": "critical", "": "major", "low": "minor", "lowest": "trivial"})
 		out.Start = bitbucketStart(out.Item, r.Number)
 		out.Events = []wire.ForgeEvent{}
 		for _, e := range p.Events {
@@ -507,7 +508,7 @@ func bitbucketItemOf(i bitbucketmcp.Item, folder string) wire.ForgeItem {
 	// An issue's level and feature are its labels' (its component); Bitbucket has no parent.
 	withHierarchy(&out, nil, 0, 0)
 	// An issue's priority and its state on hold are Bitbucket's own; it has no labels.
-	out.Priority = optional(i.Priority)
+	out.Priority, out.PriorityName = optional(i.Priority), optional(i.PriorityName)
 	if i.OnHold {
 		out.OnHold = new(true)
 	}

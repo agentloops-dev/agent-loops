@@ -233,6 +233,14 @@ type restComment struct {
 	Author  *restUser `json:"author"`
 }
 
+func jiraPriorityNameFromJSON(raw json.RawMessage) string {
+	var priority struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(raw, &priority)
+	return priority.Name
+}
+
 type restIssue struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`
@@ -244,16 +252,14 @@ type restIssue struct {
 				Key string `json:"key"`
 			} `json:"statusCategory"`
 		} `json:"status"`
-		Labels   []string  `json:"labels"`
-		Assignee *restUser `json:"assignee"`
-		Creator  *restUser `json:"creator"`
-		Reporter *restUser `json:"reporter"`
-		Created  string    `json:"created"`
-		Updated  string    `json:"updated"`
-		Priority *struct {
-			Name string `json:"name"`
-		} `json:"priority"`
-		Project *struct {
+		Labels   []string        `json:"labels"`
+		Assignee *restUser       `json:"assignee"`
+		Creator  *restUser       `json:"creator"`
+		Reporter *restUser       `json:"reporter"`
+		Created  string          `json:"created"`
+		Updated  string          `json:"updated"`
+		Priority json.RawMessage `json:"priority"`
+		Project  *struct {
 			Key string `json:"key"`
 		} `json:"project"`
 		Comment *struct {

@@ -363,11 +363,10 @@ func (l *RealLinear) SetBlockedBy(ctx context.Context, identifier, blocker strin
 	return nil
 }
 
-// linearPriorities are Linear's priority numbers for each priority (#6091): high is High (2;
-// Urgent, 1, is above it), medium is Medium (3), low is Low (4), and none is No priority (0).
-var linearPriorities = map[string]int{"high": 2, "medium": 3, "low": 4, "": 0}
+// Linear has no Lowest option, so a Lowest write selects Low.
+var linearPriorities = map[string]int{"urgent": 1, "high": 2, "medium": 3, "low": 4, "lowest": 4, "": 0}
 
-// SetPriority sets an issue's priority: high, medium, low, or "" for No priority (#6091).
+// SetPriority sets the issue's native priority.
 func (l *RealLinear) SetPriority(ctx context.Context, identifier, priority string) error {
 	p, ok := linearPriorities[priority]
 	if !ok {

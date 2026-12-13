@@ -196,6 +196,15 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		}
 		out.Head, out.MergeMethods = optional(p.Head), mergeMethodsOf(p.MergeMethods)
 	} else {
+		if p.PriorityField {
+			if reader, ok := gh.(interface {
+				PriorityOptions(context.Context, string, int) (map[string]string, error)
+			}); ok {
+				if names, err := reader.PriorityOptions(ctx, r.Repo, r.Number); err == nil && names != nil {
+					out.PriorityOptions = priorityChoices(names)
+				}
+			}
+		}
 		out.Start = githubStart(out.Item)
 		out.Children, out.LinkedPulls = githubLinkedOf(p.Children), githubLinkedOf(p.LinkedPulls)
 		out.Events = []wire.ForgeEvent{}

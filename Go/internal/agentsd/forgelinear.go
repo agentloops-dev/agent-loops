@@ -31,7 +31,7 @@ func (linearForge) Images() forgeImageHost { return linearImages{} }
 
 func (linearForge) Caps() forgeCaps {
 	return forgeCaps{
-		Issues:      true,
+		Issues:   true,
 		Priority: true, Hold: true,
 		Issue:       forgeActions{Comment: true, Label: true, Close: true, Reopen: true},
 		LabelColors: true,
@@ -161,6 +161,7 @@ func (l linearForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		return wire.ForgeItemDetail{}, linearNotFound(method, err)
 	}
 	out := wire.ForgeItemDetail{Item: linearItemOf(p.Item, l.d.linearFolder(p.Team)), Body: p.Body, Comments: []wire.ForgeComment{}, Cursor: optional(p.Before)}
+	out.PriorityOptions = priorityChoices(map[string]string{"urgent": "Urgent", "high": "High", "medium": "Medium", "": "No priority", "low": "Low"})
 	out.Start = linearStart(out.Item)
 	out.Children = []wire.ForgeLinked{}
 	for _, c := range p.Children {

@@ -66,11 +66,10 @@ type Item struct {
 	// MergeCommit is the commit it made (#4409), as Bitbucket gives it (12 hex digits). Bitbucket
 	// says nobody that merged it.
 	HeadRef, BaseRef, MergeCommit string
-	// An issue's (#5747): Priority is high or low from its priority field (blocker and
-	// critical are high; major, the default, is none; minor and trivial are low), "" for none;
-	// OnHold says its state is on hold.
-	Priority string
-	OnHold   bool
+	// Priority is normalized from the native field. OnHold follows the issue's state.
+	Priority     string
+	PriorityName string
+	OnHold       bool
 }
 
 // SearchPage is a page of a list, the last updated first. Cursors[i] goes on after Items[i],
@@ -266,10 +265,15 @@ func (i issueJSON) forgeItem(repo string) Item {
 	if i.Milestone != nil {
 		it.Milestone = i.Milestone.Name
 	}
+	it.PriorityName = i.Priority
 	switch i.Priority {
-	case "blocker", "critical":
+	case "blocker":
+		it.Priority = "urgent"
+	case "critical":
 		it.Priority = "high"
-	case "minor", "trivial":
+	case "trivial":
+		it.Priority = "lowest"
+	case "minor":
 		it.Priority = "low"
 	}
 	it.OnHold = i.State == "on hold"

@@ -13,6 +13,7 @@
 //   the lineage figures) keeps it whole, by the page and what it asked, with when it was read.
 // Nothing here syncs or sorts: the caller asks the forge and gives the answer to keepPage. The store
 // is `work` in the database `agents` (wire/keys.ts), so a forget, which deletes it, drops it too.
+import { priorityRank } from "./forgeNextOrder";
 import type { ForgeCapabilities, ForgeItem, ForgeItemDetail, ForgeList, ForgeListError, LineageNode } from "../protocol/generated";
 import { openAgentsDatabase } from "../wire/keys";
 import { fromWireDate } from "../protocol/dates";
@@ -208,12 +209,13 @@ function since(kept: KeptAnswer, cutoff: number): KeptAnswer | undefined {
   return failed.failed === undefined ? undefined : { pages, ...failed };
 }
 
-const rank = (item: ForgeItem) => ({ high: 0, medium: 1, low: 2 } as Record<string, number>)[item.priority?.toLowerCase() ?? ""] ?? 3;
-
-/** `a` comes strictly before `b` in the server's order: by priority first for "priority" (high, medium, low, none), then the
+/** `a` comes strictly before `b` in the server's order: by priority first for "priority" (urgent, high, medium, none, low, lowest), then the
  * last updated first, as the daemon merges the forges' pages (#6538). A tie is not before: it may be on the next page. */
 export function before(a: ForgeItem, b: ForgeItem, sort: WorkQuery["sort"]): boolean {
-  if (sort === "priority" && rank(a) !== rank(b)) return rank(a) < rank(b);
+  if (sort === "priority") {
+    const difference = priorityRank(a.priority) - priorityRank(b.priority);
+    if (difference !== 0) return difference < 0;
+  }
   return a.updatedAt > b.updatedAt;
 }
 

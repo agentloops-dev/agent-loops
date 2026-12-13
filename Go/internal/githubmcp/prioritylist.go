@@ -27,8 +27,8 @@ import (
 // SortPriority is SearchFilter.Sort's value for a list in priority order.
 const SortPriority = "priority"
 
-// priorityLabels are the labels of each priority, in order; bucket len(priorityLabels) is the items with none.
-var priorityLabels = []string{"priority:high", "priority:medium", "priority:low"}
+// priorityLabels are the labels of each priority, in order, with an empty bucket for none.
+var priorityLabels = []string{"priority:urgent", "priority:high", "priority:medium", "", "priority:low", "priority:lowest"}
 
 // listSpare is how many more items than its page a priority asks for from GitHub's list, for the items that a
 // higher priority has too.
@@ -38,12 +38,12 @@ const listSpare = 10
 const searchCap = 1000
 
 // noPriority is the bucket of the items with no priority label.
-var noPriority = len(priorityLabels)
+const noPriority = 3
 
 // priorityCursorPrefix starts a cursor of a list in priority order.
 const priorityCursorPrefix = "prio:"
 
-// priorityPlace is a place in a list in priority order: the bucket (0 to noPriority), GitHub's cursor in it ("" at
+// priorityPlace is a place in a list in priority order: the bucket (0 to len(priorityLabels)-1), GitHub's cursor in it ("" at
 // its start), how many of it were read before it, and each bucket's count (nil before the first page answered).
 // List says After is a cursor of GitHub's whole list, not of search: the items with no priority, when search
 // cannot reach them all (#6637).
@@ -69,8 +69,8 @@ func readPriorityCursor(c string) (priorityPlace, error) {
 	var p priorityPlace
 	rest, ok := strings.CutPrefix(c, priorityCursorPrefix)
 	b, err := base64.RawURLEncoding.DecodeString(rest)
-	if !ok || err != nil || json.Unmarshal(b, &p) != nil || p.Bucket < 0 || p.Bucket > noPriority ||
-		p.Counts != nil && len(p.Counts) != noPriority+1 {
+	if !ok || err != nil || json.Unmarshal(b, &p) != nil || p.Bucket < 0 || p.Bucket >= len(priorityLabels) ||
+		p.Counts != nil && len(p.Counts) != len(priorityLabels) {
 		return priorityPlace{}, fmt.Errorf("not a cursor of a list in priority order: %q", c)
 	}
 	return p, nil
@@ -80,7 +80,7 @@ func readPriorityCursor(c string) (priorityPlace, error) {
 func priorityBucket(i Item) int {
 	for n, p := range priorityLabels {
 		for _, l := range i.Labels {
-			if strings.EqualFold(l, p) {
+			if p != "" && strings.EqualFold(strings.TrimSpace(l), p) {
 				return n
 			}
 		}
@@ -97,7 +97,7 @@ func readsList(repos []string, f SearchFilter) bool {
 // nextBucket is the first bucket after b whose count is not 0, and false when none is left. With no counts, it is
 // b+1.
 func nextBucket(b int, counts []int) (int, bool) {
-	for k := b + 1; k <= noPriority; k++ {
+	for k := b + 1; k < len(priorityLabels); k++ {
 		if counts == nil || counts[k] > 0 {
 			return k, true
 		}
@@ -132,7 +132,7 @@ func (at priorityPlace) readsWhole(b int) bool {
 func (at priorityPlace) plan(first int) []bucketAsk {
 	asks := []bucketAsk{{bucket: at.Bucket, after: at.After, read: at.Read, first: first, whole: at.readsWhole(at.Bucket)}}
 	if at.Counts == nil {
-		for k := at.Bucket + 1; k <= noPriority; k++ {
+		for k := at.Bucket + 1; k < len(priorityLabels); k++ {
 			asks = append(asks, bucketAsk{bucket: k, first: first})
 		}
 		return asks
@@ -181,7 +181,7 @@ func (g *RealGitHub) priorityPage(ctx context.Context, repos []string, f SearchF
 	conns := map[int]gqlEdges{}
 	counts := append([]int(nil), at.Counts...)
 	if counts == nil {
-		counts = make([]int, noPriority+1)
+		counts = make([]int, len(priorityLabels))
 	}
 	for _, a := range asks {
 		e, err := q.edges(data, a.bucket, a.whole)
@@ -196,8 +196,13 @@ func (g *RealGitHub) priorityPage(ctx context.Context, repos []string, f SearchF
 	}
 	// The first page found more with no priority than search gives: they are left for the next request, which
 	// reads them from the whole list (#6637), so the list does not stop at search's cap.
-	if n := len(asks) - 1; q.list && n > 0 && asks[n].bucket == noPriority && !asks[n].whole && counts[noPriority] > searchCap {
-		asks = asks[:n]
+	if q.list && counts[noPriority] > searchCap {
+		for n, ask := range asks {
+			if ask.bucket == noPriority && !ask.whole {
+				asks = asks[:n]
+				break
+			}
+		}
 	}
 	return pageOfBuckets(asks, conns, counts, first, q.total(data)), nil
 }
@@ -397,9 +402,11 @@ func bucketWords(b int) string {
 	var w strings.Builder
 	for n, l := range priorityLabels {
 		switch {
+		case l == "":
+			continue
 		case n == b:
 			fmt.Fprintf(&w, " label:%q", l)
-		case n < b:
+		case b == noPriority || n < b:
 			fmt.Fprintf(&w, " -label:%q", l)
 		}
 	}

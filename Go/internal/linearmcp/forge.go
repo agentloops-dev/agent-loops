@@ -31,8 +31,9 @@ type Item struct {
 	Identifier, Team string
 	// State is open or closed.
 	State, Title, URL, Author, Milestone, UpdatedAt string
-	// MilestoneDue is the milestone's target date, "" for none; Priority is high, medium or low, "" for none (#5688).
+	// MilestoneDue is the milestone's target date, "" for none; Priority is normalized, "" for none.
 	MilestoneDue, Priority string
+	PriorityName           string
 	// CreatedAt is when it was made; ClosedAt when it was completed or canceled, "" while open
 	// (#4373).
 	CreatedAt, ClosedAt string
@@ -188,8 +189,14 @@ func (n forgeNode) item() Item {
 		i.ClosedAt = cmp.Or(n.CompletedAt, n.CanceledAt)
 	}
 	// 1 is Urgent and 2 High, 3 Medium and 4 Low; 0 is none (#5688).
+	i.PriorityName = priorityName(n.Priority)
+	if n.Priority == 0 {
+		i.PriorityName = "No priority"
+	}
 	switch n.Priority {
-	case 1, 2:
+	case 1:
+		i.Priority = "urgent"
+	case 2:
 		i.Priority = "high"
 	case 3:
 		i.Priority = "medium"

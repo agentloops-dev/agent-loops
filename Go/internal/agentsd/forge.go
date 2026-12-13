@@ -594,19 +594,6 @@ func mergeForgePages(pages []forgePage, from forgeCursor, limit int) ([]wire.For
 // forgeSortPriority is a list request's sort in priority order (#6538).
 const forgeSortPriority = "priority"
 
-// forgeItemRank is an item's place in a list in priority order: high, medium, low, then none.
-func forgeItemRank(i wire.ForgeItem) int {
-	switch strings.ToLower(deref(i.Priority)) {
-	case "high":
-		return 0
-	case "medium":
-		return 1
-	case "low":
-		return 2
-	}
-	return 3
-}
-
 // mergeForgePagesBy is mergeForgePages, by priority first when byPriority (#6538): each forge's
 // page is in that order already, so the merge keeps it.
 func mergeForgePagesBy(pages []forgePage, from forgeCursor, limit int, byPriority bool) ([]wire.ForgeItem, forgeCursor, bool) {
@@ -614,7 +601,7 @@ func mergeForgePagesBy(pages []forgePage, from forgeCursor, limit int, byPriorit
 	taken := make([]int, len(pages))
 	before := func(a, b wire.ForgeItem) bool {
 		if byPriority {
-			if ra, rb := forgeItemRank(a), forgeItemRank(b); ra != rb {
+			if ra, rb := standingRank(a), standingRank(b); ra != rb {
 				return ra < rb
 			}
 		}
@@ -796,6 +783,11 @@ func (d *Daemon) forgeItem(ctx context.Context, kind string, r wire.ForgeItemReq
 		out.Start.WorksOn = forgeWorkRefs(out.Item)
 	}
 	out.Actions = f.Caps().itemActions(out)
+	if slices.Contains(out.Actions, wire.ForgeActionPriority) && out.PriorityOptions == nil {
+		out.PriorityOptions = priorityChoices(map[string]string{
+			"urgent": "Urgent", "high": "High", "medium": "Medium", "": "None", "low": "Low", "lowest": "Lowest",
+		})
+	}
 	if kind == lineage.KindPR {
 		out.Viewer = d.forgeViewer(f.Name())
 	}
@@ -988,7 +980,7 @@ func forgeItemOf(i githubmcp.Item, folder string) wire.ForgeItem {
 		parent = new(forgeRepo{"github", strings.ToLower(i.ParentRepo)}.issue(i.ParentNumber))
 	}
 	withHierarchy(&out, parent, i.SubTotal, i.SubDone)
-	out.Priority = optional(i.Priority)
+	out.Priority, out.PriorityName = optional(i.Priority), optional(i.PriorityName)
 	withPlanLabels(&out, forgeOwn{priority: i.PriorityField})
 	return out
 }
@@ -1028,7 +1020,7 @@ func linearItemOf(i linearmcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: linearNode(i.Identifier), Title: i.Title, State: i.State,
 		URL: optional(i.URL), Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, i.LabelColors), Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), StateReason: optional(i.StateReason),
 		Assignees: i.Assignees, Milestone: optional(i.Milestone), UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt), Comments: int64(i.Comments),
-		MilestoneDue: forgeDueOptional(i.MilestoneDue), Priority: optional(i.Priority)}
+		MilestoneDue: forgeDueOptional(i.MilestoneDue), Priority: optional(i.Priority), PriorityName: optional(i.PriorityName)}
 	if out.Assignees == nil {
 		out.Assignees = []string{}
 	}
@@ -1047,7 +1039,7 @@ func jiraItemOf(i jiramcp.Item, folder string) wire.ForgeItem {
 	out := wire.ForgeItem{Node: jiraNode(i.Key), Title: i.Title, State: i.State,
 		Status: optional(i.Status), URL: optional(i.URL), Folder: optional(folder), Labels: forgeLabelsOf(i.Labels, nil),
 		Author: optional(i.Author), AuthorAvatar: optional(i.AuthorAvatar), StateReason: optional(i.StateReason), Assignees: i.Assignees, Milestone: optional(i.Milestone), UpdatedAt: forgeDate(i.UpdatedAt), CreatedAt: forgeDateOptional(i.CreatedAt), ClosedAt: forgeDateOptional(i.ClosedAt),
-		Comments: int64(i.Comments), MilestoneDue: forgeDueOptional(i.MilestoneDue), Priority: optional(i.Priority)}
+		Comments: int64(i.Comments), MilestoneDue: forgeDueOptional(i.MilestoneDue), Priority: optional(i.Priority), PriorityName: optional(i.PriorityName)}
 	if out.Assignees == nil {
 		out.Assignees = []string{}
 	}

@@ -259,7 +259,7 @@ func (j *RealJira) OpenIssues(ctx context.Context, project, category, label stri
 	for _, r := range list {
 		l := ListedIssue{Issue: r.issue(site), UpdatedAt: r.Fields.Updated}
 		if r.Fields.Priority != nil {
-			l.Priority = r.Fields.Priority.Name
+			l.Priority = jiraPriorityNameFromJSON(r.Fields.Priority)
 		}
 		out = append(out, l)
 	}

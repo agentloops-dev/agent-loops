@@ -158,7 +158,7 @@ func boardsItemOf(i azureboardsmcp.Item, folder string) wire.ForgeItem {
 	}
 	withHierarchy(&out, parent, i.SubTotal, i.SubDone)
 	// A work item's Priority field, where its type has one; its tag on hold.
-	out.Priority = optional(i.Priority)
+	out.Priority, out.PriorityName = optional(i.Priority), optional(i.PriorityName)
 	withPlanLabels(&out, forgeOwn{priority: i.PriorityField})
 	// An Epic work item is an epic with no epic tag (#3939).
 	if out.Level == nil && strings.EqualFold(i.Type, azureboardsmcp.EpicType) {
@@ -187,7 +187,7 @@ func (azureBoardsForge) Images() forgeImageHost { return azureImages{} }
 
 func (azureBoardsForge) Caps() forgeCaps {
 	return forgeCaps{
-		Issues:      true,
+		Issues:   true,
 		Priority: true, Hold: true,
 		Issue:       forgeActions{Comment: true, Label: true, Close: true, Reopen: true, Transition: true},
 		Avatars:     true,
@@ -318,6 +318,9 @@ func (a azureBoardsForge) Item(ctx context.Context, r forgeRef, cursor string) (
 	}
 	out := wire.ForgeItemDetail{Item: boardsItemOf(p.Item, a.d.boardsFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
 		Cursor: optional(p.Before), Transitions: []wire.ForgeTransition{}, Children: []wire.ForgeLinked{}}
+	if p.PriorityField {
+		out.PriorityOptions = priorityChoices(map[string]string{"urgent": "1", "": "2", "low": "3", "lowest": "4"})
+	}
 	out.Start = boardsStart(out.Item)
 	for _, c := range p.Children {
 		out.Children = append(out.Children, wire.ForgeLinked{Node: boardsNode(c.Project, c.ID), Title: c.Title, State: c.State, URL: optional(c.URL)})

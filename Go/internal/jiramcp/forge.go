@@ -58,8 +58,9 @@ type Item struct {
 	StateReason string
 	// Milestone is the first fix version: the closest Jira has to a release (#3260).
 	Milestone string
-	// MilestoneDue is that fix version's release date, "" for none; Priority is high, medium or low, "" for none (#5688).
+	// MilestoneDue is that fix version's release date, "" for none; Priority is normalized, "" for none.
 	MilestoneDue, Priority string
+	PriorityName           string
 	// PriorityField says the issue has a priority field: its project uses one (#5747).
 	PriorityField bool
 	Labels        []string
@@ -184,14 +185,8 @@ func (r restIssue) item(site string) Item {
 	}
 	if f.Priority != nil {
 		i.PriorityField = true
-		switch strings.ToLower(strings.TrimSpace(f.Priority.Name)) {
-		case "highest", "high":
-			i.Priority = "high"
-		case "medium":
-			i.Priority = "medium"
-		case "low", "lowest":
-			i.Priority = "low"
-		}
+		i.PriorityName = jiraPriorityNameFromJSON(f.Priority)
+		i.Priority = priorityLevel(i.PriorityName)
 	}
 	if f.Comment != nil {
 		i.Comments = max(f.Comment.Total, len(f.Comment.Comments))
@@ -827,16 +822,76 @@ func (j *RealJira) BoardFilter(ctx context.Context, board string) (string, error
 }
 
 // jiraPriorities are Jira's priority names for each priority (#6091); none clears the field.
-var jiraPriorities = map[string]string{"high": "High", "medium": "Medium", "low": "Low"}
+var jiraPriorities = map[string][]string{
+	"urgent": {"Highest", "Blocker"}, "high": {"High", "Critical"},
+	"medium": {"Medium", "Major"}, "low": {"Low", "Minor"}, "lowest": {"Lowest", "Trivial"},
+}
 
-// SetPriority sets an issue's priority field: high, medium, low, or "" to clear it (#6091), which
-// a project that requires a priority refuses.
+func priorityLevel(name string) string {
+	for level, names := range jiraPriorities {
+		for _, candidate := range names {
+			if strings.EqualFold(strings.TrimSpace(name), candidate) {
+				return level
+			}
+		}
+	}
+	return ""
+}
+
+// PriorityOptions returns the issue's editable priority values by normalized level.
+func (j *RealJira) PriorityOptions(ctx context.Context, key string) (map[string]string, error) {
+	var metadata struct {
+		Fields struct {
+			Priority struct {
+				AllowedValues []struct {
+					Name string `json:"name"`
+				} `json:"allowedValues"`
+			} `json:"priority"`
+		} `json:"fields"`
+	}
+	if err := j.call(ctx, http.MethodGet, "/issue/"+url.PathEscape(key)+"/editmeta", nil, &metadata); err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, option := range metadata.Fields.Priority.AllowedValues {
+		level := priorityLevel(option.Name)
+		if level != "" && (names[level] == "" || strings.EqualFold(option.Name, jiraPriorities[level][0])) {
+			names[level] = option.Name
+		}
+	}
+	return names, nil
+}
+
+func jiraPriorityName(priority string, names map[string]string) string {
+	fallbacks := map[string][]string{
+		"urgent": {"high", "medium", "low", "lowest"}, "high": {"medium", "urgent", "low", "lowest"},
+		"medium": {"high", "low", "urgent", "lowest"}, "low": {"medium", "lowest", "high", "urgent"}, "lowest": {"low", "medium", "high", "urgent"},
+	}
+	if name := names[priority]; name != "" {
+		return name
+	}
+	for _, level := range fallbacks[priority] {
+		if name := names[level]; name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// SetPriority sets an issue's native priority, or clears it when priority is empty.
 func (j *RealJira) SetPriority(ctx context.Context, key, priority string) error {
 	var value any
 	if priority != "" {
-		name, ok := jiraPriorities[priority]
+		candidates, ok := jiraPriorities[priority]
 		if !ok {
 			return &JiraError{Kind: Failed, Message: fmt.Sprintf("%q is not a priority", priority)}
+		}
+		name := candidates[0]
+		if names, err := j.PriorityOptions(ctx, key); err == nil && len(names) > 0 {
+			name = jiraPriorityName(priority, names)
+			if name == "" {
+				return &JiraError{Kind: Failed, Message: fmt.Sprintf("the Jira priority field has no option for %s", priority)}
+			}
 		}
 		value = map[string]string{"name": name}
 	}

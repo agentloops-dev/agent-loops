@@ -33,7 +33,7 @@ func (jiraForge) Images() forgeImageHost { return jiraImages{} }
 
 func (jiraForge) Caps() forgeCaps {
 	return forgeCaps{
-		Issues:      true,
+		Issues:   true,
 		Priority: true, Hold: true,
 		Issue:       forgeActions{Comment: true, Label: true, Close: true, Reopen: true, Transition: true},
 		Avatars:     true,
@@ -165,6 +165,18 @@ func (j jiraForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.Fo
 	}
 	out := wire.ForgeItemDetail{Item: jiraItemOf(p.Item, j.d.jiraFolder(p.Project)), Body: p.Body, Comments: []wire.ForgeComment{},
 		Cursor: optional(p.Before), Transitions: []wire.ForgeTransition{}}
+	if p.PriorityField {
+		names := map[string]string{"urgent": "Highest", "high": "High", "medium": "Medium", "low": "Low", "lowest": "Lowest"}
+		if reader, ok := jr.(interface {
+			PriorityOptions(context.Context, string) (map[string]string, error)
+		}); ok {
+			if choices, err := reader.PriorityOptions(ctx, r.Key); err == nil && len(choices) > 0 {
+				names = choices
+			}
+		}
+		names[""] = "None"
+		out.PriorityOptions = priorityChoices(names)
+	}
 	out.Start = jiraStart(out.Item)
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))

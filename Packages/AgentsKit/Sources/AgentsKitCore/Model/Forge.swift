@@ -407,6 +407,7 @@ public extension DaemonAPI {
         public var start: ForgeStart?
         public var transitions: [ForgeTransition]?
         public var actions: [String]?
+        public var priorityOptions: [ForgePriorityRequest.Option]? = nil
         public var children: [ForgeLinked]?
         public var linkedPulls: [ForgeLinked]?
         public var events: [ForgeEvent]?
