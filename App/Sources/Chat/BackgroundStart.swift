@@ -18,9 +18,6 @@ enum BackgroundStartScene {
 extension EnvironmentValues {
     /// In New Session in Background's window (#5798): the prompt bar is always a new session's.
     @Entry var startsInBackground = false
-    /// New Session in Background's window on the approved design (#8757): the window's foot has
-    /// Start, so the prompt bar has no Send of its own.
-    @Entry var backgroundStartFoot = false
 }
 
 extension AppModel {
@@ -41,12 +38,7 @@ extension AppModel {
 
 /// Return starts the session. Escape or the close button closes the window and keeps the prompt.
 ///
-/// It opens on the front (#8757, the #8589 wireframes, section 9)
-/// project: the subtitle is the project. The Project pill moves it to another project, the folder
-/// pill (Start in, #8746) picks among that project's folders and machines, and the Persona pill
-/// picks the kind of session (#9437); the prompt stays through each change. A project with no
-/// folder has Add Folder…; a machine with no agent runtime has Check Again. The foot says what
-/// Return and Esc do, beside Start.
+/// It opens on the front project. The heading and prompt bar are shared with New Session.
 struct BackgroundStartWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
@@ -67,7 +59,7 @@ struct BackgroundStartWindow: View {
     }
 
     var body: some View {
-        approved
+        form
         .paperGround()
         .navigationTitle(BackgroundStartScene.title)
         .environment(requests)
@@ -113,51 +105,34 @@ struct BackgroundStartWindow: View {
         .onExitCommand { close() }
     }
 
-    // MARK: The approved window (#8757)
-
-    private var approved: some View {
-        VStack(spacing: 0) {
-            destination
-            Group {
-                if let summary {
-                    VStack(spacing: Paper.Space.s) {
-                        OfflineStrip(host: summary.host)
-                        FolderGuardedChanges(folder: summary.key)
-                        if hasNoRuntime(summary.host) {
-                            noRuntime(summary.host)
-                        }
-                        KeptStarts(folder: summary.key)
-                        // The Start in pill is in the bar's tools (#8746).
-                        PromptBar(folderIsFixed: true)
+    private var form: some View {
+        Group {
+            if let summary {
+                NewSessionForm(summary: summary, move: moveDraft) {
+                    if hasNoRuntime(summary.host) {
+                        noRuntime(summary.host)
                     }
-                    .padding(.top, Paper.Space.s)
-                    .environment(\.startIn, startIn)
-                    .environment(\.backgroundStartFoot, true)
-                } else {
+                }
+                .environment(\.startIn, startIn)
+            } else {
+                VStack(spacing: Paper.Space.s) {
+                    projectPill
                     noFolder
                 }
+                .padding(.top, Paper.Space.l)
             }
-            .frame(minHeight: 200, alignment: .top)
-            Paper.rule.frame(height: 1)
-            foot
         }
         .frame(width: 680)
         .fixedSize(horizontal: false, vertical: true)
         .navigationSubtitle(projectName)
     }
 
-    // MARK: Where it starts and as what (#9437)
-
-    /// The Project and Persona pills, above the bar: the project, then (in the bar) its folder
-    /// and machine, then the persona, all seen before Start.
-    private var destination: some View {
-        HStack(spacing: Paper.Space.s) {
-            projectPill
-            personaPill
-            Spacer(minLength: 0)
-        }
-        .chatColumn()
-        .padding(.top, Paper.Space.l)
+    /// The form can change projects without changing the open project window.
+    private func moveDraft(to key: FolderKey) {
+        guard let folder = model.observedFolder(key) else { return }
+        model.backgroundStartProject = ProjectWindowKey(folder)
+        model.backgroundStartKey = key
+        requests.focusPrompt()
     }
 
     /// Every project with a folder; a choice moves the window, and its draft, to that project.
@@ -176,30 +151,6 @@ struct BackgroundStartWindow: View {
         .disabled(model.isStarting)
         .accessibilityLabel(BackgroundStart.projectField)
         .accessibilityValue(projectName)
-    }
-
-    /// The personas of the folder it starts in; none drawn where the folder has none.
-    @ViewBuilder private var personaPill: some View {
-        let usable = model.draftPersonas.filter { $0.problem == nil }
-        if summary != nil, !usable.isEmpty {
-            let title = BackgroundStart.personaTitle(picked: model.draftPersona, usable: usable)
-            SelectCapsule(name: BackgroundStart.personaField, title: title) { dismiss in
-                SelectChoice(title: BackgroundStart.noPersona, description: nil, isChosen: model.draftPersona == nil) {
-                    dismiss()
-                    model.choosePersona(nil)
-                }
-                ForEach(usable) { persona in
-                    SelectChoice(title: persona.name, description: persona.description,
-                                 isChosen: model.draftPersona == persona.id, descriptionLines: 2) {
-                        dismiss()
-                        model.choosePersona(persona)
-                    }
-                }
-            }
-            .disabled(model.isStarting)
-            .accessibilityLabel(BackgroundStart.personaField)
-            .accessibilityValue(title)
-        }
     }
 
     /// Another project: its folder as New Session would pick there; the prompt stays.
@@ -267,25 +218,6 @@ struct BackgroundStartWindow: View {
             await model.refreshServerRuntimes(host)
         }
         await model.loadDraftOptions()
-    }
-
-    /// What Return and Esc do, and Start: the prompt bar's send, in this window's foot.
-    private var foot: some View {
-        HStack(spacing: Paper.Space.s) {
-            // Said only when there is a draft to start or keep.
-            if summary != nil {
-                Text(BackgroundStart.footHint)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-            }
-            Spacer(minLength: 0)
-            Button(BackgroundStart.start) { requests.wantsStart = true }
-                .buttonStyle(.paperProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!requests.canStart || summary == nil)
-        }
-        .padding(.horizontal, Paper.Space.l)
-        .padding(.vertical, Paper.Space.m)
     }
 
     /// The folder it starts in: one of the front project's (#8757).

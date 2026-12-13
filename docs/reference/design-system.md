@@ -171,10 +171,9 @@ inbox, no cross-project Work view and no All Folders window.
   headers, their machines as rows, one choice sets both; an offline machine is off, with
   `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
   selected session, else the last folder used. The draft is a "New session" row at the top
-  of its folder until you send. **New Session in Background (⇧⌘N)** has the same pill, and above the bar a
-  **Project** pill (it opens on the front project; another moves the folder pill to that
-  project's folders) and a **Persona** pill (the folder's personas; one picked by hand stays
-  when the new folder has it, else it clears). The prompt stays through each change (#9437).
+  of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
+  prompt bar in a small window. It opens in the front project. The Project menu changes where
+  the draft starts. The prompt stays through a change of project, folder or persona (#9437).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,
