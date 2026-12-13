@@ -746,7 +746,11 @@ struct FolderWindowColumns: View {
     private var startIn: StartInPlace? {
         guard window.project != nil else { return nil }
         return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
-                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
+                            isNarrow: startInNarrow) { key in
+            model.draftMachineOS = nil
+            model.draftNamedMachine = key
+            window.pick = .folder(key)
+        }
     }
 
     @ViewBuilder
