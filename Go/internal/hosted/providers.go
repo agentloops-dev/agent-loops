@@ -3,18 +3,17 @@ package hosted
 import (
 	"context"
 	"crypto/ecdsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/oauth2"
 )
 
 // Sign up with Apple and Google (#3386): the browser goes to the provider by the OIDC code
@@ -68,17 +67,16 @@ func newOIDCSignIn(provider, clientID string, secret func() (string, error), at,
 
 // authorize is where the browser goes to sign in, for this state, nonce and PKCE verifier.
 func (o *oidcSignIn) authorize(state, nonce, verifier string) string {
-	q := url.Values{"client_id": {o.clientID}, "redirect_uri": {o.redirect}, "response_type": {"code"},
-		"scope": {"openid email"}, "state": {state}, "nonce": {nonce}}
+	config := oauth2.Config{ClientID: o.clientID, RedirectURL: o.redirect, Scopes: []string{"openid", "email"},
+		Endpoint: oauth2.Endpoint{AuthURL: o.at.Authorize}}
+	options := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("nonce", nonce)}
 	if o.pkce {
-		sum := sha256.Sum256([]byte(verifier))
-		q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
-		q.Set("code_challenge_method", "S256")
+		options = append(options, oauth2.S256ChallengeOption(verifier))
 	} else {
 		// Apple asked for an email comes back only by a form post.
-		q.Set("response_mode", "form_post")
+		options = append(options, oauth2.SetAuthURLParam("response_mode", "form_post"))
 	}
-	return o.at.Authorize + "?" + q.Encode()
+	return config.AuthCodeURL(state, options...)
 }
 
 // user trades a code for the sign-in its ID token names.

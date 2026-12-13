@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -62,20 +65,20 @@ func TestEveryBadIDTokenIsRefused(t *testing.T) {
 		nonce string
 		want  string
 	}{
-		"bad signature":        {issuer.Forge(good), nonce, "signature"},
-		"tampered":             {tamper(issuer.Mint(good)), nonce, "signature"},
-		"alg none":             {signintest.MintWith(stranger, "x", "none", with("iss", issuer.Issuer)), nonce, "RS256"},
-		"unknown key":          {signintest.MintWith(stranger, "nope", "RS256", with("iss", issuer.Issuer)), nonce, "signature"},
-		"wrong issuer":         {issuer.Mint(with("iss", "https://evil.example")), nonce, "not from google"},
-		"wrong aud":            {issuer.Mint(with("aud", "another-app")), nonce, "another app"},
-		"expired":              {issuer.Mint(with("exp", time.Now().Add(-10*time.Minute).Unix())), nonce, "expired"},
-		"from the future":      {issuer.Mint(with("iat", time.Now().Add(time.Hour).Unix())), nonce, "future"},
-		"no nonce":             {issuer.Mint(with("nonce", nil)), nonce, "another sign-in"},
-		"replayed nonce":       {issuer.Mint(with("nonce", signin.Nonce("key1", []byte("an earlier hello")))), nonce, "another sign-in"},
-		"other control plane":  {issuer.Mint(with("nonce", signin.Nonce("key2", []byte("hello-nonce")))), nonce, "another sign-in"},
-		"no nonce to check":    {issuer.Mint(good), "", "another sign-in"},
-		"names nobody":         {issuer.Mint(with("sub", nil)), nonce, "nobody"},
-		"not a token":          {"abc.def", nonce, "not an ID token"},
+		"bad signature":       {issuer.Forge(good), nonce, "signature"},
+		"tampered":            {tamper(issuer.Mint(good)), nonce, "signature"},
+		"alg none":            {signintest.MintWith(stranger, "x", "none", with("iss", issuer.Issuer)), nonce, "RS256"},
+		"unknown key":         {signintest.MintWith(stranger, "nope", "RS256", with("iss", issuer.Issuer)), nonce, "signature"},
+		"wrong issuer":        {issuer.Mint(with("iss", "https://evil.example")), nonce, "not from google"},
+		"wrong aud":           {issuer.Mint(with("aud", "another-app")), nonce, "another app"},
+		"expired":             {issuer.Mint(with("exp", time.Now().Add(-10*time.Minute).Unix())), nonce, "expired"},
+		"from the future":     {issuer.Mint(with("iat", time.Now().Add(time.Hour).Unix())), nonce, "future"},
+		"no nonce":            {issuer.Mint(with("nonce", nil)), nonce, "another sign-in"},
+		"replayed nonce":      {issuer.Mint(with("nonce", signin.Nonce("key1", []byte("an earlier hello")))), nonce, "another sign-in"},
+		"other control plane": {issuer.Mint(with("nonce", signin.Nonce("key2", []byte("hello-nonce")))), nonce, "another sign-in"},
+		"no nonce to check":   {issuer.Mint(good), "", "another sign-in"},
+		"names nobody":        {issuer.Mint(with("sub", nil)), nonce, "nobody"},
+		"not a token":         {"abc.def", nonce, "not an ID token"},
 	}
 	for name, c := range cases {
 		_, err := o.Check(context.Background(), c.token, c.nonce)
@@ -185,4 +188,35 @@ func tamper(token string) string {
 	parts := strings.Split(token, ".")
 	parts[1] = parts[1][:len(parts[1])-2] + "AA"
 	return strings.Join(parts, ".")
+}
+
+func TestOIDCTokenRepliesWithoutAccessToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		switch r.Form.Get("grant_type") {
+		case "authorization_code":
+			fmt.Fprint(w, `{"id_token":"id","refresh_token":"original"}`)
+		case "refresh_token":
+			fmt.Fprint(w, `{"refresh_token":"rotated"}`)
+		default:
+			t.Errorf("unexpected grant type %q", r.Form.Get("grant_type"))
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	d := &signin.Discovery{TokenEndpoint: server.URL}
+	ctx := context.Background()
+	tokens, err := signin.Exchange(ctx, server.Client(), d, "client", "secret", "code", "https://example.org/callback", "verifier", "Issuer")
+	if err != nil || tokens.IDToken != "id" || tokens.RefreshToken != "original" {
+		t.Fatalf("exchange returned %+v, %v", tokens, err)
+	}
+	refresh, err := signin.Refresh(ctx, server.Client(), d, "client", "secret", tokens.RefreshToken, "Issuer")
+	if err != nil || refresh != "rotated" {
+		t.Fatalf("refresh returned %q, %v", refresh, err)
+	}
 }
