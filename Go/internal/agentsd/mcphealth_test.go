@@ -2,6 +2,7 @@ package agentsd
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sdk "github.com/coder/acp-go-sdk"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -86,6 +89,52 @@ func fakeHTTPMCP(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+func TestMCPHTTPFailureKinds(t *testing.T) {
+	for _, kind := range []string{"sessionExpired", "notMCP"} {
+		t.Run(kind, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodDelete {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				if kind == "notMCP" {
+					fmt.Fprint(w, "<html>not a connector</html>")
+					return
+				}
+				var message struct {
+					ID     int    `json:"id"`
+					Method string `json:"method"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&message); err != nil {
+					t.Errorf("decode request: %v", err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				switch message.Method {
+				case "initialize":
+					w.Header().Set("Mcp-Session-Id", "expired")
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}`, message.ID)
+				case "notifications/initialized":
+					w.WriteHeader(http.StatusAccepted)
+				case "tools/list":
+					if got := r.Header.Get("Mcp-Session-Id"); got != "expired" {
+						t.Errorf("tools/list session ID = %q, want expired", got)
+					}
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			var s sdk.McpServer
+			must(t, json.Unmarshal([]byte(fmt.Sprintf(`{"type":"http","url":%q,"name":"test","headers":[]}`, server.URL)), &s))
+			_, _, err := checkMCP(context.Background(), s, "", 2*time.Second)
+			if err == nil || mcpFailureOf(err).kind != kind {
+				t.Fatalf("checkMCP error = %v, want %s", err, kind)
+			}
+		})
+	}
 }
 
 func TestMCPServersAreChecked(t *testing.T) {

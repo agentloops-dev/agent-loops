@@ -244,41 +244,21 @@ func searchDocs(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, wor
 func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, tool string, args map[string]any, timeout time.Duration) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var c mcpConn
-	switch {
-	case s.Stdio != nil:
-		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
-		if err != nil {
-			return nil, docsSearchError(mcpFailureOf(err).sentence(timeout))
-		}
-		c = sc
-	case s.Http != nil:
-		c = &httpMCP{url: s.Http.Url, headers: s.Http.Headers}
-	default:
-		return nil, docsSearchError("What came back was not MCP.")
-	}
-	defer c.end()
 	failed := func(err error) error {
 		if ctx.Err() != nil {
 			err = &mcpCheckFailure{kind: "timedOut"}
 		}
 		return docsSearchError(mcpFailureOf(err).sentence(timeout))
 	}
-	if _, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}}); err != nil {
+	c, err := connectToolSession(ctx, s, cwd)
+	if err != nil {
 		return nil, failed(err)
 	}
-	if err := c.notify(ctx, "notifications/initialized"); err != nil {
-		return nil, failed(err)
-	}
+	defer c.Close()
 	has := map[string]bool{}
 	id := 2
 	for cursor := ""; ; id++ {
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		raw, err := c.call(ctx, id, "tools/list", params)
+		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
 			return nil, failed(err)
 		}
@@ -304,7 +284,7 @@ func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, t
 			return nil, docsSearchError(fmt.Sprintf("Its map names %s, a tool it doesn't have.", t))
 		}
 	}
-	raw, err := c.call(ctx, id+1, "tools/call", map[string]any{"name": tool, "arguments": args})
+	raw, err := c.callTool(ctx, tool, args)
 	if err != nil {
 		return nil, failed(err)
 	}

@@ -308,51 +308,24 @@ func (h *handEntry) fillSecretRefs(secrets skillcatalog.Secrets) error {
 func verifyMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Duration) (name, version *string, tools []string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var c mcpConn
-	switch {
-	case s.Stdio != nil:
-		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		c = sc
-	case s.Http != nil:
-		c = &httpMCP{url: s.Http.Url, headers: s.Http.Headers}
-	default:
-		return nil, nil, nil, &mcpCheckFailure{kind: "notMCP"}
-	}
-	defer c.end()
-	timedOut := func(err error) error {
-		if ctx.Err() != nil {
-			return &mcpCheckFailure{kind: "timedOut"}
-		}
-		return err
-	}
-	raw, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}})
+	c, err := connectToolSession(ctx, s, cwd)
 	if err != nil {
-		return nil, nil, nil, timedOut(err)
+		return nil, nil, nil, err
 	}
+	defer c.Close()
 	var info struct {
 		ServerInfo struct {
 			Name    *string `json:"name"`
 			Version *string `json:"version"`
 		} `json:"serverInfo"`
 	}
-	_ = json.Unmarshal(raw, &info) // optional: a reply with no server info leaves name and version nil
-	if err := c.notify(ctx, "notifications/initialized"); err != nil {
-		return nil, nil, nil, timedOut(err)
-	}
+	_ = json.Unmarshal(c.initialize, &info) // optional: a reply with no server info leaves name and version nil
 	tools = []string{}
 	cursor := ""
 	for id := 2; ; id++ {
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		raw, err := c.call(ctx, id, "tools/list", params)
+		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, nil, nil, timedOut(err)
+			return nil, nil, nil, err
 		}
 		var page struct {
 			Tools []struct {

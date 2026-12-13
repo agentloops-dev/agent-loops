@@ -9,13 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"mime"
-	"net/http"
 	"os/exec"
 	"strings"
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/mcpcatalog"
 )
@@ -125,48 +125,21 @@ func checkMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Dur
 	none := mcpcatalog.Declared{}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var c mcpConn
-	switch {
-	case s.Stdio != nil:
-		sc, err := startStdioMCP(ctx, s.Stdio, cwd)
-		if err != nil {
-			return nil, none, err
-		}
-		c = sc
-	case s.Http != nil:
-		c = &httpMCP{url: s.Http.Url, headers: s.Http.Headers}
-	default:
-		return nil, none, &mcpCheckFailure{kind: "notMCP"}
-	}
-	defer c.end()
-	timedOut := func(err error) error {
-		if ctx.Err() != nil {
-			return &mcpCheckFailure{kind: "timedOut"}
-		}
-		return err
-	}
-	raw, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}})
+	c, err := connectToolSession(ctx, s, cwd)
 	if err != nil {
-		return nil, none, timedOut(err)
+		return nil, none, err
 	}
+	defer c.Close()
 	var init struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
-	_ = json.Unmarshal(raw, &init)
-	if err := c.notify(ctx, "notifications/initialized"); err != nil {
-		return nil, none, timedOut(err)
-	}
+	_ = json.Unmarshal(c.initialize, &init)
 	var tools []json.RawMessage
 	id := 2
 	for cursor := ""; ; id++ {
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		raw, err := c.call(ctx, id, "tools/list", params)
+		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, none, timedOut(err)
+			return nil, none, err
 		}
 		var page struct {
 			Tools      []json.RawMessage `json:"tools"`
@@ -185,8 +158,7 @@ func checkMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Dur
 	// What follows only adds levels: a server that refuses a list still answered.
 	var resources []json.RawMessage
 	if _, has := init.Capabilities["resources"]; has {
-		id++
-		if raw, err := c.call(ctx, id, "resources/list", map[string]any{}); err == nil {
+		if raw, err := c.resourcesPage(ctx, ""); err == nil {
 			var page struct {
 				Resources []json.RawMessage `json:"resources"`
 			}
@@ -198,24 +170,9 @@ func checkMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Dur
 	declared.Views = len(views.Tools) > 0 || len(views.Resources) > 0
 	if _, has := init.Capabilities["events"]; has {
 		declared.HasEvents = true
-		id++
-		if raw, err := c.call(ctx, id, mcpEventsListMethod, map[string]any{}); err == nil {
-			var list struct {
-				Events []struct {
-					Name string `json:"name"`
-				} `json:"events"`
-			}
-			_ = json.Unmarshal(raw, &list)
-			for _, e := range list.Events {
-				declared.Events = append(declared.Events, e.Name)
-			}
-		}
+		declared.Events = c.eventNames(ctx)
 	}
 	return toolInfos(tools), declared, nil
-}
-
-func answerOf(raw []byte, id int) (json.RawMessage, bool, error) {
-	return answerHeard(raw, id, nil)
 }
 
 // answerHeard is answerOf, telling heard the method of a notification that is not the answer.
@@ -355,119 +312,61 @@ func (c *stdioMCP) end() {
 	}
 }
 
-// httpMCP is a streamable HTTP server.
+// httpMCP uses the SDK transport directly for the event polling client, which
+// handles connector-specific notifications and keeps its own request sequence.
 type httpMCP struct {
 	url     string
 	headers []sdk.HttpHeader
-	session string
+	conn    mcp.Connection
 	heard   func(string)
 }
 
-func (c *httpMCP) post(ctx context.Context, body []byte) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
-	if err != nil {
-		return nil, &mcpCheckFailure{kind: "unreachable", message: "That is not an address."}
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	for _, h := range c.headers {
-		req.Header.Set(h.Name, h.Value)
-	}
-	if c.session != "" {
-		req.Header.Set("Mcp-Session-Id", c.session)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, &mcpCheckFailure{kind: "timedOut"}
+func (c *httpMCP) write(ctx context.Context, msg *jsonrpc.Request) error {
+	if c.conn == nil {
+		transport := &mcpHTTPTransport{headers: c.headers}
+		conn, err := transport.stream(c.url).Connect(ctx)
+		if err != nil {
+			return classifyToolError(ctx, err, false)
 		}
-		return nil, &mcpCheckFailure{kind: "unreachable", message: "It could not be reached."}
+		c.conn = conn
 	}
-	switch {
-	case res.StatusCode == http.StatusUnauthorized:
-		res.Body.Close()
-		return nil, &mcpCheckFailure{kind: "authRequired"}
-	case res.StatusCode == http.StatusNotFound && c.session != "":
-		res.Body.Close()
-		return nil, &mcpCheckFailure{kind: "sessionExpired"}
-	case res.StatusCode >= 300:
-		res.Body.Close()
-		return nil, &mcpCheckFailure{kind: "httpStatus", status: res.StatusCode}
-	}
-	if s := res.Header.Get("Mcp-Session-Id"); s != "" {
-		c.session = s
-	}
-	return res, nil
+	return classifyToolError(ctx, c.conn.Write(ctx, msg), false)
 }
 
 func (c *httpMCP) call(ctx context.Context, id int, method string, params any) (json.RawMessage, error) {
-	res, err := c.post(ctx, request(id, method, params))
+	raw, err := json.Marshal(params)
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
-	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if kind != "text/event-stream" {
-		body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
-		if err != nil {
-			return nil, &mcpCheckFailure{kind: "unreachable", message: "It could not be reached."}
-		}
-		if r, done, err := answerOf(body, id); done {
-			return r, err
-		}
-		return nil, &mcpCheckFailure{kind: "notMCP"}
+	requestID, _ := jsonrpc.MakeID(float64(id))
+	if err := c.write(ctx, &jsonrpc.Request{ID: requestID, Method: method, Params: raw}); err != nil {
+		return nil, err
 	}
-	// Events until the one that answers: each event's data lines, joined.
-	r := bufio.NewReaderSize(res.Body, 64*1024)
-	var data []string
 	for {
-		line, err := r.ReadString('\n')
-		line = strings.TrimRight(line, "\r\n")
-		switch {
-		case strings.HasPrefix(line, "data:"):
-			data = append(data, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
-		case line == "" && len(data) > 0:
-			if a, done, aerr := answerHeard([]byte(strings.Join(data, "\n")), id, c.heard); done {
-				return a, aerr
-			}
-			data = nil
-		}
+		msg, err := c.conn.Read(ctx)
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil, &mcpCheckFailure{kind: "timedOut"}
+			return nil, classifyToolError(ctx, err, false)
+		}
+		switch reply := msg.(type) {
+		case *jsonrpc.Request:
+			if !reply.IsCall() && c.heard != nil {
+				c.heard(reply.Method)
 			}
-			return nil, &mcpCheckFailure{kind: "notMCP"}
+		case *jsonrpc.Response:
+			if reply.ID == requestID {
+				return reply.Result, classifyToolError(ctx, reply.Error, false)
+			}
 		}
 	}
 }
 
 func (c *httpMCP) notify(ctx context.Context, method string) error {
-	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method})
-	res, err := c.post(ctx, b)
-	if err != nil {
-		return err
-	}
-	res.Body.Close()
-	return nil
+	return c.write(ctx, &jsonrpc.Request{Method: method})
 }
 
-// end lets the server forget the session, where it gave one.
 func (c *httpMCP) end() {
-	if c.session == "" {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.url, nil)
-	if err != nil {
-		return
-	}
-	for _, h := range c.headers {
-		req.Header.Set(h.Name, h.Value)
-	}
-	req.Header.Set("Mcp-Session-Id", c.session)
-	if res, err := http.DefaultClient.Do(req); err == nil {
-		res.Body.Close()
+	if c.conn != nil {
+		_ = c.conn.Close()
 	}
 }
 
