@@ -120,7 +120,7 @@ func (c *mcpClient) connect() error {
 			"io.modelcontextprotocol/ui": map[string]any{"mimeTypes": []string{"text/html;profile=mcp-app"}},
 		}},
 	})
-	transport := &mcp.CommandTransport{Command: cmd, TerminateDuration: time.Second}
+	transport := mcpclient.StdioTransport{Command: cmd}
 	session, err := client.Connect(ctx, mcpclient.Transport{Transport: transport}, &mcp.ClientSessionOptions{ProtocolVersion: mcpProtocolVersion})
 	if err != nil {
 		f := providerMCPFailure(ctx, err)

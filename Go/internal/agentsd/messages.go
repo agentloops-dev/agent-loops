@@ -489,15 +489,9 @@ func callMessagingTools(ctx context.Context, s sdk.McpServer, cwd string, first 
 	tool, args := first.tool, first.args
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	failed := func(err error) error {
-		if ctx.Err() != nil {
-			err = &mcpCheckFailure{kind: "timedOut"}
-		}
-		return docsSearchError(mcpFailureOf(err).sentence(timeout))
-	}
 	c, err := connectToolSession(ctx, s, cwd)
 	if err != nil {
-		return nil, nil, nil, failed(err)
+		return nil, nil, nil, toolSessionError(err, timeout)
 	}
 	defer c.Close()
 	contract := map[string]bool{}
@@ -505,7 +499,7 @@ func callMessagingTools(ctx context.Context, s sdk.McpServer, cwd string, first 
 	for cursor := ""; ; id++ {
 		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, nil, nil, failed(err)
+			return nil, nil, nil, toolSessionError(err, timeout)
 		}
 		var page struct {
 			Tools []struct {
@@ -534,7 +528,7 @@ func callMessagingTools(ctx context.Context, s sdk.McpServer, cwd string, first 
 	}
 	raw, err := c.callTool(ctx, tool, args)
 	if err != nil {
-		return nil, nil, nil, failed(err)
+		return nil, nil, nil, toolSessionError(err, timeout)
 	}
 	var thenRaw json.RawMessage
 	if then != nil && contract[then.tool] {

@@ -244,15 +244,9 @@ func searchDocs(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, wor
 func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, tool string, args map[string]any, timeout time.Duration) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	failed := func(err error) error {
-		if ctx.Err() != nil {
-			err = &mcpCheckFailure{kind: "timedOut"}
-		}
-		return docsSearchError(mcpFailureOf(err).sentence(timeout))
-	}
 	c, err := connectToolSession(ctx, s, cwd)
 	if err != nil {
-		return nil, failed(err)
+		return nil, toolSessionError(err, timeout)
 	}
 	defer c.Close()
 	has := map[string]bool{}
@@ -260,7 +254,7 @@ func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, t
 	for cursor := ""; ; id++ {
 		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, failed(err)
+			return nil, toolSessionError(err, timeout)
 		}
 		var page struct {
 			Tools []struct {
@@ -286,7 +280,7 @@ func callDocsTool(ctx context.Context, s sdk.McpServer, cwd string, m docsMap, t
 	}
 	raw, err := c.callTool(ctx, tool, args)
 	if err != nil {
-		return nil, failed(err)
+		return nil, toolSessionError(err, timeout)
 	}
 	return raw, nil
 }

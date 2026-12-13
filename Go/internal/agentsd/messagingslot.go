@@ -151,15 +151,9 @@ type messagingTool struct {
 func readMessagingServer(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Duration) (*wire.ConnectorProof, []string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	failed := func(err error) error {
-		if ctx.Err() != nil {
-			err = &mcpCheckFailure{kind: "timedOut"}
-		}
-		return docsSearchError(mcpFailureOf(err).sentence(timeout))
-	}
 	c, err := connectToolSession(ctx, s, cwd)
 	if err != nil {
-		return nil, nil, failed(err)
+		return nil, nil, toolSessionError(err, timeout)
 	}
 	defer c.Close()
 	var init struct {
@@ -171,7 +165,7 @@ func readMessagingServer(ctx context.Context, s sdk.McpServer, cwd string, timeo
 	for cursor := ""; ; id++ {
 		raw, err := c.toolsPage(ctx, cursor)
 		if err != nil {
-			return nil, nil, failed(err)
+			return nil, nil, toolSessionError(err, timeout)
 		}
 		var page struct {
 			Tools []struct {
@@ -203,7 +197,7 @@ func readMessagingServer(ctx context.Context, s sdk.McpServer, cwd string, timeo
 	}
 	raw, err := c.callTool(ctx, tool, map[string]any{})
 	if err != nil {
-		return nil, nil, failed(err)
+		return nil, nil, toolSessionError(err, timeout)
 	}
 	proof, err := messagingProof(raw, noun)
 	return proof, events, err

@@ -64,17 +64,6 @@ func (f *mcpCheckFailure) sentence(timeout time.Duration) string {
 	return "What came back was not MCP."
 }
 
-type mcpReply struct {
-	ID     json.RawMessage `json:"id"`
-	Result json.RawMessage `json:"result"`
-	Error  *struct {
-		Code    int             `json:"code"`
-		Message string          `json:"message"`
-		Data    json.RawMessage `json:"data"`
-	} `json:"error"`
-	Method string `json:"method"`
-}
-
 // mcpConn is one way to a server: a request and its answer, or a notification.
 type mcpConn interface {
 	call(ctx context.Context, id int, method string, params any) (json.RawMessage, error)
@@ -175,30 +164,25 @@ func checkMCP(ctx context.Context, s sdk.McpServer, cwd string, timeout time.Dur
 	return toolInfos(tools), declared, nil
 }
 
-// answerHeard is answerOf, telling heard the method of a notification that is not the answer.
+// answerHeard ignores stdout noise and forwards notification methods while a
+// stdio event client waits for the response with its request ID.
 func answerHeard(raw []byte, id int, heard func(string)) (json.RawMessage, bool, error) {
-	var r mcpReply
-	if json.Unmarshal(raw, &r) != nil {
-		return nil, false, nil
-	}
-	// A message with a method is the server's own: a notification, or a request of its own
-	// whose id may be the same number as ours.
-	if r.Method != "" {
-		if heard != nil && len(r.ID) == 0 {
-			heard(r.Method)
+	message, _ := jsonrpc.DecodeMessage(raw)
+	switch reply := message.(type) {
+	case *jsonrpc.Request:
+		if heard != nil && !reply.IsCall() {
+			heard(reply.Method)
 		}
-		return nil, false, nil
+	case *jsonrpc.Response:
+		requestID, _ := jsonrpc.MakeID(float64(id))
+		if reply.ID == requestID {
+			if reply.Error == nil && reply.Result == nil {
+				return nil, true, &mcpCheckFailure{kind: "notMCP"}
+			}
+			return reply.Result, true, classifyToolError(context.Background(), reply.Error, true)
+		}
 	}
-	if string(r.ID) != fmt.Sprint(id) {
-		return nil, false, nil
-	}
-	if r.Error != nil {
-		return nil, true, &mcpCheckFailure{kind: "refused", message: r.Error.Message, code: r.Error.Code, data: r.Error.Data}
-	}
-	if r.Result == nil {
-		return nil, true, &mcpCheckFailure{kind: "notMCP"}
-	}
-	return r.Result, true, nil
+	return nil, false, nil
 }
 
 func request(id int, method string, params any) []byte {

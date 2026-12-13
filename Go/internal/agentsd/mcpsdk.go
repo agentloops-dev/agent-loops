@@ -44,14 +44,13 @@ func connectToolSession(ctx context.Context, s sdk.McpServer, cwd string) (*tool
 		if ctx.Err() != nil {
 			return nil, &mcpCheckFailure{kind: "timedOut"}
 		}
-		resolved := loginCommand(env, s.Stdio.Command, s.Stdio.Args...)
-		cmd := exec.CommandContext(ctx, resolved.Path, resolved.Args[1:]...)
-		cmd.Env, cmd.Dir = resolved.Env, cwd
+		cmd := loginCommand(env, s.Stdio.Command, s.Stdio.Args...)
+		cmd.Dir = cwd
 		for _, e := range s.Stdio.Env {
 			cmd.Env = append(cmd.Env, e.Name+"="+e.Value)
 		}
 		command = cmd
-		transport = &mcp.CommandTransport{Command: cmd, TerminateDuration: time.Second}
+		transport = mcpclient.StdioTransport{Command: cmd, StopOnCancel: true}
 	case s.Http != nil:
 		if _, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Http.Url, nil); err != nil {
 			return nil, &mcpCheckFailure{kind: "unreachable", message: "That is not an address."}
@@ -118,6 +117,10 @@ func (s *toolSession) eventNames(ctx context.Context) (events []string) {
 	return events
 }
 
+func toolSessionError(err error, timeout time.Duration) error {
+	return docsSearchError(mcpFailureOf(err).sentence(timeout))
+}
+
 func classifyToolError(ctx context.Context, err error, stdio bool) error {
 	if err == nil {
 		return nil
@@ -131,12 +134,12 @@ func classifyToolError(ctx context.Context, err error, stdio bool) error {
 	switch {
 	case errors.As(err, &failure):
 		return failure
-	case errors.As(err, &rpc):
-		return &mcpCheckFailure{kind: "refused", message: rpc.Message, code: int(rpc.Code), data: rpc.Data}
 	case errors.Is(err, mcp.ErrSessionMissing):
 		return &mcpCheckFailure{kind: "sessionExpired"}
 	case errors.As(err, &network):
 		return &mcpCheckFailure{kind: "unreachable", message: "It could not be reached."}
+	case errors.As(err, &rpc):
+		return &mcpCheckFailure{kind: "refused", message: rpc.Message, code: int(rpc.Code), data: rpc.Data}
 	case stdio && mcpclient.Stopped(err):
 		return &mcpCheckFailure{kind: "stopped"}
 	default:
@@ -193,7 +196,7 @@ func (t *mcpHTTPTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		failure = &mcpCheckFailure{kind: "httpStatus", status: res.StatusCode}
 	}
 	if failure != nil {
-		res.Body.Close()
+		_ = res.Body.Close()
 		return nil, failure
 	}
 	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
