@@ -159,6 +159,9 @@ test("Next's summary, a state's detail line and a row's line (wireframes v2, #82
   const withProgress = row(790, 1, { reasons: ["priority high"] });
   withProgress.item.progress = { done: 3, total: 7 };
   assert.equal(n.rowLine(withProgress), "#790 · priority high · 3 of 7 children closed");
+  withProgress.item.priority = "high";
+  withProgress.item.priorityName = "Critical";
+  assert.equal(n.rowLine(withProgress), "#790 · priority Critical · 3 of 7 children closed");
 });
 
 test("Autopilot activity: filters by kind and by epic, and the cells (#8276)", () => {

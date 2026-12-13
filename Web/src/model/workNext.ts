@@ -57,7 +57,10 @@ export function epicNode(ref: string): LineageNode | undefined {
 }
 
 /** The reasons for a row's place, as one line: priority high · milestone Work, due 20 Nov · oldest. */
-export const reasonsWords = (row: ForgeNextRow) => row.reasons.join(" · ");
+export const reasonsWords = (row: ForgeNextRow) => row.reasons.map((reason) =>
+  row.item.priorityName && reason === (row.item.priority ? `priority ${row.item.priority}` : "no priority")
+    ? `priority ${row.item.priorityName}` : reason,
+).join(" · ");
 
 /** The item's short number: #5691, or a Linear or Jira key as it is. */
 export function itemNumber(ref: string): string {
