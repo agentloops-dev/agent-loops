@@ -35,12 +35,7 @@ func TestTheWireIsWhatItWas(t *testing.T) {
 	box := p.olderHost("MACHINE-2")
 	plainID, plain := p.rawHost("plain mac")
 	member, window := p.client("Golden window")
-	// The window's connect notes its epoch in the background (rev 2, knownEpoch): the
-	// lists are read after that write, not before it (#5992).
-	p.waitFor(func() bool {
-		c := p.s.Records().Client(member.Client)
-		return c != nil && c.KnownEpoch != nil
-	}, "the window's epoch noted")
+	p.waitForClientEpoch(member.Client)
 
 	var out []string
 	say := func(what, line string) { out = append(out, what+"\n"+pretty(line, "")) }
