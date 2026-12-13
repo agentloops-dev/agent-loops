@@ -24,11 +24,6 @@ struct FolderAgentsView: View {
     /// folder, whatever the main window has selected.
     @Environment(\.windowFolder) private var windowFolder
     @Binding var selection: UUID?
-    /// What the Blobs over the page look at (#987): the prompt, and the pointer while it
-    /// has focus.
-    @State private var promptFocused = false
-    @State private var typed = 0
-    @State private var pointer: CGPoint?
 
     private var folder: URL? { windowFolder?.folder ?? model.selectedFolder }
     private var summary: DaemonAPI.FolderSummary? {
@@ -39,46 +34,22 @@ struct FolderAgentsView: View {
 
     var body: some View {
         Group {
-            if summary == nil {
-                // No folder: one that was selected has gone (a rebuilt server, 043) or there
-                // are none yet. A page with a prompt here would start an agent nowhere.
+            if let summary {
+                page(summary)
+            } else {
+                // The selected folder is gone. There is nowhere to start a session.
                 EmptyState.noFolder
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .navigationTitle("")
-            } else {
-                page
             }
         }
     }
 
-    private var page: some View {
-        VStack(spacing: 0) {
-            // The same strip as over a chat: a prompt here goes to that host too (#83).
-            if let summary {
-                OfflineStrip(host: summary.host)
-            }
-            if let summary {
-                FolderGuardedChanges(folder: summary.key)
-            }
-            Spacer(minLength: 24)
-            Huddle(promptFocused: promptFocused, pointer: pointer, typed: typed)
-                .padding(.bottom, 16)
-            if let summary {
-                NewSessionHeading(summary: summary, move: windowFolder == nil ? { model.showFolder($0) } : nil)
-            }
-            Spacer(minLength: 24)
-            if let summary {
-                KeptStarts(folder: summary.key)
-            }
-            // Its own margins, the same as in a chat. The folder is this folder's and
-            // not the bar's to change.
-            PromptBar(folderIsFixed: true, presence: { promptFocused = $0; typed = $1 })
+    private func page(_ summary: DaemonAPI.FolderSummary) -> some View {
+        NewSessionForm(summary: summary, move: windowFolder == nil ? { model.showFolder($0) } : nil) {
+            EmptyView()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onContinuousHover(coordinateSpace: .global) { phase in
-            if case let .active(location) = phase { pointer = location } else { pointer = nil }
-        }
-        .pageTitle(summary?.name ?? "Folder")
+        .pageTitle(summary.name)
         .onAppear { adopt(folder) }
         .onChange(of: folder) { _, folder in
             adopt(folder)
@@ -97,6 +68,36 @@ struct FolderAgentsView: View {
     /// back to this window takes back its parked form, with no call to the host (#8888).
     private func adopt(_ folder: URL?, again: Bool = false) {
         model.adoptDraft(folder: folder, window: windowFolder, again: again)
+    }
+}
+
+/// The Mac New Session form, in the project pane or the background window.
+struct NewSessionForm<Notice: View>: View {
+    let summary: DaemonAPI.FolderSummary
+    let move: ((FolderKey) -> Void)?
+    @ViewBuilder let notice: () -> Notice
+
+    @State private var promptFocused = false
+    @State private var typed = 0
+    @State private var pointer: CGPoint?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            OfflineStrip(host: summary.host)
+            FolderGuardedChanges(folder: summary.key)
+            notice()
+            Spacer(minLength: Paper.Space.xxl)
+            Huddle(promptFocused: promptFocused, pointer: pointer, typed: typed)
+                .padding(.bottom, Paper.Space.l)
+            NewSessionHeading(summary: summary, move: move)
+            Spacer(minLength: Paper.Space.xxl)
+            KeptStarts(folder: summary.key)
+            PromptBar(folderIsFixed: true, presence: { promptFocused = $0; typed = $1 })
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            if case let .active(location) = phase { pointer = location } else { pointer = nil }
+        }
     }
 }
 
