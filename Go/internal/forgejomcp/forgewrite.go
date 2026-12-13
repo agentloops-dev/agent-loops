@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/forgediff"
 )
 
 // The daemon's forge writes (#3753, after GitLab's in #3130): a person's own clicks on the Work
@@ -219,84 +219,8 @@ func (f *RealForgejo) RequestChanges(ctx context.Context, repo string, number in
 // listed with no hunks and the diff says it was cut.
 const diffLines = 5000
 
-// DiffLine is one line of a hunk: context, added or removed.
-type DiffLine struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-}
-
-// Hunk is one @@ block of a file's diff, as #1472's diff component takes it.
-type Hunk struct {
-	OldStart int        `json:"oldStart"`
-	NewStart int        `json:"newStart"`
-	Lines    []DiffLine `json:"lines"`
-}
-
-var (
-	hunkHead = regexp.MustCompile(`^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@`)
-	// fileHead is a file's first line in git's diff: diff --git a/<old> b/<new>.
-	fileHead = regexp.MustCompile(`^diff --git a/(.*) b/(.*)$`)
-)
-
-// diffFile is one file of a pull request's diff.
-type diffFile struct {
-	path, previous, change string
-	additions, deletions   int
-	hunks                  []Hunk
-	lines                  int
-	binary                 bool
-}
-
-// parseDiff reads git's unified diff of a pull request (/pulls/:n.diff), a file at a time.
-func parseDiff(text string) []diffFile {
-	var files []diffFile
-	var f *diffFile
-	for _, line := range strings.Split(text, "\n") {
-		if m := fileHead.FindStringSubmatch(line); m != nil {
-			files = append(files, diffFile{path: m[2], previous: m[1], change: "modified", hunks: []Hunk{}})
-			f = &files[len(files)-1]
-			continue
-		}
-		if f == nil {
-			continue
-		}
-		if m := hunkHead.FindStringSubmatch(line); m != nil {
-			oldStart, _ := strconv.Atoi(m[1])
-			newStart, _ := strconv.Atoi(m[2])
-			f.hunks = append(f.hunks, Hunk{OldStart: oldStart, NewStart: newStart, Lines: []DiffLine{}})
-			continue
-		}
-		if len(f.hunks) == 0 {
-			switch {
-			case strings.HasPrefix(line, "new file mode"):
-				f.change = "added"
-			case strings.HasPrefix(line, "deleted file mode"):
-				f.change = "removed"
-			case strings.HasPrefix(line, "rename from "):
-				f.change = "renamed"
-			case strings.HasPrefix(line, "Binary files"):
-				f.binary = true
-			}
-			continue
-		}
-		h := &f.hunks[len(f.hunks)-1]
-		switch {
-		case strings.HasPrefix(line, "+"):
-			h.Lines = append(h.Lines, DiffLine{"added", line[1:]})
-			f.additions++
-		case strings.HasPrefix(line, "-"):
-			h.Lines = append(h.Lines, DiffLine{"removed", line[1:]})
-			f.deletions++
-		case strings.HasPrefix(line, " "):
-			h.Lines = append(h.Lines, DiffLine{"context", line[1:]})
-		default:
-			// "\ No newline at end of file", or the diff's own last newline.
-			continue
-		}
-		f.lines++
-	}
-	return files
-}
+type DiffLine = forgediff.Line
+type Hunk = forgediff.Hunk
 
 // PRDiff is a pull request's diff at its head now, in the shape of the views' agents/open-diff
 // (#1341), which the daemon's forge/diff is.
@@ -310,20 +234,21 @@ func (f *RealForgejo) PRDiff(ctx context.Context, repo string, number int) (map[
 		return nil, err
 	}
 	files := []any{}
-	left, cut := diffLines, false
-	for _, d := range parseDiff(string(body)) {
-		j := map[string]any{"path": d.path, "change": d.change, "additions": d.additions, "deletions": d.deletions}
-		if d.change == "renamed" && d.previous != d.path {
-			j["previousPath"] = d.previous
+	diff, parseErr := forgediff.Parse(string(body))
+	left, cut := diffLines, parseErr != nil
+	for _, d := range diff {
+		j := map[string]any{"path": d.Path, "change": d.Change, "additions": d.Additions, "deletions": d.Deletions}
+		if d.Change == "renamed" && d.Previous != d.Path {
+			j["previousPath"] = d.Previous
 		}
 		switch {
-		case d.binary || len(d.hunks) == 0:
+		case d.Binary || len(d.Hunks) == 0:
 			j["hunks"], j["note"] = []Hunk{}, "No lines to show: a binary file, a rename, or a file mode's change."
-		case d.lines > left:
+		case d.Lines > left:
 			j["hunks"], j["note"], cut = []Hunk{}, "Not shown: the diff is too long. Open it on Forgejo.", true
 		default:
-			j["hunks"] = d.hunks
-			left -= d.lines
+			j["hunks"] = d.Hunks
+			left -= d.Lines
 		}
 		files = append(files, j)
 	}
