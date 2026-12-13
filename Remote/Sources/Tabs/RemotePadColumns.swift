@@ -140,8 +140,8 @@ struct RemotePadColumns<Detail: View>: View {
         case .machines: RemoteMachinesRoot()
         case .reports: RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .status: RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)
-        // Artifacts and Connectors join with their pages (#9269, #9270): not on the rail yet.
-        case .artifacts, .connectors: RemoteSidebar()
+        case .artifacts: RemoteArtifactsRoot()
+        case .connectors: RemoteSidebar()
         }
     }
 }

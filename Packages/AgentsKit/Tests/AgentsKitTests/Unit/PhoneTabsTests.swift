@@ -25,8 +25,8 @@ struct PhoneTabsTests {
     }
 
     @Test func moreLeavesOutWhatTheRemoteHasNoPageFor() {
-        let shown = PhoneTabs.moreSections { $0 != .artifacts && $0 != .connectors }
-        #expect(shown == [.workflows, .reports, .status])
+        let shown = PhoneTabs.moreSections(has: PadColumns.remoteHas)
+        #expect(shown == [.workflows, .artifacts, .reports, .status])
     }
 
     @Test func aPickOpensInItsTabsStack() {
@@ -40,6 +40,26 @@ struct PhoneTabsTests {
         #expect(PhoneTabs.open(.velocity)?.path == [.section(.reports), .page(.velocity)])
         let flow = SidebarItem.workflow("nightly", in: harbor)
         #expect(PhoneTabs.open(flow)?.path == [.section(.workflows), .page(flow)])
+    }
+
+    @Test func aStoredArtifactOpensInMoreAndBesideTheRail() {
+        let artifact = SidebarItem.projectArtifact(project: "harbor", ref: "agents:artifact:harbor#tide", name: "Tide")
+        #expect(PhoneTabs.open(artifact)?.tab == .more)
+        #expect(PhoneTabs.open(artifact)?.path == [.section(.artifacts), .page(artifact)])
+        #expect(PadColumns.section(of: artifact) == .artifacts)
+    }
+
+    @Test func artifactRequestsCarryTheProject() throws {
+        let list = try JSONValue.encoding(DaemonAPI.ArtifactListRequest(topic: "harbor", cursor: "next", project: "harbor"))
+        #expect(list["topic"] == "harbor")
+        #expect(list["project"] == "harbor")
+        #expect(list["cursor"] == "next")
+        let ref = "agents:artifact:harbor#tide"
+        let detail = try JSONValue.encoding(DaemonAPI.ArtifactReadRequest(ref: ref, content: true, project: "harbor"))
+        #expect(detail["project"] == "harbor")
+        #expect(detail["ref"] == .string(ref))
+        #expect(detail["content"] == .bool(true))
+        #expect(detail["projectScoped"] == .bool(true))
     }
 
     @Test func statusSeparatesProjectPagesFromAppWidePages() {

@@ -509,6 +509,12 @@ struct RemoteActivityPage: View {
             if model.hasWorkProject {
                 WorkView(model: model).id(model.workLists.project?.id).staleBanner().paperGround()
             }
+        case .projectArtifact(let project, let ref, let name):
+            if project == ProjectPick.wireProject(model.featuredProject) {
+                RemoteArtifactPage(project: project, ref: ref, name: name).id(item)
+            } else {
+                NothingPickedPage().paperGround()
+            }
         case .docs: RemoteWorkTeamPage(row: .docs)
         case .messages: RemoteWorkTeamPage(row: .messages)
         // Tokens and Time are tabs within Cost.

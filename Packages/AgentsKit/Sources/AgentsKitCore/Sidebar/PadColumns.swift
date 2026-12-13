@@ -99,7 +99,7 @@ public enum PadColumns {
     }
 
     /// The rail's items: the sections the Remote has a page for, in the rail's order (#8909).
-    /// Artifacts and Connectors come with their pages (#9269, #9270), as on More (`PhoneTabs`).
+    /// Connectors comes with its page (#9270), as on More (`PhoneTabs`).
     public static func railSections(has: (Section) -> Bool = remoteHas) -> [Section] {
         Section.allCases.filter(has)
     }
@@ -117,7 +117,7 @@ public enum PadColumns {
 
     /// The sections the Remote draws today.
     public static func remoteHas(_ section: Section) -> Bool {
-        section != .artifacts && section != .connectors
+        section != .connectors
     }
 
     /// What is on show after a press on a rail item.

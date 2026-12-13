@@ -221,9 +221,9 @@
       "name": "Stored file preview",
       "need": "A file that the project keeps.",
       "states": ["document", "image", "PDF", "text", "other"],
-      "tier": "mac+web",
-      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac, the document and image views, system PDF view, and selectable text. It shows a download message for other formats."},
-      "web": {"note": "See #5958 for the Mac preview. The web preview is #8790."}
+      "tier": "core",
+      "apple": {"symbol": "StoredArtifactPreview", "file": "Shared/UI/Page/StoredArtifactPreview.swift", "note": "On Mac and Remote, the document and image views, system PDF view, and selectable text. For other formats, it shows a message that tells the user to save the file."},
+      "web": {"note": "The web preview is #8790."}
     },
     {
       "name": "Settings section",
