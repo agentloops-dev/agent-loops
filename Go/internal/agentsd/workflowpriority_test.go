@@ -10,15 +10,17 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
-// A workflow's priority: (#8047) is read from its front matter: high, medium or low, none for
+// A workflow's priority: (#8047) is read from its front matter: urgent, high, medium, low or lowest, none for
 // no priority, and any other word makes the file unreadable.
 func TestAWorkflowReadsItsPriority(t *testing.T) {
 	t.Parallel()
 
 	for text, want := range map[string]*wire.SessionPriority{
+		"---\npriority: urgent\n---\nGo": new(wire.SessionPriorityUrgent),
 		"---\npriority: high\n---\nGo":   new(wire.SessionPriorityHigh),
 		"---\npriority: Medium\n---\nGo": new(wire.SessionPriorityMedium),
 		"---\npriority: low\n---\nGo":    new(wire.SessionPriorityLow),
+		"---\npriority: lowest\n---\nGo": new(wire.SessionPriorityLowest),
 		"---\npriority: none\n---\nGo":   nil,
 		"---\nname: x\n---\nGo":          nil,
 	} {
@@ -27,8 +29,8 @@ func TestAWorkflowReadsItsPriority(t *testing.T) {
 			t.Errorf("%q: %+v", text, w)
 		}
 	}
-	w := parseWorkflow("---\npriority: urgent\n---\nGo", "x", "/p")
-	if w.Problem == nil || w.Problem.Unreadable == nil || w.Problem.Unreadable.Value != "`priority:` must be high, medium or low" {
+	w := parseWorkflow("---\npriority: unknown\n---\nGo", "x", "/p")
+	if w.Problem == nil || w.Problem.Unreadable == nil || w.Problem.Unreadable.Value != "`priority:` must be urgent, high, medium, low or lowest" {
 		t.Fatalf("%+v", w.Problem)
 	}
 	// A broken file keeps the priority it can still read.
@@ -54,8 +56,12 @@ func TestWorkflowSettingsWriteThePriority(t *testing.T) {
 		}
 	}
 	r.Priority = new("urgent")
-	if _, err := workflowSettingsText(r, wire.Workflow{}, src); err == nil {
-		t.Fatal("urgent written")
+	if urgent, err := workflowSettingsText(r, wire.Workflow{}, src); err != nil || !strings.Contains(urgent, "priority: urgent\n---") {
+		t.Fatalf("urgent: %q %v", urgent, err)
+	}
+	r.Priority = new("lowest")
+	if lowest, err := workflowSettingsText(r, wire.Workflow{}, src); err != nil || !strings.Contains(lowest, "priority: lowest\n---") {
+		t.Fatalf("lowest: %q %v", lowest, err)
 	}
 	// Left out, it is left alone.
 	if same, err := workflowSettingsText(wire.WorkflowSettingsRequest{}, wire.Workflow{}, got); err != nil || same != got {
@@ -73,7 +79,7 @@ func TestARunStartsItsSessionAtTheWorkflowsPriority(t *testing.T) {
 	defer d.Shutdown()
 	dir := folder(t, c, 1)
 	folder := store.FolderURL(dir)
-	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))                       //nolint:gosec // G301: the mode workflow folders have
+	must(t, os.MkdirAll(workflowsFolder(dir), 0o755))                      //nolint:gosec // G301: the mode workflow folders have
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "urgent.md"), //nolint:gosec // G306: the mode workflow files have
 		[]byte("---\nname: Urgent\npriority: high\n---\nFix it.\n"), 0o644))
 	must(t, os.WriteFile(filepath.Join(workflowsFolder(dir), "plain.md"), //nolint:gosec // G306: the mode workflow files have
