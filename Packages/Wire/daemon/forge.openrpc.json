@@ -559,7 +559,7 @@
     },
     {
       "name": "forge/priority",
-      "x-capability": "forge-write/1",
+      "x-capability": "forge-write/2",
       "tags": [
         {
           "name": "web"

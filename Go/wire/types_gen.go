@@ -7830,6 +7830,9 @@ type ForgeItem struct {
 
 	Priority *string `json:"priority,omitzero"`
 
+	// The forge's own priority name (#8972).
+	PriorityName *string `json:"priorityName,omitzero"`
+
 	OnHold *bool `json:"onHold,omitzero"`
 
 	CreatedAt *Date `json:"createdAt,omitzero"`
@@ -8229,6 +8232,15 @@ type ForgePriorityRequest struct {
 	Node LineageNode `json:"node"`
 
 	Priority *string `json:"priority,omitzero"`
+
+	// The forge's priority choices (#8972).
+	Options []ForgePriorityRequestOptionsItem `json:"options,omitzero"`
+}
+
+type ForgePriorityRequestOptionsItem struct {
+	Level string `json:"level"`
+
+	Name string `json:"name"`
 }
 
 // A parent issue's children (#3267): done are closed, of total.
@@ -14689,9 +14701,11 @@ type PlanEntry struct {
 
 type PlanEntryPriority string
 
+const PlanEntryPriorityUrgent PlanEntryPriority = "urgent"
 const PlanEntryPriorityHigh PlanEntryPriority = "high"
 const PlanEntryPriorityMedium PlanEntryPriority = "medium"
 const PlanEntryPriorityLow PlanEntryPriority = "low"
+const PlanEntryPriorityLowest PlanEntryPriority = "lowest"
 
 type PlanEntryStatus string
 
@@ -18420,12 +18434,14 @@ const SessionPlacementUnder SessionPlacement = "under"
 const SessionPlacementTop SessionPlacement = "top"
 const SessionPlacementStarter SessionPlacement = "starter"
 
-// A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the order high, medium, none, low.
+// A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order urgent, high, medium, none, low, lowest.
 type SessionPriority string
 
+const SessionPriorityUrgent SessionPriority = "urgent"
 const SessionPriorityHigh SessionPriority = "high"
 const SessionPriorityMedium SessionPriority = "medium"
 const SessionPriorityLow SessionPriority = "low"
+const SessionPriorityLowest SessionPriority = "lowest"
 
 // Where a session's priority comes from (#5846): set on it, its issue's, its starter's, or none.
 type SessionPrioritySource string

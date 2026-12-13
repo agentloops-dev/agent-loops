@@ -851,7 +851,11 @@
         },
         "priority": {
           "type": "string",
-          "enum": ["high", "medium", "low"]
+          "enum": ["urgent", "high", "medium", "low", "lowest"]
+        },
+        "priorityName": {
+          "type": "string",
+          "description": "The forge's own priority name (#8972)."
         },
         "onHold": {
           "type": "boolean"
@@ -1613,10 +1617,25 @@
         "priority": {
           "type": "string",
           "enum": [
+            "urgent",
             "high",
             "medium",
-            "low"
+            "low",
+            "lowest"
           ]
+        },
+        "options": {
+          "type": "array",
+          "description": "The forge's priority choices (#8972).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "level": { "type": "string", "enum": ["urgent", "high", "medium", "low", "lowest"] },
+              "name": { "type": "string" }
+            },
+            "required": ["level", "name"],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

@@ -45,7 +45,7 @@ public struct PlanEntry: Codable, Hashable, Sendable, Identifiable {
     public var id: String { content }
 
     public enum Priority: String, Codable, Hashable, Sendable {
-        case high, medium, low
+        case urgent, high, medium, low, lowest
     }
 
     public enum Status: String, Codable, Hashable, Sendable {

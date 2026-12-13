@@ -15,6 +15,7 @@ const CapAgentsRefs1 = "agents.refs/1"
 const CapAgentsSaid1 = "agents.said/1"
 const CapAgentsStartNow1 = "agents.start-now/1"
 const CapAgents1 = "agents/1"
+const CapAgents2 = "agents/2"
 const CapApprovals1 = "approvals/1"
 const CapArtifact1 = "artifact/1"
 const CapArtifactsAgent1 = "artifacts.agent/1"
@@ -110,6 +111,7 @@ const CapFoldersWorkingHours1 = "folders.working-hours/1"
 const CapFolders1 = "folders/1"
 const CapForgeSync1 = "forge-sync/1"
 const CapForgeWrite1 = "forge-write/1"
+const CapForgeWrite2 = "forge-write/2"
 const CapForgeAssign1 = "forge.assign/1"
 const CapForgeBoards1 = "forge.boards/1"
 const CapForgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
@@ -277,7 +279,7 @@ const CapSessionsElsewhere1 = "sessions.elsewhere/1"
 const CapSessionsMoveResolve1 = "sessions.move-resolve/1"
 const CapSessionsMove1 = "sessions.move/1"
 const CapSessionsMoving1 = "sessions.moving/1"
-const CapSessionsOnMachine1 = "sessions.on-machine/1"
+const CapSessionsOnMachine2 = "sessions.on-machine/2"
 const CapSessionsProject1 = "sessions.project/1"
 const CapSessions1 = "sessions/1"
 const CapShell1 = "shell/1"
@@ -363,11 +365,11 @@ var HostCapabilities = pairs([][2]string{
 	{"agents/setMuted", "mute/1"},
 	{"agents/setOption", "agents/1"},
 	{"agents/setParent", "agents.parent/1"},
-	{"agents/setPriority", "agents/1"},
+	{"agents/setPriority", "agents/2"},
 	{"agents/setRefs", "agents.refs/1"},
 	{"agents/setSandbox", "agents/1"},
 	{"agents/setUnread", "agents/1"},
-	{"agents/start", "agents/1"},
+	{"agents/start", "agents/2"},
 	{"agents/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"agents/startNow", "agents.start-now/1"},
 	{"agents/stop", "agents/1"},
@@ -535,7 +537,7 @@ var HostCapabilities = pairs([][2]string{
 	{"forge/merge", "forge-write/1"},
 	{"forge/next", "forge.next/2"},
 	{"forge/plan", "forge/1"},
-	{"forge/priority", "forge-write/1"},
+	{"forge/priority", "forge-write/2"},
 	{"forge/pull", "forge/1"},
 	{"forge/pulls", "forge/1"},
 	{"forge/ready", "forge.ready/1"},
@@ -1086,7 +1088,7 @@ var ControlCapabilities = pairs([][2]string{
 	{"machines/start", "machines/1"},
 	{"machines/startAutopilotLead", "autopilot.lead-placement/1"},
 	{"machines/startEnroll", "machines/1"},
-	{"machines/startSession", "sessions.on-machine/1"},
+	{"machines/startSession", "sessions.on-machine/2"},
 	{"machines/stop", "machines/1"},
 	{"machines/unlink", "machines/1"},
 	{"machines/update", "machines/1"},

@@ -5380,7 +5380,7 @@
     },
     {
       "name": "machines/startSession",
-      "x-capability": "sessions.on-machine/1",
+      "x-capability": "sessions.on-machine/2",
       "description": "Through machine/machines only (#2887): an agent's start_session on another of the person's machines. The id of the session it started; kept (-32067) when the machine is stopped and is starting.",
       "paramStructure": "by-name",
       "params": [

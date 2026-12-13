@@ -16,6 +16,7 @@ public enum Capability {
     public static let agentsSaid1 = "agents.said/1"
     public static let agentsStartNow1 = "agents.start-now/1"
     public static let agents1 = "agents/1"
+    public static let agents2 = "agents/2"
     public static let approvals1 = "approvals/1"
     public static let artifact1 = "artifact/1"
     public static let artifactsAgent1 = "artifacts.agent/1"
@@ -111,6 +112,7 @@ public enum Capability {
     public static let folders1 = "folders/1"
     public static let forgeSync1 = "forge-sync/1"
     public static let forgeWrite1 = "forge-write/1"
+    public static let forgeWrite2 = "forge-write/2"
     public static let forgeAssign1 = "forge.assign/1"
     public static let forgeBoards1 = "forge.boards/1"
     public static let forgeCancelAutoMerge1 = "forge.cancel-auto-merge/1"
@@ -278,7 +280,7 @@ public enum Capability {
     public static let sessionsMoveResolve1 = "sessions.move-resolve/1"
     public static let sessionsMove1 = "sessions.move/1"
     public static let sessionsMoving1 = "sessions.moving/1"
-    public static let sessionsOnMachine1 = "sessions.on-machine/1"
+    public static let sessionsOnMachine2 = "sessions.on-machine/2"
     public static let sessionsProject1 = "sessions.project/1"
     public static let sessions1 = "sessions/1"
     public static let shell1 = "shell/1"
@@ -364,11 +366,11 @@ public enum Capability {
         "agents/setMuted": "mute/1",
         "agents/setOption": "agents/1",
         "agents/setParent": "agents.parent/1",
-        "agents/setPriority": "agents/1",
+        "agents/setPriority": "agents/2",
         "agents/setRefs": "agents.refs/1",
         "agents/setSandbox": "agents/1",
         "agents/setUnread": "agents/1",
-        "agents/start": "agents/1",
+        "agents/start": "agents/2",
         "agents/startAutopilotLead": "autopilot.lead-placement/1",
         "agents/startNow": "agents.start-now/1",
         "agents/stop": "agents/1",
@@ -536,7 +538,7 @@ public enum Capability {
         "forge/merge": "forge-write/1",
         "forge/next": "forge.next/2",
         "forge/plan": "forge/1",
-        "forge/priority": "forge-write/1",
+        "forge/priority": "forge-write/2",
         "forge/pull": "forge/1",
         "forge/pulls": "forge/1",
         "forge/ready": "forge.ready/1",
@@ -1025,7 +1027,7 @@ public enum Capability {
         "machines/start": "machines/1",
         "machines/startAutopilotLead": "autopilot.lead-placement/1",
         "machines/startEnroll": "machines/1",
-        "machines/startSession": "sessions.on-machine/1",
+        "machines/startSession": "sessions.on-machine/2",
         "machines/stop": "machines/1",
         "machines/unlink": "machines/1",
         "machines/update": "machines/1",

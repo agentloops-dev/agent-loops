@@ -1289,9 +1289,11 @@
     "PlanEntryPriority": {
       "type": "string",
       "enum": [
+        "urgent",
         "high",
         "medium",
-        "low"
+        "low",
+        "lowest"
       ]
     },
     "PlanEntryStatus": {
@@ -1647,11 +1649,13 @@
     "SessionPriority": {
       "type": "string",
       "enum": [
+        "urgent",
         "high",
         "medium",
-        "low"
+        "low",
+        "lowest"
       ],
-      "description": "A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the order high, medium, none, low."
+      "description": "A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order urgent, high, medium, none, low, lowest."
     },
     "SessionPrioritySource": {
       "type": "string",

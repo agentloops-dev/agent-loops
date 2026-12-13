@@ -5121,7 +5121,7 @@
         },
         "priority": {
           "type": "string",
-          "enum": ["high", "medium", "low"],
+          "enum": ["urgent", "high", "medium", "low", "lowest"],
           "description": "The issue's priority, as forge/next reads it (#8027). Absent for none."
         },
         "onHold": {

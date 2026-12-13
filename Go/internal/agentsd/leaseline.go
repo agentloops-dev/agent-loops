@@ -64,12 +64,16 @@ func priorityRank(a *wire.Agent) int {
 		return 2
 	}
 	switch *p {
+	case wire.SessionPriorityUrgent:
+		return -1
 	case wire.SessionPriorityHigh:
 		return 0
 	case wire.SessionPriorityMedium:
 		return 1
 	case wire.SessionPriorityLow:
 		return 3
+	case wire.SessionPriorityLowest:
+		return 4
 	}
 	return 2
 }

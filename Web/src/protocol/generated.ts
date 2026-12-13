@@ -7704,7 +7704,9 @@ export interface ForgeItem {
   assignees: string[];
   milestone?: string;
   milestoneDue?: WireDate;
-  priority?: "high" | "medium" | "low";
+  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
+  /** The forge's own priority name (#8972). */
+  priorityName?: string;
   onHold?: boolean;
   createdAt?: WireDate;
   closedAt?: WireDate;
@@ -8140,7 +8142,9 @@ export interface ForgePriorityRequest {
    */
   project?: string;
   node: LineageNode;
-  priority?: "high" | "medium" | "low";
+  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
+  /** The forge's priority choices (#8972). */
+  options?: { level: "urgent" | "high" | "medium" | "low" | "lowest"; name: string }[];
 }
 
 /** A parent issue's children (#3267): done are closed, of total. */
@@ -14396,9 +14400,11 @@ export interface PlanEntry {
 }
 
 export type PlanEntryPriority =
+  | "urgent"
   | "high"
   | "medium"
-  | "low";
+  | "low"
+  | "lowest";
 
 export type PlanEntryStatus =
   | "pending"
@@ -18125,13 +18131,15 @@ export type SessionPlacement =
   | "starter";
 
 /**
- * A session's priority (#5846): the same three levels as an issue's (ForgeItem.priority), in the
- * order high, medium, none, low.
+ * A session's priority (#5846): the same levels as an issue's (ForgeItem.priority), in the order
+ * urgent, high, medium, none, low, lowest.
  */
 export type SessionPriority =
+  | "urgent"
   | "high"
   | "medium"
-  | "low";
+  | "low"
+  | "lowest";
 
 /**
  * Where a session's priority comes from (#5846): set on it, its issue's, its starter's, or none.
@@ -21172,7 +21180,7 @@ export interface WorkLaneIssue {
   title: string;
   blockers: WorkLaneBlocker[];
   /** The issue's priority, as forge/next reads it (#8027). Absent for none. */
-  priority?: "high" | "medium" | "low";
+  priority?: "urgent" | "high" | "medium" | "low" | "lowest";
   /** The issue is on hold (#8027). Absent when it is not. */
   onHold?: boolean;
   /** An issue it is blocked by is still open (#8027). Absent when none is. */
@@ -23612,7 +23620,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgeIdsRequest: { required: ["source", "kinds"], optional: ["project", "states", "pageCursor"] },
   ForgeImage: { required: ["mimeType", "data"], optional: ["keep"] },
   ForgeImageRequest: { required: ["url"], optional: ["show"] },
-  ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
+  ForgeItem: { required: ["node", "title", "state", "labels", "assignees", "updatedAt", "comments"], optional: ["stateReason", "status", "url", "folder", "author", "authorAvatar", "milestone", "milestoneDue", "priority", "priorityName", "onHold", "createdAt", "closedAt", "draft", "checks", "review", "mergeable", "autoMerge", "headRef", "baseRef", "mergedBy", "mergeCommit", "parent", "level", "feature", "progress", "standing"] },
   ForgeItemDetail: { required: ["item", "body", "comments"], optional: ["viewer", "cursor", "checks", "reviewThreads", "filesChanged", "additions", "deletions", "commits", "reviewers", "closes", "head", "mergeMethods", "start", "transitions", "actions", "children", "linkedPulls", "events"] },
   ForgeItemRequest: { required: ["node"], optional: ["project", "cursor"] },
   ForgeLabel: { required: ["name"], optional: ["color"] },
@@ -23639,7 +23647,7 @@ export const Shapes: Record<string, { required: readonly string[]; optional: rea
   ForgePlanChild: { required: ["item", "blockedBy", "step"], optional: ["blockedOutside"] },
   ForgePlanRequest: { required: ["node"], optional: ["project"] },
   ForgePlanStep: { required: ["step", "nodes"], optional: [] },
-  ForgePriorityRequest: { required: ["node"], optional: ["project", "priority"] },
+  ForgePriorityRequest: { required: ["node"], optional: ["project", "priority", "options"] },
   ForgeProgress: { required: ["done", "total"], optional: [] },
   ForgeRelease: { required: ["node", "forge", "repo", "tag", "name", "draft", "prerelease", "latest", "assets", "url"], optional: ["folder", "body", "createdAt", "publishedAt", "author", "authorAvatar"] },
   ForgeReleaseDetail: { required: ["release", "commits", "pulls"], optional: ["previous", "compareUrl"] },
