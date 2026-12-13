@@ -603,7 +603,7 @@ func workflowApplyPlacement(w *wire.Workflow, m map[string]yamlnode.Node) string
 // as a session's priority has none. valid is false for any other word.
 func workflowPriorityOf(t string) (p *wire.SessionPriority, valid bool) {
 	switch v := wire.SessionPriority(strings.ToLower(strings.TrimSpace(t))); v {
-	case wire.SessionPriorityHigh, wire.SessionPriorityMedium, wire.SessionPriorityLow:
+	case wire.SessionPriorityUrgent, wire.SessionPriorityHigh, wire.SessionPriorityMedium, wire.SessionPriorityLow, wire.SessionPriorityLowest:
 		return &v, true
 	case "", "none":
 		return nil, true
