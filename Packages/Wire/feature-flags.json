@@ -8,6 +8,12 @@
       "issue": 7946
     },
     {
+      "name": "machines-map",
+      "title": "Machines map",
+      "about": "On the Mac: see machine capacity, work, and observed traffic in Machines.",
+      "issue": 9645
+    },
+    {
       "name": "meeting-mode",
       "title": "Meeting mode",
       "about": "On the Mac: the app listens to a meeting, and an agent keeps the notes and files the action items.",
