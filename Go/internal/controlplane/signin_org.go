@@ -25,6 +25,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"golang.org/x/oauth2"
 )
 
 // Org providers (#1002, spec 1002 slice 1): an organisation's own OIDC provider (Okta,
@@ -246,10 +247,10 @@ func (si *signIns) readOrgProvider(ctx context.Context, id string) (*keptProvide
 		return nil, nil
 	}
 	var stored orgProviderStored
-	if err := json.Unmarshal(object.Data, &stored); err != nil || stored.ID != id {
-		return nil, nil
+	if err := json.Unmarshal(object.Data, &stored); err == nil && stored.ID == id {
+		return &keptProvider{p: stored.OrgProvider, removed: stored.Removed != nil, rev: object.ETag}, nil
 	}
-	return &keptProvider{p: stored.OrgProvider, removed: stored.Removed != nil, rev: object.ETag}, nil
+	return nil, nil
 }
 
 // readOrgProviders is every org provider, removed ones too, in their order.
@@ -339,7 +340,7 @@ func (si *signIns) checker(p wire.OrgProvider, d *signin.Discovery) *signin.OIDC
 	o := si.org.checkers[p.ID]
 	if o == nil || o.JWKSURL != d.JWKSURI || !slices.Equal(o.Audiences, []string{p.ClientID}) || o.Issuers[0] != p.Issuer {
 		o = &signin.OIDC{Provider: p.ID, Name: p.Name, Issuers: []string{p.Issuer}, Audiences: []string{p.ClientID},
-			JWKSURL: d.JWKSURI, HTTP: si.cfg.HTTP, Algs: []string{"RS256", "ES256"}, Now: si.clock}
+			JWKSURL: d.JWKSURI, HTTP: si.cfg.HTTP, Algs: []string{"RS256", "ES256"}, Now: si.clock, Discovery: d}
 		si.org.checkers[p.ID] = o
 	}
 	o.Name = p.Name
@@ -843,7 +844,7 @@ func (si *signIns) orgStart(ctx context.Context, start wire.SignInOrgStart, b bi
 	}
 	id := randomToken(16)
 	key := storeKeyHash(oidcStatePrefix, id)
-	secrets, _ := json.Marshal(stateSecrets{Verifier: randomToken(32), Nonce: randomToken(16)})
+	secrets, _ := json.Marshal(stateSecrets{Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(16)})
 	sealed, err := si.s.users.SealFor(ctx, secrets, []byte(key))
 	if err != nil {
 		return wire.SignInOrgStarted{}, fail(notPermitted, "This control plane cannot open its secrets.")
@@ -1115,12 +1116,6 @@ func (si *signIns) auditSignIn(t *orgTicket, person, method, what string) {
 		target += " (" + t.Email + ")"
 	}
 	si.auditOrg(actor, method, target, what)
-}
-
-// pkceChallenge is S256 of a PKCE verifier (RFC 7636).
-func pkceChallenge(verifier string) string {
-	sum := sha256.Sum256([]byte(verifier))
-	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 // orgSignInMethod answers the org methods of signIn/* on a paired client's connection

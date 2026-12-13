@@ -23,7 +23,8 @@ extension AppModel {
 
     var draftAutoMachineOS: String? {
         if composingInBackground { return backgroundMachineOS }
-        return composingWindow == nil ? draftMachineOS : nil
+        if let composingWindow, ownWindow(of: composingWindow) == nil { return nil }
+        return draftMachineOS
     }
 
     /// Start waits for a matching Auto preview when the form specifies an OS.

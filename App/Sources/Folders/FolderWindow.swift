@@ -746,7 +746,11 @@ struct FolderWindowColumns: View {
     private var startIn: StartInPlace? {
         guard window.project != nil else { return nil }
         return StartInPlace(requests: window.requests, folders: ([summary] + others).map(\.key),
-                            isNarrow: startInNarrow) { [window] in window.pick = .folder($0) }
+                            isNarrow: startInNarrow) { key in
+            model.draftMachineOS = nil
+            model.draftNamedMachine = key
+            window.pick = .folder(key)
+        }
     }
 
     @ViewBuilder
@@ -917,7 +921,7 @@ private struct FolderWindowSidebar: View {
                     .transition(.opacity)
                     .frame(maxHeight: .infinity)
 
-                    SectionListFoot(window: window, folders: folders)
+                    SectionListFoot(folders: folders)
                 }
                 .modifier(ProjectSearch(searcher: window.searchID, scope: window.project, query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
@@ -1028,7 +1032,7 @@ private struct FolderWindowSidebar: View {
     }
 }
 
-/// Project Settings at the foot of a window's sidebar (#9178).
+/// Project Settings for this window.
 struct ProjectSettingsCog: View {
     let window: FolderWindowState
 

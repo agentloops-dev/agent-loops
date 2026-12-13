@@ -171,10 +171,9 @@ inbox, no cross-project Work view and no All Folders window.
   headers, their machines as rows, one choice sets both; an offline machine is off, with
   `cloud-off` and words; Add Folder… at the foot. A new session starts in the folder of the
   selected session, else the last folder used. The draft is a "New session" row at the top
-  of its folder until you send. **New Session in Background (⇧⌘N)** has the same pill, and above the bar a
-  **Project** pill (it opens on the front project; another moves the folder pill to that
-  project's folders) and a **Persona** pill (the folder's personas; one picked by hand stays
-  when the new folder has it, else it clears). The prompt stays through each change (#9437).
+  of its folder until you send. **New Session in Background (⇧⌘N)** uses the same heading and
+  prompt bar in a small window. It opens in the front project. The Project menu changes where
+  the draft starts. The prompt stays through a change of project, folder or persona (#9437).
 - **Closing the last window** does not quit. The items that need a project are off, with
   the help tag "Open a project first". The badge and notifications continue. ⌘Q quits.
 - **Restore at start-up:** each project window that was open opens again, at its place,
@@ -211,9 +210,9 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 - **The rail** never hides in the main window. Eight items, each 40 × 44 with an icon of 20
   and a one-word label (`fine`): **Sessions, Work, Workflows, Artifacts, Connectors,
-  Machines, Reports, Status** (#8909): project work first, then the app's places. A project
-  window with the rail is at least as high as its eight items under the toolbar (448); should
-  the rail be shorter, its items scroll and none is cut. The chosen
+  Machines, Reports, Status** (#8909): project work first, then the app's places. When space
+  is limited, the section items scroll. The Settings cog stays at the bottom of each rail (#9586). It opens Project
+  Settings in a project window and App Settings in Welcome. The chosen
   item has `selection` and the 3 pt accent bar. The window's close, minimise and zoom
   buttons are wider than the rail, so the title bar is one band in the rail's colour with
   the buttons on it, and the list and the page start under it, with a rule (#9005). Number badges (Sessions, Machines) are a
@@ -223,8 +222,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   reason in words on a row. VoiceOver says the name and count ("Sessions, 2 need you"). The
   rail is behind the `section-rail` flag until the build ends (#8557).
 - **The list:** a top line with the section's name and New Session (+), the search field, the
-  rows, and a foot line ("shop · 2 folders · 40 sessions") with the Project Settings cog, as
-  with the rail off (#9178).
+  rows, and a foot line ("shop · 2 folders · 40 sessions"). With the rail off, the Project
+  Settings cog stays in the sidebar footer (#9178).
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
     needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
     sessions that need you, newest first, pinned or not (#9214); then the pinned sessions in

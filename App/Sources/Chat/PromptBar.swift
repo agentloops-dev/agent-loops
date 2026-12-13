@@ -18,8 +18,6 @@ struct PromptBar: View {
     @Environment(\.windowFolder) private var windowFolder
     /// Start in (#8746): in a project's window, the new session's folder pill.
     @Environment(\.startIn) private var startIn
-    /// New Session in Background's window on the approved design (#8757): its foot's Start sends.
-    @Environment(\.backgroundStartFoot) private var backgroundStartFoot
     /// Behind, its folder's summary at most once every 3 s (#8946).
     @Environment(\.sessionPace) private var pace
     @Environment(\.openURL) private var openURL
@@ -276,8 +274,6 @@ struct PromptBar: View {
         }
         .onAppear { prepare() }
         .onChange(of: model.availableRuntimes.map(\.id)) { prepare() }
-        // New Session in Background's foot (#8757): its Start is this bar's send.
-        .modifier(FootStart(on: footStarts, canStart: canSend, requests: requests) { send() })
         // Back in touch (#1047): choices that failed, or never came, are asked again,
         // as Try again would, rather than kept until the form is closed and opened.
         .modifier(OnReachable(reachable: hostReachable) { prepare() })
@@ -728,7 +724,7 @@ struct PromptBar: View {
                 } else {
                     sendButton
                 }
-            } else if !footStarts {
+            } else {
                 sendButton
             }
         }
@@ -822,8 +818,7 @@ struct PromptBar: View {
         .accessibilityValue(acting == .stop ? Telling.words(doing: "Stopping", host: recipient) : "")
     }
 
-    /// Queue on the approved design: a pill, `list-end` and "Queue", next to Stop. Not a second
-    /// meaning of Send: two round buttons with arrows are easy to mix up (#8582).
+    /// Queue shows the `list-end` icon next to Stop (#9564).
     private var queueButton: some View {
         Button(action: send) {
             HStack(spacing: Paper.Space.xs) {
@@ -832,7 +827,8 @@ struct PromptBar: View {
                 } else {
                     Image(icon: PromptWords.queueSymbol).glyph(size: 12)
                 }
-                Text(PromptWords.sendLabel(willQueue: true))
+                // Keep the original pill width and hit area.
+                Text(PromptWords.sendLabel(willQueue: true)).hidden()
             }
             .appText(.fine)
             .padding(.horizontal, 10)
@@ -1371,9 +1367,6 @@ struct PromptBar: View {
         return model.policyState?.composerReason
     }
 
-    /// The foot's Start (#8757) is the new session's send, in place of the bar's own.
-    private var footStarts: Bool { backgroundStartFoot && agent == nil }
-
     private var canSend: Bool {
         guard policyRefusal == nil else { return false }
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
@@ -1510,9 +1503,10 @@ struct PromptBar: View {
         // past. The daemon clears it when the turn begins, but the field empties now,
         // and an emptied field must not offer last turn's words back.
         dismissedSuggestions = true
-        // What you just sent is the thing you want to see, so the conversation comes
-        // back to its end even if you were reading three screens up.
-        if let popped { popped.scrollToEnd() } else { model.scrollToEnd() }
+        // Scroll to the prompt you sent. A background start leaves the open chat in place.
+        if !startsInBackground {
+            if let popped { popped.scrollToEnd() } else { model.scrollToEnd() }
+        }
         let agentID = agent?.id
         let documents = going.filter(\.isOwnedDocument).map(\.displayName)
         Task {
@@ -1888,25 +1882,6 @@ private struct ScrollingChoices<Content: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .frame(height: min(contentHeight, Self.tallest))
-    }
-}
-
-/// New Session in Background's foot (#8757): the bar says whether its Start can go, and sends
-/// when Start is pressed. Its own modifier, so the prompt bar's body stays small to type-check.
-private struct FootStart: ViewModifier {
-    let on: Bool
-    let canStart: Bool
-    let requests: WindowRequests
-    let send: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: on && canStart, initial: true) { _, can in requests.canStart = can }
-            .onChange(of: requests.wantsStart) { _, wants in
-                guard wants else { return }
-                requests.wantsStart = false
-                if on { send() }
-            }
     }
 }
 

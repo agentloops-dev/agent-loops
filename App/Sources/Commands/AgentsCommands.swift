@@ -29,11 +29,6 @@ final class WindowRequests {
     /// pill in a project's window, which opens its list.
     var wantsStartIn = false
 
-    /// New Session in Background's foot (#8757): Start sets it, and the prompt bar, which says
-    /// in `canStart` whether a start can go, takes it (and clears it) and sends.
-    var wantsStart = false
-    var canStart = false
-
     /// Set to put the keyboard in the sidebar's search field.
     var wantsSessionSearchFocus = false
 

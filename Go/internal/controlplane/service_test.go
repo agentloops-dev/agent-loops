@@ -327,6 +327,15 @@ func TestAForgetWhileAConnectIsNotedStands(t *testing.T) {
 	}
 }
 
+func (p *plane) waitForClientEpoch(clientID string) {
+	p.t.Helper()
+	// The client handshake records KnownEpoch in the background, changing the client row.
+	p.waitFor(func() bool {
+		c := p.s.Records().Client(clientID)
+		return c != nil && c.KnownEpoch != nil
+	}, "the client epoch to be recorded")
+}
+
 func (p *plane) waitFor(ok func() bool, what string) {
 	p.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

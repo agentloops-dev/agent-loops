@@ -1,8 +1,8 @@
 package signin
 
 import (
+	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/oauthhttp"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
 )
 
 // Org providers (#1002, spec D1, D2): an organisation's own OIDC issuer, which the control
@@ -30,6 +34,20 @@ type Discovery struct {
 	TokenAuthMethods      []string `json:"token_endpoint_auth_methods_supported"`
 	Algs                  []string `json:"id_token_signing_alg_values_supported"`
 	Scopes                []string `json:"scopes_supported"`
+
+	// config is the document as go-oidc reads it, whose key set checks the ID tokens
+	// (#9106).
+	config oidc.ProviderConfig
+}
+
+// discoveryFile is an issuer's discovery document: the endpoints go-oidc reads, and the
+// fields the code flow needs beside them.
+type discoveryFile struct {
+	oidc.ProviderConfig
+	ResponseTypes        []string `json:"response_types_supported"`
+	CodeChallengeMethods []string `json:"code_challenge_methods_supported"`
+	TokenAuthMethods     []string `json:"token_endpoint_auth_methods_supported"`
+	Scopes               []string `json:"scopes_supported"`
 }
 
 // discoveryKept is how long a discovery document is kept before it is read again (spec
@@ -52,11 +70,13 @@ func ReadDiscovery(ctx context.Context, client *http.Client, issuer, name string
 	if resp.StatusCode != http.StatusOK {
 		return nil, unavailable
 	}
-	var d Discovery
-	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&d) != nil {
+	var f discoveryFile
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&f) != nil {
 		return nil, &Refused{fmt.Sprintf("%s's discovery document is not readable.", name)}
 	}
-	return &d, nil
+	return &Discovery{Issuer: f.IssuerURL, AuthorizationEndpoint: f.AuthURL, TokenEndpoint: f.TokenURL,
+		JWKSURI: f.JWKSURL, ResponseTypes: f.ResponseTypes, CodeChallengeMethods: f.CodeChallengeMethods,
+		TokenAuthMethods: f.TokenAuthMethods, Algs: f.Algorithms, Scopes: f.Scopes, config: f.ProviderConfig}, nil
 }
 
 // Missing is what the document lacks for this control plane to sign in with it (FR-004):
@@ -145,45 +165,44 @@ type Tokens struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+func tokenConfig(d *Discovery, clientID, secret, redirectURI string) oauth2.Config {
+	style := oauth2.AuthStyleInHeader
+	if len(d.TokenAuthMethods) > 0 && !slices.Contains(d.TokenAuthMethods, "client_secret_basic") {
+		style = oauth2.AuthStyleInParams
+	}
+	return oauth2.Config{ClientID: clientID, ClientSecret: secret, RedirectURL: redirectURI,
+		Endpoint: oauth2.Endpoint{TokenURL: d.TokenEndpoint, AuthStyle: style}}
+}
+
 // Exchange trades an authorization code and its PKCE verifier for tokens, as a
 // confidential client: client_secret_basic, or client_secret_post when the issuer lists
 // only that. No verifier sends none, for an issuer with no PKCE (Apple).
 func Exchange(ctx context.Context, client *http.Client, d *Discovery, clientID, secret, code, redirectURI, verifier, name string) (*Tokens, error) {
-	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI}}
+	config := tokenConfig(d, clientID, secret, redirectURI)
+	var options []oauth2.AuthCodeOption
 	if verifier != "" {
-		form.Set("code_verifier", verifier)
+		options = append(options, oauth2.VerifierOption(verifier))
 	}
-	post := len(d.TokenAuthMethods) > 0 && !slices.Contains(d.TokenAuthMethods, "client_secret_basic")
-	if post {
-		form.Set("client_id", clientID)
-		form.Set("client_secret", secret)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.TokenEndpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return nil, &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	if !post {
-		// RFC 6749 §2.3.1: each part form-encoded first.
-		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(url.QueryEscape(clientID)+":"+url.QueryEscape(secret))))
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
-	}
-	defer resp.Body.Close()
+	var response oauthhttp.Response
+	tok, err := config.Exchange(oauthhttp.Context(ctx, client, &response, false, true), code, options...)
 	var answer struct {
 		Tokens
 		Error string `json:"error"`
 	}
-	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer)
+	// Keep accepting issuers that return an ID token without an access token.
+	var decodeErr error
+	if err != nil {
+		decodeErr = json.NewDecoder(bytes.NewReader(response.Body)).Decode(&answer)
+	} else {
+		answer.IDToken, _ = tok.Extra("id_token").(string)
+		answer.RefreshToken = tok.RefreshToken
+	}
 	switch {
-	case resp.StatusCode >= 500:
+	case response.Status == 0 || response.Status >= 500:
 		return nil, &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
-	case resp.StatusCode == http.StatusUnauthorized || answer.Error == "invalid_client":
+	case response.Status == http.StatusUnauthorized || answer.Error == "invalid_client":
 		return nil, &Refused{fmt.Sprintf("%s did not accept this control plane's client secret. An admin replaces it in Console ▸ Sign-In.", name)}
-	case resp.StatusCode != http.StatusOK || decodeErr != nil || answer.IDToken == "":
+	case response.Status != http.StatusOK || decodeErr != nil || answer.IDToken == "":
 		return nil, &Refused{fmt.Sprintf("%s did not finish the sign-in. Sign in again.", name)}
 	}
 	return &answer.Tokens, nil
@@ -198,43 +217,29 @@ var ErrInvalidGrant = errors.New("invalid_grant")
 // it gives are forgotten here. ErrInvalidGrant when the provider refused it; Unavailable
 // when it could not be reached.
 func Refresh(ctx context.Context, client *http.Client, d *Discovery, clientID, secret, refresh, name string) (string, error) {
-	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
-	post := len(d.TokenAuthMethods) > 0 && !slices.Contains(d.TokenAuthMethods, "client_secret_basic")
-	if post {
-		form.Set("client_id", clientID)
-		form.Set("client_secret", secret)
+	config := tokenConfig(d, clientID, secret, "")
+	var response oauthhttp.Response
+	ctx = oauthhttp.Context(ctx, client, &response, false, true)
+	tok, err := config.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	if err == nil && response.Status == http.StatusOK {
+		return tok.RefreshToken, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.TokenEndpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	if !post {
-		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(url.QueryEscape(clientID)+":"+url.QueryEscape(secret))))
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
-	}
-	defer resp.Body.Close()
 	var answer struct {
 		RefreshToken string `json:"refresh_token"`
 		Error        string `json:"error"`
 	}
-	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer)
+	decodeErr := json.NewDecoder(bytes.NewReader(response.Body)).Decode(&answer)
 	switch {
 	case answer.Error == "invalid_grant":
 		return "", ErrInvalidGrant
-	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+	case response.Status == 0 || response.Status >= 500 || response.Status == http.StatusTooManyRequests:
 		return "", &Unavailable{fmt.Sprintf("%s cannot be reached.", name)}
-	case resp.StatusCode != http.StatusOK || decodeErr != nil:
-		// A refused client secret is the control plane's to fix, not the person's: not a
-		// leaver.
-		return "", &Unavailable{fmt.Sprintf("%s did not take the refresh (%d %s).", name, resp.StatusCode, answer.Error)}
-	}
-	if answer.RefreshToken == "" {
+	case response.Status != http.StatusOK || decodeErr != nil:
+		return "", &Unavailable{fmt.Sprintf("%s did not take the refresh (%d %s).", name, response.Status, answer.Error)}
+	case answer.RefreshToken != "":
+		// Some issuers only return the rotated refresh token.
+		return answer.RefreshToken, nil
+	default:
 		return refresh, nil
 	}
-	return answer.RefreshToken, nil
 }
