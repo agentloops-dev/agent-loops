@@ -27,7 +27,13 @@ import (
 // so a restart does not drop an issue's priority before the forge is read again.
 
 // priorityLevels are the levels, the highest first.
-var priorityLevels = []wire.SessionPriority{wire.SessionPriorityHigh, wire.SessionPriorityMedium, wire.SessionPriorityLow}
+var priorityLevels = []wire.SessionPriority{
+	wire.SessionPriorityUrgent,
+	wire.SessionPriorityHigh,
+	wire.SessionPriorityMedium,
+	wire.SessionPriorityLow,
+	wire.SessionPriorityLowest,
+}
 
 // priorityHops bounds how far one refresh follows starters down to the sessions they started.
 const priorityHops = 8
@@ -42,8 +48,8 @@ func priorityOf(s string) (wire.SessionPriority, bool) {
 	return "", false
 }
 
-// priorityOfLabels is the priority labels name, as withPriorityLabels reads them: the higher of
-// priority:high, priority:medium and priority:low, any case; "" for none.
+// priorityOfLabels returns the highest priority named by a priority label, ignoring case,
+// or "" when no label names a priority.
 func priorityOfLabels(labels []string) string {
 	for _, p := range priorityLevels {
 		for _, l := range labels {
@@ -242,9 +248,11 @@ func (d *Daemon) registerSessionPriority() {
 // is after.
 func (d *Daemon) setPriority(id wire.UUID, p *wire.SessionPriority) (wire.Agent, error) {
 	if p != nil {
-		if _, ok := priorityOf(string(*p)); !ok {
-			return wire.Agent{}, Invalid("agents/setPriority: priority is high, medium or low, or none to follow its issue")
+		level, ok := priorityOf(string(*p))
+		if !ok {
+			return wire.Agent{}, Invalid("agents/setPriority: priority is urgent, high, medium, low or lowest, or none to follow its issue")
 		}
+		p = &level
 	}
 	if d.Store.Agent(id) == nil {
 		return wire.Agent{}, &Error{Code: CodeNoSuchAgent, Message: "That session no longer exists."}
@@ -268,7 +276,7 @@ func (d *Daemon) setSessionPriority(caller wire.UUID, args map[string]json.RawMe
 	if word != "issue" {
 		v, ok := priorityOf(word)
 		if !ok {
-			return "", Invalid("Nothing changed: priority is high, medium, low, or issue to follow its issue's priority again.")
+			return "", Invalid("Nothing changed: priority is urgent, high, medium, low, lowest, or issue to follow its issue's priority again.")
 		}
 		p = &v
 	}

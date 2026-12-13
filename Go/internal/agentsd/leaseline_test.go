@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -91,24 +92,27 @@ func savePrioritised(t *testing.T, d *Daemon, folder string, state wire.AgentSta
 	return id
 }
 
-func TestAHighSessionIsGrantedBeforeEarlierOnesWithNone(t *testing.T) {
+func TestLeaseLineOrdersSessionPriorities(t *testing.T) {
 	t.Parallel()
 
 	d, folder := lineDaemon(t)
-	high, low := wire.SessionPriorityHigh, wire.SessionPriorityLow
+	urgent, high, low, lowest := wire.SessionPriorityUrgent, wire.SessionPriorityHigh, wire.SessionPriorityLow, wire.SessionPriorityLowest
 	holder := savePrioritised(t, d, folder, wire.AgentStateRunning, 1, nil)
 	none1 := savePrioritised(t, d, folder, wire.AgentStateRunning, 2, nil)
 	none2 := savePrioritised(t, d, folder, wire.AgentStateRunning, 3, nil)
 	lowID := savePrioritised(t, d, folder, wire.AgentStateRunning, 4, &low)
 	highID := savePrioritised(t, d, folder, wire.AgentStateRunning, 5, &high)
+	urgentID := savePrioritised(t, d, folder, wire.AgentStateRunning, 6, &urgent)
+	lowestID := savePrioritised(t, d, folder, wire.AgentStateRunning, 7, &lowest)
 	at := now()
 	d.leaseMu.Lock()
 	d.loadLeases()
 	e := &leaseEntry{Kind: "named", DisplayName: "build", Rules: standardRules, Line: []waiter{},
 		Leases: []wire.Lease{{Resource: "build", DisplayName: "build", Holder: holder, GrantedAt: at, ExpiresAt: wire.DateOf(at.Time().Add(time.Hour))}}}
-	var places []int
-	for i, id := range []wire.UUID{none1, none2, lowID, highID} {
-		places = append(places, joinLine(e, waiter{AgentID: id, AskedAt: wire.DateOf(at.Time().Add(time.Duration(i) * time.Second))}, d.lineRank))
+	arrivals := []wire.UUID{lowestID, none1, none2, lowID, highID, urgentID}
+	places := make([]int, len(arrivals))
+	for i, id := range arrivals {
+		places[i] = joinLine(e, waiter{AgentID: id, AskedAt: wire.DateOf(at.Time().Add(time.Duration(i) * time.Second))}, d.lineRank)
 	}
 	ahead := higherAhead(e, none2, d.lineRank)
 	d.book.Entries["build"] = e
@@ -117,17 +121,17 @@ func TestAHighSessionIsGrantedBeforeEarlierOnesWithNone(t *testing.T) {
 	e.Leases = nil
 	events := d.handOn("build", e)
 	d.leaseMu.Unlock()
-	if !held || places[3] != 1 || places[2] != 3 || ahead != 1 {
+	if !held || !slices.Equal(places, []int{1, 1, 2, 3, 1, 1}) || ahead != 2 {
 		t.Fatalf("held %v, places %v, ahead %d", held, places, ahead)
 	}
-	if len(events) != 1 || events[0].lease.Holder != highID {
-		t.Fatalf("granted %+v, want the high session", events)
+	if len(events) != 1 || events[0].lease.Holder != urgentID {
+		t.Fatalf("granted %+v, want the urgent session", events)
 	}
-	if got := lineOf(d, "build"); len(got) != 3 || got[0] != none1 || got[1] != none2 || got[2] != lowID {
+	if got := lineOf(d, "build"); !slices.Equal(got, []wire.UUID{highID, none1, none2, lowID, lowestID}) {
 		t.Fatalf("line %v", got)
 	}
 	raised := d.raiseLeaseEvent(events[0])
-	if raised == nil || raised.Details["priority"] != "high" || raised.Details["waited_seconds"] == "" {
+	if raised == nil || raised.Details["priority"] != "urgent" || raised.Details["waited_seconds"] == "" {
 		t.Fatalf("event %+v", raised)
 	}
 }
@@ -161,7 +165,7 @@ func TestAPriorityChangedWhileWaitingMovesItAhead(t *testing.T) {
 	}
 }
 
-func TestTheStartQueueStartsAHighHelperBeforeAnOlderOne(t *testing.T) {
+func TestStartQueueOrdersSessionPriorities(t *testing.T) {
 	t.Parallel()
 
 	// The machine at capacity, by the walk's file (#4748), from the first look: a look while
@@ -177,12 +181,18 @@ func TestTheStartQueueStartsAHighHelperBeforeAnOlderOne(t *testing.T) {
 	t.Cleanup(d.Shutdown)
 	t.Cleanup(d.stopFolderWatches)
 	folder := t.TempDir()
-	high := wire.SessionPriorityHigh
-	older := savePrioritised(t, d, folder, wire.AgentStateQueued, 10, nil)
-	newer := savePrioritised(t, d, folder, wire.AgentStateQueued, 20, &high)
-	q := d.helperQueue(folder)
-	if len(q) != 2 || q[0].ID != newer || q[1].ID != older {
-		t.Fatalf("queue %v", q)
+	urgent, high, low, lowest := wire.SessionPriorityUrgent, wire.SessionPriorityHigh, wire.SessionPriorityLow, wire.SessionPriorityLowest
+	last := savePrioritised(t, d, folder, wire.AgentStateQueued, 10, &lowest)
+	lowID := savePrioritised(t, d, folder, wire.AgentStateQueued, 20, &low)
+	highID := savePrioritised(t, d, folder, wire.AgentStateQueued, 30, &high)
+	first := savePrioritised(t, d, folder, wire.AgentStateQueued, 40, &urgent)
+	queue := d.helperQueue(folder)
+	got := make([]wire.UUID, len(queue))
+	for i, a := range queue {
+		got[i] = a.ID
+	}
+	if want := []wire.UUID{first, highID, lowID, last}; !slices.Equal(got, want) {
+		t.Fatalf("queue %v, want %v", got, want)
 	}
 }
 

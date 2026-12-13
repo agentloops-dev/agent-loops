@@ -73,17 +73,17 @@ func labelled(values ...string) []wire.SessionLabel {
 func TestSessionPriorityFromItsIssue(t *testing.T) {
 	t.Parallel()
 
-	d, _, folder, _ := priorityDaemon(t, t.TempDir(), map[int][]string{5846: {"epic", "priority:high"}, 12: {"priority:low"}})
+	d, _, folder, _ := priorityDaemon(t, t.TempDir(), map[int][]string{5846: {"epic", "priority:urgent"}, 12: {"priority:lowest"}})
 	a := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("#5846", "#12") })
 	d.noteLineage(nil, a)
 	settlePriorities(d)
-	wantPriority(t, d, a.ID, "high", wire.SessionPrioritySourceIssue)
+	wantPriority(t, d, a.ID, "urgent", wire.SessionPrioritySourceIssue)
 
 	// The next forge read says the label changed.
-	low := "low"
-	d.resolvedFromForge([]wire.ForgeItem{{Node: d.repos[folder].issue(5846), Title: "issue", State: "open", Priority: &low}})
+	lowest := "lowest"
+	d.resolvedFromForge([]wire.ForgeItem{{Node: d.repos[folder].issue(5846), Title: "issue", State: "open", Priority: &lowest}})
 	settlePriorities(d)
-	wantPriority(t, d, a.ID, "low", wire.SessionPrioritySourceIssue)
+	wantPriority(t, d, a.ID, "lowest", wire.SessionPrioritySourceIssue)
 
 	// Neither has one now: none.
 	d.resolvedFromForge([]wire.ForgeItem{{Node: d.repos[folder].issue(5846), Title: "issue", State: "open"},
@@ -114,18 +114,19 @@ func TestSessionPrioritySetWinsAndClears(t *testing.T) {
 	a := seeded(t, d, folder, func(a *wire.Agent) { a.Labels = labelled("#5846") })
 	d.noteLineage(nil, a)
 	settlePriorities(d)
-	var got wire.Agent
-	if err := json.Unmarshal(c.call(t, 1, "agents/setPriority", map[string]any{"agentID": a.ID, "priority": "low"}), &got); err != nil {
-		t.Fatal(err)
+	for i, level := range []wire.SessionPriority{wire.SessionPriorityUrgent, wire.SessionPriorityLowest} {
+		var got wire.Agent
+		if err := json.Unmarshal(c.call(t, i+1, "agents/setPriority", map[string]any{"agentID": a.ID, "priority": level}), &got); err != nil {
+			t.Fatal(err)
+		}
+		if !samePriority(got.Priority, &level) || !samePriority(got.PrioritySet, &level) {
+			t.Fatalf("set %s: %+v", level, got)
+		}
+		wantPriority(t, d, a.ID, string(level), wire.SessionPrioritySourceSet)
 	}
-	if got.Priority == nil || *got.Priority != wire.SessionPriorityLow || got.PrioritySet == nil || *got.PrioritySet != wire.SessionPriorityLow {
-		t.Fatalf("set low: %+v", got)
-	}
-	settlePriorities(d)
-	wantPriority(t, d, a.ID, "low", wire.SessionPrioritySourceSet)
 
 	var cleared wire.Agent
-	if err := json.Unmarshal(c.call(t, 2, "agents/setPriority", map[string]any{"agentID": a.ID, "priority": nil}), &cleared); err != nil {
+	if err := json.Unmarshal(c.call(t, 3, "agents/setPriority", map[string]any{"agentID": a.ID, "priority": nil}), &cleared); err != nil {
 		t.Fatal(err)
 	}
 	if cleared.PrioritySet != nil {
@@ -220,8 +221,8 @@ func TestSetSessionPriorityTool(t *testing.T) {
 	if _, err := d.setSessionPriority(me.ID, args("priority", "high", "id", string(other.ID))); err == nil {
 		t.Fatal("set another's own session")
 	}
-	if _, err := d.setSessionPriority(me.ID, args("priority", "urgent")); err == nil {
-		t.Fatal("took urgent")
+	if _, err := d.setSessionPriority(me.ID, args("priority", "invalid")); err == nil {
+		t.Fatal("took invalid priority")
 	}
 	if out, err := d.setSessionPriority(me.ID, args("priority", "issue")); err != nil || !strings.Contains(out, "no priority") {
 		t.Fatalf("%q %v", out, err)
@@ -232,8 +233,8 @@ func TestSetSessionPriorityTool(t *testing.T) {
 	if p, err := startPriority(args()); err != nil || p != nil {
 		t.Fatalf("start none: %v %v", p, err)
 	}
-	if _, err := startPriority(args("priority", "urgent")); err == nil {
-		t.Fatal("start took urgent")
+	if _, err := startPriority(args("priority", "invalid")); err == nil {
+		t.Fatal("start took invalid priority")
 	}
 }
 
