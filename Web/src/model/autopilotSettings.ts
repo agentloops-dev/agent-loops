@@ -5,13 +5,13 @@ import { lastUpdateAge } from "./lastUpdate";
 /** The three choices, in the window's order. */
 export const autopilotModes: readonly { mode: AutopilotMode; title: string }[] = [
   { mode: "off", title: "Off" },
-  { mode: "high", title: "Only high priority" },
-  { mode: "on", title: "On" },
+  { mode: "high", title: "High priority and above" },
+  { mode: "lowest", title: "On" },
 ];
 
 export const autopilotWords = {
   title: "Autopilot",
-  /** Turning it on, or to high priority only, asks once. */
+  /** Enabling Autopilot from off asks once. */
   askTitle: "Turn on Autopilot?",
   askDetail: "Autopilot starts paid agent work within the project session limit and available machine capacity.",
   changeLimits: "Change limits",

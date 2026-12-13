@@ -48,7 +48,7 @@ public struct Folder: Codable, Hashable, Sendable, Identifiable {
     /// Autopilot's mode, as the record says it (#5898): absent is off. Each `folders/changed`
     /// carries it, so a reader of the record never holds a stale mode (#9501).
     public var autopilotMode: DaemonAPI.AutopilotMode {
-        unknownFields["autopilot"]?["mode"]?.stringValue.flatMap(DaemonAPI.AutopilotMode.init(rawValue:)) ?? .off
+        unknownFields["autopilot"]?["mode"]?.stringValue.flatMap(DaemonAPI.AutopilotMode.init(wireValue:)) ?? .off
     }
 
     /// The folder, in the one form everything compares against.

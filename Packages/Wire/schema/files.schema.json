@@ -453,10 +453,14 @@
       "type": "string",
       "enum": [
         "off",
+        "urgent",
         "high",
-        "on"
+        "medium",
+        "none",
+        "low",
+        "lowest"
       ],
-      "description": "What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work whose priority is high; on starts any ready work. Absent is off."
+      "description": "What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest."
     },
     "AutopilotRequest": {
       "type": "object",
@@ -559,7 +563,7 @@
         },
         "reason": {
           "type": "string",
-          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`. Empty when it started."
+          "description": "Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started."
         },
         "session": {
           "$ref": "core.schema.json#/definitions/UUID",

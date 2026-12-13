@@ -4,7 +4,7 @@ import Foundation
 /// row per epic with at most one fix, and a link to another project's item, which opens that
 /// project's window (one Mac window per project, #8556).
 public extension WorkNext {
-    /// The Autopilot card's four states: On; On, high priority only; Paused (warning edge); Off.
+    /// The Autopilot card's four states: On; On, high priority and above; Paused (warning edge); Off.
     struct Card: Equatable, Sendable {
         public enum Kind: Equatable, Sendable { case on, high, paused, off }
         public var kind: Kind
@@ -20,16 +20,17 @@ public extension WorkNext {
 
     static let cardActivity = "Autopilot activity"
     static let cardOffLine = "Nothing starts on its own. The order is still shown."
-    static let cardHighLine = "Starts only epics with priority high."
+    static let cardHighLine = "Starts epics at high priority or above."
     static let cardModeHelp = "What Autopilot starts in this project. It changes at once."
     static let cardSetFailed = "Could not change Autopilot"
 
-    /// The segmented control's words: On · High only · Off.
+    /// The segmented control's words: On · High and above · Off.
     static func cardModeTitle(_ mode: DaemonAPI.AutopilotMode) -> String {
         switch mode {
-        case .on: "On"
-        case .high: "High only"
+        case .lowest: "On"
+        case .high: "High and above"
         case .off: "Off"
+        default: AutopilotWords.title(of: mode)
         }
     }
 
@@ -61,7 +62,7 @@ public extension WorkNext {
         if let room = status.room { parts.append(roomWords(room)) }
         let line = parts.joined(separator: " · ") + "."
         if status.mode == .high {
-            return Card(kind: .high, head: "Autopilot: On, high priority only", line: "\(cardHighLine) \(line)")
+            return Card(kind: .high, head: "Autopilot: On, high priority and above", line: "\(cardHighLine) \(line)")
         }
         return Card(kind: .on, head: "Autopilot: On", line: line)
     }

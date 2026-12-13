@@ -1911,13 +1911,18 @@ export type AutopilotLogKind =
   | "startedLead";
 
 /**
- * What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work
- * whose priority is high; on starts any ready work. Absent is off.
+ * What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at
+ * that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads
+ * legacy on as lowest.
  */
 export type AutopilotMode =
   | "off"
+  | "urgent"
   | "high"
-  | "on";
+  | "medium"
+  | "none"
+  | "low"
+  | "lowest";
 
 export interface AutopilotRequest {
   /**
@@ -1967,8 +1972,8 @@ export interface AutopilotRow {
   state: AutopilotRowState;
   /**
    * Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity
-   * full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`.
-   * Empty when it started.
+   * full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum
+   * priority>`. Empty when it started.
    */
   reason: string;
   /**

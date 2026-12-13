@@ -157,7 +157,7 @@ function act(store: Store, f: Fix, rows: readonly ForgeNextRow[]) {
       return;
     }
     case "resume": void resume(store, f.ref); return;
-    case "turnOn": void setMode(store, "on"); return;
+    case "turnOn": void setMode(store, "lowest"); return;
   }
   openFix(store, f, autopilot.value);
 }

@@ -30,7 +30,7 @@ struct WorkNextCardTests {
     @Test func theCardHasFourStates() {
         let ran = now.addingTimeInterval(-300)
         let room = DaemonAPI.AutopilotRoom(working: 3, mostWorking: 4, mostOpenPRs: 7, capacity: .ok, total: 12, mostTotal: 50)
-        let on = DaemonAPI.AutopilotStatus(mode: .on, lastRunAt: ran, rows: [], room: room)
+        let on = DaemonAPI.AutopilotStatus(mode: .lowest, lastRunAt: ran, rows: [], room: room)
         let card = WorkNext.card(on, starts: row(840, title: "Saved cards"), log: nil, now: now)
         #expect(card?.kind == .on)
         #expect(card?.head == "Autopilot: On")
@@ -38,13 +38,13 @@ struct WorkNextCardTests {
         #expect(card?.action == nil)
 
         let high = WorkNext.card(.init(mode: .high, rows: []), starts: nil, log: nil, now: now)
-        #expect(high?.head == "Autopilot: On, high priority only")
-        #expect(high?.line == "Starts only epics with priority high. Not run yet.")
+        #expect(high?.head == "Autopilot: On, high priority and above")
+        #expect(high?.line == "Starts epics at high priority or above. Not run yet.")
 
         let red = DaemonAPI.AutopilotRow(ref: "main", kind: .lead, state: .paused, reason: "paused: main red",
                                          session: UUID(uuidString: "00000000-0000-0000-0000-000000000001"),
                                          since: now.addingTimeInterval(-2 * 3600))
-        let paused = WorkNext.card(.init(mode: .on, lastRunAt: ran, rows: [red]), starts: nil, log: nil, now: now)
+        let paused = WorkNext.card(.init(mode: .lowest, lastRunAt: ran, rows: [red]), starts: nil, log: nil, now: now)
         #expect(paused?.kind == .paused)
         #expect(paused?.head == "Autopilot: Paused for 2 h")
         #expect(paused?.line == "Main is broken. Autopilot starts nothing until Fix main is done.")
@@ -56,13 +56,16 @@ struct WorkNextCardTests {
         #expect(off?.line == WorkNext.cardOffLine)
         #expect(off?.action == .turnOn)
         #expect(WorkNext.card(nil, starts: nil, log: nil, now: now) == nil)
-        #expect(DaemonAPI.AutopilotMode.allCases.map(WorkNext.cardModeTitle) == ["Off", "High only", "On"])
+        #expect(DaemonAPI.AutopilotMode.allCases.map(WorkNext.cardModeTitle) == [
+            "Off", "Minimum priority: urgent", "High and above", "Minimum priority: medium",
+            "Minimum priority: none", "Minimum priority: low", "On",
+        ])
     }
 
     /// An epic's own pause (over budget) is on its row, not the card.
     @Test func anEpicsOwnPauseIsNotTheCards() {
         let budget = DaemonAPI.AutopilotRow(ref: "#5", kind: .lead, state: .paused, reason: "paused: over budget", since: now)
-        #expect(WorkNext.card(.init(mode: .on, rows: [budget]), starts: nil, log: nil, now: now)?.kind == .on)
+        #expect(WorkNext.card(.init(mode: .lowest, rows: [budget]), starts: nil, log: nil, now: now)?.kind == .on)
     }
 
     @Test func aRowHasAtMostOneFixAndItsDetailLeavesTheNumberToTheTitle() {

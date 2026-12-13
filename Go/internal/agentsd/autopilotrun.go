@@ -34,7 +34,6 @@ var autopilotWakes = map[string]bool{
 const (
 	autopilotLimitRunning = "limit running"
 	autopilotOnHold       = "on hold"
-	autopilotModeHigh     = "mode high"
 	autopilotLeadStopping = "lead keeps stopping"
 	autopilotMainRedWait  = "main red"
 	autopilotLeadConflict = "lead to confirm"
@@ -103,7 +102,8 @@ func (d *Daemon) autopilotRun(ctx context.Context) {
 
 // autopilotLeads is a run's part for leads in one folder.
 func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.AutopilotMode) {
-	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder, Level: new("epic")})
+	ranks := make(map[wire.LineageNode]int)
+	next, err := d.forgeNextWithRanks(ctx, wire.ForgeNextRequest{Folder: folder, Level: new("epic")}, ranks)
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 		d.autopilotSetQuiet(folder, false, "forge/next could not be read")
@@ -135,6 +135,7 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 			if l := leadElsewhereOf(r.Item, elsewhere); !e.led && l != nil {
 				e.led, e.lead = true, l
 			}
+			e.priorityRank = ranks[r.Item.Node]
 			epics = append(epics, e)
 		}
 	}
@@ -170,7 +171,8 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		d.autopilotNoteLead(folder, row, pausing)
 	}
 	// An epic that has a lead and is not over budget now is resumed.
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.over == "" && e.led {
 			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
 		}
@@ -351,9 +353,10 @@ func autopilotLeadRequest(folder string, epic wire.ForgeItem, before wire.UUID) 
 
 // autopilotEpic is an open epic of forge/next with what the plan needs of it.
 type autopilotEpic struct {
-	row  wire.ForgeNextRow
-	led  bool
-	lead *wire.ForgeLead
+	priorityRank int
+	row          wire.ForgeNextRow
+	led          bool
+	lead         *wire.ForgeLead
 	// over is why the epic is paused for its spend, "" when it is not (#5902).
 	over string
 	// conflict: two sessions claim the epic's target; a person confirms one (#8108).
@@ -398,8 +401,8 @@ type autopilotOutcome struct {
 	place int64
 }
 
-func isHigh(i wire.ForgeItem) bool {
-	return strings.EqualFold(strings.TrimSpace(deref(i.Priority)), "high")
+func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
+	return mode != wire.AutopilotModeOff && priorityRank <= standingRank(wire.ForgeItem{Priority: new(string(mode))})
 }
 
 // autopilotLeadPlan is one run's outcome for each epic with no lead, in
@@ -408,7 +411,8 @@ func isHigh(i wire.ForgeItem) bool {
 func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room autopilotRoom) []autopilotOutcome {
 	var out []autopilotOutcome
 	started := false
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.over != "" {
 			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead, place: e.row.Place})
 			continue
@@ -426,8 +430,8 @@ func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room auto
 			o.why, o.paused = autopilotLeadStopping, true
 		case e.row.OnHold:
 			o.why = autopilotOnHold
-		case mode == wire.AutopilotModeHigh && !isHigh(e.row.Item):
-			o.why = autopilotModeHigh
+		case !autopilotAllows(mode, e.priorityRank):
+			o.why = "mode " + string(mode)
 		case started:
 			o.why = "one lead a run"
 		case room.wait() != "":
