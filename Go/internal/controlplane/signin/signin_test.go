@@ -130,6 +130,22 @@ func TestTheProviderRotatesItsKeys(t *testing.T) {
 	}
 }
 
+// A token whose signature is wrong does not read the provider's keys again: the keys kept
+// answer it, so a stream of forged tokens cannot hammer the provider either.
+func TestAWrongSignatureDoesNotReadTheKeysAgain(t *testing.T) {
+	issuer, o := google(t)
+	nonce := signin.Nonce("k", []byte("n"))
+	good := signintest.Claims{"sub": "1", "aud": app, "nonce": nonce}
+	if _, err := o.Check(context.Background(), issuer.Mint(good), nonce); err != nil {
+		t.Fatal(err)
+	}
+	fetches := issuer.Fetches.Load()
+	_, err := o.Check(context.Background(), issuer.Forge(good), nonce)
+	if !signin.IsRefused(err) || !strings.Contains(err.Error(), "signature") || issuer.Fetches.Load() != fetches {
+		t.Fatalf("%v, %d fetches", err, issuer.Fetches.Load()-fetches)
+	}
+}
+
 func TestTheNonceIsBoundToTheKeyAndTheHello(t *testing.T) {
 	a := signin.Nonce("key1", []byte("hello"))
 	if a != signin.Nonce("key1", []byte("hello")) || a == signin.Nonce("key2", []byte("hello")) || a == signin.Nonce("key1", []byte("hellO")) ||

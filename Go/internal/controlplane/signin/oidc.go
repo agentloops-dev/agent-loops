@@ -4,11 +4,8 @@
 package signin
 
 import (
+	"bytes"
 	"context"
-	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -17,12 +14,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
 )
 
 // Providers, as a sign-in's provider says them.
@@ -120,9 +118,17 @@ type OIDC struct {
 	// Algs are what ID tokens may be signed with; none is RS256 alone (Google, Apple). An
 	// org provider takes RS256 and ES256 (research R1).
 	Algs []string
+	// Discovery, when set, is the issuer's discovery document (#1002), whose metadata
+	// names the key set that checks the tokens. Without it, JWKSURL does.
+	Discovery *Discovery
 
-	mu      sync.Mutex
-	keys    map[string]crypto.PublicKey
+	mu       sync.Mutex
+	verifier *oidc.IDTokenVerifier
+	// jwks, kids and fetched are the JWKS read last, the key ids it had, and when it was
+	// read: an unknown key id within a minute reads nothing, so a stream of made-up ids
+	// cannot hammer the provider (#995).
+	jwks    []byte
+	kids    map[string]bool
 	fetched time.Time
 }
 
@@ -138,14 +144,6 @@ func AppleOIDC(audiences []string) *OIDC {
 		JWKSURL: "https://appleid.apple.com/auth/keys"}
 }
 
-// keysKept is how long the JWKS is kept; refetchAfter how soon an unknown key id fetches
-// it again, so a provider's new key works with no restart and a stream of made-up key ids
-// cannot hammer the provider.
-const (
-	keysKept     = time.Hour
-	refetchAfter = time.Minute
-)
-
 func (o *OIDC) now() time.Time {
 	if o.Now != nil {
 		return o.Now()
@@ -158,6 +156,139 @@ func (o *OIDC) client() *http.Client {
 		return o.HTTP
 	}
 	return &http.Client{Timeout: 10 * time.Second}
+}
+
+func (o *OIDC) algs() []string {
+	if len(o.Algs) > 0 {
+		return o.Algs
+	}
+	return []string{"RS256"}
+}
+
+// refetchAfter is how soon an unknown key id reads the JWKS again: a provider's new key
+// works with no restart (#995).
+const refetchAfter = time.Minute
+
+// tokenVerifier is go-oidc's check of the signature and the expiry, kept for as long as
+// this checker is.
+func (o *OIDC) tokenVerifier() *oidc.IDTokenVerifier {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.verifier != nil {
+		return o.verifier
+	}
+	config := &oidc.Config{
+		// The issuer and the audience are checked below: one issuer may sign with two
+		// names (Google), and a token may be made for any of the app's ids (Apple).
+		SkipIssuerCheck:   true,
+		SkipClientIDCheck: true,
+		// Only what the provider signs with: never "none", never a key the token brings.
+		SupportedSigningAlgs: o.algs(),
+		// A clock a little behind the provider's made its token good, not bad (spec 736).
+		Now: func() time.Time { return o.now().Add(-Skew) },
+	}
+	ctx := oidc.ClientContext(context.Background(), o.keysClient(true))
+	if o.Discovery != nil && o.Discovery.config.JWKSURL != "" {
+		o.verifier = o.Discovery.config.NewProvider(ctx).Verifier(config)
+		return o.verifier
+	}
+	issuer := ""
+	if len(o.Issuers) > 0 {
+		issuer = o.Issuers[0]
+	}
+	o.verifier = oidc.NewVerifier(issuer, oidc.NewRemoteKeySet(ctx, o.jwksURL()), config)
+	return o.verifier
+}
+
+// jwksURL is where the issuer's keys are: the discovery document's, or the one given.
+func (o *OIDC) jwksURL() string {
+	if o.JWKSURL != "" {
+		return o.JWKSURL
+	}
+	if o.Discovery != nil {
+		return o.Discovery.JWKSURI
+	}
+	return ""
+}
+
+// keysClient reads the JWKS. With cached, a read within a minute is answered from the
+// JWKS read last, as the keys kept are: a token whose signature is wrong makes the key
+// set read again, and that must not be a call to the provider for each attempt.
+func (o *OIDC) keysClient(cached bool) *http.Client {
+	c := *o.client()
+	base := c.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	c.Transport = &keysRead{base: base, o: o, cached: cached}
+	return &c
+}
+
+// keysRead is the client's transport as the key set reads the JWKS with: a read records
+// the keys and when, and gives back the keys kept when they are a minute old at most.
+type keysRead struct {
+	base   http.RoundTripper
+	o      *OIDC
+	cached bool
+}
+
+func (t *keysRead) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.cached {
+		if b, ok := t.o.keysKept(); ok {
+			return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Request: req,
+				Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(b))}, nil
+		}
+	}
+	resp, err := t.base.RoundTrip(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return resp, err
+	}
+	b, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(b))
+	var set struct {
+		Keys []struct {
+			Kid string `json:"kid"`
+		} `json:"keys"`
+	}
+	if json.Unmarshal(b, &set) != nil || len(set.Keys) == 0 {
+		return resp, nil
+	}
+	kids := make(map[string]bool, len(set.Keys))
+	for _, k := range set.Keys {
+		kids[k.Kid] = true
+	}
+	t.o.mu.Lock()
+	t.o.jwks, t.o.kids, t.o.fetched = b, kids, t.o.now()
+	t.o.mu.Unlock()
+	return resp, nil
+}
+
+// keysKept is the JWKS read last, if that was a minute ago at most.
+func (o *OIDC) keysKept() ([]byte, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.jwks) == 0 || o.fetched.IsZero() || o.now().Sub(o.fetched) >= refetchAfter {
+		return nil, false
+	}
+	return o.jwks, true
+}
+
+// knownKid says the JWKS as last read had that key id.
+func (o *OIDC) knownKid(kid string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.kids[kid]
+}
+
+// readKeysRecently says the JWKS was read within the last minute.
+func (o *OIDC) readKeysRecently() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return !o.fetched.IsZero() && o.now().Sub(o.fetched) < refetchAfter
 }
 
 // Check checks an ID token against the nonce this connection gave, and says who it names.
@@ -173,86 +304,72 @@ func (o *OIDC) Check(ctx context.Context, token, nonce string) (*Claims, error) 
 	if err := decodePart(parts[0], &header); err != nil {
 		return nil, refuse("That is not an ID token.")
 	}
-	// Only what the provider signs with: never "none", never a key the token brings.
-	algs := o.Algs
-	if len(algs) == 0 {
-		algs = []string{"RS256"}
-	}
+	algs := o.algs()
 	if !slices.Contains(algs, header.Alg) {
 		return nil, refuse("The ID token is signed with %q, not %s.", header.Alg, strings.Join(algs, " or "))
 	}
-	key, err := o.key(ctx, header.Kid)
-	if err != nil {
-		return nil, err
-	}
-	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil {
-		return nil, refuse("The ID token's signature is not readable.")
-	}
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if !verify(header.Alg, key, digest[:], signature) {
+	// A key id the provider did not have a minute ago fetches nothing: a stream of
+	// made-up ids cannot hammer the provider (#995).
+	if !o.knownKid(header.Kid) && o.readKeysRecently() {
 		return nil, refuse("The ID token's signature is not %s's.", o.title())
 	}
+	checked, err := o.tokenVerifier().Verify(ctx, token)
+	if err != nil {
+		return nil, o.unchecked(err)
+	}
+	if !slices.Contains(o.Issuers, checked.Issuer) {
+		return nil, refuse("The ID token is not from %s.", o.title())
+	}
+	if !slices.ContainsFunc(checked.Audience, func(a string) bool { return slices.Contains(o.Audiences, a) }) {
+		return nil, refuse("The ID token was made for another app.")
+	}
+	if !checked.IssuedAt.IsZero() && checked.IssuedAt.After(o.now().Add(Skew)) {
+		return nil, refuse("The ID token is from the future. Check this machine's clock.")
+	}
+	if nonce == "" || subtle.ConstantTimeCompare([]byte(checked.Nonce), []byte(nonce)) != 1 {
+		return nil, refuse("The ID token was made for another sign-in. Sign in again.")
+	}
+	if checked.Subject == "" {
+		return nil, refuse("The ID token names nobody.")
+	}
 	var claims struct {
-		Iss           string          `json:"iss"`
-		Sub           string          `json:"sub"`
-		Aud           audience        `json:"aud"`
-		Exp           json.Number     `json:"exp"`
-		Iat           json.Number     `json:"iat"`
-		Nonce         string          `json:"nonce"`
 		Email         string          `json:"email"`
 		EmailVerified json.RawMessage `json:"email_verified"`
 		HD            string          `json:"hd"`
 		Name          string          `json:"name"`
 		Tid           string          `json:"tid"`
 	}
-	if err := decodePart(parts[1], &claims); err != nil {
+	if err := checked.Claims(&claims); err != nil {
 		return nil, refuse("The ID token's claims are not readable.")
 	}
 	var raw map[string]json.RawMessage
-	if err := decodePart(parts[1], &raw); err != nil {
+	if err := checked.Claims(&raw); err != nil {
 		return nil, refuse("The ID token's claims are not readable.")
 	}
-	if !slices.Contains(o.Issuers, claims.Iss) {
-		return nil, refuse("The ID token is not from %s.", o.title())
-	}
-	if !slices.ContainsFunc(claims.Aud, func(a string) bool { return slices.Contains(o.Audiences, a) }) {
-		return nil, refuse("The ID token was made for another app.")
-	}
-	now := o.now()
-	exp, err1 := claims.Exp.Int64()
-	if err1 != nil || !now.Before(time.Unix(exp, 0).Add(Skew)) {
-		return nil, refuse("The ID token has expired. If it was just made, check this machine's clock.")
-	}
-	if iat, err := claims.Iat.Int64(); err == nil && time.Unix(iat, 0).After(now.Add(Skew)) {
-		return nil, refuse("The ID token is from the future. Check this machine's clock.")
-	}
-	if nonce == "" || subtle.ConstantTimeCompare([]byte(claims.Nonce), []byte(nonce)) != 1 {
-		return nil, refuse("The ID token was made for another sign-in. Sign in again.")
-	}
-	if claims.Sub == "" {
-		return nil, refuse("The ID token names nobody.")
-	}
 	verified := string(claims.EmailVerified) == "true" || string(claims.EmailVerified) == `"true"`
-	return &Claims{Subject: claims.Sub, Email: claims.Email, EmailVerified: verified, Domain: claims.HD, Name: claims.Name,
+	return &Claims{Subject: checked.Subject, Email: claims.Email, EmailVerified: verified, Domain: claims.HD, Name: claims.Name,
 		Tenant: claims.Tid, Raw: raw}, nil
 }
 
-// verify checks a JWS signature over digest with a key of the algorithm's kind.
-func verify(alg string, key crypto.PublicKey, digest, signature []byte) bool {
-	switch alg {
-	case "RS256":
-		k, ok := key.(*rsa.PublicKey)
-		return ok && rsa.VerifyPKCS1v15(k, crypto.SHA256, digest, signature) == nil
-	case "ES256":
-		k, ok := key.(*ecdsa.PublicKey)
-		if !ok || len(signature) != 64 {
-			return false
-		}
-		r, s := new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])
-		return ecdsa.Verify(k, digest, r, s)
+// unchecked says why go-oidc would not check an ID token: it has expired, it is from the
+// future, the provider's keys could not be read (not the person's fault), or it is not
+// signed by the provider.
+func (o *OIDC) unchecked(err error) error {
+	var expired *oidc.TokenExpiredError
+	switch {
+	case errors.As(err, &expired):
+		return refuse("The ID token has expired. If it was just made, check this machine's clock.")
+	case strings.Contains(err.Error(), "before the nbf"):
+		return refuse("The ID token is from the future. Check this machine's clock.")
+	case strings.Contains(err.Error(), "fetching keys"):
+		return o.unavailable()
 	}
-	return false
+	return refuse("The ID token's signature is not %s's.", o.title())
+}
+
+func (o *OIDC) unavailable() *Unavailable {
+	return &Unavailable{fmt.Sprintf("%s's keys could not be read, so sign-in with %s is not available now. Try again later.",
+		o.title(), o.title())}
 }
 
 func (o *OIDC) title() string {
@@ -260,23 +377,6 @@ func (o *OIDC) title() string {
 		return o.Name
 	}
 	return Title(o.Provider)
-}
-
-// audience is aud, which is one string or a list.
-type audience []string
-
-func (a *audience) UnmarshalJSON(b []byte) error {
-	var one string
-	if json.Unmarshal(b, &one) == nil {
-		*a = audience{one}
-		return nil
-	}
-	var many []string
-	if err := json.Unmarshal(b, &many); err != nil {
-		return err
-	}
-	*a = many
-	return nil
 }
 
 func decodePart(part string, v any) error {
@@ -289,118 +389,38 @@ func decodePart(part string, v any) error {
 	return d.Decode(v)
 }
 
-// key is the issuer's key of that id, from the JWKS kept or fetched again.
-func (o *OIDC) key(ctx context.Context, kid string) (crypto.PublicKey, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	now := o.now()
-	if k, ok := o.keys[kid]; ok && now.Sub(o.fetched) < keysKept {
-		return k, nil
-	}
-	if o.keys != nil && now.Sub(o.fetched) < refetchAfter {
-		if k, ok := o.keys[kid]; ok {
-			return k, nil
-		}
-		return nil, refuse("The ID token's signature is not %s's.", o.title())
-	}
-	keys, err := o.fetch(ctx)
-	if err != nil {
-		// A key kept still works while the issuer cannot be reached.
-		if k, ok := o.keys[kid]; ok {
-			return k, nil
-		}
-		return nil, err
-	}
-	o.keys, o.fetched = keys, now
-	if k, ok := keys[kid]; ok {
-		return k, nil
-	}
-	return nil, refuse("The ID token's signature is not %s's.", o.title())
-}
-
 // Keys is how many signing keys the issuer's JWKS has now, read again (FR-004).
 func (o *OIDC) Keys(ctx context.Context) (int, error) {
-	keys, err := o.fetch(ctx)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.jwksURL(), nil)
 	if err != nil {
-		return 0, err
+		return 0, o.unavailable()
 	}
-	o.mu.Lock()
-	o.keys, o.fetched = keys, o.now()
-	o.mu.Unlock()
-	return len(keys), nil
-}
-
-func (o *OIDC) fetch(ctx context.Context) (map[string]crypto.PublicKey, error) {
-	unavailable := &Unavailable{fmt.Sprintf("%s's keys could not be read, so sign-in with %s is not available now. Try again later.",
-		o.title(), o.title())}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.JWKSURL, nil)
+	resp, err := o.keysClient(false).Do(req)
 	if err != nil {
-		return nil, unavailable
-	}
-	resp, err := o.client().Do(req)
-	if err != nil {
-		return nil, unavailable
+		return 0, o.unavailable()
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, unavailable
+		return 0, o.unavailable()
 	}
 	var set struct {
 		Keys []struct {
-			Kty string `json:"kty"`
-			Kid string `json:"kid"`
 			Use string `json:"use"`
-			N   string `json:"n"`
-			E   string `json:"e"`
-			Crv string `json:"crv"`
-			X   string `json:"x"`
-			Y   string `json:"y"`
 		} `json:"keys"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&set) != nil {
-		return nil, unavailable
+		return 0, o.unavailable()
 	}
-	keys := map[string]crypto.PublicKey{}
+	n := 0
 	for _, k := range set.Keys {
-		if k.Use != "" && k.Use != "sig" {
-			continue
+		if k.Use == "" || k.Use == "sig" {
+			n++
 		}
-		if k.Kty == "EC" {
-			if key := ecKey(k.Crv, k.X, k.Y); key != nil {
-				keys[k.Kid] = key
-			}
-			continue
-		}
-		if k.Kty != "RSA" {
-			continue
-		}
-		n, err1 := base64.RawURLEncoding.DecodeString(k.N)
-		e, err2 := base64.RawURLEncoding.DecodeString(k.E)
-		if err1 != nil || err2 != nil || len(e) > 4 || len(n) < 256 {
-			continue
-		}
-		keys[k.Kid] = &rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(new(big.Int).SetBytes(e).Int64())}
 	}
-	if len(keys) == 0 {
-		return nil, unavailable
+	if n == 0 {
+		return 0, o.unavailable()
 	}
-	return keys, nil
-}
-
-// ecKey is a P-256 key from a JWK's x and y, or nil for any other curve or a point that is
-// not on it.
-func ecKey(crv, x, y string) *ecdsa.PublicKey {
-	xb, err1 := base64.RawURLEncoding.DecodeString(x)
-	yb, err2 := base64.RawURLEncoding.DecodeString(y)
-	if crv != "P-256" || err1 != nil || err2 != nil || len(xb) != 32 || len(yb) != 32 {
-		return nil
-	}
-	point := append(append([]byte{4}, xb...), yb...)
-	key, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
-	if err != nil {
-		return nil
-	}
-	return key
+	return n, nil
 }
 
 // Title is a provider as the screen says it.
