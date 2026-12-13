@@ -45,6 +45,10 @@ public struct NeedRequest: Codable, Sendable, Hashable, Identifiable {
     /// counts and its notices until it comes back. Nil when it is not deferred.
     public var deferred: Deferral?
 
+    public var keepsOnArchive: Bool {
+        detail["elicitation"]?["keepOnArchive"] == .bool(true)
+    }
+
     public init(id: UUID, kind: Kind, source: String, state: State = .open, title: String,
                 detail: JSONValue = .object([:]), folder: URL, askedBy: UUID?, waiters: [Waiter] = [],
                 askedAt: Date) {

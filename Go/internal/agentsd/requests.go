@@ -193,7 +193,7 @@ func (d *Daemon) openRequestLocked(r *wire.Request) (wire.Request, error) {
 }
 
 // formRefused is why a form cannot be a request, before it is shown.
-func (d *Daemon) formRefused(req wire.ElicitationRequest) error {
+func (d *Daemon) formRefused(req *wire.ElicitationRequest) error {
 	r := d.formRequest(req)
 	if r == nil {
 		return nil
@@ -212,7 +212,7 @@ func (d *Daemon) dropGoneAskers() {
 		switch a := d.Store.Agent(*r.AskedBy); {
 		case a == nil:
 			d.endRequest(r.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyAskerEnded, nil)
-		case a.State == wire.AgentStateArchived:
+		case a.State == wire.AgentStateArchived && !keepsFormOnArchive(r.Detail.Elicitation):
 			d.endRequest(r.ID, wire.RequestStateDropped, nil, wire.RequestEndedWhyFolderArchived, nil)
 		}
 	}
@@ -299,16 +299,15 @@ func (d *Daemon) listRequests(state wire.RequestsListState, folder string) []wir
 	return out
 }
 
-// lostForms is the forms of the open requests whose call a restart took (#4990): an
-// elicitation that no live agent holds, asked by a session that is not archived. With agent
-// set, that session's only. Oldest first.
+// lostForms lists open forms that have no live call after a restart or archive. With
+// agent set, it lists only that session's forms. Oldest first.
 func (d *Daemon) lostForms(agent wire.UUID) []wire.ElicitationRequest {
 	out := []wire.ElicitationRequest{}
 	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
 		if r.Detail.Elicitation == nil || r.AskedBy == nil || agent != "" && *r.AskedBy != agent {
 			continue
 		}
-		if a := d.Store.Agent(*r.AskedBy); a == nil || a.State == wire.AgentStateArchived {
+		if a := d.Store.Agent(*r.AskedBy); a == nil || a.State == wire.AgentStateArchived && !keepsFormOnArchive(r.Detail.Elicitation) {
 			continue
 		}
 		if d.heldForm(r.ID) || d.liveFormOf(r.ID) != nil {
@@ -319,11 +318,14 @@ func (d *Daemon) lostForms(agent wire.UUID) []wire.ElicitationRequest {
 	return out
 }
 
-// dropRequestsOf drops every open request a session asked, held or lost, as it is archived
-// (#4990): halt takes down only the forms held in memory.
+func keepsFormOnArchive(req *wire.ElicitationRequest) bool {
+	return req != nil && req.KeepOnArchive != nil && *req.KeepOnArchive
+}
+
+// dropRequestsOf drops requests that are tied to a session as it is archived.
 func (d *Daemon) dropRequestsOf(agent wire.UUID, why wire.RequestEndedWhy) {
 	for _, r := range d.listRequests(wire.RequestsListStateOpen, "") {
-		if r.AskedBy == nil || *r.AskedBy != agent {
+		if r.AskedBy == nil || *r.AskedBy != agent || keepsFormOnArchive(r.Detail.Elicitation) {
 			continue
 		}
 		if d.endRequest(r.ID, wire.RequestStateDropped, nil, why, nil) && r.Detail.Elicitation != nil {
@@ -367,7 +369,7 @@ func (d *Daemon) request(id wire.UUID) *wire.Request {
 
 // formRequest is the record for a form an agent shows: a question, a secret or a step. It is
 // nil for a form that gets none. keepFormRequest keeps it and requestOpened says it.
-func (d *Daemon) formRequest(req wire.ElicitationRequest) *wire.Request {
+func (d *Daemon) formRequest(req *wire.ElicitationRequest) *wire.Request {
 	a := d.Store.Agent(req.AgentID)
 	if a == nil || a.Purpose != nil {
 		return nil
@@ -388,7 +390,7 @@ func (d *Daemon) formRequest(req wire.ElicitationRequest) *wire.Request {
 	at := now()
 	asker := req.AgentID
 	return &wire.Request{ID: req.ID, Kind: kind, Source: source, State: wire.RequestStateOpen, Title: title,
-		Detail: wire.RequestDetail{Elicitation: &req}, Folder: string(store.FolderURL(folderPath(a))), AskedBy: &asker,
+		Detail: wire.RequestDetail{Elicitation: req}, Folder: string(store.FolderURL(folderPath(a))), AskedBy: &asker,
 		Waiters: []wire.RequestWaiter{{Agent: asker, Since: at}}, AskedAt: at}
 }
 
@@ -597,7 +599,7 @@ func (d *Daemon) answerRequest(r wire.RequestsAnswer, by *wire.AuditActor) (wire
 	d.answeredBy(r.ID, by)
 	err := d.answerElicitation(wire.AnswerElicitationRequest{RequestID: r.ID, Action: form.Action, Content: form.Content})
 	if e, ok := err.(*Error); ok && e.Code == wire.FailureNoSuchAgent && d.liveFormOf(r.ID) == nil {
-		err = d.answerLostForm(*rec.Detail.Elicitation, form.Action, form.Content, by)
+		err = d.answerLostForm(rec.Detail.Elicitation, form.Action, form.Content, by)
 	}
 	if err != nil {
 		return wire.RequestUpdate{}, err
@@ -644,7 +646,7 @@ func (d *Daemon) heldForm(id wire.UUID) bool {
 
 // answerLostForm answers a form whose held call a restart took: as for a form left open
 // (#1641), the answer starts the session again with a prompt.
-func (d *Daemon) answerLostForm(req wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue, by *wire.AuditActor) error {
+func (d *Daemon) answerLostForm(req *wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue, by *wire.AuditActor) error {
 	if action == "" {
 		action = wire.AnswerElicitationRequestActionCancel
 	}
@@ -696,6 +698,10 @@ func (d *Daemon) answerLostForm(req wire.ElicitationRequest, action wire.AnswerE
 			_ = d.answerSignInCard(signIn, action, "") // a stop has nothing to report
 		}
 		d.forgetSignInCard(req.ID)
+		return nil
+	}
+	// The transcript keeps a reply to an archived workflow's help request.
+	if a := d.Store.Agent(req.AgentID); keepsFormOnArchive(req) && a != nil && a.State == wire.AgentStateArchived {
 		return nil
 	}
 	// A dismissed lost form (#5295): the person's next message is the reply.

@@ -79,15 +79,15 @@ func (l *live) Elicitation(ctx context.Context, params json.RawMessage) (string,
 		d.record(l.id, wire.TranscriptEntryKind{RuntimeNote: &wire.TranscriptEntryKindRuntimeNote{Value: questionWentUnanswered}})
 		return string(wire.AnswerElicitationRequestActionCancel), nil
 	}
-	if err := d.formRefused(req); err != nil {
+	if err := d.formRefused(&req); err != nil {
 		d.record(l.id, runtimeNote(browserWords(err)))
 		return string(wire.AnswerElicitationRequestActionDecline), nil
 	}
-	r := l.holdForm(ctx, req)
+	r := l.holdForm(ctx, &req)
 	if r.action != wire.AnswerElicitationRequestActionAccept {
 		// The protocol's decline has no words (#4039): the reason comes as the next prompt.
 		if r.reason != "" {
-			if err := d.promptFromApp(l.id, declinedFormWords(req, r.reason)); err != nil {
+			if err := d.promptFromApp(l.id, declinedFormWords(&req, r.reason)); err != nil {
 				log.Printf("agent %s: form reason: %v", l.id, err)
 			}
 		}
@@ -102,7 +102,7 @@ func (l *live) Elicitation(ctx context.Context, params json.RawMessage) (string,
 
 // holdForm puts a form in front of the person and waits for the answer, the form taken
 // down, or ctx: the runtime's own questions are held so.
-func (l *live) holdForm(ctx context.Context, req wire.ElicitationRequest) elicitationReply {
+func (l *live) holdForm(ctx context.Context, req *wire.ElicitationRequest) elicitationReply {
 	d := l.d
 	// The hold is one of the host's jobs (#7179): the runtime's call comes on a goroutine of
 	// the connection's, and when the runtime goes at Shutdown the branch below writes the
@@ -135,10 +135,10 @@ func (l *live) holdForm(ctx context.Context, req wire.ElicitationRequest) elicit
 }
 
 // showForm puts a form in front of the person, on every client.
-func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
+func (l *live) showForm(req *wire.ElicitationRequest) *pendingElicitation {
 	d := l.d
-	pe := &pendingElicitation{req: req, reply: make(chan elicitationReply, 1)}
-	d.record(l.id, wire.TranscriptEntryKind{ElicitationAsked: &wire.TranscriptEntryKindElicitationAsked{Value: req}})
+	pe := &pendingElicitation{req: *req, reply: make(chan elicitationReply, 1)}
+	d.record(l.id, wire.TranscriptEntryKind{ElicitationAsked: &wire.TranscriptEntryKindElicitationAsked{Value: *req}})
 	// The state moves before the form can be answered (#4568): an answer that came first
 	// would move it back to running, then this to waiting on a form already gone.
 	d.moveIf(l.id, wire.AgentStateRunning, wire.AgentStateWaitingOnUser)
@@ -157,7 +157,7 @@ func (l *live) showForm(req wire.ElicitationRequest) *pendingElicitation {
 	if opened != nil {
 		d.requestOpened(*opened)
 	}
-	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: &req})
+	BroadcastIn(d, d.projectOfAgent(l.id), wire.NotifyAgentElicitation, wire.ElicitationNotification{AgentID: l.id, RequestID: req.ID, Request: req})
 	d.raiseAgentEvent("agent.asked_form", l.id, "is asking for a form to be filled in.", nil)
 	d.reconsider()
 	l.mu.Lock()
@@ -191,7 +191,7 @@ func (l *live) takeCompletedEarly(elicitationID string) bool {
 // holdAskedForm is ask_question's form: held until until (formHoldLimit after the call
 // began, #4986), then left open, with false, for the answer to come as a prompt (#1641), or to
 // go to late when it is not nil (#4261).
-func (l *live) holdAskedForm(req wire.ElicitationRequest, late func(note string), until time.Time) (elicitationReply, bool) {
+func (l *live) holdAskedForm(req *wire.ElicitationRequest, late func(note string), until time.Time) (elicitationReply, bool) {
 	pe := l.showForm(req)
 	// What showForm took (the record and the request go to disk) is part of the hold (#6993).
 	timer := time.NewTimer(max(until.Sub(nowFunc()), 0))
@@ -298,16 +298,25 @@ func (l *live) elicitationFor(id wire.UUID) *pendingElicitation {
 
 // closeForms takes every form of the agent's turn down as the turn stops: the runtime
 // hears cancel, the record says nobody answered. A form left open (pendingElicitation.left)
-// is not the turn's, and stays, unless every one goes (the agent archived or deleted).
+// stays after the turn. Workflow help also stays after archive as a request without a live call.
 func (l *live) closeForms(every bool) {
+	a := l.d.Store.Agent(l.id)
+	archived := every && a != nil && a.State == wire.AgentStateArchived
 	l.mu.Lock()
 	var pes []*pendingElicitation
 	for id, pe := range l.elicitations {
 		if pe.left && !every {
 			continue
 		}
-		pes = append(pes, pe)
 		delete(l.elicitations, id)
+		if archived && keepsFormOnArchive(&pe.req) {
+			l.d.requests.mu.Lock()
+			delete(l.d.requests.held, id)
+			l.d.requests.mu.Unlock()
+			pe.reply <- cancelled()
+			continue
+		}
+		pes = append(pes, pe)
 	}
 	l.mu.Unlock()
 	for _, pe := range pes {
@@ -319,7 +328,7 @@ func (l *live) closeForms(every bool) {
 }
 
 // questionTitle is how a message sent instead of an answer names the question it answers.
-func questionTitle(req wire.ElicitationRequest) string {
+func questionTitle(req *wire.ElicitationRequest) string {
 	if req.Message != nil && strings.TrimSpace(*req.Message) != "" {
 		return "your question \"" + strings.TrimSpace(*req.Message) + "\""
 	}
@@ -350,7 +359,7 @@ func (l *live) dismissQuestions() (left []string) {
 		l.d.record(l.id, wire.TranscriptEntryKind{ElicitationAnswered: &wire.TranscriptEntryKindElicitationAnswered{ID: pe.req.ID,
 			Summary: dismissedByMessage}})
 		if pe.left {
-			left = append(left, questionTitle(pe.req))
+			left = append(left, questionTitle(&pe.req))
 		} else {
 			pe.reply <- elicitationReply{action: wire.AnswerElicitationRequestActionCancel, byMessage: true}
 		}
@@ -367,7 +376,7 @@ func (l *live) dismissQuestions() (left []string) {
 		}
 		l.d.record(l.id, wire.TranscriptEntryKind{ElicitationAnswered: &wire.TranscriptEntryKindElicitationAnswered{ID: req.ID,
 			Summary: dismissedByMessage}})
-		left = append(left, questionTitle(req))
+		left = append(left, questionTitle(&req))
 		l.d.formDown(l.id, req.ID)
 	}
 	if len(pes) > 0 && !l.asking() {
@@ -422,7 +431,7 @@ func (d *Daemon) answerElicitation(r wire.AnswerElicitationRequest) error {
 	if pe == nil {
 		// A lost form (#4990): its card is drawn again, so its answer comes here too.
 		if rec := d.request(r.RequestID); rec != nil && rec.State == wire.RequestStateOpen && rec.Detail.Elicitation != nil {
-			return d.answerLostForm(*rec.Detail.Elicitation, r.Action, r.Content, d.takeAnsweredBy(r.RequestID))
+			return d.answerLostForm(rec.Detail.Elicitation, r.Action, r.Content, d.takeAnsweredBy(r.RequestID))
 		}
 		return &Error{Code: wire.FailureNoSuchAgent, Message: "That form has already been answered."}
 	}
@@ -491,7 +500,7 @@ func (d *Daemon) answerElicitation(r wire.AnswerElicitationRequest) error {
 		return nil
 	}
 	if pe.left {
-		if err := d.promptFromApp(l.id, d.formAnsweredWords(pe.req, action, content, said, reason)); err != nil {
+		if err := d.promptFromApp(l.id, d.formAnsweredWords(&pe.req, action, content, said, reason)); err != nil {
 			log.Printf("agent %s: form answer: %v", l.id, err)
 		}
 		return nil
@@ -522,7 +531,7 @@ func (l *live) answerTaken(pe *pendingElicitation, answer *string) error {
 }
 
 // formAnsweredWords is the prompt that brings an answer to a form left open.
-func (d *Daemon) formAnsweredWords(req wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue, said []wire.ElicitationAnswer, reason string) string {
+func (d *Daemon) formAnsweredWords(req *wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue, said []wire.ElicitationAnswer, reason string) string {
 	if req.Secret != nil {
 		return "The person replied to your ask_secret for " + req.Secret.Name + ". " +
 			d.secretNote(req.AgentID, req.Secret.Name, action, reason)
@@ -539,7 +548,7 @@ func (d *Daemon) formAnsweredWords(req wire.ElicitationRequest, action wire.Answ
 
 // declinedFormWords is the prompt that brings the reason for declining a runtime's own form
 // (#4039): its protocol's decline carries no words.
-func declinedFormWords(req wire.ElicitationRequest, reason string) string {
+func declinedFormWords(req *wire.ElicitationRequest, reason string) string {
 	form := "your form"
 	if req.Message != nil && strings.TrimSpace(*req.Message) != "" {
 		form = "your form \"" + strings.TrimSpace(*req.Message) + "\""

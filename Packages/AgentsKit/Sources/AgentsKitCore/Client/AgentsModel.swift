@@ -1128,7 +1128,7 @@ public final class AgentsModel {
         if requests != open { requests = open }
     }
 
-    /// One folder's open requests whose asker this client holds and has not archived, oldest
+    /// One folder's open requests, oldest
     /// first: Needs You's rows (#3864). Not the deferred ones, which are Later's (#4234).
     public func requests(in folder: URL) -> [NeedRequest] {
         openRequests(in: folder).filter { !$0.isDeferred }
@@ -1139,13 +1139,12 @@ public final class AgentsModel {
         openRequests(in: folder).filter(\.isDeferred)
     }
 
-    /// One folder's open requests, deferred or not, whose asker this client holds and has
-    /// not archived: each stands for its asker, in Needs You or in Later.
+    /// One folder's open requests in Needs You or Later, including help from archived workflows.
     public func openRequests(in folder: URL) -> [NeedRequest] {
         let key = Folder.standardize(folder)
         return requests.filter { request in
             Folder.standardize(request.folder) == key
-                && request.askedBy.flatMap { byID[$0] }.map { $0.state != .archived } ?? false
+                && (request.askedBy.flatMap { byID[$0] }.map { $0.state != .archived || request.keepsOnArchive } ?? false)
         }
     }
 

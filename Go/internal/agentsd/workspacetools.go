@@ -624,7 +624,7 @@ func (d *Daemon) personSaysYesSince(since time.Time, agent wire.UUID, title, que
 			log.Printf("agent %s: card answer: %v", agent, err)
 		}
 	}
-	note, answered, err := d.askForm(agent, map[string]json.RawMessage{"title": t, "questions": q}, late, since.Add(formHoldLimit))
+	note, answered, err := d.askForm(agent, map[string]json.RawMessage{"title": t, "questions": q}, late, since.Add(formHoldLimit), false)
 	if err != nil {
 		return "", err
 	}
@@ -639,7 +639,7 @@ const yesCardField = "go"
 
 // yesCardOf is the title, question and yes label of a personSaysYes card, and false for
 // any other form.
-func yesCardOf(req wire.ElicitationRequest) (title, question, yes string, ok bool) {
+func yesCardOf(req *wire.ElicitationRequest) (title, question, yes string, ok bool) {
 	if req.Message == nil || req.Mode.Form == nil || req.Secret != nil || req.HandOff != nil {
 		return "", "", "", false
 	}
@@ -711,7 +711,7 @@ func (b *lostYesBook) dropOld() {
 
 // lostYesCardWords is the prompt for an answer to a personSaysYes card whose held call a
 // restart took (#7511): nothing was done, and with a yes, the same call made again does it.
-func (d *Daemon) lostYesCardWords(req wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue) (string, bool) {
+func (d *Daemon) lostYesCardWords(req *wire.ElicitationRequest, action wire.AnswerElicitationRequestAction, content map[string]wire.JSONValue) (string, bool) {
 	title, question, yes, ok := yesCardOf(req)
 	if !ok {
 		return "", false
