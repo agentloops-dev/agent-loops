@@ -21,7 +21,6 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -33,6 +32,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // MaxPayload is the most plaintext one push carries: a push service takes 4096 bytes,
@@ -220,23 +221,16 @@ func (c *Client) bearer(audience string) (string, error) {
 	if t, ok := c.tokens[audience]; ok && now.Sub(t.issued) < time.Hour {
 		return t.jwt, nil
 	}
-	header := base64.RawURLEncoding.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`))
-	claims, _ := json.Marshal(map[string]any{"aud": audience, "exp": now.Add(12 * time.Hour).Unix(), "sub": c.subject})
-	signed := header + "." + base64.RawURLEncoding.EncodeToString(claims)
-	digest := sha256.Sum256([]byte(signed))
-	r, s, err := ecdsa.Sign(rand.Reader, c.key, digest[:])
+	claims := jwt.MapClaims{"aud": audience, "exp": now.Add(12 * time.Hour).Unix(), "sub": c.subject}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(c.key)
 	if err != nil {
 		return "", err
 	}
-	signature := make([]byte, 64)
-	r.FillBytes(signature[:32])
-	s.FillBytes(signature[32:])
-	jwt := signed + "." + base64.RawURLEncoding.EncodeToString(signature)
 	if len(c.tokens) >= 64 {
 		clear(c.tokens)
 	}
-	c.tokens[audience] = token{jwt: jwt, issued: now}
-	return jwt, nil
+	c.tokens[audience] = token{jwt: signed, issued: now}
+	return signed, nil
 }
 
 // Seal is RFC 8291: the plaintext as one aes128gcm record, sealed to the browser's keys

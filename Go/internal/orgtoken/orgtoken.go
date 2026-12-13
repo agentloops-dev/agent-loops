@@ -8,12 +8,9 @@ package orgtoken
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -28,6 +25,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -261,22 +259,18 @@ func googleToken(ctx context.Context, e *Endpoints, raw string) (string, time.Ti
 		return "", time.Time{}, err
 	}
 	now := e.Now()
-	header := map[string]string{"alg": "RS256", "typ": "JWT"}
-	if sa.PrivateKeyID != "" {
-		header["kid"] = sa.PrivateKeyID
-	}
-	claims := map[string]any{"iss": sa.ClientEmail, "scope": googleScope, "aud": e.GoogleToken,
+	claims := jwt.MapClaims{"iss": sa.ClientEmail, "scope": googleScope, "aud": e.GoogleToken,
 		"iat": now.Unix(), "exp": now.Add(MostLife).Unix()}
-	h, _ := json.Marshal(header)
-	c, _ := json.Marshal(claims)
-	unsigned := base64.RawURLEncoding.EncodeToString(h) + "." + base64.RawURLEncoding.EncodeToString(c)
-	digest := sha256.Sum256([]byte(unsigned))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, sa.key, crypto.SHA256, digest[:])
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	if sa.PrivateKeyID != "" {
+		token.Header["kid"] = sa.PrivateKeyID
+	}
+	assertion, err := token.SignedString(sa.key)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"},
-		"assertion": {unsigned + "." + base64.RawURLEncoding.EncodeToString(sig)}}
+		"assertion": {assertion}}
 	return oauthToken(ctx, e, e.GoogleToken, form, "Google")
 }
 

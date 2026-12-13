@@ -8,10 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
-	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -25,6 +22,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Topic is the one app id the key is scoped to: the Remote.
@@ -132,23 +130,16 @@ func (c *Client) token() (string, error) {
 	if c.bearer != "" && !c.refused && now.Sub(c.issued) < 40*time.Minute {
 		return c.bearer, nil
 	}
-	header := b64(mustJSON(map[string]string{"alg": "ES256", "kid": c.keyID}))
-	claims := b64(mustJSON(map[string]any{"iss": c.teamID, "iat": now.Unix()}))
-	signing := header + "." + claims
-	digest := sha256.Sum256([]byte(signing))
-	r, s, err := ecdsa.Sign(rand.Reader, c.key, digest[:])
+	claims := jwt.MapClaims{"iss": c.teamID, "iat": now.Unix()}
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token.Header["kid"] = c.keyID
+	signed, err := token.SignedString(c.key)
 	if err != nil {
 		return "", err
 	}
-	// JWS's ES256 signature is r and s, 32 bytes each, not DER.
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	c.bearer, c.issued, c.refused = signing+"."+b64(sig), now, false
+	c.bearer, c.issued, c.refused = signed, now, false
 	return c.bearer, nil
 }
-
-func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
