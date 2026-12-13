@@ -329,8 +329,9 @@ func discoverMetadata[T any](ctx context.Context, o OAuth, metadataURL, expected
 			responseErr = errMissingMetadata
 			return nil, responseErr
 		}
-		if responseErr = check(fields); responseErr != nil {
-			return nil, responseErr
+		if err := check(fields); err != nil {
+			responseErr = err
+			return nil, err
 		}
 		data, err = json.Marshal(fields)
 		if err != nil {

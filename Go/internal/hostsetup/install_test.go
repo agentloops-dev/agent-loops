@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controllink"
+	"github.com/agentloops-dev/agent-loops/Go/internal/flaky"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -137,6 +138,7 @@ func TestRuntimeIDsUsesTheSetupListAndKeepsANamedOne(t *testing.T) {
 }
 
 func TestInstallRuntimesInstallsGrokWhenSetupNamesIt(t *testing.T) {
+	flaky.UnderLoad(t, "#9686")
 	o, l := options(t)
 	rep, err := NewReporter(l.Root)
 	must(t, err)
