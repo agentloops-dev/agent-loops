@@ -1,5 +1,6 @@
 import AgentsKitCore
 import Foundation
+import Synchronization
 import NIOCore
 import NIOWebSocket
 
@@ -9,7 +10,7 @@ import NIOWebSocket
 ///
 /// Keep-alive: a ping every 20 seconds, and the socket is closed after two missed pongs,
 /// so a load balancer's idle timeout never cuts a quiet uplink and a dead one is noticed.
-public final class WebSocketLineTransport: LineTransport, @unchecked Sendable {
+public final class WebSocketLineTransport: LineTransport, Sendable {
     let channel: any Channel
     private let isClient: Bool
     /// What the other end sent and this end's reader hasn't taken yet. Past
@@ -29,17 +30,20 @@ public final class WebSocketLineTransport: LineTransport, @unchecked Sendable {
     /// The close code a reader that fell too far behind is told (4000–4999 are ours).
     public static let tooSlowCode: UInt16 = 4008
 
-    private let lock = NSLock()
-    private var limit: Int
-    private var pending = 0
-    /// When the bytes waiting last made progress; nil while nothing waits.
-    private var waitingSince: ContinuousClock.Instant?
-    private var gaveUp = false
+    private struct State {
+        var limit: Int
+        var pending = 0
+        /// When the bytes waiting last made progress; nil while nothing waits.
+        var waitingSince: ContinuousClock.Instant?
+        var gaveUp = false
+        var provenHook: (@Sendable () -> Void)?
+    }
+    private let state: Mutex<State>
 
     init(channel: any Channel, isClient: Bool, outboundLimit: Int = WebSocketLineTransport.outboundLimit) {
         self.channel = channel
         self.isClient = isClient
-        self.limit = outboundLimit
+        self.state = Mutex(State(limit: outboundLimit))
         inbound = BoundedLines(high: Self.inboundHigh, low: Self.inboundLow,
                                onHigh: { [channel] in channel.setOption(ChannelOptions.autoRead, value: false).whenComplete { _ in } },
                                onLow: { [channel] in channel.setOption(ChannelOptions.autoRead, value: true).whenComplete { _ in } })
@@ -49,18 +53,18 @@ public final class WebSocketLineTransport: LineTransport, @unchecked Sendable {
         guard channel.isActive else { throw WebSocketClosed() }
         let size = line.utf8.count
         let now = ContinuousClock.now
-        let refused = lock.withLock { () -> String? in
-            if gaveUp { return "" }
-            if let since = waitingSince, now - since > Self.writeDeadline {
-                gaveUp = true
+        let refused = state.withLock { state -> String? in
+            if state.gaveUp { return "" }
+            if let since = state.waitingSince, now - since > Self.writeDeadline {
+                state.gaveUp = true
                 return "nothing sent for \(Self.writeDeadline)"
             }
-            if pending > 0, pending + size > limit {
-                gaveUp = true
-                return "\(pending + size) bytes waiting, more than \(limit)"
+            if state.pending > 0, state.pending + size > state.limit {
+                state.gaveUp = true
+                return "\(state.pending + size) bytes waiting, more than \(state.limit)"
             }
-            if pending == 0 { waitingSince = now }
-            pending += size
+            if state.pending == 0 { state.waitingSince = now }
+            state.pending += size
             return nil
         }
         if let refused {
@@ -79,18 +83,18 @@ public final class WebSocketLineTransport: LineTransport, @unchecked Sendable {
     }
 
     private func sent(_ size: Int) {
-        lock.withLock {
-            pending -= size
-            waitingSince = pending > 0 ? ContinuousClock.now : nil
+        state.withLock { state in
+            state.pending -= size
+            state.waitingSince = state.pending > 0 ? ContinuousClock.now : nil
         }
     }
 
     /// Bytes have waited past the deadline with none sent: the ping timer's check, for an
     /// end nobody is writing to any more.
     func stalled() -> Bool {
-        let gone = lock.withLock { () -> Bool in
-            guard !gaveUp, let since = waitingSince, ContinuousClock.now - since > Self.writeDeadline else { return false }
-            gaveUp = true
+        let gone = state.withLock { state -> Bool in
+            guard !state.gaveUp, let since = state.waitingSince, ContinuousClock.now - since > Self.writeDeadline else { return false }
+            state.gaveUp = true
             return true
         }
         if gone { tooSlow("nothing sent for \(Self.writeDeadline)") }
@@ -128,10 +132,9 @@ public final class WebSocketLineTransport: LineTransport, @unchecked Sendable {
 
     /// The server's listener lifts its limits when this is called (#206).
     var onProven: (@Sendable () -> Void)? {
-        get { lock.withLock { provenHook } }
-        set { lock.withLock { provenHook = newValue } }
+        get { state.withLock { $0.provenHook } }
+        set { state.withLock { $0.provenHook = newValue } }
     }
-    private var provenHook: (@Sendable () -> Void)?
 
     /// The address at the other end, for the log.
     public var remote: String { channel.remoteAddress?.description ?? "?" }

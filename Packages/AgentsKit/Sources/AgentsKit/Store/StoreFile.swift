@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import AgentsKitCore
 
 /// The one rule every whole-file store keeps (#171, #205).
@@ -149,18 +150,17 @@ enum StoreFile {
 
 /// The files no write may touch in this run (#205): one that would not read is held for
 /// the run; a folder's that would not decode, until it reads again.
-final class StoreHolds: @unchecked Sendable {
+final class StoreHolds: Sendable {
     static let shared = StoreHolds()
-    private let lock = NSLock()
-    private var held: [String: Bool] = [:]
+    private let held = Mutex<[String: Bool]>([:])
 
     /// Answers whether it was newly held.
     @discardableResult
     func hold(_ url: URL, forRun: Bool) -> Bool {
         let key = url.standardizedFileURL.path
-        return lock.withLock {
-            let before = held[key]
-            held[key] = forRun || before == true
+        return held.withLock { state in
+            let before = state[key]
+            state[key] = forRun || before == true
             return before == nil
         }
     }
@@ -168,14 +168,14 @@ final class StoreHolds: @unchecked Sendable {
     /// A read that worked lets a folder's file be written again.
     func released(_ url: URL, unlessForRun: Bool) {
         let key = url.standardizedFileURL.path
-        lock.withLock {
-            guard let forRun = held[key], !(forRun && unlessForRun) else { return }
-            held[key] = nil
+        held.withLock { state in
+            guard let forRun = state[key], !(forRun && unlessForRun) else { return }
+            state[key] = nil
         }
     }
 
     /// Nil when it may be written; otherwise whether it is held until a restart.
     func isHeld(_ url: URL) -> Bool? {
-        lock.withLock { held[url.standardizedFileURL.path] }
+        held.withLock { $0[url.standardizedFileURL.path] }
     }
 }

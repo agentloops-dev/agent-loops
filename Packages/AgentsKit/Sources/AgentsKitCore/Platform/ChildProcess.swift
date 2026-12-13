@@ -1,5 +1,6 @@
 #if os(macOS) || os(Linux)
 import Foundation
+import Synchronization
 import Subprocess
 #if canImport(System)
 import System
@@ -32,7 +33,7 @@ public enum ChildProcess {
                            outputLimit: Int? = nil) async -> Outcome {
         let state = Run(outputLimit: max(0, outputLimit ?? .max))
         return await withCheckedContinuation { continuation in
-            state.finished = { continuation.resume(returning: $0) }
+            state.setFinished { continuation.resume(returning: $0) }
             let worker = Task {
                 do {
                     var options = PlatformOptions()
@@ -113,34 +114,38 @@ public enum ChildProcess {
         var value: Outcome?
     }
 
-    private final class Run: @unchecked Sendable {
-        private let lock = NSLock()
+    private final class Run: Sendable {
+        private struct State {
+            var finished: (@Sendable (Outcome) -> Void)?
+            var output = Data()
+            var errors = Data()
+            var truncated = false
+            var pid: pid_t?
+        }
+        private let state = Mutex(State())
         private let outputLimit: Int
-        var finished: (@Sendable (Outcome) -> Void)?
-        private var output = Data()
-        private var errors = Data()
-        private var truncated = false
-        private var pid: pid_t?
 
         init(outputLimit: Int) { self.outputLimit = outputLimit }
 
+        func setFinished(_ callback: @escaping @Sendable (Outcome) -> Void) {
+            state.withLock { $0.finished = callback }
+        }
+
         func setPID(_ value: pid_t) {
-            lock.lock()
-            pid = value
-            lock.unlock()
+            state.withLock { $0.pid = value }
         }
 
         func append(_ data: Data, isOutput: Bool) {
-            lock.lock()
-            let limit = isOutput ? outputLimit : ChildProcess.errorLimit
-            let held = isOutput ? output.count : errors.count
-            let room = max(0, limit - held)
-            if isOutput && data.count > room { truncated = true }
-            if room > 0 {
-                if isOutput { output.append(data.prefix(room)) }
-                else { errors.append(data.prefix(room)) }
+            state.withLock { state in
+                let limit = isOutput ? outputLimit : ChildProcess.errorLimit
+                let held = isOutput ? state.output.count : state.errors.count
+                let room = max(0, limit - held)
+                if isOutput && data.count > room { state.truncated = true }
+                if room > 0 {
+                    if isOutput { state.output.append(data.prefix(room)) }
+                    else { state.errors.append(data.prefix(room)) }
+                }
             }
-            lock.unlock()
         }
 
         func complete(status: Int32 = -1, failure: String? = nil) {
@@ -151,13 +156,15 @@ public enum ChildProcess {
 
         @discardableResult
         private func deliver(status: Int32, failure: String?, timedOut: Bool) -> Bool {
-            lock.lock()
-            guard let finished else { lock.unlock(); return false }
-            self.finished = nil
-            let outcome = Outcome(status: status, output: output, errors: errors,
-                                  timedOut: timedOut, failure: failure,
-                                  truncated: truncated, pid: pid)
-            lock.unlock()
+            let delivery = state.withLock { state -> ((@Sendable (Outcome) -> Void), Outcome)? in
+                guard let finished = state.finished else { return nil }
+                state.finished = nil
+                let outcome = Outcome(status: status, output: state.output, errors: state.errors,
+                                      timedOut: timedOut, failure: failure,
+                                      truncated: state.truncated, pid: state.pid)
+                return (finished, outcome)
+            }
+            guard let (finished, outcome) = delivery else { return false }
             finished(outcome)
             return true
         }

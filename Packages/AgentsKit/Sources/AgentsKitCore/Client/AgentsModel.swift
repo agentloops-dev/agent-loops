@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Observation
 
 /// What the work looks like to anything watching it: the Mac's window, and a phone on
@@ -344,19 +345,21 @@ public final class AgentsModel {
     /// terminal's agentID against before it decodes the rest (#203).
     public nonisolated let shown = Shown()
 
-    public final class Shown: @unchecked Sendable {
-        private let lock = NSLock()
-        private var held: UUID?
-        private var others: Set<UUID> = []
+    public final class Shown: Sendable {
+        private struct State: Sendable {
+            var held: UUID?
+            var others: Set<UUID> = []
+        }
+        private let state = Mutex(State())
         public init() {}
         public var id: UUID? {
-            get { lock.withLock { held } }
-            set { lock.withLock { held = newValue } }
+            get { state.withLock { $0.held } }
+            set { state.withLock { $0.held = newValue } }
         }
         /// The chats open in windows of their own (#826), whose entries are read too.
         public var also: Set<UUID> {
-            get { lock.withLock { others } }
-            set { lock.withLock { others = newValue } }
+            get { state.withLock { $0.others } }
+            set { state.withLock { $0.others = newValue } }
         }
     }
 

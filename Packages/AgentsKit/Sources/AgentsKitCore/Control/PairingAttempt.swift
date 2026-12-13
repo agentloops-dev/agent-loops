@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Pairing a window or a device, with an end a person can count on (#84): an answer,
 /// a refusal in words, or "no answer" once the deadline is up, never a spinner for good.
@@ -18,7 +19,7 @@ public enum PairingAttempt {
     /// cancellation, and a group would wait for it anyway.
     public static func run<T: Sendable>(within: Duration = patience,
                                         _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let settled = ManagedAtomicFlag()
+        let settled = AtomicFlag()
         let job = Task { try await work() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

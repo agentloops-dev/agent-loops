@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// One press of the dictate button, held to talk (#2521, #2753).
 ///
@@ -65,21 +66,18 @@ public func waitAtMost(_ limit: Duration, for work: @escaping @Sendable () async
 }
 
 /// Resumes a continuation once, with whichever answer comes first.
-private final class FirstOfTwo: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Bool, Never>?
+private final class FirstOfTwo: Sendable {
+    private let continuation = Mutex<CheckedContinuation<Bool, Never>?>(nil)
 
-    func set(_ continuation: CheckedContinuation<Bool, Never>) {
-        lock.lock()
-        defer { lock.unlock() }
-        self.continuation = continuation
+    func set(_ value: CheckedContinuation<Bool, Never>) {
+        continuation.withLock { $0 = value }
     }
 
     func resume(_ value: Bool) {
-        lock.lock()
-        let continuation = self.continuation
-        self.continuation = nil
-        lock.unlock()
-        continuation?.resume(returning: value)
+        let pending = continuation.withLock { state -> CheckedContinuation<Bool, Never>? in
+            defer { state = nil }
+            return state
+        }
+        pending?.resume(returning: value)
     }
 }

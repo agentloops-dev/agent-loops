@@ -2,6 +2,7 @@
 // build of agentsd does not have and does not need (037).
 #if canImport(Darwin)
 import Foundation
+import Synchronization
 
 /// A piece of a markdown document, once it has been read.
 ///
@@ -521,27 +522,33 @@ private extension Array where Element == AttributedString {
 ///
 /// Bounded by characters as well as by count: a streamed reply leaves one reading per
 /// chunk behind it, and the oldest go first. Safe from any thread, which is `NSCache`'s.
-public final class MarkdownCache: @unchecked Sendable {
+public final class MarkdownCache: Sendable {
     public static let shared = MarkdownCache()
 
-    private final class Reading {
+    private final class Reading: Sendable {
         let blocks: [MarkdownBlock]
         init(_ blocks: [MarkdownBlock]) { self.blocks = blocks }
     }
 
-    private let readings = NSCache<NSString, Reading>()
-    private let lock = NSLock()
-    private var reads = 0
-    private var characters = 0
+    /// NSCache is thread safe, but Foundation does not declare it Sendable.
+    private final class CacheBox: @unchecked Sendable {
+        let cache = NSCache<NSString, Reading>()
+    }
+    private let readings = CacheBox()
+    private struct Counts: Sendable {
+        var reads = 0
+        var characters = 0
+    }
+    private let counts = Mutex(Counts())
 
     public init(countLimit: Int = 2_000, characterLimit: Int = 8_000_000) {
-        readings.countLimit = countLimit
-        readings.totalCostLimit = characterLimit
+        readings.cache.countLimit = countLimit
+        readings.cache.totalCostLimit = characterLimit
     }
 
     public func blocks(for markdown: String) -> [MarkdownBlock] {
         let key = markdown as NSString
-        if let reading = readings.object(forKey: key) { return reading.blocks }
+        if let reading = readings.cache.object(forKey: key) { return reading.blocks }
         let parts = MarkdownBlock.parts(markdown)
         let blocks: [MarkdownBlock]
         if parts.count == 1 {
@@ -554,7 +561,7 @@ public final class MarkdownCache: @unchecked Sendable {
             blocks = MarkdownBlock.parse(markdown)
             counted(key.length)
         }
-        readings.setObject(Reading(blocks), forKey: key, cost: key.length)
+        readings.cache.setObject(Reading(blocks), forKey: key, cost: key.length)
         return blocks
     }
 
@@ -567,11 +574,11 @@ public final class MarkdownCache: @unchecked Sendable {
             let source = (part.head ?? "") + part.text
             let partKey = ("\u{1}" + source) as NSString
             var read: [MarkdownBlock]
-            if let reading = readings.object(forKey: partKey) {
+            if let reading = readings.cache.object(forKey: partKey) {
                 read = reading.blocks
             } else {
                 read = MarkdownBlock.parse(source, frontMatter: false)
-                readings.setObject(Reading(read), forKey: partKey, cost: partKey.length)
+                readings.cache.setObject(Reading(read), forKey: partKey, cost: partKey.length)
                 counted(partKey.length - 1)
             }
             if part.head != nil {
@@ -587,15 +594,15 @@ public final class MarkdownCache: @unchecked Sendable {
     }
 
     private func counted(_ characters: Int) {
-        lock.withLock {
-            reads += 1
-            self.characters += characters
+        counts.withLock { state in
+            state.reads += 1
+            state.characters += characters
         }
     }
 
     /// How many times the text was actually read, for tests.
-    public var readCount: Int { lock.withLock { reads } }
+    public var readCount: Int { counts.withLock { $0.reads } }
     /// How many characters were actually read, for tests.
-    public var charactersRead: Int { lock.withLock { characters } }
+    public var charactersRead: Int { counts.withLock { $0.characters } }
 }
 #endif

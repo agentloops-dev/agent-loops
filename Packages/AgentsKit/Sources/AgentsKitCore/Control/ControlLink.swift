@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A client's one connection to the control plane, carrying a `DaemonClient` per host
 /// (058, R3).
@@ -11,20 +12,22 @@ import Foundation
 /// A host's link ends when the control plane says the host went offline, so its
 /// client runs the reconnect it runs today; and every link ends when the connection
 /// itself does, the next `transport()` dialling again.
-public final class ControlLink: @unchecked Sendable {
+public final class ControlLink: Sendable {
     public typealias Dial = @Sendable () async throws -> any LineTransport
 
     private let dial: Dial
-    private let lock = NSLock()
-    private var physical: (any LineTransport)?
-    private var generation = 0
-    private var dialling: Task<any LineTransport, any Error>?
-    /// Keyed by host; nil is the control plane itself.
-    private var routes: [MachineRef?: Virtual] = [:]
-    private var unreadableFrames = 0
+    private struct State {
+        var physical: (any LineTransport)?
+        var generation = 0
+        var dialling: Task<any LineTransport, any Error>?
+        /// Keyed by host; nil is the control plane itself.
+        var routes: [MachineRef?: Virtual] = [:]
+        var unreadableFrames = 0
+    }
+    private let state = Mutex(State())
 
     /// Frames from the control plane that could not be read, each also logged (#93).
-    public var unreadableFrameCount: Int { lock.withLock { unreadableFrames } }
+    public var unreadableFrameCount: Int { state.withLock { $0.unreadableFrames } }
 
     public init(dial: @escaping Dial) {
         self.dial = dial
@@ -38,13 +41,14 @@ public final class ControlLink: @unchecked Sendable {
 
     /// Ends every route and the connection. The next `transport()` dials again.
     public func disconnect() {
-        lock.lock()
-        let old = physical
-        physical = nil
-        generation += 1
-        let ended = routes
-        routes = [:]
-        lock.unlock()
+        let (old, ended) = state.withLock { state in
+            let old = state.physical
+            state.physical = nil
+            state.generation += 1
+            let ended = state.routes
+            state.routes = [:]
+            return (old, ended)
+        }
         old?.close()
         for (_, virtual) in ended { virtual.finish() }
     }
@@ -62,33 +66,33 @@ public final class ControlLink: @unchecked Sendable {
     private func open(_ host: MachineRef?) async throws -> any LineTransport {
         let physical = try await connected()
         let virtual = Virtual(host: host, physical: physical)
-        let replaced = lock.withLock { routes.updateValue(virtual, forKey: host) }
+        let replaced = state.withLock { $0.routes.updateValue(virtual, forKey: host) }
         replaced?.finish()
         return virtual
     }
 
     private func connected() async throws -> any LineTransport {
-        let task: Task<any LineTransport, any Error> = lock.withLock {
-            if let physical { return Task { physical } }
-            if let dialling { return dialling }
+        let task: Task<any LineTransport, any Error> = state.withLock { state in
+            if let physical = state.physical { return Task { physical } }
+            if let dialling = state.dialling { return dialling }
             let dial = self.dial
             let task = Task { try await dial() }
-            dialling = task
+            state.dialling = task
             return task
         }
         do {
             let transport = try await task.value
-            return lock.withLock {
-                if dialling == task {
-                    dialling = nil
-                    physical = transport
-                    generation += 1
-                    pump(transport, generation: generation)
+            return state.withLock { state in
+                if state.dialling == task {
+                    state.dialling = nil
+                    state.physical = transport
+                    state.generation += 1
+                    pump(transport, generation: state.generation)
                 }
-                return physical ?? transport
+                return state.physical ?? transport
             }
         } catch {
-            lock.withLock { if dialling == task { dialling = nil } }
+            state.withLock { if $0.dialling == task { $0.dialling = nil } }
             // `DaemonClient` keeps only "could not connect" (#2235): the window asks what
             // was said. The address itself refused (suspended, over a plan's limit) is not
             // one to dial again soon.
@@ -101,11 +105,10 @@ public final class ControlLink: @unchecked Sendable {
     /// (suspended, over a plan's limit, #2235), taken once.
     public static let hostedRefusal = HostedRefusal()
 
-    public final class HostedRefusal: @unchecked Sendable {
-        private let lock = NSLock()
-        private var refusal: ControlRefusal?
-        func set(_ refusal: ControlRefusal) { lock.withLock { self.refusal = refusal } }
-        public func take() -> ControlRefusal? { lock.withLock { defer { refusal = nil }; return refusal } }
+    public final class HostedRefusal: Sendable {
+        private let refusal = Mutex<ControlRefusal?>(nil)
+        func set(_ value: ControlRefusal) { refusal.withLock { $0 = value } }
+        public func take() -> ControlRefusal? { refusal.withLock { state in defer { state = nil }; return state } }
     }
 
     private func pump(_ transport: any LineTransport, generation: Int) {
@@ -124,7 +127,7 @@ public final class ControlLink: @unchecked Sendable {
         } catch {
             // Which route it was for cannot be told, so nobody can be answered; said,
             // at least, rather than vanishing (#93).
-            lock.withLock { unreadableFrames += 1 }
+            state.withLock { $0.unreadableFrames += 1 }
             WireLog.write("control link: unreadable frame from the control plane (\(error)): \(WireLog.excerpt(line))")
             return
         }
@@ -140,9 +143,7 @@ public final class ControlLink: @unchecked Sendable {
                let host = params?["host"]?.stringValue, let state = params?["state"]?.stringValue,
                !DaemonAPI.ControlMachine.answers(state), state != "connecting" {
                 let id = MachineRef(rawValue: host)
-                lock.lock()
-                let gone = routes.removeValue(forKey: id)
-                lock.unlock()
+                let gone = self.state.withLock { $0.routes.removeValue(forKey: id) }
                 gone?.finish()
             }
         case .bare:
@@ -152,18 +153,17 @@ public final class ControlLink: @unchecked Sendable {
     }
 
     private func route(_ host: MachineRef?) -> Virtual? {
-        lock.lock()
-        defer { lock.unlock() }
-        return routes[host]
+        state.withLock { $0.routes[host] }
     }
 
     private func ended(generation ended: Int) {
-        lock.lock()
-        guard ended == generation else { lock.unlock(); return }
-        physical = nil
-        let gone = routes
-        routes = [:]
-        lock.unlock()
+        let gone = state.withLock { state -> [MachineRef?: Virtual] in
+            guard ended == state.generation else { return [:] }
+            state.physical = nil
+            let gone = state.routes
+            state.routes = [:]
+            return gone
+        }
         for (_, virtual) in gone { virtual.finish() }
     }
 
@@ -174,7 +174,7 @@ public final class ControlLink: @unchecked Sendable {
         private let physical: any LineTransport
         private let stream: AsyncThrowingStream<String, any Error>
         private let continuation: AsyncThrowingStream<String, any Error>.Continuation
-        private let closed = ManagedAtomicFlag()
+        private let closed = AtomicFlag()
 
         init(host: MachineRef?, physical: any LineTransport) {
             self.host = host

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// How a client talks to the daemon, whatever is carrying the bytes.
 ///
@@ -248,7 +249,7 @@ public actor DaemonClient {
     /// waits for every child, so it would wait for the lost reply too (as `RemoteFiles`).
     private func answered(_ method: String, within patience: Duration,
                           _ work: @escaping @Sendable () async throws -> JSONValue) async throws -> JSONValue {
-        let settled = ManagedAtomicFlag()
+        let settled = AtomicFlag()
         return try await withCheckedThrowingContinuation { continuation in
             let timer = Task {
                 try? await Task.sleep(for: patience)

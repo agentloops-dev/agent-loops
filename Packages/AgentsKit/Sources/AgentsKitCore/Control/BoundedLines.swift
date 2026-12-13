@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Lines on their way to one reader, counted in bytes (#167). An unbounded stream let a
 /// reader that fell behind hold everything the other end sent; this one says when what
@@ -7,14 +8,16 @@ import Foundation
 ///
 /// One line larger than `high` still passes when nothing else is waiting: the cap is on a
 /// backlog, not on a message.
-public final class BoundedLines: @unchecked Sendable {
+public final class BoundedLines: Sendable {
     public let high: Int
     public let low: Int
     private let onHigh: @Sendable () -> Void
     private let onLow: @Sendable () -> Void
-    private let lock = NSLock()
-    private var waiting = 0
-    private var over = false
+    private struct State: Sendable {
+        var waiting = 0
+        var over = false
+    }
+    private let state = Mutex(State())
     private let continuation: AsyncThrowingStream<String, any Error>.Continuation
     private let iterator: Iterator
 
@@ -35,15 +38,15 @@ public final class BoundedLines: @unchecked Sendable {
     }
 
     /// Bytes handed over and not yet read.
-    public var bytesWaiting: Int { lock.withLock { waiting } }
+    public var bytesWaiting: Int { state.withLock { $0.waiting } }
 
     public func yield(_ line: String) {
         let size = line.utf8.count
-        let crossed = lock.withLock { () -> Bool in
-            let before = waiting
-            waiting += size
-            guard !over, before > 0, waiting > high else { return false }
-            over = true
+        let crossed = state.withLock { state -> Bool in
+            let before = state.waiting
+            state.waiting += size
+            guard !state.over, before > 0, state.waiting > high else { return false }
+            state.over = true
             return true
         }
         continuation.yield(line)
@@ -61,10 +64,10 @@ public final class BoundedLines: @unchecked Sendable {
         return AsyncThrowingStream(unfolding: { [self] in
             guard let line = try await iterator.inner.next() else { return nil }
             let size = line.utf8.count
-            let fell = lock.withLock { () -> Bool in
-                waiting -= size
-                guard over, waiting <= low else { return false }
-                over = false
+            let fell = state.withLock { state -> Bool in
+                state.waiting -= size
+                guard state.over, state.waiting <= low else { return false }
+                state.over = false
                 return true
             }
             if fell { onLow() }

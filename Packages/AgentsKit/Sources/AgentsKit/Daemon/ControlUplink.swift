@@ -1,5 +1,6 @@
 import AgentsKitCore
 import Foundation
+import Synchronization
 
 /// A host's one connection out to its control plane (058, R3; FR-010, FR-011).
 ///
@@ -11,24 +12,24 @@ import Foundation
 /// Losing the uplink closes every channel and nothing else: agents carry on, and it
 /// dials again, waiting a second, then twice as long each time up to half a minute, each
 /// wait spread by jitter (#172).
-public final class ControlUplink: @unchecked Sendable {
+public final class ControlUplink: Sendable {
     public typealias Dial = @Sendable () async throws -> any LineTransport
 
     private let server: DaemonServer
     private let hello: DaemonAPI.MachineHello
     private let dial: Dial
-    private let lock = NSLock()
-    private var channels: [Int: Channel] = [:]
-    private var uplink: (any LineTransport)?
-    private var task: Task<Void, Never>?
-    private let stopped = ManagedAtomicFlag()
-    private var nextHello = 1
+    private struct State {
+        var channels: [Int: Channel] = [:]
+        var uplink: (any LineTransport)?
+        var task: Task<Void, Never>?
+        var nextHello = 1
+        var waitingAnswers: [Int: CheckedContinuation<Result<JSONValue, JSONRPCError>, Never>] = [:]
+        var fanQueue: (ObjectIdentifier, DispatchQueue)?
+    }
+    private let state = Mutex(State())
+    private let stopped = AtomicFlag()
     /// Said each time the uplink comes up or goes, for the log and for tests.
     private let onChange: @Sendable (Bool) -> Void
-    /// Requests on channel 0 waiting on the control plane's answer (`ask`), by their id.
-    private var waitingAnswers: [Int: CheckedContinuation<Result<JSONValue, JSONRPCError>, Never>] = [:]
-    /// The fan-out queue of the uplink up now, by that uplink.
-    private var fanQueue: (ObjectIdentifier, DispatchQueue)?
 
     public static let firstWait: Duration = .seconds(1)
     public static let longestWait: Duration = .seconds(30)
@@ -47,16 +48,18 @@ public final class ControlUplink: @unchecked Sendable {
     }
 
     public func start() {
-        guard task == nil else { return }
-        task = Task.detached { [weak self] in await self?.run() }
+        state.withLock { state in
+            guard state.task == nil else { return }
+            state.task = Task.detached { [weak self] in await self?.run() }
+        }
     }
 
     public func stop() {
         guard stopped.set() else { return }
-        task?.cancel()
-        let (old, open) = lock.withLock { () -> ((any LineTransport)?, [Channel]) in
-            defer { uplink = nil; channels = [:] }
-            return (uplink, Array(channels.values))
+        state.withLock { $0.task }?.cancel()
+        let (old, open) = state.withLock { state -> ((any LineTransport)?, [Channel]) in
+            defer { state.uplink = nil; state.channels = [:] }
+            return (state.uplink, Array(state.channels.values))
         }
         old?.close()
         for channel in open { channel.end(tellingTheControlPlane: false) }
@@ -70,7 +73,7 @@ public final class ControlUplink: @unchecked Sendable {
     }
 
     /// The channels open now, for tests.
-    public var openChannels: [Int] { lock.withLock { channels.keys.sorted() } }
+    public var openChannels: [Int] { state.withLock { $0.channels.keys.sorted() } }
 
     private func run() async {
         while !stopped.isSet && !Task.isCancelled {
@@ -80,7 +83,7 @@ public final class ControlUplink: @unchecked Sendable {
                 // An uplink the control plane drops at once is not a reason to come back
                 // in a second: only one that lasted resets the wait (#172).
                 backoff.connected()
-                lock.withLock { uplink = transport }
+                state.withLock { $0.uplink = transport }
                 try? sayHello(on: transport)
                 DaemonLog.shared.write("uplink: connected to the control plane")
                 onChange(true)
@@ -88,14 +91,14 @@ public final class ControlUplink: @unchecked Sendable {
                     for try await line in transport.lines() { receive(line, from: transport) }
                 } catch {}
                 transport.close()
-                let open = lock.withLock { () -> [Channel] in
-                    defer { uplink = nil; channels = [:] }
-                    return Array(channels.values)
+                let open = state.withLock { state -> [Channel] in
+                    defer { state.uplink = nil; state.channels = [:] }
+                    return Array(state.channels.values)
                 }
                 for channel in open { channel.end(tellingTheControlPlane: false) }
-                let waiting = lock.withLock { () -> [CheckedContinuation<Result<JSONValue, JSONRPCError>, Never>] in
-                    defer { waitingAnswers = [:] }
-                    return Array(waitingAnswers.values)
+                let waiting = state.withLock { state -> [CheckedContinuation<Result<JSONValue, JSONRPCError>, Never>] in
+                    defer { state.waitingAnswers = [:] }
+                    return Array(state.waitingAnswers.values)
                 }
                 for one in waiting {
                     one.resume(returning: .failure(JSONRPCError(code: DaemonAPI.Failure.hostOffline,
@@ -114,10 +117,10 @@ public final class ControlUplink: @unchecked Sendable {
     /// `attention/need` and anything else a host says on channel 0. Dropped when the
     /// uplink is down; the next decision says it again.
     public func tell(_ method: String, _ params: JSONValue) {
-        let (transport, id) = lock.withLock { () -> ((any LineTransport)?, Int) in
-            let id = nextHello
-            nextHello += 1
-            return (uplink, id)
+        let (transport, id) = state.withLock { state -> ((any LineTransport)?, Int) in
+            let id = state.nextHello
+            state.nextHello += 1
+            return (state.uplink, id)
         }
         guard let transport,
               let line = try? JSONRPCCodec.encode(.request(id: .number(id), method: method, params: params))
@@ -128,10 +131,10 @@ public final class ControlUplink: @unchecked Sendable {
     /// A request of the control plane on channel 0, and its answer (#691 US6). Fails at once
     /// while the uplink is down, and with the control plane's words when it says no.
     public func ask(_ method: String, _ params: JSONValue, timeout: Duration = .seconds(660)) async throws -> JSONValue {
-        let (transport, id) = lock.withLock { () -> ((any LineTransport)?, Int) in
-            let id = nextHello
-            nextHello += 1
-            return (uplink, id)
+        let (transport, id) = state.withLock { state -> ((any LineTransport)?, Int) in
+            let id = state.nextHello
+            state.nextHello += 1
+            return (state.uplink, id)
         }
         guard let transport, let line = try? JSONRPCCodec.encode(.request(id: .number(id), method: method, params: params)) else {
             throw JSONRPCError(code: DaemonAPI.Failure.hostOffline, message: "This host can’t reach its control plane now.")
@@ -143,7 +146,7 @@ public final class ControlUplink: @unchecked Sendable {
         }
         defer { timer.cancel() }
         let result = await withCheckedContinuation { continuation in
-            lock.withLock { waitingAnswers[id] = continuation }
+            state.withLock { $0.waitingAnswers[id] = continuation }
             if (try? transport.write(line: ControlWire.channel(0, message: line))) == nil {
                 answered(id, .failure(JSONRPCError(code: DaemonAPI.Failure.hostOffline,
                                                    message: "This host can’t reach its control plane now.")))
@@ -159,11 +162,11 @@ public final class ControlUplink: @unchecked Sendable {
     }
 
     private func answered(_ id: Int, _ result: Result<JSONValue, JSONRPCError>) {
-        lock.withLock { waitingAnswers.removeValue(forKey: id) }?.resume(returning: result)
+        state.withLock { $0.waitingAnswers.removeValue(forKey: id) }?.resume(returning: result)
     }
 
     private func sayHello(on transport: any LineTransport) throws {
-        let id = lock.withLock { () -> Int in defer { nextHello += 1 }; return nextHello }
+        let id = state.withLock { state -> Int in defer { state.nextHello += 1 }; return state.nextHello }
         let line = try JSONRPCCodec.encode(.request(id: .number(id), method: DaemonAPI.Method.hostHello,
                                                     params: try JSONValue.encoding(hello)))
         try transport.write(line: ControlWire.channel(0, message: line))
@@ -179,7 +182,7 @@ public final class ControlUplink: @unchecked Sendable {
                 return
             }
             let channel = Channel(number: number, uplink: transport)
-            let replaced = lock.withLock { channels.updateValue(channel, forKey: number) }
+            let replaced = state.withLock { $0.channels.updateValue(channel, forKey: number) }
             replaced?.end(tellingTheControlPlane: false)
             // A control plane that copies a broadcast to each channel named hears it once
             // for them all (#167).
@@ -188,7 +191,7 @@ public final class ControlUplink: @unchecked Sendable {
                 self?.ended(channel)
             }
         case .close(let number):
-            let channel = lock.withLock { channels.removeValue(forKey: number) }
+            let channel = state.withLock { $0.channels.removeValue(forKey: number) }
             channel?.end(tellingTheControlPlane: false)
         case .message(0, let message):
             // Replies to `machine/hello` and `control/ping`, which nothing waits on.
@@ -206,7 +209,7 @@ public final class ControlUplink: @unchecked Sendable {
             }
             return
         case .message(let number, let message):
-            lock.withLock { channels[number] }?.yield(message)
+            state.withLock { $0.channels[number] }?.yield(message)
         case .fanOut:
             // Only the host fans out; one from the control plane means nothing here.
             return
@@ -217,10 +220,10 @@ public final class ControlUplink: @unchecked Sendable {
     /// go up in the order the daemon said them.
     private func fanOutRoute(_ number: Int, on transport: any LineTransport) -> DaemonServer.FanOutRoute {
         let key = ObjectIdentifier(transport as AnyObject)
-        let queue = lock.withLock { () -> DispatchQueue in
-            if let (owner, queue) = fanQueue, owner == key { return queue }
+        let queue = state.withLock { state -> DispatchQueue in
+            if let (owner, queue) = state.fanQueue, owner == key { return queue }
             let queue = DispatchQueue(label: "com.alexecollins.agents.uplink.fanout")
-            fanQueue = (key, queue)
+            state.fanQueue = (key, queue)
             return queue
         }
         return DaemonServer.FanOutRoute(uplink: key, channel: number, queue: queue) { channels, line in
@@ -229,9 +232,9 @@ public final class ControlUplink: @unchecked Sendable {
     }
 
     private func ended(_ channel: Channel) {
-        let wasOpen = lock.withLock { () -> Bool in
-            guard channels[channel.number] === channel else { return false }
-            channels[channel.number] = nil
+        let wasOpen = state.withLock { state -> Bool in
+            guard state.channels[channel.number] === channel else { return false }
+            state.channels[channel.number] = nil
             return true
         }
         if wasOpen { channel.end(tellingTheControlPlane: true) }
@@ -245,7 +248,7 @@ public final class ControlUplink: @unchecked Sendable {
         /// reading for one channel without stopping them all, so a client this far ahead of
         /// the daemon loses its connection instead (#167).
         private var inbound: BoundedLines!
-        private let closed = ManagedAtomicFlag()
+        private let closed = AtomicFlag()
 
         static let inboundLimit = 8 << 20
 
