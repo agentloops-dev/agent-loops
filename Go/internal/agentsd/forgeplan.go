@@ -60,11 +60,10 @@ func withHierarchy(i *wire.ForgeItem, parent *wire.LineageNode, total, done int)
 type forgeOwn struct{ priority, hold bool }
 
 // withPlanLabels sets what the forge has no field of its own for, by own, from the item's
-// labels (#5688, #5747): its priority from priority:high, priority:medium and priority:low (any
-// case; the higher of two), and on hold from the label on hold (any case; on-hold too).
+// labels (#5688, #5747): its highest priority:<level> label in any case, and on hold from the label on hold (any case; on-hold too).
 func withPlanLabels(i *wire.ForgeItem, own forgeOwn) {
 	if !own.priority && i.Priority == nil {
-		for _, p := range []string{"high", "medium", "low"} {
+		for _, p := range planPriorities {
 			if hasLabel(*i, "priority:"+p) {
 				i.Priority = &p
 				break

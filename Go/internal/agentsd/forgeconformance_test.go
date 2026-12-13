@@ -78,10 +78,11 @@ var conformGitHubItems = []githubmcp.Item{
 
 func (g conformGitHub) Search(_ context.Context, _ []string, sf githubmcp.SearchFilter, after string, first int) (githubmcp.SearchPage, error) {
 	var kept []githubmcp.Item
-	for _, i := range conformGitHubItems {
+	for index := range conformGitHubItems {
+		i := &conformGitHubItems[index]
 		open := i.State == "open"
 		if i.PR == sf.PRs && (sf.State == "all" || (sf.State == "closed") != open) {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -101,9 +102,10 @@ func (g conformGitHub) Search(_ context.Context, _ []string, sf githubmcp.Search
 }
 
 func (g conformGitHub) ItemPage(_ context.Context, _ string, number int, _ string) (githubmcp.ItemDetail, error) {
-	for _, i := range conformGitHubItems {
+	for index := range conformGitHubItems {
+		i := &conformGitHubItems[index]
 		if i.Number == number {
-			d := githubmcp.ItemDetail{Item: i, Body: "The body.",
+			d := githubmcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread: []githubmcp.Comment{{Author: "alexec", Avatar: "https://avatars.githubusercontent.com/u/1?v=4", Body: "A comment.", At: i.UpdatedAt}}}
 			if i.PR {
 				d.Head, d.MergeMethods = "abc", []string{"squash"}
@@ -346,10 +348,11 @@ var conformBitbucketItems = []bitbucketmcp.Item{
 
 func (g conformBitbucket) Search(_ context.Context, _ []string, sf bitbucketmcp.SearchFilter, after string, first int) (bitbucketmcp.SearchPage, error) {
 	var kept []bitbucketmcp.Item
-	for _, i := range conformBitbucketItems {
+	for index := range conformBitbucketItems {
+		i := &conformBitbucketItems[index]
 		open := i.State == "open"
 		if i.PR == sf.PRs && (sf.State == "all" || (sf.State == "closed") != open) {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -365,9 +368,10 @@ func (g conformBitbucket) Search(_ context.Context, _ []string, sf bitbucketmcp.
 }
 
 func (g conformBitbucket) ItemPage(_ context.Context, _ string, number int, pr bool, _ string) (bitbucketmcp.ItemDetail, error) {
-	for _, i := range conformBitbucketItems {
+	for index := range conformBitbucketItems {
+		i := &conformBitbucketItems[index]
 		if i.Number == number && i.PR == pr {
-			d := bitbucketmcp.ItemDetail{Item: i, Body: "The body.",
+			d := bitbucketmcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread: []bitbucketmcp.Comment{{Author: "kim", Avatar: "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/k/48", Body: "A comment.", At: i.UpdatedAt}}}
 			if i.PR {
 				d.Head = "abc"
@@ -559,9 +563,10 @@ var conformJiraItems = []jiramcp.Item{
 
 func (g conformJira) Search(_ context.Context, _ []string, sf jiramcp.SearchFilter, after string, first int) (jiramcp.SearchPage, error) {
 	var kept []jiramcp.Item
-	for _, i := range conformJiraItems {
+	for index := range conformJiraItems {
+		i := &conformJiraItems[index]
 		if sf.State == "all" || (sf.State == "closed") != (i.State == "open") {
-			kept = append(kept, i)
+			kept = append(kept, *i)
 		}
 	}
 	from, _ := strconv.Atoi(after)
@@ -581,9 +586,10 @@ func (g conformJira) Search(_ context.Context, _ []string, sf jiramcp.SearchFilt
 }
 
 func (g conformJira) ItemPage(_ context.Context, key, _ string) (jiramcp.ItemDetail, error) {
-	for _, i := range conformJiraItems {
+	for index := range conformJiraItems {
+		i := &conformJiraItems[index]
 		if i.Key == key {
-			return jiramcp.ItemDetail{Item: i, Body: "The body.",
+			return jiramcp.ItemDetail{Item: *i, Body: "The body.",
 				Thread:      []jiramcp.Comment{{Author: "Kim", Avatar: "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/k/48", Body: "A comment.", At: i.UpdatedAt}},
 				Transitions: []jiramcp.Transition{{ID: "31", Name: "Done", Category: "done"}},
 				Children:    []jiramcp.Child{{Key: "PROJ-2", Title: "Closed", State: "closed", URL: "https://acme.atlassian.net/browse/PROJ-2"}},
@@ -1082,12 +1088,12 @@ func conformLinks(t *testing.T, d *Daemon, f Forge, caps forgeCaps, page wire.Fo
 	if (page.Events != nil) != (caps.Events && issue) {
 		t.Errorf("%v: events %v, caps say %v", page.Item.Node, page.Events, caps.Events)
 	}
-	conformEvents(t, page)
+	conformEvents(t, &page)
 }
 
 // conformEvents checks that each event on an item's page is of a kind the wire has, has a
 // time, is in order, and names what its kind needs.
-func conformEvents(t *testing.T, page wire.ForgeItemDetail) {
+func conformEvents(t *testing.T, page *wire.ForgeItemDetail) {
 	t.Helper()
 	kinds := []wire.ForgeEventKind{wire.ForgeEventKindLabeled, wire.ForgeEventKindUnlabeled, wire.ForgeEventKindAssigned,
 		wire.ForgeEventKindUnassigned, wire.ForgeEventKindClosed, wire.ForgeEventKindReopened, wire.ForgeEventKindReferenced}

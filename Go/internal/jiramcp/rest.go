@@ -233,6 +233,14 @@ type restComment struct {
 	Author  *restUser `json:"author"`
 }
 
+func jiraPriorityNameFromJSON(raw json.RawMessage) string {
+	var priority struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(raw, &priority)
+	return priority.Name
+}
+
 type restIssue struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`
@@ -244,16 +252,14 @@ type restIssue struct {
 				Key string `json:"key"`
 			} `json:"statusCategory"`
 		} `json:"status"`
-		Labels   []string  `json:"labels"`
-		Assignee *restUser `json:"assignee"`
-		Creator  *restUser `json:"creator"`
-		Reporter *restUser `json:"reporter"`
-		Created  string    `json:"created"`
-		Updated  string    `json:"updated"`
-		Priority *struct {
-			Name string `json:"name"`
-		} `json:"priority"`
-		Project *struct {
+		Labels   []string        `json:"labels"`
+		Assignee *restUser       `json:"assignee"`
+		Creator  *restUser       `json:"creator"`
+		Reporter *restUser       `json:"reporter"`
+		Created  string          `json:"created"`
+		Updated  string          `json:"updated"`
+		Priority json.RawMessage `json:"priority"`
+		Project  *struct {
 			Key string `json:"key"`
 		} `json:"project"`
 		Comment *struct {
@@ -293,7 +299,7 @@ type restHistory struct {
 // fields are what every search reads; comment is added for comments.
 var fields = []string{"summary", "status", "labels", "assignee", "creator", "reporter", "created", "updated", "priority", "project"}
 
-func (r restIssue) issue(site string) Issue {
+func (r *restIssue) issue(site string) Issue {
 	f := r.Fields
 	i := Issue{ID: r.ID, Key: r.Key, Title: f.Summary, URL: site + "/browse/" + r.Key, CreatedAt: f.Created, Labels: []string{}}
 	if f.Project != nil {
@@ -394,7 +400,8 @@ func (j *RealJira) Activity(ctx context.Context, kind Kind, project, since strin
 			return nil, false, err
 		}
 		var items []Activity
-		for _, r := range list {
+		for index := range list {
+			r := &list[index]
 			i := r.issue(site)
 			items = append(items, Activity{ID: i.ID, At: i.CreatedAt, Issue: i, Kind: Opened, By: i.Creator})
 		}
@@ -406,7 +413,8 @@ func (j *RealJira) Activity(ctx context.Context, kind Kind, project, since strin
 			return nil, false, err
 		}
 		var items []Activity
-		for _, r := range list {
+		for index := range list {
+			r := &list[index]
 			i := r.issue(site)
 			if r.Fields.Comment == nil {
 				continue
@@ -443,7 +451,8 @@ func (j *RealJira) changed(ctx context.Context, kind Kind, project, since string
 	}
 	var items []Activity
 	read := historyReader{kind: kind, me: me, done: &doneStatuses{j: j}}
-	for _, r := range list {
+	for index := range list {
+		r := &list[index]
 		if r.Changelog == nil {
 			continue
 		}

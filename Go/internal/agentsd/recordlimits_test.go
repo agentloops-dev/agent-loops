@@ -188,8 +188,8 @@ func TestALargeRequestsAnswerIsOnTheDisk(t *testing.T) {
 	asker := seeded(t, d, t.TempDir(), nil)
 	msg := strings.Repeat("x", requestMaxNew/2-2<<10) // a request says it twice
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
-	must(t, d.formRefused(req))
-	d.openFormRequest(req)
+	must(t, d.formRefused(&req))
+	d.openFormRequest(&req)
 	answer := strings.Repeat("<", requestMaxAnswer)
 	if !d.endRequest(req.ID, wire.RequestStateAnswered, &answer, "", nil) {
 		t.Fatal("not answered")
@@ -484,7 +484,7 @@ func TestAFormsAnswerThatIsNotKeptIsNotTold(t *testing.T) {
 	asker := seeded(t, d, t.TempDir(), nil)
 	msg := "which"
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now()}
-	d.openFormRequest(req)
+	d.openFormRequest(&req)
 	must(t, os.RemoveAll(d.requestsDir()))
 	writeFile(t, d.requestsDir(), "") // a file where the folder was
 	answer := "one"

@@ -48,7 +48,7 @@ func TestStandingMatchesAndOrder(t *testing.T) {
 	t.Parallel()
 
 	item := func(n string, milestone string, labels ...string) wire.ForgeItem {
-		i := forgeItemOf(planIssue(0, "open", labels...), "")
+		i := forgeItemOf(new(planIssue(0, "open", labels...)), "")
 		i.Node.Ref = "github:issue:alexec/agents#" + n
 		if milestone != "" {
 			i.Milestone = &milestone

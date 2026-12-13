@@ -95,8 +95,8 @@ func TestForgePagesMergeInPriorityOrder(t *testing.T) {
 		return i
 	}
 	pages := []forgePage{
-		{forge: "GitHub", items: []wire.ForgeItem{item("gh-high", "high", "2026-11-01T00:00:00Z"), item("gh-low", "low", "2026-11-05T00:00:00Z"),
-			item("gh-none", "", "2026-11-09T00:00:00Z")}, cursors: []string{"1", "2", "3"}},
+		{forge: "GitHub", items: []wire.ForgeItem{item("gh-high", "high", "2026-11-01T00:00:00Z"), item("gh-none", "", "2026-11-09T00:00:00Z"),
+			item("gh-low", "low", "2026-11-05T00:00:00Z")}, cursors: []string{"1", "2", "3"}},
 		{forge: "Jira", items: []wire.ForgeItem{item("jira-high", "high", "2026-11-02T00:00:00Z"), item("jira-medium", "medium", "2026-10-01T00:00:00Z")},
 			cursors: []string{"a", "b"}},
 	}
@@ -105,7 +105,7 @@ func TestForgePagesMergeInPriorityOrder(t *testing.T) {
 	for _, i := range items {
 		got = append(got, i.Title)
 	}
-	if strings.Join(got, " ") != "jira-high gh-high jira-medium gh-low gh-none" {
+	if strings.Join(got, " ") != "jira-high gh-high jira-medium gh-none gh-low" {
 		t.Fatalf("merged %v", got)
 	}
 }

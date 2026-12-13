@@ -164,7 +164,11 @@ func (d *Daemon) asker(id wire.UUID, notWorking string) (*live, error) {
 // askQuestion is ask_question: the person asked, as a form held like the runtime's own, and the
 // call answered with what they said.
 func (d *Daemon) askQuestion(id wire.UUID, args map[string]json.RawMessage) (string, error) {
-	note, answered, err := d.askForm(id, args, nil, nowFunc().Add(formHoldLimit))
+	return d.askQuestionWithArchivePolicy(id, args, false)
+}
+
+func (d *Daemon) askQuestionWithArchivePolicy(id wire.UUID, args map[string]json.RawMessage, keepOnArchive bool) (string, error) {
+	note, answered, err := d.askForm(id, args, nil, nowFunc().Add(formHoldLimit), keepOnArchive)
 	if err == nil && !answered {
 		return formStillOpen, nil
 	}
@@ -197,7 +201,8 @@ func (d *Daemon) needUserHelp(id wire.UUID, args map[string]json.RawMessage) (st
 	}
 	q, _ := json.Marshal([]map[string]string{{"id": "reply", "prompt": prompt}})
 	t, _ := json.Marshal(title)
-	return d.askQuestion(id, map[string]json.RawMessage{"title": t, "questions": q})
+	a := d.Store.Agent(id)
+	return d.askQuestionWithArchivePolicy(id, map[string]json.RawMessage{"title": t, "questions": q}, a != nil && a.StartedByWorkflow != nil)
 }
 
 // helpAlreadyOpen is whether this agent has an open request with this title and question:
@@ -217,7 +222,7 @@ func (d *Daemon) helpAlreadyOpen(id wire.UUID, title, prompt string) bool {
 
 // askForm is askQuestion, false when the form is left open at until (#4986); its answer
 // then goes to late when it is not nil (#4261), and as a prompt when it is.
-func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late func(note string), until time.Time) (string, bool, error) {
+func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late func(note string), until time.Time, keepOnArchive bool) (string, bool, error) {
 	title := strings.TrimSpace(argString(args, "title"))
 	var raw []struct {
 		ID            string `json:"id"`
@@ -273,10 +278,13 @@ func (d *Daemon) askForm(id wire.UUID, args map[string]json.RawMessage, late fun
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: id, Message: message,
 		Mode: wire.ElicitationRequestMode{Form: &wire.ElicitationRequestModeForm{Value: schema}}, Scope: wire.ElicitationRequestScopeSession,
 		AskedAt: now()}
-	if err := d.formRefused(req); err != nil {
+	if keepOnArchive {
+		req.KeepOnArchive = &keepOnArchive
+	}
+	if err := d.formRefused(&req); err != nil {
 		return "", false, err
 	}
-	r, answered := l.holdAskedForm(req, late, until)
+	r, answered := l.holdAskedForm(&req, late, until)
 	if !answered {
 		return "", false, nil
 	}

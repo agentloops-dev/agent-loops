@@ -188,7 +188,8 @@ func forgeFake(t *testing.T) (*fakeBoards, *RealBoards) {
 
 func ids(items []Item) []int {
 	out := []int{}
-	for _, i := range items {
+	for index := range items {
+		i := &items[index]
 		out = append(out, i.ID)
 	}
 	return out
@@ -490,7 +491,7 @@ func TestForgeItemDates(t *testing.T) {
 // with no Priority field says so.
 func TestWorkItemPriority(t *testing.T) {
 	f := &RealBoards{Base: "https://dev.azure.com/"}
-	for raw, want := range map[string]string{"1": "high", "2": "", "3": "low", "4": "low", "": ""} {
+	for raw, want := range map[string]string{"1": "urgent", "2": "", "3": "low", "4": "lowest", "": ""} {
 		w := workItemJSON{ID: 1, Fields: map[string]json.RawMessage{}}
 		if raw != "" {
 			w.Fields[fieldPriority] = json.RawMessage(raw)

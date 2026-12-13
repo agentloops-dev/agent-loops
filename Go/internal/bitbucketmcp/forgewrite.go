@@ -342,12 +342,10 @@ func (b *RealBitbucket) PRDiff(ctx context.Context, repo string, number int) (ma
 		"files": files, "cut": cut}, nil
 }
 
-// bitbucketPriorities are an issue's priority for each priority (#6091): high is critical (a
-// blocker is above it), medium and none are major (the default, which the read takes as
-// none), and low is minor.
-var bitbucketPriorities = map[string]string{"high": "critical", "medium": "major", "": "major", "low": "minor"}
+// Bitbucket uses major as its default and has no separate Medium option.
+var bitbucketPriorities = map[string]string{"urgent": "blocker", "high": "critical", "medium": "major", "": "major", "low": "minor", "lowest": "trivial"}
 
-// SetPriority sets an issue's priority: high, medium, low, or "" for none (#6091).
+// SetPriority sets the issue's native priority.
 func (b *RealBitbucket) SetPriority(ctx context.Context, repo string, number int, priority string) error {
 	p, ok := bitbucketPriorities[priority]
 	if !ok {

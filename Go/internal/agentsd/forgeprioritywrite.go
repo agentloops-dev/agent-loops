@@ -13,7 +13,7 @@ import (
 // toggle. Each forge writes its own field where it has one, the same map as the read (#5747,
 // withPlanLabels): Linear's priority, Jira's priority field and a status named On hold, GitHub's
 // Priority issue field, Bitbucket's priority and its state on hold, and Azure Boards' Priority
-// field. Elsewhere the labels: priority:high, priority:medium or priority:low (the other two
+// field. Elsewhere the labels: priority:<level> (the other priority labels
 // taken off), and on hold. They are a person's own clicks, as the other writes (forgewrite.go).
 
 // The actions' names, as forgeCaps.Reasons and errForgeCannot name them.
@@ -23,7 +23,7 @@ const (
 )
 
 // planPriorities are the priorities forge/priority sets; "" is none.
-var planPriorities = []string{"high", "medium", "low"}
+var planPriorities = []string{"urgent", "high", "medium", "low", "lowest"}
 
 // holdLabel is the label a forge with no hold field of its own is put on hold by.
 const holdLabel = "on hold"
@@ -44,7 +44,7 @@ func (d *Daemon) forgePriority(ctx context.Context, r wire.ForgePriorityRequest)
 		p = *r.Priority
 	}
 	if p != "" && !slices.Contains(planPriorities, p) {
-		return wire.ForgeDone{}, Invalid("%s: %q is not high, medium or low", method, p)
+		return wire.ForgeDone{}, Invalid("%s: %q is not a supported priority", method, p)
 	}
 	t, err := d.planFieldTarget(ctx, method, r.Node)
 	if err != nil {
@@ -77,7 +77,7 @@ func (d *Daemon) planFieldTarget(ctx context.Context, method string, node wire.L
 	return d.forgeTargetOf(ctx, method, node, false)
 }
 
-// isPriorityLabel says a label is priority:high, priority:medium or priority:low, in any case.
+// isPriorityLabel recognizes labels for all writable priority levels, in any case.
 func isPriorityLabel(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
 	return slices.ContainsFunc(planPriorities, func(p string) bool { return n == "priority:"+p })
@@ -162,4 +162,15 @@ func labelHold(ctx context.Context, f Forge, r forgeRef, on bool) error {
 	}
 	add, remove := holdLabelEdit(have, on, holdLabel)
 	return setLabelsIf(ctx, f, r, add, remove)
+}
+
+// priorityChoices expresses the forge's writable choices in the normalized order.
+func priorityChoices(names map[string]string) []wire.ForgeItemDetailPriorityOptionsItem {
+	out := make([]wire.ForgeItemDetailPriorityOptionsItem, 0, len(names))
+	for _, level := range []string{"urgent", "high", "medium", "", "low", "lowest"} {
+		if name := names[level]; name != "" {
+			out = append(out, wire.ForgeItemDetailPriorityOptionsItem{Level: level, Name: name})
+		}
+	}
+	return out
 }

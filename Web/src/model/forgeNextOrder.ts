@@ -2,11 +2,13 @@
 // words (#6090), as WorkPlan.onHoldWords: the same on every client.
 import type { ForgeItem, ForgeLabel } from "../protocol/generated";
 
-/** Its place in the order of forge/next, the lowest first: not on hold before on hold, then High, Medium, none, Low.
- * A list breaks a tie by its own order. */
+const ranks: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 4, lowest: 5 };
+
+export const priorityRank = (priority: string | undefined): number => ranks[priority?.toLowerCase() ?? ""] ?? 3;
+
+/** Items on hold follow the six priority levels. */
 export function nextRank(item: { priority?: ForgeItem["priority"] | undefined; onHold?: boolean | undefined }): number {
-  const priority = item.priority === "high" ? 0 : item.priority === "medium" ? 1 : item.priority === "low" ? 3 : 2;
-  return (item.onHold ? 4 : 0) + priority;
+  return (item.onHold ? 6 : 0) + priorityRank(item.priority);
 }
 
 /** The On hold chip's words and its tooltip (#6090). */

@@ -81,7 +81,11 @@ struct SmartFold: View {
             if isOpen {
                 // Headless, a session's request is said on its row's second line (#9131).
                 ForEach(row.requests(in: model.work, folders: folders, query: query)
-                    .filter { !headless || $0.request.askedBy == nil }, id: \.request.id) { item in
+                    .filter { item in
+                        if !headless || item.request.askedBy == nil { return true }
+                        return item.request.keepsOnArchive
+                            && item.request.askedBy.flatMap { model.work.agent($0) }?.state == .archived
+                    }, id: \.request.id) { item in
                     RequestListRow(request: item.request, place: place(of: item.folder))
                 }
             }

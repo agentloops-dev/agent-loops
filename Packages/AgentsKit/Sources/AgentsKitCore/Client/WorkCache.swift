@@ -412,24 +412,15 @@ public actor WorkCache: WorkCaching {
         }
     }
 
-    /// `a` comes strictly before `b` in the server's order: by priority first for "priority" (high, medium, low, none),
+    /// `a` comes strictly before `b` in the server's order: by priority first for "priority" (urgent, high, medium, none, low, lowest),
     /// then the last updated first, as the daemon merges the forges' pages (#6538). A tie is not before: it may be on
     /// the next page.
     static func before(_ a: DaemonAPI.ForgeItem, _ b: DaemonAPI.ForgeItem, sort: String) -> Bool {
         if sort == "priority" {
-            let ra = rank(a), rb = rank(b)
+            let ra = WorkList.priorityRank(a.priority), rb = WorkList.priorityRank(b.priority)
             if ra != rb { return ra < rb }
         }
         return a.updatedAt > b.updatedAt
-    }
-
-    private static func rank(_ item: DaemonAPI.ForgeItem) -> Int {
-        switch item.priority?.lowercased() {
-        case "high": 0
-        case "medium": 1
-        case "low": 2
-        default: 3
-        }
     }
 
     public func keepFailure(_ query: WorkCache.Query, host: MachineRef, errors: [DaemonAPI.ForgeListError]) {

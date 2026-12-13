@@ -66,11 +66,10 @@ type Item struct {
 	// MergeCommit is the commit it made (#4409), as Bitbucket gives it (12 hex digits). Bitbucket
 	// says nobody that merged it.
 	HeadRef, BaseRef, MergeCommit string
-	// An issue's (#5747): Priority is high or low from its priority field (blocker and
-	// critical are high; major, the default, is none; minor and trivial are low), "" for none;
-	// OnHold says its state is on hold.
-	Priority string
-	OnHold   bool
+	// Priority is normalized from the native field. OnHold follows the issue's state.
+	Priority     string
+	PriorityName string
+	OnHold       bool
 }
 
 // SearchPage is a page of a list, the last updated first. Cursors[i] goes on after Items[i],
@@ -266,10 +265,15 @@ func (i issueJSON) forgeItem(repo string) Item {
 	if i.Milestone != nil {
 		it.Milestone = i.Milestone.Name
 	}
+	it.PriorityName = i.Priority
 	switch i.Priority {
-	case "blocker", "critical":
+	case "blocker":
+		it.Priority = "urgent"
+	case "critical":
 		it.Priority = "high"
-	case "minor", "trivial":
+	case "trivial":
+		it.Priority = "lowest"
+	case "minor":
 		it.Priority = "low"
 	}
 	it.OnHold = i.State == "on hold"
@@ -304,9 +308,9 @@ func cursorOf(s string) (listCursor, error) {
 }
 
 // key is an item's name in a cursor's Seen.
-func (i Item) key() string { return i.Repo + "#" + strconv.Itoa(i.Number) }
+func (i *Item) key() string { return i.Repo + "#" + strconv.Itoa(i.Number) }
 
-func updated(i Item) time.Time {
+func updated(i *Item) time.Time {
 	t, _ := mcpevents.ParseTime(i.UpdatedAt)
 	return t
 }
@@ -315,13 +319,14 @@ func updated(i Item) time.Time {
 func bbqlTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.999999Z07:00") }
 
 // after is the cursor after item i, given the cursor the page began at and the page to i.
-func (c listCursor) after(i Item, page []Item) listCursor {
+func (c listCursor) after(i *Item, page []Item) listCursor {
 	t := updated(i)
 	next := listCursor{Before: bbqlTime(t)}
 	if old, ok := mcpevents.ParseTime(c.Before); ok && old.Equal(t) {
 		next.Seen = append(next.Seen, c.Seen...)
 	}
-	for _, p := range page {
+	for index := range page {
+		p := &page[index]
 		if updated(p).Equal(t) && !slices.Contains(next.Seen, p.key()) {
 			next.Seen = append(next.Seen, p.key())
 		}
@@ -437,24 +442,26 @@ func (b *RealBitbucket) Search(ctx context.Context, repos []string, filter Searc
 			return SearchPage{}, err
 		}
 		more = more || len(list) >= ask
-		for _, i := range list {
+		for index := range list {
+			i := &list[index]
 			if slices.Contains(c.Seen, i.key()) {
 				continue
 			}
 			if filter.Assignee != "" && !slices.ContainsFunc(i.Assignees, func(a string) bool { return strings.EqualFold(a, filter.Assignee) }) {
 				continue
 			}
-			found = append(found, i)
+			found = append(found, *i)
 		}
 	}
 	slices.SortStableFunc(found, func(a, b Item) int {
-		return cmp.Or(updated(b).Compare(updated(a)), cmp.Compare(a.key(), b.key()))
+		return cmp.Or(updated(&b).Compare(updated(&a)), cmp.Compare(a.key(), b.key()))
 	})
 	if len(found) > first {
 		found, more = found[:first], true
 	}
-	for n, i := range found {
-		page.Items = append(page.Items, i)
+	for n := range found {
+		i := &found[n]
+		page.Items = append(page.Items, *i)
 		page.Cursors = append(page.Cursors, c.after(i, found[:n+1]).text())
 	}
 	if more && len(page.Items) > 0 {

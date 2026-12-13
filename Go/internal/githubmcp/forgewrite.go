@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -304,17 +305,17 @@ func (g *RealGitHub) SetBlockedBy(ctx context.Context, repo string, number int, 
 	return err
 }
 
-// priorityOptions are the names of the Priority issue field's options that each priority
-// writes, the first that the field has (#6091): high is High (Urgent is above it), and the read
-// takes Urgent and Highest as high too (#5747).
-var priorityOptions = map[string][]string{
-	"high":   {"High", "Urgent", "Highest"},
-	"medium": {"Medium"},
-	"low":    {"Low", "Lowest"},
+// githubPriorityNames are the native names that map to each normalized level.
+var githubPriorityNames = map[string][]string{
+	"urgent": {"Urgent", "Highest"}, "high": {"High"}, "medium": {"Medium"}, "low": {"Low"}, "lowest": {"Lowest"},
 }
 
-// SetPriorityField sets issue number of repo's Priority issue field to priority (high, medium or
-// low), or clears it for "" (#6091). has is false, with no write, when the repo has no Priority
+var githubPriorityFallbacks = map[string][]string{
+	"urgent": {"high", "medium", "low", "lowest"}, "high": {"medium", "urgent", "low", "lowest"},
+	"medium": {"high", "low", "urgent", "lowest"}, "low": {"medium", "lowest", "high", "urgent"}, "lowest": {"low", "medium", "high", "urgent"},
+}
+
+// SetPriorityField sets or clears an issue's Priority field. has is false, with no write, when the repo has no Priority
 // field, or the GitHub has no issue fields (GitHub Enterprise Server): the caller writes the
 // labels then. The repo's field and the issue's id are kept (#6644), so a change in a repo with
 // no field asks nothing here, and one with the field asks only the write.
@@ -339,7 +340,11 @@ func (g *RealGitHub) SetPriorityField(ctx context.Context, repo string, number i
 		var out map[string]any
 		return true, g.graphql(ctx, clear, map[string]any{"issue": issue, "field": f.ID}, &out)
 	}
-	for _, want := range priorityOptions[priority] {
+	names := slices.Clone(githubPriorityNames[priority])
+	for _, level := range githubPriorityFallbacks[priority] {
+		names = append(names, githubPriorityNames[level]...)
+	}
+	for _, want := range names {
 		for _, o := range f.Options {
 			if !strings.EqualFold(strings.TrimSpace(o.Name), want) {
 				continue
@@ -351,6 +356,25 @@ func (g *RealGitHub) SetPriorityField(ctx context.Context, repo string, number i
 		}
 	}
 	return true, &GitHubError{Kind: Failed, Message: fmt.Sprintf("the Priority field of %s has no option for %s", repo, priority)}
+}
+
+// PriorityOptions returns the repository's writable Priority options by normalized level.
+func (g *RealGitHub) PriorityOptions(ctx context.Context, repo string, number int) (map[string]string, error) {
+	field, _, err := g.priorityFieldOf(ctx, repo, number)
+	if err != nil || field == nil {
+		return nil, err
+	}
+	names := map[string]string{"": "None"}
+	for level, candidates := range githubPriorityNames {
+		for _, candidate := range candidates {
+			for _, option := range field.Options {
+				if names[level] == "" && strings.EqualFold(strings.TrimSpace(option.Name), candidate) {
+					names[level] = option.Name
+				}
+			}
+		}
+	}
+	return names, nil
 }
 
 // priorityFieldOf is repo's Priority issue field (nil where it has none, or the GitHub has no

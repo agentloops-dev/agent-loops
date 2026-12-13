@@ -683,7 +683,7 @@ func (r assessRecord) toldToAsk() *wire.Date {
 		}
 	}
 	for _, e := range r.transcript {
-		if a := e.Kind.ElicitationAsked; a != nil && strings.Contains(elicitationWords(a.Value), "running unattended") {
+		if a := e.Kind.ElicitationAsked; a != nil && strings.Contains(elicitationWords(&a.Value), "running unattended") {
 			return &e.At
 		}
 		if c := ownQuestionCard(e); c != nil && strings.Contains(c.ToolCall.Title, "running unattended") {
@@ -705,7 +705,7 @@ func ownQuestionCard(e wire.TranscriptEntry) *wire.PermissionRequest {
 }
 
 // elicitationWords is everything a question shows: its message, title, description and fields.
-func elicitationWords(q wire.ElicitationRequest) string {
+func elicitationWords(q *wire.ElicitationRequest) string {
 	b, _ := json.Marshal(q)
 	return string(b)
 }

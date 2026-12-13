@@ -14,7 +14,7 @@ func lostForm(t *testing.T, d *Daemon, asker wire.UUID, msg string) wire.Elicita
 	t.Helper()
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker, Message: &msg, AskedAt: now(),
 		Mode: wire.ElicitationRequestMode{Form: &wire.ElicitationRequestModeForm{Value: wire.ElicitationSchema{}}}}
-	d.openFormRequest(req) // a request with no live form: what a restart leaves
+	d.openFormRequest(&req) // a request with no live form: what a restart leaves
 	return req
 }
 
@@ -93,7 +93,7 @@ func TestASecondAnswerMidTakeIsNotALostFormsAnswer(t *testing.T) {
 	req := wire.ElicitationRequest{ID: store.NewUUID(), AgentID: asker.ID, Message: &msg, AskedAt: now(),
 		Mode: wire.ElicitationRequestMode{Form: &wire.ElicitationRequestModeForm{Value: wire.ElicitationSchema{}}}}
 	l := d.live(asker.ID)
-	l.showForm(req)
+	l.showForm(&req)
 	if l.take(req.ID) == nil { // the first answer, mid-step
 		t.Fatal("the form is not held")
 	}

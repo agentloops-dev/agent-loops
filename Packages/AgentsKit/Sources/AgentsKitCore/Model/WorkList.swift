@@ -478,13 +478,15 @@ public enum WorkList {
     /// The total cost in one figure, for sorting: the sum of its currencies.
     private static func cost(_ r: Row) -> Decimal { r.lineage?.cost.total.cost.values.reduce(0, +) ?? 0 }
 
-    /// A priority's place in Priority's order (#6087), as `forge/next` has it: High, Medium, none, Low.
+    /// A priority's place in Priority's order (#6087), as `forge/next` has it: Urgent, High, Medium, none, Low, Lowest.
     static func priorityRank(_ priority: String?) -> Int {
         switch priority?.lowercased() {
-        case "high": 0
-        case "medium": 1
-        case "low": 3
-        default: 2
+        case "urgent": 0
+        case "high": 1
+        case "medium": 2
+        case "low": 4
+        case "lowest": 5
+        default: 3
         }
     }
 

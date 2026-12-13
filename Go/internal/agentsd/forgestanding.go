@@ -164,17 +164,21 @@ func hasLabel(i wire.ForgeItem, name string) bool {
 	return slices.ContainsFunc(i.Labels, func(l wire.ForgeLabel) bool { return strings.EqualFold(strings.TrimSpace(l.Name), name) })
 }
 
-// standingRank is an issue's priority (#5688): high, medium, none, then low.
+// standingRank is the normalized priority order used by Work and forge/next.
 func standingRank(i wire.ForgeItem) int {
 	switch deref(i.Priority) {
-	case "high":
+	case "urgent":
 		return 0
-	case "medium":
+	case "high":
 		return 1
+	case "medium":
+		return 2
 	case "low":
-		return 3
+		return 4
+	case "lowest":
+		return 5
 	}
-	return 2
+	return 3
 }
 
 // refSource and refNumber split a node's ref into its repo, team or project and its number:

@@ -348,3 +348,30 @@ func TestSearchJQLSinceMinutes(t *testing.T) {
 		t.Fatalf("jql: %s", jql)
 	}
 }
+
+func TestForgePriorityScheme(t *testing.T) {
+	f, j := newSite(t, true, func(path string, _ map[string]any) any {
+		if path == "/issue/ENG-1/editmeta" {
+			return map[string]any{"fields": map[string]any{"priority": map[string]any{
+				"allowedValues": []map[string]string{{"name": "Blocker"}, {"name": "Major"}, {"name": "Trivial"}},
+			}}}
+		}
+		return map[string]any{}
+	})
+	for _, test := range []struct{ request, name string }{
+		{"urgent", "Blocker"}, {"high", "Major"}, {"lowest", "Trivial"},
+	} {
+		if err := j.SetPriority(t.Context(), "ENG-1", test.request); err != nil {
+			t.Fatal(err)
+		}
+		fields := f.bodies[len(f.bodies)-1]["fields"].(map[string]any)
+		if got := fields["priority"].(map[string]any)["name"]; got != test.name {
+			t.Errorf("%q wrote %v, want %s", test.request, got, test.name)
+		}
+	}
+	for name, want := range map[string]string{"Highest": "urgent", "Blocker": "urgent", "Critical": "high", "Major": "medium", "Minor": "low", "Trivial": "lowest"} {
+		if got := priorityLevel(name); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+}
