@@ -126,10 +126,6 @@
   --timeline-release: #000000;
   /* The Now line. */
   --timeline-now: #8c8c8c;
-  /* Menus, the prompt bar, toasts, with a rule line. */
-  --shadow-floating: 0 4px 12px rgb(26 25 24 / 10%);
-  /* Sheets and dialogs, over a dimmed page. */
-  --shadow-sheet: 0 12px 32px rgb(26 25 24 / 18%);
   /* The ring's width. */
   --focus-width: 2px;
   /* The gap between the control and the ring. */
@@ -342,7 +338,5 @@
     --timeline-trunk: #e7e8ea;
     --timeline-release: #ffffff;
     --timeline-now: #8c8c8c;
-    --shadow-floating: 0 4px 12px rgb(0 0 0 / 40%);
-    --shadow-sheet: 0 12px 32px rgb(0 0 0 / 55%);
   }
 }

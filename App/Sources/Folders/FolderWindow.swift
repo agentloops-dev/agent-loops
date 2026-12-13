@@ -645,7 +645,6 @@ struct FolderWindowColumns: View {
                     .frame(width: Paper.Size.sidebarWidth)
                     .frame(maxHeight: .infinity)
                     .background(Paper.sidebar)
-                    .paperShadow(.floating)
                     .onExitCommand { window.listOverPage = false }
             }
             .transition(.opacity)
@@ -772,7 +771,7 @@ struct FolderWindowColumns: View {
                     }
                 }
                 // One inspector, in one place in the tree at every width (#9205): only its
-                // room beside the chat, its shadow and Esc change at 1060 pt, so crossing it
+                // room beside the chat and Esc change at 1060 pt, so crossing it
                 // does not build every pane again. Under 1060 pt (#8748) it is over the chat
                 // at level 1 and Esc puts it away.
                 .overlay(alignment: .trailing) {
@@ -783,7 +782,6 @@ struct FolderWindowColumns: View {
                         .frame(width: inspectorWidth)
                         .background {
                             Paper.ground
-                                .paperShadow(.floating)
                                 .opacity(overChat ? 1 : 0)
                         }
                         .transition(.move(edge: .trailing))

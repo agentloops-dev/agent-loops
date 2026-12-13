@@ -69,7 +69,6 @@ struct RemotePadColumns<Detail: View>: View {
                             .frame(width: Paper.Size.listWidthTouch)
                             .background(Paper.sidebar)
                             .overlay(alignment: .trailing) { Rectangle().fill(Paper.rule).frame(width: 1) }
-                            .paperShadow(.floating)
                             .transition(.move(edge: .leading))
                     }
                 }

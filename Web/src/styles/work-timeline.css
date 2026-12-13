@@ -102,7 +102,7 @@
   .timeline-trailing { margin-left: 0; }
 }
 .timeline-card { position: absolute; z-index: 2; max-width: 360px; padding: 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-control);
-  background: var(--paper-raised); box-shadow: var(--shadow-floating); pointer-events: none; line-height: 1.35; }
+  background: var(--paper-raised); pointer-events: none; line-height: 1.35; }
 .timeline-card .strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .timeline-card-title svg { flex: none; }

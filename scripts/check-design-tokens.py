@@ -31,8 +31,6 @@ SWIFT = {
     "material": r"\.(?:(?:ultraThin|thin|regular|thick|ultraThick|bar)Material)"
                 r"\b|\bMaterial\s*\.",
     "alert": r"\.alert\s*\(",
-    # A pill on the page casts no shadow (#8918): .paperPill(). One that floats says why.
-    "pill-shadow": r"\.paperRaised\s*\(\s*in\s*:\s*(?:\.capsule\b|Capsule\s*\()",
 }
 CSS = {
     "radius": r"(?<![\w-])border-radius\s*:\s*([^;{}]+)",
@@ -81,8 +79,6 @@ def source_and_suppressions(text, suffix, breaks):
 
 def findings(path, text, shadows):
     suffix = Path(path).suffix
-    if path.startswith("Web/src/theme/"):
-        return
     patterns = {
         ".swift": SWIFT,
         ".css": CSS,
@@ -95,6 +91,8 @@ def findings(path, text, shadows):
     source, suppressions = source_and_suppressions(text, suffix, breaks)
     lines = source.splitlines()
     for rule, pattern in patterns.items():
+        if path.startswith("Web/src/theme/") and rule != "shadow":
+            continue
         if rule == "alert" and path == "Shared/UI/HeldAlert.swift":
             continue
         for match in re.finditer(pattern, source, re.I if suffix == ".css" else 0):
@@ -146,8 +144,7 @@ def scan():
     registry = json.loads((ROOT / "design/tokens.json").read_text())
     shadows = {
         f"--shadow-{name}"
-        for group in (registry["shadow"], registry.get("web", {}).get("shadow", {}))
-        for name in group if not name.startswith("$")
+        for name in registry.get("web", {}).get("shadow", {}) if not name.startswith("$")
     }
     paths = subprocess.check_output(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *PLACES],
@@ -186,7 +183,7 @@ def selftest():
     swift = "App/Sources/View.swift"
     css = "Web/src/styles/view.css"
     web = "Web/src/View.tsx"
-    shadows = {"--shadow-floating"}
+    shadows = {"--shadow-focus-inset"}
 
     def rules(path, source):
         return [rule for _, rule, _ in findings(path, source, shadows)]
@@ -201,18 +198,15 @@ def selftest():
         .glassEffect(.regular)
         .background(.ultraThinMaterial)
         .alert("Hello", isPresented: $shown) {}
-        .paperRaised(in:
-            Capsule())
     """) == list(SWIFT)
     assert rules(swift, """
         RoundedRectangle(cornerRadius: Paper.Radius.code)
-        .paperShadow(.floating)
         // .shadow(radius: 9)
         let example = ".font(.system(size: 8))"
         .shadow(radius: 1) // design-token-ignore shadow: This is a focus ring.
         .paperPill()
         .paperRaised(in: RoundedRectangle(cornerRadius: Paper.Radius.floating))
-        .paperRaised(in: .capsule) // design-token-ignore pill-shadow: It floats over the page.
+        .paperRaised(in: .capsule)
     """) == []
     assert rules(swift, ".shadow(radius: 1) // design-token-ignore shadow: ") == ["shadow"]
     assert rules("Shared/UI/HeldAlert.swift", '.alert("Title") {}') == []
@@ -227,12 +221,13 @@ def selftest():
     """) == list(CSS)
     assert rules(css, """
         .view { border-radius: var(--radius-code2); font-size: var(--type-small); }
-        .view { box-shadow: var( --shadow-floating ) !important; }
+        .view { box-shadow: var( --shadow-focus-inset ) !important; }
         .view { box-shadow: none; }
         /* .view { font-size: 12px; } */
         .view { font-size: 9px; /* design-token-ignore type-step: Matches the image. */ }
     """) == []
     assert rules("Web/src/theme/view.css", ".view { font-size: 12px; }") == []
+    assert rules("Web/src/theme/view.css", ".view { box-shadow: var(--shadow-floating); }") == ["shadow"]
     assert rules(web, "<View style={\n { width: 20 }} />") == ["inline-style"]
     assert rules(web, '<View data-code="style={{}}" style={style} />') == []
     assert rules(web, "<View style={{ /* design-token-ignore inline-style: User width. */ x }} />") == []
