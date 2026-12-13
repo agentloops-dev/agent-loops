@@ -61,8 +61,9 @@
   .work-label.coloured { background: var(--chip-fill-dark); border-color: var(--chip-border-dark); color: var(--chip-ink-dark); }
 }
 /* The priority chip (#5690): the label chip with the state tint in its text and line, never in its fill. */
-.work-priority.is-high { color: var(--tint-failure); border-color: var(--line-failure); }
+.work-priority:is(.is-urgent, .is-high) { color: var(--tint-failure); border-color: var(--line-failure); }
 .work-priority.is-medium { color: var(--tint-warning); border-color: var(--line-warning); }
+.work-priority.is-lowest { color: var(--paper-secondary); }
 /* The On hold chip (#6090, #6093): the label chip with no state tint, in the secondary ink, a pause glyph before the words. */
 .work-on-hold { gap: 3px; flex: none; color: var(--paper-secondary); }
 .work-on-hold .lucide { width: 0.95em; height: 0.95em; }

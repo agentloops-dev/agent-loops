@@ -5,8 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ForgeItem, ForgeLabel } from "../protocol/generated";
-import { priorityWords } from "../model/epicPlan";
-import { onHoldHelp, onHoldWords } from "../model/forgeNextOrder";
+import { priorityWords, onHoldHelp, onHoldWords } from "../model/forgeNextOrder";
 import { LastUpdate } from "./LastUpdate";
 import { MessageBanner } from "./MessageKinds";
 import { avatarHue, chipColours, labelScope, stateGlyph, stateGlyphWords, type StateGlyph } from "../model/work";
@@ -61,13 +60,12 @@ export function LabelChip({ label, pick }: { label: ForgeLabel; pick?: ((name: s
   );
 }
 
-/** An item's priority (#5690), from ForgeItem.priority: the label chip's look, with the state tint in its text and
- * line, never in its fill: High the failure's red, Medium the warning's orange, Low the plain chip. None has no chip. */
-export function PriorityChip({ priority }: { priority: ForgeItem["priority"] }) {
-  const words = priorityWords(priority);
+/** An item's priority (#5690), with the normalized level selecting the tint. */
+export function PriorityChip({ priority, priorityName }: { priority: ForgeItem["priority"]; priorityName?: string | undefined }) {
+  const words = priorityWords(priority, priorityName);
   if (!words) return null;
-  return <span class={`work-label work-priority is-${words.toLowerCase()}`} title={`Priority ${words.toLowerCase()}`}
-    aria-label={`Priority ${words.toLowerCase()}`}>{words}</span>;
+  return <span class={`work-label work-priority is-${priority ?? "none"}`} title={`Priority ${words}`}
+    aria-label={`Priority ${words}`}>{words}</span>;
 }
 
 /** The On hold chip (#6090, #6093), as WorkOnHoldChip on the window: the label chip's look with no state tint (on hold

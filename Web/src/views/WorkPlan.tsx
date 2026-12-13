@@ -214,7 +214,7 @@ export function WorkPlan({ store, host, lineageHost, detail, asked, estimates = 
                 </span>
               </>}
               <span class="work-plan-end">
-                <PriorityChip priority={c.item.priority} />
+                <PriorityChip priority={c.item.priority} priorityName={c.item.priorityName} />
                 <OnHoldChip onHold={c.item.onHold} />
                 {cost ? <span class="quiet work-plan-cost">{cost}</span>
                   : estWords && est && <span class="work-plan-cost work-plan-estimate" title={estimateRangeWords(est)}>{estWords}</span>}

@@ -30,6 +30,7 @@ test("the menu follows the issue, or none", () => {
   assert.equal(p.priorityChecked(none), "follow");
   const fromIssue = agent("high", { source: "issue", labels: ["#5849"] });
   assert.equal(p.priorityTitle("follow", fromIssue), "From issue (High)");
+  assert.equal(p.priorityTitle("follow", fromIssue, "Critical"), "From issue (Critical)");
   const setLow = agent("low", { set: "low", source: "set", labels: ["#5849"] });
   assert.equal(p.priorityChecked(setLow), "low");
   assert.deepEqual(p.priorityChoices.map((c) => p.priorityTitle(c, setLow)), ["Urgent", "High", "Medium", "Low", "Lowest", "From issue"]);

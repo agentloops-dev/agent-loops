@@ -349,7 +349,7 @@ export function WorkRowView({ row, several, dim, pick, read, open, latest: isLat
           <span class="work-row-head">
             <span class="work-title"><ForgeTitle text={row.title} /></span>
             {isLatest && <ReleaseChip />}
-            <PriorityChip priority={row.priority} />
+            <PriorityChip priority={row.priority} priorityName={row.priorityName} />
             <OnHoldChip onHold={row.onHold} />
             {labels.length > 0 && (
               <span class="work-chips">
