@@ -131,7 +131,7 @@ private struct MachinesTrafficPage: View {
             if cache.rows.isEmpty {
                 if cache.readAt != nil {
                     ContentUnavailableView {
-                        Label("No machines", systemImage: "desktopcomputer")
+                        Label("No machines", icon: "desktopcomputer")
                     } description: {
                         Text("Machines in this scope appear here.")
                     } actions: {
