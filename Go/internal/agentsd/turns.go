@@ -2700,7 +2700,7 @@ func (l *live) open(ctx context.Context, a *wire.Agent, quiet bool) bool {
 	sandbox, why := d.resolveSandbox(a.RuntimeID, a.SandboxOverride, a.StartedByAgent)
 	launch, meta := withSandbox(launch, agentSessionMeta(a), a.RuntimeID, sandbox)
 	launch, meta = withToolLevels(launch, meta, a.RuntimeID, d.offTools(a))
-	for _, tool := range recoveryToolRules(a) {
+	for _, tool := range machineWorkflowToolRules(a) {
 		launch.Args = append(launch.Args, "--allow-tool="+tool)
 	}
 	brief := d.briefFor(a)
