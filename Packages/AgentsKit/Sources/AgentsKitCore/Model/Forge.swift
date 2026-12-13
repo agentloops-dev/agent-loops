@@ -620,7 +620,7 @@ public extension DaemonAPI {
     /// when `priority` is nil, in the forge's own field where it has one, else by the labels
     /// `priority:<priority>`.
     struct ForgePriorityRequest: Codable, Sendable, Hashable {
-        struct Option: Codable, Sendable, Hashable {
+        public struct Option: Codable, Sendable, Hashable {
             public var level: String
             public var name: String
         }
