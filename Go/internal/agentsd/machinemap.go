@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -12,6 +13,12 @@ import (
 
 type localMachineMap struct {
 	mapReport atomic.Pointer[machinesmap.Latest]
+
+	mapMu      sync.Mutex
+	mapLink    askControl
+	mapStart   time.Time
+	mapSeq     int64
+	mapTraffic mapTrafficWindow
 }
 
 func (d *Daemon) registerMachineMap() {

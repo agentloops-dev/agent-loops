@@ -62,7 +62,7 @@ func validTraffic(t *wire.MachineMapTraffic) bool {
 	seen := make(map[string]bool, len(t.Destinations))
 	for i := range t.Destinations {
 		d := &t.Destinations[i]
-		if !normalize(d) || !validMetrics(t, d.Calls, d.SentBytes, d.ReceivedBytes, d.SocketObserved) {
+		if !NormalizeDestination(d) || !validMetrics(t, d.Calls, d.SentBytes, d.ReceivedBytes, d.SocketObserved) {
 			return false
 		}
 		key := string(d.Kind) + ":" + d.Address
@@ -103,7 +103,8 @@ func validCounts(counts ...*int64) bool {
 	return true
 }
 
-func normalize(d *wire.MachineMapDestination) bool {
+// NormalizeDestination validates a destination key and puts it in canonical form.
+func NormalizeDestination(d *wire.MachineMapDestination) bool {
 	switch d.Kind {
 	case "ip":
 		ip, err := netip.ParseAddr(d.Address)
