@@ -210,9 +210,9 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
 
 - **The rail** never hides in the main window. Eight items, each 40 × 44 with an icon of 20
   and a one-word label (`fine`): **Sessions, Work, Workflows, Artifacts, Connectors,
-  Machines, Reports, Status** (#8909): project work first, then the app's places. A project
-  window with the rail is at least as high as its eight items under the toolbar (448); should
-  the rail be shorter, its items scroll and none is cut. The chosen
+  Machines, Reports, Status** (#8909): project work first, then the app's places. When space
+  is limited, the section items scroll. The Settings cog stays at the bottom of each rail (#9586). It opens Project
+  Settings in a project window and App Settings in Welcome. The chosen
   item has `selection` and the 3 pt accent bar. The window's close, minimise and zoom
   buttons are wider than the rail, so the title bar is one band in the rail's colour with
   the buttons on it, and the list and the page start under it, with a rule (#9005). Number badges (Sessions, Machines) are a
@@ -222,8 +222,8 @@ From left to right: the **rail** (56), the **sidebar** with the section's list (
   reason in words on a row. VoiceOver says the name and count ("Sessions, 2 need you"). The
   rail is behind the `section-rail` flag until the build ends (#8557).
 - **The list:** a top line with the section's name and New Session (+), the search field, the
-  rows, and a foot line ("shop · 2 folders · 40 sessions") with the Project Settings cog, as
-  with the rail off (#9178).
+  rows, and a foot line ("shop · 2 folders · 40 sessions"). With the rail off, the Project
+  Settings cog stays in the sidebar footer (#9178).
   - **Sessions** (the default): Needs you (at most 3 cards, then "N more requests"; "Nothing
     needs you now" when empty, not yellow), then one flat list with no headers (#9131): the
     sessions that need you, newest first, pinned or not (#9214); then the pinned sessions in

@@ -921,7 +921,7 @@ private struct FolderWindowSidebar: View {
                     .transition(.opacity)
                     .frame(maxHeight: .infinity)
 
-                    SectionListFoot(window: window, folders: folders)
+                    SectionListFoot(folders: folders)
                 }
                 .modifier(ProjectSearch(searcher: window.searchID, scope: window.project, query: Bindable(window).search, searched: $searched))
                 .background(Paper.sidebar)
@@ -1032,7 +1032,7 @@ private struct FolderWindowSidebar: View {
     }
 }
 
-/// Project Settings at the foot of a window's sidebar (#9178).
+/// Project Settings for this window.
 struct ProjectSettingsCog: View {
     let window: FolderWindowState
 
