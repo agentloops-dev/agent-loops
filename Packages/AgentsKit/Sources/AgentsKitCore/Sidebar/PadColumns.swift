@@ -117,7 +117,7 @@ public enum PadColumns {
 
     /// The sections the Remote draws today.
     public static func remoteHas(_ section: Section) -> Bool {
-        section != .connectors
+        true
     }
 
     /// What is on show after a press on a rail item.

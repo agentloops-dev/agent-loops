@@ -152,6 +152,7 @@ private struct RemotePhonePage: View {
         switch place {
         case .section(.workflows): RemoteWorkflowsList().id(model.shownProject)
         case .section(.artifacts): RemoteArtifactsRoot()
+        case .section(.connectors): RemoteStatusConnectors(personal: false).id(model.shownProject)
         case .section(.status): RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)
         case .section(.reports): RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .section: NothingPickedPage().paperGround()

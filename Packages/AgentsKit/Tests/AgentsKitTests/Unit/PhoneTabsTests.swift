@@ -24,9 +24,9 @@ struct PhoneTabsTests {
         }
     }
 
-    @Test func moreLeavesOutWhatTheRemoteHasNoPageFor() {
+    @Test func moreListsEveryRemoteSection() {
         let shown = PhoneTabs.moreSections(has: PadColumns.remoteHas)
-        #expect(shown == [.workflows, .artifacts, .reports, .status])
+        #expect(shown == [.workflows, .artifacts, .connectors, .reports, .status])
     }
 
     @Test func aPickOpensInItsTabsStack() {
