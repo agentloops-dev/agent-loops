@@ -247,10 +247,10 @@ func (si *signIns) readOrgProvider(ctx context.Context, id string) (*keptProvide
 		return nil, nil
 	}
 	var stored orgProviderStored
-	if err := json.Unmarshal(object.Data, &stored); err != nil || stored.ID != id {
-		return nil, nil
+	if err := json.Unmarshal(object.Data, &stored); err == nil && stored.ID == id {
+		return &keptProvider{p: stored.OrgProvider, removed: stored.Removed != nil, rev: object.ETag}, nil
 	}
-	return &keptProvider{p: stored.OrgProvider, removed: stored.Removed != nil, rev: object.ETag}, nil
+	return nil, nil
 }
 
 // readOrgProviders is every org provider, removed ones too, in their order.

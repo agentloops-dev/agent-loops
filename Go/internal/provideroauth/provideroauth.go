@@ -234,7 +234,7 @@ func (c *Carrier) Finish(ctx context.Context, provider, state, code, providerErr
 		}
 		return Connected{}, failure(AccountInactive, "Your %s account can't make machines yet: %s.", f.Name, words)
 	}
-	if err := c.Store.Set(provider, c.kept(f, answer)); err != nil {
+	if err := c.Store.Set(provider, c.kept(f, &answer)); err != nil {
 		_ = c.revoke(ctx, f, answer.AccessToken, answer.RefreshToken) // A refused grant is revoked when it can be; the refusal is what is said.
 		return Connected{}, errors.New("this machine could not keep the connection")
 	}
@@ -242,7 +242,7 @@ func (c *Carrier) Finish(ctx context.Context, provider, state, code, providerErr
 		SecretNames: f.SecretNames()}, nil
 }
 
-func (c *Carrier) kept(f *Flow, a tokenAnswer) map[string]string {
+func (c *Carrier) kept(f *Flow, a *tokenAnswer) map[string]string {
 	expires := ""
 	if a.ExpiresIn > 0 {
 		expires = c.now().Add(time.Duration(a.ExpiresIn) * time.Second).UTC().Format(time.RFC3339)
@@ -391,7 +391,7 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 		if a.RefreshToken == "" {
 			a.RefreshToken = refresh
 		}
-		if err := c.Store.Renew(provider, c.kept(f, a)); err != nil {
+		if err := c.Store.Renew(provider, c.kept(f, &a)); err != nil {
 			return false, errors.New("this machine could not keep the new token")
 		}
 		return true, nil

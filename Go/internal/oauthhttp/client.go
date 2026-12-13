@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -44,8 +45,7 @@ func (t tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	out.Header.Set("Accept", "application/json")
 	if t.jsonRequest && req.Body != nil && req.Method == http.MethodPost {
 		data, err := io.ReadAll(req.Body)
-		req.Body.Close()
-		if err != nil {
+		if err := errors.Join(err, req.Body.Close()); err != nil {
 			return nil, err
 		}
 		values, err := url.ParseQuery(string(data))
@@ -76,8 +76,7 @@ func (t tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Header.Set("Content-Type", "application/json")
 	if t.keepBody {
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
-		if err != nil {
+		if err := errors.Join(err, resp.Body.Close()); err != nil {
 			return nil, err
 		}
 		t.response.Body = body
