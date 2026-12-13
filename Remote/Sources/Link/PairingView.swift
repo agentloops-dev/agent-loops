@@ -20,8 +20,10 @@ struct PairingView: View {
 
     var body: some View {
         VStack(spacing: Paper.Space.m) {
-            // The mark of a team (#1007), above the words; it hides itself from VoiceOver.
-            Huddle(promptFocused: false, pointer: nil, height: 64)
+            Image(decorative: "DragonRiderMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 64, height: 64)
                 .padding(.bottom, Paper.Space.xs)
             Text("Connect to your agents")
                 .appText(.reading).fontWeight(.semibold)
