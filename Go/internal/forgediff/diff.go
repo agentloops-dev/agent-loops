@@ -75,8 +75,10 @@ func convertHunks(fragments []*gitdiff.TextFragment) []Hunk {
 			Lines: make([]Line, 0, len(fragment.Lines)),
 		}
 		for _, line := range fragment.Lines {
-			kind := "context"
+			var kind string
 			switch line.Op {
+			case gitdiff.OpContext:
+				kind = "context"
 			case gitdiff.OpAdd:
 				kind = "added"
 			case gitdiff.OpDelete:
