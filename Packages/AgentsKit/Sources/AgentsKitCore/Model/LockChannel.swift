@@ -115,11 +115,13 @@ public enum LockChannel {
             guard let tail = LockChannel.tail(of: message) else { throw .unsigned }
             let body = String(message[..<tail.start]) + "}"
             guard LockChannel.mac(hear, tail.n, body).base64EncodedString() == tail.mac else { throw .badMAC }
-            return try state.withLock { state in
-                guard tail.n > state.heard else { throw .replayed }
+            let accepted = state.withLock { state -> Bool in
+                guard tail.n > state.heard else { return false }
                 state.heard = tail.n
-                return body
+                return true
             }
+            guard accepted else { throw .replayed }
+            return body
         }
     }
 
