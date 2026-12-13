@@ -80,3 +80,51 @@ func TestThePersonsClientNeedsItsOwnTokenEndpoint(t *testing.T) {
 		t.Fatalf("another token endpoint was given the person's client: %+v", c)
 	}
 }
+
+func TestDiscoverPreservesParentResource(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("MCP-Protocol-Version"); got != "2025-06-18" {
+			t.Errorf("metadata request protocol version = %q", got)
+		}
+		switch r.URL.Path {
+		case "/metadata":
+			fmt.Fprintf(w, `{"resource":%q,"authorization_servers":[%q],"scopes_supported":["read"]}`, srv.URL+"/parent", srv.URL)
+		case "/.well-known/oauth-authorization-server":
+			fmt.Fprintf(w, `{"issuer":%q,"authorization_endpoint":%q,"token_endpoint":%q,
+				"code_challenge_methods_supported":["S256"],"scopes_supported":["offline_access"]}`,
+				srv.URL, srv.URL+"/authorize", srv.URL+"/token")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	plan, err := OAuth{}.Discover(context.Background(), srv.URL+"/parent/mcp", srv.URL+"/metadata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := srv.URL + "/parent"; plan.Resource != want {
+		t.Errorf("resource = %q, want %q", plan.Resource, want)
+	}
+	if got := fmt.Sprint(plan.Scopes); got != "[read offline_access]" {
+		t.Errorf("scopes = %s, want [read offline_access]", got)
+	}
+	_, err = OAuth{}.Discover(context.Background(), srv.URL+"/unrelated", srv.URL+"/metadata")
+	var failure *OAuthFailure
+	if !errors.As(err, &failure) || failure.Kind != "resourceMismatch" {
+		t.Fatalf("unrelated resource: want resourceMismatch, got %v", err)
+	}
+}
+
+func TestDiscoverRefusesIssuerWithDifferentTrailingSlash(t *testing.T) {
+	srv := metadataServer(t, func(self string) *string {
+		issuer := self + "/"
+		return &issuer
+	})
+	_, err := OAuth{}.Discover(context.Background(), srv.URL+"/mcp", "")
+	var failure *OAuthFailure
+	if !errors.As(err, &failure) || failure.Kind != "issuerMismatch" {
+		t.Fatalf("want issuerMismatch, got %v", err)
+	}
+}
