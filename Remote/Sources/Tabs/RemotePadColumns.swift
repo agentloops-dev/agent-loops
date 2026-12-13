@@ -141,7 +141,7 @@ struct RemotePadColumns<Detail: View>: View {
         case .reports: RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .status: RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)
         case .artifacts: RemoteArtifactsRoot()
-        case .connectors: RemoteSidebar()
+        case .connectors: RemoteStatusConnectors(personal: false).id(model.shownProject)
         }
     }
 }
