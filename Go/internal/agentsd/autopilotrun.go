@@ -171,7 +171,8 @@ func (d *Daemon) autopilotLeads(ctx context.Context, folder string, mode wire.Au
 		d.autopilotNoteLead(folder, row, pausing)
 	}
 	// An epic that has a lead and is not over budget now is resumed.
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.over == "" && e.led {
 			d.autopilotResume(folder, e.row.Item.Node.Ref, wire.AutopilotRowKindLead, "back under its estimate")
 		}
@@ -410,7 +411,8 @@ func autopilotAllows(mode wire.AutopilotMode, priorityRank int) bool {
 func autopilotLeadPlan(epics []autopilotEpic, mode wire.AutopilotMode, room autopilotRoom) []autopilotOutcome {
 	var out []autopilotOutcome
 	started := false
-	for _, e := range epics {
+	for i := range epics {
+		e := &epics[i]
 		if e.over != "" {
 			out = append(out, autopilotOutcome{epic: e.row.Item, over: true, why: e.over, lead: e.lead, place: e.row.Place})
 			continue

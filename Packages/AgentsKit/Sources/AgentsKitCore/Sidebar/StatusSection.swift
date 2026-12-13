@@ -22,7 +22,7 @@ public enum StatusSection {
             case .off: "Off"
             case .lowest: "On"
             case .high: "High priority and above"
-            default: AutopilotWords.title(of: mode)
+            default: AutopilotWords.title(of: $0)
             }
         }
     }

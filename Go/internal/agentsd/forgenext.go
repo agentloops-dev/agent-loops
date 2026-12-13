@@ -186,13 +186,7 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 		return wire.ForgeNext{}, err
 	}
 	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return blocked[i.Node] })
-	if ranks != nil {
-		for _, v := range ready {
-			if !blocked[v.item.Node] {
-				ranks[v.item.Node] = v.effective.key.priority
-			}
-		}
-	}
+	collectNextRanks(ranks, ready, blocked)
 	for n, i := range items {
 		lane := lanes[i.Node]
 		aged := (lane.ref == "" || lane.filter.forgeNext) && n+1 < len(items) &&
@@ -214,6 +208,17 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 			Ready: true, WaitsFor: []wire.ForgeNextWait{}, OwnKey: nextReasons(i, false)})
 	}
 	return out, nil
+}
+
+func collectNextRanks(ranks map[wire.LineageNode]int, ready []*nextVertex, blocked map[wire.LineageNode]bool) {
+	if ranks == nil {
+		return
+	}
+	for _, v := range ready {
+		if !blocked[v.item.Node] {
+			ranks[v.item.Node] = v.effective.key.priority
+		}
+	}
 }
 
 func nextReadyItems(vertices []*nextVertex) []wire.ForgeItem {
