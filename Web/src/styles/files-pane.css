@@ -50,7 +50,7 @@
 .file-search .completions { margin: 0; }
 .file-search .hint { margin: 0 12px; }
 /* The Prompts list (#1658): as Open File…, with a heading, and two lines and a ··· to a row. */
-.prompt-list { background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-floating); box-shadow: var(--shadow-floating); padding: 12px; }
+.prompt-list { background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-floating); padding: 12px; }
 .prompt-list h2 { margin: 0 4px; font-size: var(--type-supporting); }
 .prompt-list .prompt-earlier { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 4px; }
 .prompt-list .completions { max-height: min(420px, 60vh); box-shadow: none; }
@@ -82,7 +82,6 @@ dialog.image-viewer {
   background: var(--paper-raised);
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-floating);
-  box-shadow: var(--shadow-sheet);
   overflow: hidden;
 }
 dialog.image-viewer[open] { display: flex; flex-direction: column; }

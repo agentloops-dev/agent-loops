@@ -276,27 +276,14 @@ struct DesignTokensTests {
         #expect(checked == 6)
     }
 
-    @Test("Paper's shadows, focus ring and TypeScale's reading spacing are the tokens'")
+    @Test("Paper's focus ring and TypeScale's reading spacing are the tokens'")
     func depthAndSpacing() throws {
         let paper = try Self.source("Shared/UI/Paper.swift")
         let scale = try Self.source("Shared/UI/TypeScale.swift")
         var checked = 0
         for token in try Self.tokens() {
             guard let swift = token.string("dev.agentloops.swift"), let name = swift.split(separator: ".").last else { continue }
-            if token.path.hasPrefix("shadow.") {
-                let value = try #require(token.fields["$value"] as? [String: Any])
-                let dark = try #require(token.extensions["dev.agentloops.dark"] as? [String: Any])
-                func px(_ key: String) -> Int { ((value[key] as? [String: Any])?["value"] as? Int) ?? -1 }
-                func alpha(_ object: [String: Any]) -> String { String(format: "%.2f", object["alpha"] as? Double ?? -1) }
-                let colour = "Color(light: \(Self.hex(value["color"] as? String ?? "")), dark: \(Self.hex(dark["color"] as? String ?? "")), "
-                    + "lightAlpha: \(alpha(value)), darkAlpha: \(alpha(dark)))"
-                let want = "static let \(name) = Shadow(color: \(colour),"
-                let rest = "blur: \(px("blur")), y: \(px("offsetY")))"
-                let found = paper.range(of: want).map { paper[$0.upperBound...].prefix(80) }
-                #expect(found?.contains(rest) == true,
-                        "Shared/UI/Paper.swift: \(swift) is not design/tokens.json's \(token.path): want `\(want) \(rest)`")
-                checked += 1
-            } else if token.path.hasPrefix("focus.") {
+            if token.path.hasPrefix("focus.") {
                 let value = try #require((token.fields["$value"] as? [String: Any])?["value"] as? Int)
                 let focus = Self.block(paper, from: "enum Focus {", to: "}")
                 #expect(focus?.contains("static let \(name): CGFloat = \(value)\n") == true,
@@ -310,7 +297,7 @@ struct DesignTokensTests {
                 checked += 1
             }
         }
-        #expect(checked == 6, "the scan found \(checked) shadow, focus and spacing tokens")
+        #expect(checked == 4, "the scan found \(checked) focus and spacing tokens")
     }
 
     /// WCAG 2.x relative luminance of `#rrggbb`.

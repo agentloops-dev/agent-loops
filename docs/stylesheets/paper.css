@@ -84,10 +84,10 @@
   --md-mermaid-label-bg-color: var(--paper-ground);
   --md-mermaid-label-fg-color: var(--paper-ink);
 
-  /* Shadows: short and neutral, as the app's. */
+  /* Rules around floating surfaces. */
   --md-shadow-z1: none;
-  --md-shadow-z2: var(--shadow-floating), 0 0 0 1px var(--paper-rule);
-  --md-shadow-z3: var(--shadow-sheet), 0 0 0 1px var(--paper-rule);
+  --md-shadow-z2: 0 0 0 1px var(--paper-rule);
+  --md-shadow-z3: 0 0 0 1px var(--paper-rule);
 }
 
 /* The type: the system's sans and mono, as the app. theme.font is false in mkdocs.yml, so
@@ -104,7 +104,7 @@ body {
 }
 
 .md-header--shadow {
-  box-shadow: 0 1px 0 var(--paper-rule), var(--md-shadow-z1);
+  box-shadow: 0 1px 0 var(--paper-rule);
 }
 
 /* The slate scheme draws headings in pure white; Paper draws them in its ink. */

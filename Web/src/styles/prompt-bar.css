@@ -15,7 +15,6 @@
   background: var(--paper-raised);
   border: 1px solid var(--paper-rule);
   border-radius: var(--radius-floating);
-  box-shadow: var(--shadow-floating);
   padding: 12px 12px 12px 14px;
 }
 
@@ -24,7 +23,7 @@
 
 /* The runtime's commands and the host's files, over the field (CommandList, MentionList; #255). */
 .completions { list-style: none; margin: 0 0 8px; padding: 6px; max-height: 220px; overflow-y: auto;
-  background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-floating); box-shadow: var(--shadow-floating); }
+  background: var(--paper-raised); border: 1px solid var(--paper-rule); border-radius: var(--radius-floating); }
 .completions li { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: var(--radius-control); cursor: pointer;
   white-space: nowrap; overflow: hidden; }
 .completions li > :last-child { overflow: hidden; text-overflow: ellipsis; }

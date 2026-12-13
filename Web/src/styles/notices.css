@@ -37,7 +37,7 @@
   max-width: min(560px, calc(100vw - 32px)); pointer-events: none; }
 .message-toast { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 14px; font-size: var(--type-supporting);
   color: var(--paper-ink); background: var(--paper-raised); border: 1px solid var(--paper-rule);
-  border-radius: var(--radius-floating); box-shadow: var(--shadow-floating); pointer-events: auto;
+  border-radius: var(--radius-floating); pointer-events: auto;
   animation: toast-in 150ms ease-out; }
 .message-toast button.link { flex: none; }
 .message-close { flex: none; border: none; background: none; color: var(--paper-secondary); padding: 0 2px; font: inherit; cursor: pointer; }

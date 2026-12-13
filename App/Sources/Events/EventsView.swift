@@ -218,7 +218,7 @@ struct EventsView: View {
                         .appText(.fine)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .paperRaised(in: Capsule()) // design-token-ignore pill-shadow: It floats over the list.
+                        .paperRaised(in: Capsule())
                         .padding(.top, 8)
                     }
                 }

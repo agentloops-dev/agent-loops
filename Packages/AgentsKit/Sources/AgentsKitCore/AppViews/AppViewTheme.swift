@@ -76,9 +76,9 @@ public enum AppViewTheme {
             "--border-radius-full": "9999px",
             "--border-width-regular": "1px",
             "--shadow-hairline": "0 0 0 1px \(pair(rule.0, rule.1))",
-            "--shadow-sm": "0 1px 2px rgb(32 36 42 / 10%)",
-            "--shadow-md": "0 2px 6px rgb(32 36 42 / 10%)",
-            "--shadow-lg": "0 6px 16px rgb(32 36 42 / 12%)",
+            "--shadow-sm": "none",
+            "--shadow-md": "none",
+            "--shadow-lg": "none",
         ]
         // Text and headings, on the system's own steps.
         let text: [(String, Int, Int)] = [("xs", 11, 14), ("sm", 12, 16), ("md", 14, 20), ("lg", 16, 24)]

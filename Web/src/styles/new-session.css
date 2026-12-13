@@ -13,7 +13,7 @@
 .model-effort { position: relative; }
 .model-effort > summary { list-style: none; cursor: pointer; }
 .model-effort > summary::-webkit-details-marker { display: none; }
-.model-effort-menu { position: absolute; z-index: 20; right: 0; bottom: calc(100% + 6px); display: flex; gap: 6px; padding: 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); box-shadow: var(--shadow-floating); }
+.model-effort-menu { position: absolute; z-index: 20; right: 0; bottom: calc(100% + 6px); display: flex; gap: 6px; padding: 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); }
 /* The shared words' pills (#2658): the values in a column, the runtime's own behind ⋯. */
 .level-select { position: relative; }
 .level-select .model-effort-menu { flex-direction: column; align-items: stretch; min-width: 260px; left: 0; right: auto; }
@@ -31,7 +31,7 @@
 .client-permission-control { position: relative; flex: none; }
 .client-permission-control > summary { list-style: none; cursor: pointer; }
 .client-permission-control > summary::-webkit-details-marker { display: none; }
-.client-permission-menu { position: absolute; z-index: 20; left: 0; bottom: calc(100% + 6px); width: min(330px, calc(100vw - 36px)); padding: 6px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); box-shadow: var(--shadow-floating); }
+.client-permission-menu { position: absolute; z-index: 20; left: 0; bottom: calc(100% + 6px); width: min(330px, calc(100vw - 36px)); padding: 6px; border: 1px solid var(--paper-rule); border-radius: var(--radius-card); background: var(--paper-raised); }
 .client-permission-choice { display: grid; width: 100%; gap: 2px; padding: 7px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .client-permission-choice:hover, .client-permission-choice[aria-pressed=true] { background: var(--paper-selection); }
 .client-permission-choice:disabled { opacity: 0.55; cursor: default; }
