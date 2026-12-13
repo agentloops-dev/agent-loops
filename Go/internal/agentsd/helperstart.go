@@ -432,7 +432,7 @@ func helperRequest(runtimeID, folder, prompt, model string, mode *string, worktr
 		McpServers: []wire.MCPServer{}, Worktree: worktree, Labels: labels, Levels: levels}
 }
 
-// startPriority is start_session's priority (#5847): high, medium or low, set on the new
+// startPriority is start_session's priority (#5847), set on the new
 // session; nil when it names none, and the session follows its issue, then its starter.
 func startPriority(args map[string]json.RawMessage) (*wire.SessionPriority, error) {
 	word := strings.TrimSpace(argString(args, "priority"))
@@ -441,7 +441,7 @@ func startPriority(args map[string]json.RawMessage) (*wire.SessionPriority, erro
 	}
 	p, ok := priorityOf(word)
 	if !ok {
-		return nil, Invalid("Nothing was started: priority is high, medium or low; leave it out and the session follows its issue's priority, else yours.")
+		return nil, Invalid("Nothing was started: priority is urgent, high, medium, low or lowest; leave it out and the session follows its issue's priority, else yours.")
 	}
 	return &p, nil
 }

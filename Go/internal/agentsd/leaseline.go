@@ -49,8 +49,8 @@ func leaseBy(raw json.RawMessage, at time.Time) *wire.Date {
 	return &by
 }
 
-// priorityRank is where a session's effective priority puts it in a line (#5848): high,
-// medium, none, then low. A session not on the record goes as none. A queued session whose
+// priorityRank is where a session's effective priority puts it in a line (#5848): urgent,
+// high, medium, none, low, then lowest. A session not on the record goes as none. A queued session whose
 // priority set on it has not been worked out yet goes by that.
 func priorityRank(a *wire.Agent) int {
 	if a == nil {
