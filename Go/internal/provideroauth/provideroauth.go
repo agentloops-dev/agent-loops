@@ -23,7 +23,9 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/connections"
+	"github.com/agentloops-dev/agent-loops/Go/internal/oauthhttp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/workspacecommands"
+	"golang.org/x/oauth2"
 )
 
 // The reasons a client can act on (W2b), as ProviderCarried's code says them.
@@ -82,10 +84,10 @@ var DigitalOceanScopes = []string{"droplet:create", "droplet:read", "droplet:upd
 func DigitalOcean() *Flow {
 	return &Flow{Preset: "digitalocean-api", Name: "DigitalOcean", ClientID: DigitalOceanClientID, //nolint:gosec // G101: secret names, not credentials
 		RedirectURI: connections.HandBackURL, Scopes: DigitalOceanScopes, Needs: DigitalOceanScopes,
-		Authorize: "https://cloud.digitalocean.com/v1/oauth/authorize",
-		Token:     "https://cloud.digitalocean.com/v1/oauth/token",
-		Revoke:    "https://cloud.digitalocean.com/v1/oauth/revoke",
-		API:       "https://api.digitalocean.com",
+		Authorize:    "https://cloud.digitalocean.com/v1/oauth/authorize",
+		Token:        "https://cloud.digitalocean.com/v1/oauth/token",
+		Revoke:       "https://cloud.digitalocean.com/v1/oauth/revoke",
+		API:          "https://api.digitalocean.com",
 		AccessSecret: workspacecommands.DigitalOceanSecret, RefreshSecret: "DIGITALOCEAN_OAUTH_REFRESH_TOKEN",
 		ExpiresSecret: "DIGITALOCEAN_OAUTH_EXPIRES_AT", ScopeSecret: "DIGITALOCEAN_OAUTH_SCOPE"}
 }
@@ -249,52 +251,44 @@ func (c *Carrier) kept(f *Flow, a tokenAnswer) map[string]string {
 		f.ExpiresSecret: expires, f.ScopeSecret: a.Scope}
 }
 
-// tokenAnswer is DigitalOcean's token answer: the pair, and whose it is.
+// tokenAnswer holds DigitalOcean's tokens and account details.
 type tokenAnswer struct {
-	AccessToken      string `json:"access_token"`
-	RefreshToken     string `json:"refresh_token"`
-	ExpiresIn        int    `json:"expires_in"`
-	Scope            string `json:"scope"`
-	Error            string `json:"error"`
-	ErrorDescription string `json:"error_description"`
-	Info             struct {
-		Email    string `json:"email"`
-		TeamName string `json:"team_name"`
-	} `json:"info"`
+	AccessToken, RefreshToken, Scope string
+	ExpiresIn                        int64
+	Info                             struct {
+		Email, TeamName string
+	}
 }
 
-// post spends a code or a refresh token. A failure says what failed, never the form.
-func (c *Carrier) post(ctx context.Context, f *Flow, form url.Values) (tokenAnswer, int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.Token, strings.NewReader(form.Encode()))
-	if err != nil {
-		return tokenAnswer{}, 0, fmt.Errorf("the request to %s could not be made", f.Name)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	res, err := c.HTTP.Do(req)
-	if err != nil {
-		return tokenAnswer{}, 0, fmt.Errorf("%s could not be reached", f.Name)
-	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	var a tokenAnswer
-	_ = json.Unmarshal(body, &a)
-	if res.StatusCode != http.StatusOK || a.AccessToken == "" {
-		return a, res.StatusCode, fmt.Errorf("%s answered %d%s", f.Name, res.StatusCode, said(a))
-	}
-	return a, res.StatusCode, nil
+func (f *Flow) oauthConfig() oauth2.Config {
+	return oauth2.Config{ClientID: f.ClientID, RedirectURL: f.RedirectURI,
+		Endpoint: oauth2.Endpoint{TokenURL: f.Token, AuthStyle: oauth2.AuthStyleInParams}}
 }
 
-func said(a tokenAnswer) string {
-	if a.Error == "" {
-		return ""
+func (f *Flow) tokenAnswer(tok *oauth2.Token, err error, status int) (tokenAnswer, error) {
+	if status == 0 {
+		return tokenAnswer{}, fmt.Errorf("%s could not be reached", f.Name)
 	}
-	return " (" + a.Error + ")"
+	if err != nil || status != http.StatusOK {
+		var rejected *oauth2.RetrieveError
+		if errors.As(err, &rejected) && rejected.ErrorCode != "" {
+			return tokenAnswer{}, fmt.Errorf("%s answered %d (%s)", f.Name, status, rejected.ErrorCode)
+		}
+		return tokenAnswer{}, fmt.Errorf("%s answered %d", f.Name, status)
+	}
+	a := tokenAnswer{AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, ExpiresIn: tok.ExpiresIn}
+	a.Scope, _ = tok.Extra("scope").(string)
+	info, _ := tok.Extra("info").(map[string]any)
+	a.Info.Email, _ = info["email"].(string)
+	a.Info.TeamName, _ = info["team_name"].(string)
+	return a, nil
 }
 
 func (c *Carrier) exchange(ctx context.Context, f *Flow, code, verifier string) (tokenAnswer, error) {
-	a, _, err := c.post(ctx, f, url.Values{"grant_type": {"authorization_code"}, "code": {code},
-		"redirect_uri": {f.RedirectURI}, "client_id": {f.ClientID}, "code_verifier": {verifier}})
+	var response oauthhttp.Response
+	config := f.oauthConfig()
+	tok, err := config.Exchange(oauthhttp.Context(ctx, c.HTTP, &response, false, false), code, oauth2.VerifierOption(verifier))
+	a, err := f.tokenAnswer(tok, err, response.Status)
 	if err != nil {
 		return tokenAnswer{}, fmt.Errorf("%s did not take the sign-in: %w. Start again", f.Name, err)
 	}
@@ -384,7 +378,12 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 		return false, nil
 	}
 	refresh := values[f.RefreshSecret]
-	a, status, err := c.post(ctx, f, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	var response oauthhttp.Response
+	config := f.oauthConfig()
+	// DigitalOcean's existing public-client refresh uses just the refresh token.
+	config.ClientID = ""
+	tok, err := config.TokenSource(oauthhttp.Context(ctx, c.HTTP, &response, false, false), &oauth2.Token{RefreshToken: refresh}).Token()
+	a, err := f.tokenAnswer(tok, err, response.Status)
 	if err == nil {
 		if a.Scope == "" {
 			a.Scope = values[f.ScopeSecret]
@@ -397,7 +396,7 @@ func (c *Carrier) Fresh(ctx context.Context, provider string) (bool, error) {
 		}
 		return true, nil
 	}
-	if status != http.StatusUnauthorized && status != http.StatusBadRequest {
+	if response.Status != http.StatusUnauthorized && response.Status != http.StatusBadRequest {
 		// Not reached, or a fault there: the old token may still work until it expires.
 		return false, err
 	}

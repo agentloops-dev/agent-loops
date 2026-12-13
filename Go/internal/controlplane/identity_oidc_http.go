@@ -16,6 +16,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
 	"github.com/agentloops-dev/agent-loops/Go/internal/paperpage"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
+	"golang.org/x/oauth2"
 )
 
 // /v1/oidc/start and /v1/oidc/callback (#1002, FR-005, contracts/identity-api.md): the
@@ -114,24 +115,21 @@ func (si *signIns) serveStart(ctx context.Context, w http.ResponseWriter, r *htt
 		page(w, http.StatusServiceUnavailable, "This control plane cannot open its secrets.")
 		return
 	}
-	q := url.Values{"response_type": {"code"}, "client_id": {p.ClientID}, "redirect_uri": {si.redirectURI()},
-		"scope": {strings.Join(p.Scopes, " ")}, "state": {r.URL.Query().Get("s")}, "nonce": {secrets.Nonce},
-		"code_challenge": {pkceChallenge(secrets.Verifier)}, "code_challenge_method": {"S256"}}
+	config := oauth2.Config{ClientID: p.ClientID, RedirectURL: si.redirectURI(), Scopes: p.Scopes}
+	options := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(secrets.Verifier),
+		oauth2.SetAuthURLParam("nonce", secrets.Nonce)}
 	if s.LoginHint != "" {
-		q.Set("login_hint", s.LoginHint)
+		options = append(options, oauth2.SetAuthURLParam("login_hint", s.LoginHint))
 	}
-	// A refresh token, to find a leaver without SCIM (Q1 A, FR-024): offline_access where
-	// the issuer offers it; Google's own way for Google Workspace.
+	// A refresh token, to find a leaver without SCIM (Q1 A, FR-024).
 	if slices.Contains(d.Scopes, "offline_access") && !slices.Contains(p.Scopes, "offline_access") {
-		q.Set("scope", q.Get("scope")+" offline_access")
+		config.Scopes = slices.Concat(p.Scopes, []string{"offline_access"})
 	}
 	if p.Preset == wire.OrgProviderPresetGoogleWorkspace {
-		q.Set("access_type", "offline")
-	}
-	if p.Preset == wire.OrgProviderPresetGoogleWorkspace {
+		options = append(options, oauth2.AccessTypeOffline)
 		// Google sends people of other domains back with an error at once with hd set.
 		if domains := si.provedDomains(ctx, p.ID); len(domains) == 1 {
-			q.Set("hd", domains[0])
+			options = append(options, oauth2.SetAuthURLParam("hd", domains[0]))
 		}
 	}
 	target, err := url.Parse(d.AuthorizationEndpoint)
@@ -139,6 +137,7 @@ func (si *signIns) serveStart(ctx context.Context, w http.ResponseWriter, r *htt
 		page(w, http.StatusServiceUnavailable, p.Name+"'s sign-in page is not a web address.")
 		return
 	}
+	q, _ := url.ParseQuery(strings.TrimPrefix(config.AuthCodeURL(r.URL.Query().Get("s"), options...), "?"))
 	for k, v := range target.Query() {
 		if !q.Has(k) {
 			q[k] = v
