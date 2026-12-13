@@ -3,11 +3,9 @@ package hosted
 import (
 	"context"
 	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"net/http"
@@ -16,6 +14,7 @@ import (
 	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/signin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Sign up with Apple and Google (#3386): the browser goes to the provider by the OIDC code
@@ -123,20 +122,11 @@ type appleSecret struct {
 
 func (a appleSecret) make() (string, error) {
 	now := a.now()
-	header, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": a.keyID})
-	claims, _ := json.Marshal(map[string]any{"iss": a.team, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
-		"aud": "https://appleid.apple.com", "sub": a.servicesID})
-	signing := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
-	digest := sha256.Sum256([]byte(signing))
-	r, s, err := ecdsa.Sign(rand.Reader, a.key, digest[:])
-	if err != nil {
-		return "", err
-	}
-	// JWS's ES256 signature is r and s, 32 bytes each, not DER.
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return signing + "." + base64.RawURLEncoding.EncodeToString(sig), nil
+	claims := jwt.MapClaims{"iss": a.team, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
+		"aud": "https://appleid.apple.com", "sub": a.servicesID}
+	token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
+	token.Header["kid"] = a.keyID
+	return token.SignedString(a.key)
 }
 
 // parseAppleKey reads the Sign in with Apple key: the .p8 file's text, or, for a .env file
