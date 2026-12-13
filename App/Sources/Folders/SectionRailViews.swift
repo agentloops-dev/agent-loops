@@ -591,12 +591,18 @@ struct SectionPagesList: View {
 
     // MARK: Machines
 
-    /// This project: the machines with its folders (#8558). Every other machine, and All
-    /// Machines, are on Welcome's Machines (#9218).
+    /// This project: the machines with its folders (#8558) and their overview when enabled.
+    /// The full fleet is on Welcome's Machines (#9218).
     @ViewBuilder
     private var machines: some View {
         let finds = finds
         let mine = finds.projectMachines.filter(finds.shows)
+        if model.flags.isOn(.machinesMap), finds.shows(page: "Machines overview") {
+            PaperRow("Machines overview", icon: "list.bullet.rectangle", time: nil)
+                .paperRowSelected(window.pick == .allMachines)
+                .listRowInsets(EdgeInsets())
+                .tag(SidebarItem.allMachines)
+        }
         if mine.isEmpty, !finds.isSearching {
             SectionListEmpty(words: "No machines yet. A machine is here once it holds one of the project’s folders.")
         }
@@ -789,7 +795,7 @@ struct SectionPageDetail: View {
             case .secretsStatus: StatusSecretsView(kind: .secrets).id(StatusSecretsKind.secrets)
             case .accountsStatus: StatusSecretsView(kind: .accounts).id(StatusSecretsKind.accounts)
             case .environmentStatus: StatusSecretsView(kind: .environment).id(StatusSecretsKind.environment)
-            case .allMachines: MachinesListPage { window?.pick = .machine($0) }
+            case .allMachines: MachinesOverview { window?.pick = .machine($0) }
             case .spending, .tokens, .time:
                 // A project's window shows only its project (#8772); Welcome the app-wide Cost.
                 if let window { ProjectCostView(window: window) } else { CostView() }
