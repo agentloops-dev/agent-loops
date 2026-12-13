@@ -1,6 +1,6 @@
 // The one order of forge/next on the Work pages (#5689, epic #6086), as ForgeNextOrder.swift, and the On hold chip's
 // words (#6090), as WorkPlan.onHoldWords: the same on every client.
-import type { ForgeItem, ForgeLabel } from "../protocol/generated";
+import type { ForgeItem, ForgeItemDetail, ForgeLabel } from "../protocol/generated";
 
 const ranks: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 4, lowest: 5 };
 
@@ -24,7 +24,7 @@ export function isHoldLabel(name: string): boolean {
  * priority chip does not draw its priority:<p> label again (#9486), as WorkPlan.labels on the Mac (#9473). */
 export function shownLabels(labels: readonly ForgeLabel[], onHold: boolean | undefined,
   priority?: ForgeItem["priority"] | undefined): readonly ForgeLabel[] {
-  const chip = priority === "high" || priority === "medium" || priority === "low" ? `priority:${priority}` : undefined;
+  const chip = priority ? `priority:${priority}` : undefined;
   if (!onHold && !chip) return labels;
   return labels.filter((l) => !(onHold && isHoldLabel(l.name)) && l.name.trim().toLowerCase() !== chip);
 }
@@ -34,17 +34,38 @@ export function shownLabels(labels: readonly ForgeLabel[], onHold: boolean | und
 /** The Priority menu's choices, in its order: forge/priority's values, undefined for none. */
 export const priorityChoices: readonly (ForgeItem["priority"] | undefined)[] = ["high", "medium", undefined, "low"];
 
-/** A priority in the menu's words: High, Medium, Low, or None. */
-export function priorityChoiceWords(priority: ForgeItem["priority"] | undefined): string {
-  return priority === "high" ? "High" : priority === "medium" ? "Medium" : priority === "low" ? "Low" : "None";
+/** An item's priority chip in words, using the forge's name when available. */
+export function priorityWords(priority: ForgeItem["priority"], name?: string): string | undefined {
+  if (name) return name;
+  switch (priority) {
+    case "urgent": return "Urgent";
+    case "high": return "High";
+    case "medium": return "Medium";
+    case "low": return "Low";
+    case "lowest": return "Lowest";
+    default: return undefined;
+  }
 }
 
-/** The Labels section's labels: not priority:high, priority:medium, priority:low or on hold (Jira's on-hold), in any
- * case, which the Priority section shows instead. */
+/** A priority in the menu's words: High, Medium, Low, or None. */
+export function priorityChoiceWords(priority: ForgeItem["priority"] | undefined): string {
+  return priorityWords(priority) ?? "None";
+}
+
+/** Writable choices from the forge, with the four legacy choices for older daemons. */
+export function itemPriorityOptions(detail: ForgeItemDetail): NonNullable<ForgeItemDetail["priorityOptions"]> {
+  return detail.priorityOptions ?? priorityChoices.map((level) => ({
+    level: level ?? "", name: priorityChoiceWords(level),
+  }));
+}
+
+const priorityLabels = new Set(Object.keys(ranks).map((level) => `priority:${level}`));
+
+/** Labels the item page displays separately from its Priority section. */
 export function sideLabels(labels: readonly ForgeLabel[]): ForgeLabel[] {
   return labels.filter((l) => {
     const name = l.name.toLowerCase();
-    return !["priority:high", "priority:medium", "priority:low", "on hold", "on-hold"].includes(name);
+    return !priorityLabels.has(name.trim()) && !isHoldLabel(name);
   });
 }
 

@@ -449,7 +449,7 @@ function EpicRow({ store, row, place, state, detail, fixes, room, shown, toggle,
         <span class="work-row-main">
           <span class="work-row-head">
             <span class="work-title"><ForgeTitle text={item.title} /></span>
-            <PriorityChip priority={item.priority} />
+            <PriorityChip priority={item.priority} priorityName={item.priorityName} />
             {labels.length > 0 && (
               <span class="work-chips">
                 {labels.slice(0, 3).map((l) => <LabelChip key={l.name} label={l} />)}
@@ -515,7 +515,7 @@ function ChildRows({ epic, shown, showBlocked }: { epic: string; shown: Children
               <span class="next-place" aria-label={`Place ${r.place}`}>{r.place}</span>
               <span class="work-row-icon"><StateIcon kind={r.item.node.kind} state={r.item.state} stateReason={r.item.stateReason} /></span>
               <span class="work-row-main">
-                <span class="work-row-head"><span class="work-title"><ForgeTitle text={r.item.title} /></span><PriorityChip priority={r.item.priority} /></span>
+                <span class="work-row-head"><span class="work-title"><ForgeTitle text={r.item.title} /></span><PriorityChip priority={r.item.priority} priorityName={r.item.priorityName} /></span>
                 <span class="work-row-line quiet small"><span class="next-number">{itemNumber(r.item.node.ref)}</span> <span class="next-reasons">{childWords(r, r.item.node.ref === first)}</span></span>
               </span>
             </a>
