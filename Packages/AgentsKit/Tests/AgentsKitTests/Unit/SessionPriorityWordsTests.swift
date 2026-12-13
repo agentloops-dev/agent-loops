@@ -43,7 +43,7 @@ struct SessionPriorityWordsTests {
         #expect(SessionPriorityWords.title(.follow, for: setLow) == "From issue")
         #expect(SessionPriorityWords.checked(setLow) == .low)
         #expect(SessionPriorityWords.Choice.allCases.map { SessionPriorityWords.title($0, for: setLow) }
-                == ["High", "Medium", "Low", "From issue"])
+                == ["Urgent", "High", "Medium", "Low", "Lowest", "From issue"])
     }
 
     @Test func choiceSendsItsPriority() {
@@ -54,7 +54,7 @@ struct SessionPriorityWordsTests {
     /// A workflow's Priority menu and its sentence (#8047).
     @Test func workflowPriorityWords() {
         #expect(([nil] + SessionPriority.allCases).map(SessionPriorityWords.workflowTitle)
-                == ["No priority", "Priority: High", "Priority: Medium", "Priority: Low"])
+                == ["No priority", "Priority: Urgent", "Priority: High", "Priority: Medium", "Priority: Low", "Priority: Lowest"])
         #expect(SessionPriorityWords.workflowSentence(.high).hasPrefix("Priority high:"))
         #expect(SessionPriorityWords.workflowSentence(nil) == "No priority: the sessions it starts follow their issue.")
     }
