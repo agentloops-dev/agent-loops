@@ -13,7 +13,6 @@ import SwiftUI
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
     let requests: WindowRequests
     @State private var query = ""
@@ -364,7 +363,17 @@ struct WelcomeView: View {
                 }
             }
             Spacer(minLength: 0)
-            footer
+            if case .remote(let membership)? = ControlConfig.endpoint {
+                HStack(spacing: Paper.Space.xs) {
+                    Image(icon: "person.crop.circle")
+                        .foregroundStyle(Paper.tertiary)
+                    Text(membership.name)
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(Paper.Space.xl)
     }
@@ -445,23 +454,6 @@ struct WelcomeView: View {
         }
         .askVoiceOverActions([AskCardAction(show, action: open)])
         .listRowSeparator(.hidden)
-    }
-
-    /// The control plane this Mac is in, and Settings….
-    private var footer: some View {
-        HStack(spacing: Paper.Space.xs) {
-            if case .remote(let membership)? = ControlConfig.endpoint {
-                Image(icon: "person.crop.circle")
-                    .foregroundStyle(Paper.tertiary)
-                Text(membership.name)
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button(WelcomeWindow.settings) { openSettings() }
-                .paperLink()
-        }
     }
 
     // MARK: Acts

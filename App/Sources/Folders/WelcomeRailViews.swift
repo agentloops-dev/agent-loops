@@ -21,6 +21,7 @@ extension FocusedValues {
 /// (#8564), with Projects, Workflows, Machines and Status for the whole app. Its badges count across all
 /// projects (#8565's rules).
 struct WelcomeRailView: View {
+    @Environment(\.openSettings) private var openSettings
     @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
     let rail: WelcomeRailState
@@ -38,6 +39,7 @@ struct WelcomeRailView: View {
                 }
             }
             Spacer(minLength: 0)
+            PaperIconButton(WelcomeWindow.settings, icon: "gearshape") { openSettings() }
         }
         .padding(.vertical, Paper.Space.s)
         .frame(width: Paper.Size.railWidth)

@@ -8,9 +8,7 @@ import SwiftUI
 /// and a hidden list keep it (`docs/reference/design-system.md`, Layout). VoiceOver reads it
 /// as a tab group: "Machines, tab 6 of 8".
 ///
-/// The eight items fit the window's least height (#8909): the window floor of a project's
-/// window is `leastWindowHeight` with the rail. Should the rail still be shorter (a toolbar
-/// taller than the floor allows for), the items scroll in it and none is cut.
+/// The sections scroll when space is limited. Project Settings stays below them.
 struct SectionRailView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SidebarSmartRow.offDefaultsKey, store: WindowDefaults.store) private var smartOff = SidebarSmartRow.offAtFirst
@@ -31,22 +29,27 @@ struct SectionRailView: View {
 
     var body: some View {
         let badges = badges
-        ScrollView(.vertical) {
-            VStack(spacing: Paper.Space.xs) {
-                ForEach(SectionRail.Section.allCases, id: \.self) { section in
-                    let badge = badges[section]
-                    SectionRailItem(title: section.rawValue, icon: section.railIcon, isChosen: window.section == section,
-                                    badge: badge, keys: MenuKeys.section(section).glyphs,
-                                    label: SectionRail.label(of: section, badge: badge),
-                                    position: SectionRail.position(of: section)) {
-                        press(section)
+        VStack(spacing: 0) {
+            ScrollView(.vertical) {
+                VStack(spacing: Paper.Space.xs) {
+                    ForEach(SectionRail.Section.allCases, id: \.self) { section in
+                        let badge = badges[section]
+                        SectionRailItem(title: section.rawValue, icon: section.railIcon, isChosen: window.section == section,
+                                        badge: badge, keys: MenuKeys.section(section).glyphs,
+                                        label: SectionRail.label(of: section, badge: badge),
+                                        position: SectionRail.position(of: section)) {
+                            press(section)
+                        }
                     }
                 }
+                .padding(.vertical, Paper.Space.s)
             }
-            .padding(.vertical, Paper.Space.s)
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            ProjectSettingsCog(window: window)
+                .fixedSize()
+                .padding(.vertical, Paper.Space.s)
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
         .frame(width: Paper.Size.railWidth)
         .frame(maxHeight: .infinity)
         // The rail's colour runs up under the title bar, as the sidebar's does.
@@ -268,11 +271,9 @@ struct SectionSearchField: View {
     }
 }
 
-/// The list's foot line (#8564): "shop · 2 folders · 40 sessions", and the Project Settings cog
-/// as with the rail off (#9178), not a one-item menu named More at the top.
+/// The list's foot line (#8564): "shop · 2 folders · 40 sessions".
 struct SectionListFoot: View {
     @Environment(AppModel.self) private var model
-    let window: FolderWindowState
     let folders: [DaemonAPI.FolderSummary]
 
     var body: some View {
@@ -289,7 +290,6 @@ struct SectionListFoot: View {
             .foregroundStyle(Paper.secondary)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            ProjectSettingsCog(window: window)
         }
         .padding(.leading, Paper.Space.m)
         .padding(.trailing, Paper.Space.s)
