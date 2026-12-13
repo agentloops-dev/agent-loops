@@ -80,7 +80,7 @@ func TestMachineMapTransportCountsRedirectAndPooledCalls(t *testing.T) {
 	d.completeMachineMap(start)
 	client := &http.Client{Transport: mapCallTransport{base: base, record: d.recordMapCall}}
 	for _, path := range []string{"/redirect", "/final"} {
-		req, err := http.NewRequest(http.MethodGet, "http://User:Secret@FIRST.example"+path, nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://User:Secret@FIRST.example"+path, nil)
 		must(t, err)
 		resp, err := client.Do(req)
 		must(t, err)

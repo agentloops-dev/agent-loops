@@ -1,6 +1,9 @@
 package controllink
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // The link's other lines go before a send's parts (#7120).
 func TestTheOtherLinesGoBeforeBulk(t *testing.T) {
@@ -34,7 +37,7 @@ func TestCurrentAskDoesNotSendOnReplacement(t *testing.T) {
 	ask := u.CurrentAsk()
 	close(old.done)
 	u.out = current
-	if _, err := ask(t.Context(), "machine/mapReport", nil); err != errOffline {
+	if _, err := ask(t.Context(), "machine/mapReport", nil); !errors.Is(err, errOffline) {
 		t.Fatalf("expected the old connection to be offline, got %v", err)
 	}
 	if len(current.out) != 0 {

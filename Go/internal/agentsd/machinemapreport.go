@@ -170,8 +170,10 @@ func (d *Daemon) machineMapActivity(at time.Time) *wire.MachineMapActivity {
 	activity := &wire.MachineMapActivity{ObservedAt: wire.DateOf(at)}
 	var working, waiting, builds int64
 	if d.Store != nil {
-		for _, a := range d.Store.LiveAgents() {
-			switch Group(&a) {
+		agents := d.Store.LiveAgents()
+		for i := range agents {
+			a := &agents[i]
+			switch Group(a) {
 			case "running":
 				working++
 			case "waiting":
