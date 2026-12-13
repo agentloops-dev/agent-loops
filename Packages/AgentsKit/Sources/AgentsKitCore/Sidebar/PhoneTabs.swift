@@ -52,7 +52,7 @@ public enum PhoneTabs {
     public static let moreSections: [Section] = [.workflows, .artifacts, .connectors, .reports, .status]
 
     /// The rows of More: the sections the Remote has a page for, in the rail's order.
-    /// Artifacts and Connectors come with their pages (#9269, #9270).
+    /// Connectors comes with its page (#9270).
     public static func moreSections(has: (Section) -> Bool) -> [Section] {
         moreSections.filter(has)
     }
@@ -92,7 +92,7 @@ public enum PhoneTabs {
     /// Where a pick from outside a tab opens (a notification, a widget, a link in a chat): its
     /// tab, and the stack to show there, from the tab's root. Nil for what the Sessions tab
     /// shows (a session, a folder's pages, its archive), and for a page the Remote does not
-    /// have (Tokens, Time, connectors, artifacts: #2798, #9269, #9270).
+    /// have (Tokens, Time, connectors: #2798, #9270).
     public static func open(_ pick: SidebarItem) -> (tab: Tab, path: [Place])? {
         switch pick {
         case .work(let kind):
@@ -104,6 +104,8 @@ public enum PhoneTabs {
         // Resources are a section of This Mac's page (#4027).
         case .resources:
             return (.machines, [.page(.machine(.mac))])
+        case .projectArtifact:
+            return (.more, [.section(.artifacts), .page(pick)])
         case .workflow:
             return (.more, [.section(.workflows), .page(pick)])
         case _ where projectStatusPages.contains(pick) || appStatusPages.contains(pick):

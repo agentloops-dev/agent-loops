@@ -1,6 +1,4 @@
-#if os(macOS)
 import AgentsKitCore
-import AppKit
 import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -10,7 +8,9 @@ import UniformTypeIdentifiers
 struct StoredArtifactPreview: View {
     let layer: DaemonAPI.StoredArtifactLayer
 
+    #if os(macOS)
     @State private var zoom = ImageZoom()
+    #endif
 
     var body: some View {
         Group {
@@ -28,8 +28,12 @@ struct StoredArtifactPreview: View {
         let type = previewMediaType
         if type == "application/pdf", let document = PDFDocument(data: data) {
             PDFPreview(document: document)
-        } else if type?.hasPrefix("image/") == true, let image = NSImage(data: data) {
+        } else if type?.hasPrefix("image/") == true, let image = PlatformImage(data: data) {
+            #if os(macOS)
             ZoomingImage(image: image, zoom: zoom, label: layer.title ?? "Image")
+            #else
+            Image(uiImage: image).resizable().scaledToFit().accessibilityLabel(layer.title ?? "Image")
+            #endif
         } else if type == "text/markdown" {
             ScrollView {
                 MarkdownText(markdown: text(data))
@@ -79,16 +83,29 @@ struct StoredArtifactPreview: View {
     }
 }
 
-private struct PDFPreview: NSViewRepresentable {
+private struct PDFPreview {
     let document: PDFDocument
 
-    func makeNSView(context: Context) -> PDFView {
+    @MainActor func makeView() -> PDFView {
         let view = PDFView()
         view.autoScales = true
         return view
     }
+}
+
+#if os(macOS)
+extension PDFPreview: NSViewRepresentable {
+    func makeNSView(context: Context) -> PDFView { makeView() }
 
     func updateNSView(_ view: PDFView, context: Context) {
+        if view.document !== document { view.document = document }
+    }
+}
+#else
+extension PDFPreview: UIViewRepresentable {
+    func makeUIView(context: Context) -> PDFView { makeView() }
+
+    func updateUIView(_ view: PDFView, context: Context) {
         if view.document !== document { view.document = document }
     }
 }

@@ -123,7 +123,7 @@ extension RemoteModel {
                 // The list's row: its list, or the place in it still open (#4004).
                 if workPlace.kind != kind { workHistory.go(WorkPlace(kind: kind)) }
                 openActivity = newValue
-            case .docs, .messages:
+            case .docs, .messages, .projectArtifact:
                 openActivity = newValue
             case .machine:
                 // A machine's page (#4034), as the window's Machines group opens it.

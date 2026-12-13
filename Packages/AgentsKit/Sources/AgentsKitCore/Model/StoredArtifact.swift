@@ -26,9 +26,12 @@ public extension DaemonAPI {
         public let kind: String?
         public let label: String?
         public var cursor: String?
+        public let project: String?
 
-        public init(topic: String, name: String? = nil, kind: String? = nil, label: String? = nil, cursor: String? = nil) {
+        public init(topic: String, name: String? = nil, kind: String? = nil, label: String? = nil,
+                    cursor: String? = nil, project: String? = nil) {
             self.topic = topic
+            self.project = project
             self.name = name
             self.kind = kind
             self.label = label
@@ -112,10 +115,12 @@ public extension DaemonAPI {
         public let ref: String
         public let content: Bool
         public let projectScoped = true
+        public let project: String?
 
-        public init(ref: String, content: Bool) {
+        public init(ref: String, content: Bool, project: String? = nil) {
             self.ref = ref
             self.content = content
+            self.project = project
         }
     }
 

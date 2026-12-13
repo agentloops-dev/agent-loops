@@ -164,7 +164,7 @@ struct PaperRow<Lead: View, Trailing: View, Footer: View>: View {
             leadMark
             VStack(alignment: .leading, spacing: isReading ? Paper.Space.xs : 2) {
                 HStack(spacing: Paper.Space.s) {
-                    PaperRowTitleLine(placeShare: 0.4) {
+                    PaperRowTitleLine(placeShare: 0.4, wrapsTitle: titleLines > 1) {
                         PaperRowMatch.title(title, words: matchWords)
                             .appText(isReading ? .reading : .supporting)
                             .fontWeight(isUnread ? .semibold : .regular)
@@ -376,11 +376,16 @@ extension PaperRow where Lead == PaperRowIcon, Trailing == PaperRowTime, Footer 
 /// the title takes the rest and is cut at its end (#936).
 private struct PaperRowTitleLine: Layout {
     let placeShare: CGFloat
+    var wrapsTitle = false
     var spacing: CGFloat = Paper.Space.s
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = place(in: proposal.width, subviews: subviews)
-        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        let height = zip(subviews, frames).enumerated().map { index, pair in
+            let (subview, width) = pair
+            let size: ProposedViewSize = wrapsTitle && index == 0 ? .init(width: width, height: nil) : .unspecified
+            return subview.sizeThatFits(size).height
+        }.max() ?? 0
         return CGSize(width: frames.reduce(0) { $0 + $1 } + (subviews.count > 1 ? spacing : 0), height: height)
     }
 

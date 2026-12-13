@@ -151,6 +151,7 @@ private struct RemotePhonePage: View {
     var body: some View {
         switch place {
         case .section(.workflows): RemoteWorkflowsList().id(model.shownProject)
+        case .section(.artifacts): RemoteArtifactsRoot()
         case .section(.status): RemotePagesList(section: .status, items: PhoneTabs.appStatusPages)
         case .section(.reports): RemotePagesList(section: .reports, items: PhoneTabs.reportPages)
         case .section: NothingPickedPage().paperGround()
@@ -163,8 +164,7 @@ private struct RemotePhonePage: View {
 
 // MARK: More
 
-/// More's root (#9124): Workflows, Reports and Status in the rail's order (#8909), then Settings
-/// and All Projects. Artifacts and Connectors join with their pages (#9269, #9270).
+/// More lists the available sections in rail order, then Settings and All Projects.
 private struct RemoteMoreRoot: View {
     @Environment(RemoteModel.self) private var model
     @State private var showsSettings = false
@@ -172,7 +172,7 @@ private struct RemoteMoreRoot: View {
     var body: some View {
         List {
             Section {
-                ForEach(PhoneTabs.moreSections(has: Self.has), id: \.self) { section in
+                ForEach(PhoneTabs.moreSections(has: PadColumns.remoteHas), id: \.self) { section in
                     NavigationLink(value: PhoneTabs.Place.section(section)) {
                         PhoneRow(title: section.rawValue, icon: PhoneTabs.icon(of: section))
                     }
@@ -194,11 +194,6 @@ private struct RemoteMoreRoot: View {
         }
         .phoneRoot(PhoneTabs.Tab.more.title)
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
-    }
-
-    /// The sections the Remote has a page for.
-    private static func has(_ section: PhoneTabs.Section) -> Bool {
-        section != .artifacts && section != .connectors
     }
 }
 
