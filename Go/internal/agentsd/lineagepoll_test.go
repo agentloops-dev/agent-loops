@@ -21,7 +21,7 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 	d, _, forge := syncDaemon(t)
 	item := githubmcp.Item{Repo: "alexec/agents", Number: 4, State: "open",
 		Title: strings.Repeat("é", 120), UpdatedAt: at(1), ParentRepo: "alexec/agents", ParentNumber: 8}
-	forge.put(item)
+	forge.put(&item)
 	forge.fakeForgeGitHub.mu.Lock()
 	forge.bodies = map[int]string{4: "See [the fix](https://github.com/alexec/agents/pull/9) and agents:goal:alexec/agents#speed. Lane: github:lane:alexec/agents#planning."}
 	forge.blockers = map[int][]githubmcp.Ref{4: {{Repo: "alexec/agents", Number: 10}}}
@@ -99,7 +99,7 @@ func TestLineagePollCopiesChangesAndDeletion(t *testing.T) {
 	}
 
 	item.State, item.UpdatedAt, item.ParentNumber, item.ParentRepo = "closed", at(2), 0, ""
-	forge.put(item)
+	forge.put(&item)
 	high = poll(high)
 	if got, _ := st.Snapshot(node.Ref); got.State != "closed" || len(st.ActiveFrom(node, lineage.RelPartOf)) != 0 {
 		t.Fatalf("updated snapshot = %+v, parent = %+v", got, st.ActiveFrom(node, lineage.RelPartOf))

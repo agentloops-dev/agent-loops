@@ -39,9 +39,9 @@ type Item struct {
 	State, Title, URL, Author, Milestone, UpdatedAt string
 	// MilestoneDue is the milestone's due date, "" for none (#5688).
 	MilestoneDue string
-	// An issue's Priority is high, medium or low from the org's Priority issue field (Urgent
-	// and High are high), "" for none; PriorityField says its repo has that field (#5747).
+	// Priority is normalized from the organization's Priority issue field. PriorityName is the original value.
 	Priority      string
+	PriorityName  string
 	PriorityField bool
 	// CreatedAt is when it opened; ClosedAt when it closed or merged, "" while open (#4373).
 	CreatedAt, ClosedAt string
@@ -291,32 +291,29 @@ type gqlItem struct {
 // priorityField is the name of the issue field that says an issue's priority (#5747).
 const priorityField = "Priority"
 
-// priority is an issue's from its Priority issue field: Urgent and High are high, Medium is
-// medium, Low is low, and any other option none; has says its repo has that field.
-func (n gqlItem) priority() (p string, has bool) {
+// priority returns the normalized level, original name, and whether the repository has a field.
+func (n gqlItem) priority() (p, name string, has bool) {
 	if n.FieldRepo != nil {
 		for _, f := range n.FieldRepo.IssueFields.Nodes {
 			has = has || strings.EqualFold(f.Name, priorityField)
 		}
 	}
 	if n.FieldValues == nil {
-		return "", has
+		return "", "", has
 	}
 	for _, v := range n.FieldValues.Nodes {
 		if v.Field == nil || !strings.EqualFold(v.Field.Name, priorityField) {
 			continue
 		}
 		switch strings.ToLower(strings.TrimSpace(v.Name)) {
-		case "urgent", "highest", "high":
-			return "high", true
-		case "medium":
-			return "medium", true
-		case "low", "lowest":
-			return "low", true
+		case "urgent", "highest":
+			return "urgent", v.Name, true
+		case "high", "medium", "low", "lowest":
+			return strings.ToLower(strings.TrimSpace(v.Name)), v.Name, true
 		}
-		return "", true
+		return "", v.Name, true
 	}
-	return "", has
+	return "", "", has
 }
 
 func (n gqlItem) item() Item {
@@ -344,7 +341,7 @@ func (n gqlItem) item() Item {
 		if i.State == "closed" {
 			i.StateReason = stateReasonOf(n.StateReason)
 		}
-		i.Priority, i.PriorityField = n.priority()
+		i.Priority, i.PriorityName, i.PriorityField = n.priority()
 		return i
 	}
 	i.Draft, i.AutoMerge, i.Review = n.IsDraft, n.AutoMerge != nil, strings.ToLower(n.Review)

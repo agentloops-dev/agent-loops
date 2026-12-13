@@ -418,8 +418,8 @@ func TestIssuePriorityAndHold(t *testing.T) {
 		state, priority, want string
 		hold                  bool
 	}{
-		{"on hold", "blocker", "high", true}, {"open", "critical", "high", false}, {"new", "major", "", false},
-		{"open", "minor", "low", false}, {"resolved", "trivial", "low", false},
+		{"on hold", "blocker", "urgent", true}, {"open", "critical", "high", false}, {"new", "major", "", false},
+		{"open", "minor", "low", false}, {"resolved", "trivial", "lowest", false},
 	} {
 		if got := (issueJSON{State: c.state, Priority: c.priority}).forgeItem("w/r"); got.Priority != c.want || got.OnHold != c.hold {
 			t.Errorf("%s %s: %q %v", c.state, c.priority, got.Priority, got.OnHold)

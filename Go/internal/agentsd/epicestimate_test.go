@@ -14,7 +14,7 @@ func TestSetEpicEstimateResumesAutopilotWhenUnderBudget(t *testing.T) {
 	d, c, gh, _ := forgeDaemon(t)
 	folder := agentsFolder(t, d)
 	epic := planIssue(800, "open", "epic")
-	node := forgeItemOf(epic, "").Node
+	node := forgeItemOf(&epic, "").Node
 	gh.mu.Lock()
 	gh.epics = []githubmcp.Item{epic}
 	gh.plan = githubmcp.Plan{Epic: epic}

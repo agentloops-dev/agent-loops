@@ -6,9 +6,9 @@ import { load } from "./load.mjs";
 
 const o = await load("src/model/forgeNextOrder.ts");
 
-test("the rank: not on hold first, then High, Medium, none, Low", () => {
-  assert.deepEqual([{ priority: "high" }, { priority: "medium" }, {}, { priority: "low" }, { priority: "high", onHold: true }, { onHold: true }]
-    .map(o.nextRank), [0, 1, 2, 3, 4, 6]);
+test("the rank covers both extremes and puts items on hold last", () => {
+  assert.deepEqual([{ priority: "urgent" }, { priority: "high" }, { priority: "medium" }, {}, { priority: "low" },
+    { priority: "lowest" }, { priority: "urgent", onHold: true }, { onHold: true }].map(o.nextRank), [0, 1, 2, 3, 4, 5, 6, 9]);
 });
 
 test("a row with the On hold chip does not draw the on hold label again", () => {

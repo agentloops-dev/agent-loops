@@ -25,15 +25,17 @@ func priorityItem(values, fields string) string {
 func TestPriorityFromIssueField(t *testing.T) {
 	priority := `{"name":"Priority"},{},{"name":"Effort"}`
 	for _, c := range []struct {
-		values, fields, want string
-		has                  bool
+		values, fields, want, name string
+		has                        bool
 	}{
-		{`{"name":"Urgent","field":{"name":"Priority"}}`, priority, "high", true},
-		{`{"name":"High","field":{"name":"Effort"}},{"name":"Low","field":{"name":"priority"}}`, priority, "low", true},
-		{`{"name":"Medium","field":{"name":"Priority"}}`, priority, "medium", true},
-		{`{"name":"P9","field":{"name":"Priority"}}`, priority, "", true},
-		{``, priority, "", true},
-		{`{"name":"High","field":{"name":"Effort"}}`, `{"name":"Effort"}`, "", false},
+		{`{"name":"Urgent","field":{"name":"Priority"}}`, priority, "urgent", "Urgent", true},
+		{`{"name":"Highest","field":{"name":"Priority"}}`, priority, "urgent", "Highest", true},
+		{`{"name":"Lowest","field":{"name":"Priority"}}`, priority, "lowest", "Lowest", true},
+		{`{"name":"High","field":{"name":"Effort"}},{"name":"Low","field":{"name":"priority"}}`, priority, "low", "Low", true},
+		{`{"name":"Medium","field":{"name":"Priority"}}`, priority, "medium", "Medium", true},
+		{`{"name":"P9","field":{"name":"Priority"}}`, priority, "", "P9", true},
+		{``, priority, "", "", true},
+		{`{"name":"High","field":{"name":"Effort"}}`, `{"name":"Effort"}`, "", "", false},
 	} {
 		var data struct {
 			Search struct {
@@ -52,7 +54,7 @@ func TestPriorityFromIssueField(t *testing.T) {
 			t.Fatal(err)
 		}
 		i := data.Search.Edges[0].Node.item()
-		if i.Priority != c.want || i.PriorityField != c.has {
+		if i.Priority != c.want || i.PriorityName != c.name || i.PriorityField != c.has {
 			t.Errorf("%s / %s: %q %v, want %q %v", c.values, c.fields, i.Priority, i.PriorityField, c.want, c.has)
 		}
 	}
@@ -108,7 +110,7 @@ func TestSetPriorityField(t *testing.T) {
 		want                   string
 	}{
 		{"high", `{"id":"F1","name":"Priority","options":[{"id":"O0","name":"Urgent"},{"id":"O1","name":"High"},{"id":"O3","name":"Low"}]}`, "high", true, "set F1 O1"},
-		{"urgent", `{"id":"F1","name":"priority","options":[{"id":"O0","name":"Urgent"}]}`, "high", true, "set F1 O0"},
+		{"urgent", `{"id":"F1","name":"priority","options":[{"id":"O0","name":"Urgent"}]}`, "urgent", true, "set F1 O0"},
 		{"none", `{"id":"F1","name":"Priority","options":[]}`, "", true, "clear F1"},
 		{"no field", `{},{"id":"F2","name":"Effort","options":[{"id":"O1","name":"High"}]}`, "high", false, ""},
 		{"no issue fields", "refuse", "high", false, ""},

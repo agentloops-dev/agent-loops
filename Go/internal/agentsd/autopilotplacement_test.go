@@ -141,7 +141,7 @@ func testAutopilotLeadPlacement(t *testing.T, tt leadPlacementCase) {
 		t.Fatalf("status should show the remote start: %+v", rows)
 	}
 	// A second start uses the same reservation and returns the existing lead.
-	req := autopilotLeadRequest(here, forgeItemOf(epic, ""), "")
+	req := autopilotLeadRequest(here, forgeItemOf(&epic, ""), "")
 	again, err := remote.receiveAutopilotLead(wire.MachineAutopilotLeadStart{Host: "remote", Project: leadPlacementProject, Start: req})
 	must(t, err)
 	if again.Lead == nil || again.Lead.Session != *row.Session || again.Started != nil {

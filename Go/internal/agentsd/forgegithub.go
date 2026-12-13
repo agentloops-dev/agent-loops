@@ -117,7 +117,8 @@ func (g githubForge) List(ctx context.Context, scope forgeScope, f forgeFilter, 
 	}
 	page, err := gh.Search(ctx, s.repos, sf, cursor, limit)
 	var p forgePage
-	for _, i := range page.Items {
+	for index := range page.Items {
+		i := &page.Items[index]
 		p.items = append(p.items, forgeItemOf(i, s.folderOf[strings.ToLower(i.Repo)]))
 	}
 	p.cursors, p.next, p.total = page.Cursors, page.Next, page.Total
@@ -176,7 +177,7 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		return wire.ForgeItemDetail{}, Invalid("%s: %s#%d is not %s", method, r.Repo, r.Number,
 			map[string]string{lineage.KindIssue: "an issue", lineage.KindPR: "a pull request"}[r.Node.Kind])
 	}
-	out := wire.ForgeItemDetail{Item: forgeItemOf(p.Item, g.d.repoFolder(forgeRepo{"github", r.Repo})), Body: p.Body, Comments: []wire.ForgeComment{}}
+	out := wire.ForgeItemDetail{Item: forgeItemOf(&p.Item, g.d.repoFolder(forgeRepo{"github", r.Repo})), Body: p.Body, Comments: []wire.ForgeComment{}}
 	for _, c := range p.Thread {
 		out.Comments = append(out.Comments, forgeCommentOf(c.Author, c.Avatar, c.Body, c.At, c.URL, c.Bot))
 	}
@@ -196,6 +197,15 @@ func (g githubForge) Item(ctx context.Context, r forgeRef, cursor string) (wire.
 		}
 		out.Head, out.MergeMethods = optional(p.Head), mergeMethodsOf(p.MergeMethods)
 	} else {
+		if p.PriorityField {
+			if reader, ok := gh.(interface {
+				PriorityOptions(context.Context, string, int) (map[string]string, error)
+			}); ok {
+				if names, err := reader.PriorityOptions(ctx, r.Repo, r.Number); err == nil && names != nil {
+					out.PriorityOptions = priorityChoices(names)
+				}
+			}
+		}
 		out.Start = githubStart(out.Item)
 		out.Children, out.LinkedPulls = githubLinkedOf(p.Children), githubLinkedOf(p.LinkedPulls)
 		out.Events = []wire.ForgeEvent{}
@@ -251,10 +261,11 @@ func (g githubForge) Plan(ctx context.Context, r forgeRef) (forgePlanAnswer, err
 	if err != nil {
 		return forgePlanAnswer{}, githubNotFound("forge/plan", err)
 	}
-	out := forgePlanAnswer{epic: forgeItemOf(p.Epic, g.d.repoFolder(forgeRepo{"github", r.Repo}))}
-	for _, c := range p.Children {
+	out := forgePlanAnswer{epic: forgeItemOf(&p.Epic, g.d.repoFolder(forgeRepo{"github", r.Repo}))}
+	for index := range p.Children {
+		c := &p.Children[index]
 		child := forgeRepo{"github", strings.ToLower(c.Repo)}
-		pc := planChild{item: forgeItemOf(c.Item, g.d.repoFolder(child))}
+		pc := planChild{item: forgeItemOf(&c.Item, g.d.repoFolder(child))}
 		for _, b := range c.BlockedBy {
 			pc.blockedBy = append(pc.blockedBy, planRef{node: forgeRepo{"github", strings.ToLower(b.Repo)}.issue(b.Number), open: b.Open})
 		}

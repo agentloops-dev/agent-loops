@@ -40,13 +40,14 @@ func (g *syncGitHub) Search(_ context.Context, repos []string, sf githubmcp.Sear
 		return githubmcp.SearchPage{}, g.fail
 	}
 	var hits []githubmcp.Item
-	for _, i := range g.store {
+	for index := range g.store {
+		i := &g.store[index]
 		if i.PR != sf.PRs || !slices.Contains(repos, i.Repo) ||
 			sf.State == "open" && i.State != "open" || sf.State == "closed" && i.State == "open" ||
 			sf.UpdatedSince != "" && i.UpdatedAt < sf.UpdatedSince || sf.UpdatedBefore != "" && i.UpdatedAt > sf.UpdatedBefore {
 			continue
 		}
-		hits = append(hits, i)
+		hits = append(hits, *i)
 	}
 	slices.SortStableFunc(hits, func(a, b githubmcp.Item) int {
 		return cmp.Or(strings.Compare(b.UpdatedAt, a.UpdatedAt), b.Number-a.Number)
@@ -72,7 +73,8 @@ func (g *syncGitHub) Newest(_ context.Context, repo, since string) (string, erro
 	defer g.mu.Unlock()
 	g.probes++
 	newest := ""
-	for _, i := range g.store {
+	for index := range g.store {
+		i := &g.store[index]
 		if i.Repo == repo && i.UpdatedAt >= since {
 			newest = max(newest, fmt.Sprintf("%s %d %s", i.UpdatedAt, i.Number, i.Title))
 		}
@@ -85,19 +87,20 @@ func (g *syncGitHub) PullChecks(_ context.Context, repo string, numbers []int) (
 	defer g.mu.Unlock()
 	g.checks = append(g.checks, slices.Clone(numbers))
 	var out []githubmcp.Item
-	for _, i := range g.store {
+	for index := range g.store {
+		i := &g.store[index]
 		if i.PR && i.Repo == repo && slices.Contains(numbers, i.Number) {
-			out = append(out, i)
+			out = append(out, *i)
 		}
 	}
 	return out, nil
 }
 
-func (g *syncGitHub) put(i githubmcp.Item) {
+func (g *syncGitHub) put(i *githubmcp.Item) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.store = slices.DeleteFunc(g.store, func(o githubmcp.Item) bool { return o.Repo == i.Repo && o.Number == i.Number })
-	g.store = append(g.store, i)
+	g.store = append(g.store, *i)
 }
 
 func (g *syncGitHub) asked() ([]string, int, [][]int) {
@@ -159,9 +162,9 @@ func TestForgeChangesReadsWhatChangedSince(t *testing.T) {
 		{Number: 4, State: "open", PR: true, UpdatedAt: at(3)},
 	} {
 		i.Repo, i.Title = "alexec/agents", "item "+strconv.Itoa(n)
-		g.put(i)
+		g.put(&i)
 	}
-	g.put(githubmcp.Item{Repo: "alexec/web", Number: 9, State: "open", UpdatedAt: at(8)})
+	g.put(&githubmcp.Item{Repo: "alexec/web", Number: 9, State: "open", UpdatedAt: at(8)})
 
 	pages := readChanges(t, c, wire.ForgeChangesRequest{Source: new("github:alexec/agents"), Kinds: []string{"issue", "pr"}, UpdatedSince: dateOf(at(3))})
 	if len(pages) != 1 {
@@ -203,7 +206,7 @@ func TestForgeChangesPagesPastTheSearchLimit(t *testing.T) {
 	const count = 2500
 	for n := range count {
 		// Four items a minute, so the items at a window's edge share their time.
-		g.put(githubmcp.Item{Repo: "alexec/agents", Number: n + 1, State: "open", Title: "i", UpdatedAt: at(n / 4)})
+		g.put(&githubmcp.Item{Repo: "alexec/agents", Number: n + 1, State: "open", Title: "i", UpdatedAt: at(n / 4)})
 	}
 	pages := readChanges(t, c, wire.ForgeChangesRequest{Source: new("github:alexec/agents"), Kinds: []string{"issue"}, Limit: new(int64(100))})
 	seen := map[string]bool{}
@@ -250,7 +253,7 @@ func TestForgeChangesProbeSkipsTheSearchWhileNothingChanged(t *testing.T) {
 	t.Parallel()
 
 	_, c, g := syncDaemon(t)
-	g.put(githubmcp.Item{Repo: "alexec/agents", Number: 1, State: "open", Title: "one", UpdatedAt: at(10)})
+	g.put(&githubmcp.Item{Repo: "alexec/agents", Number: 1, State: "open", Title: "one", UpdatedAt: at(10)})
 	r := wire.ForgeChangesRequest{Source: new("github:alexec/agents"), Kinds: []string{"issue"}, UpdatedSince: dateOf(at(9))}
 	first := readChanges(t, c, r)[0]
 	again := readChanges(t, c, r)[0]
@@ -262,7 +265,7 @@ func TestForgeChangesProbeSkipsTheSearchWhileNothingChanged(t *testing.T) {
 		t.Fatalf("the unchanged answer: %+v, first %+v", again, first)
 	}
 
-	g.put(githubmcp.Item{Repo: "alexec/agents", Number: 1, State: "closed", Title: "one", UpdatedAt: at(12)})
+	g.put(&githubmcp.Item{Repo: "alexec/agents", Number: 1, State: "closed", Title: "one", UpdatedAt: at(12)})
 	changed := readChanges(t, c, r)[0]
 	if queries, _, _ = g.asked(); len(queries) != 2 {
 		t.Fatalf("a change did not search again: %q", queries)
@@ -296,9 +299,9 @@ func TestForgeIdsPagesEveryItem(t *testing.T) {
 	_, c, g := syncDaemon(t)
 	g.searchMost = 1000
 	for n := range 1500 {
-		g.put(githubmcp.Item{Repo: "alexec/agents", Number: n + 1, State: map[bool]string{false: "open", true: "closed"}[n%3 == 0], UpdatedAt: at(n / 2)})
+		g.put(&githubmcp.Item{Repo: "alexec/agents", Number: n + 1, State: map[bool]string{false: "open", true: "closed"}[n%3 == 0], UpdatedAt: at(n / 2)})
 	}
-	g.put(githubmcp.Item{Repo: "alexec/web", Number: 1, State: "open", UpdatedAt: at(1)})
+	g.put(&githubmcp.Item{Repo: "alexec/web", Number: 1, State: "open", UpdatedAt: at(1)})
 	r := wire.ForgeIdsRequest{Source: "github:alexec/agents", Kinds: []string{"issue"}, States: []string{"open"}}
 	seen := map[string]bool{}
 	var began wire.Date
@@ -335,8 +338,8 @@ func TestForgeChecksReadsManyPullsInOneCall(t *testing.T) {
 	t.Parallel()
 
 	_, c, g := syncDaemon(t)
-	g.put(githubmcp.Item{Repo: "alexec/agents", Number: 5, PR: true, State: "open", Checks: "failing", Review: "approved", Mergeable: "mergeable", UpdatedAt: at(1)})
-	g.put(githubmcp.Item{Repo: "alexec/agents", Number: 6, PR: true, State: "open", Checks: "running", UpdatedAt: at(2)})
+	g.put(&githubmcp.Item{Repo: "alexec/agents", Number: 5, PR: true, State: "open", Checks: "failing", Review: "approved", Mergeable: "mergeable", UpdatedAt: at(1)})
+	g.put(&githubmcp.Item{Repo: "alexec/agents", Number: 6, PR: true, State: "open", Checks: "running", UpdatedAt: at(2)})
 	var p wire.ForgeChecks
 	_ = json.Unmarshal(c.call(t, 1, "forge/checks", wire.ForgeChecksRequest{Source: "github:alexec/agents", Numbers: []int64{5, 6, 7, 5}}), &p)
 	if _, _, checks := g.asked(); len(checks) != 1 || !slices.Equal(checks[0], []int{5, 6, 7}) {
@@ -386,8 +389,8 @@ func TestForgeIssuesUpdatedSince(t *testing.T) {
 	t.Parallel()
 
 	_, c, g := syncDaemon(t)
-	g.put(githubmcp.Item{Repo: "alexec/agents", Number: 1, State: "open", UpdatedAt: at(1)})
-	g.put(githubmcp.Item{Repo: "alexec/agents", Number: 2, State: "open", UpdatedAt: at(5)})
+	g.put(&githubmcp.Item{Repo: "alexec/agents", Number: 1, State: "open", UpdatedAt: at(1)})
+	g.put(&githubmcp.Item{Repo: "alexec/agents", Number: 2, State: "open", UpdatedAt: at(5)})
 	var list wire.ForgeList
 	_ = json.Unmarshal(c.call(t, 1, "forge/issues", wire.ForgeListRequest{UpdatedSince: dateOf(at(4))}), &list)
 	if len(list.Items) != 1 || list.Items[0].Node.Ref != "github:issue:alexec/agents#2" {

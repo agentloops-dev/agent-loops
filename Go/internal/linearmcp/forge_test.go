@@ -52,6 +52,8 @@ func forgeLinear(t *testing.T) (*RealLinear, *[]map[string]any) {
 		asked = append(asked, req.Variables)
 		mu.Unlock()
 		switch {
+		case strings.Contains(req.Query, "mutation") && req.Variables["priority"] != nil:
+			reply(t, w, `{"data":{"issueUpdate":{"success":true}}}`)
 		case strings.Contains(req.Query, "ForgeIssues"):
 			reply(t, w, forgeSearchAnswer)
 		case req.Variables["id"] == "ENG-4":
@@ -202,5 +204,26 @@ func TestSearchFilterOfUpdatedSince(t *testing.T) {
 	f := SearchFilterOf([]string{"ENG"}, SearchFilter{State: "all", UpdatedSince: "2026-11-19T10:00:00Z"})
 	if !reflect.DeepEqual(f["updatedAt"], map[string]any{"gte": "2026-11-19T10:00:00Z"}) || f["state"] != nil {
 		t.Fatalf("filter: %v", f)
+	}
+}
+
+func TestForgePriorityExtremes(t *testing.T) {
+	for _, test := range []struct {
+		native      int
+		level, name string
+	}{{1, "urgent", "Urgent"}, {4, "low", "Low"}, {0, "", "No priority"}} {
+		item := (forgeNode{Priority: test.native}).item()
+		if item.Priority != test.level || item.PriorityName != test.name {
+			t.Errorf("native %d: got %q (%q)", test.native, item.Priority, item.PriorityName)
+		}
+	}
+	l, asked := forgeLinear(t)
+	for _, level := range []string{"urgent", "lowest"} {
+		if err := l.SetPriority(t.Context(), "ENG-4", level); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if (*asked)[0]["priority"] != float64(1) || (*asked)[1]["priority"] != float64(4) {
+		t.Fatalf("priority writes: %v", *asked)
 	}
 }

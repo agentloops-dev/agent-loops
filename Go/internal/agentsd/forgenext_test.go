@@ -197,6 +197,8 @@ func TestForgeNextOfAFolder(t *testing.T) {
 	assigned := issue(22, "", "priority:high")
 	assigned.Assignees = []string{"alexec"}
 	gh.open = []githubmcp.Item{
+		issue(34, "", "priority:urgent"),
+		issue(35, "", "priority:lowest"),
 		issue(20, "2026-01-01T00:00:00Z", "priority:low"),
 		issue(21, "2026-01-01T00:00:00Z"),
 		assigned, dated,
@@ -226,6 +228,7 @@ func TestForgeNextOfAFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
+		"34: priority urgent; no size",
 		"33: priority high; size S",
 		"24: priority high; no size; oldest",
 		"25: priority high; no size; oldest",
@@ -233,9 +236,10 @@ func TestForgeNextOfAFolder(t *testing.T) {
 		"32: priority high; no size",
 		"31: no priority; no size",
 		"20: priority low; no size",
+		"35: priority lowest; no size",
 		"28: on hold; priority high; no size",
 	}
-	if got := nextRows(t, next); strings.Join(got, "\n") != strings.Join(want, "\n") || next.ReadAt == 0 || !next.Rows[7].OnHold {
+	if got := nextRows(t, next); strings.Join(got, "\n") != strings.Join(want, "\n") || next.ReadAt == 0 || !next.Rows[len(want)-1].OnHold {
 		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
 	}
 
@@ -426,7 +430,9 @@ func TestForgeNextReadsEachEpicsBlockersOnceAcrossCalls(t *testing.T) {
 	var issuesErr, epicsErr error
 	var wg sync.WaitGroup
 	wg.Go(func() { issues, issuesErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder}) })
-	wg.Go(func() { epics, epicsErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder, Level: new("epic")}) })
+	wg.Go(func() {
+		epics, epicsErr = d.forgeNext(t.Context(), wire.ForgeNextRequest{Folder: folder, Level: new("epic")})
+	})
 	wg.Wait()
 	must(t, issuesErr)
 	must(t, epicsErr)

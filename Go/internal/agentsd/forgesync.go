@@ -765,7 +765,8 @@ func (d *Daemon) githubChecks(ctx context.Context, s syncStream, numbers []int) 
 	items, err := batch.PullChecks(ctx, scope.repos[0], numbers)
 	calls := []syncCall{{what: "github checks", items: len(items), took: time.Since(start)}}
 	rows := []wire.ForgeChecksRow{}
-	for _, i := range items {
+	for index := range items {
+		i := &items[index]
 		rows = append(rows, checksRow(forgeItemOf(i, "")))
 	}
 	return rows, calls, err

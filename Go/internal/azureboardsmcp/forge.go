@@ -59,9 +59,9 @@ type Item struct {
 	// children and the closed ones, where the read says them (a plan's).
 	Parent            int
 	SubTotal, SubDone int
-	// Priority is high or low from the Priority field (1 is high; 2, the default, is none; 3
-	// and 4 are low), "" for none; PriorityField says the work item has that field (#5747).
+	// Priority is normalized from the Priority field. PriorityField reports whether it exists.
 	Priority      string
+	PriorityName  string
 	PriorityField bool
 }
 
@@ -205,11 +205,10 @@ func (f *RealBoards) forgeItem(org string, w workItemJSON, states map[string]map
 	}
 	if _, ok := w.Fields[fieldPriority]; ok {
 		i.PriorityField = true
-		switch w.number(fieldPriority) {
-		case 1:
-			i.Priority = "high"
-		case 3, 4:
-			i.Priority = "low"
+		switch p := w.number(fieldPriority); p {
+		case 1, 2, 3, 4:
+			i.PriorityName = strconv.Itoa(p)
+			i.Priority = boardsPriorityLevels[p]
 		}
 	}
 	return i
@@ -421,7 +420,9 @@ func (f *RealBoards) Search(ctx context.Context, projects []string, sf SearchFil
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].item.UpdatedAt > all[j].item.UpdatedAt })
 	taken := map[string]int{}
-	for _, x := range all[:min(first, len(all))] {
+	end := min(first, len(all))
+	for index := range end {
+		x := &all[index]
 		taken[x.org]++
 		at := map[string]int{}
 		for _, org := range orgs {
@@ -430,8 +431,8 @@ func (f *RealBoards) Search(ctx context.Context, projects []string, sf SearchFil
 		page.Items = append(page.Items, x.item)
 		page.Cursors = append(page.Cursors, cursorText(at))
 	}
-	for _, x := range all[min(first, len(all)):] {
-		more[x.org] = true
+	for index := end; index < len(all); index++ {
+		more[all[index].org] = true
 	}
 	for _, org := range orgs {
 		if more[org] {
@@ -917,13 +918,12 @@ func (f *RealBoards) SetBlockedBy(ctx context.Context, project string, id, block
 	return f.change(ctx, project, id, patch{{"op": "test", "path": "/rev", "value": w.Rev}, {"op": "remove", "path": "/relations/" + itoa(at)}})
 }
 
-// boardsPriorities are the Priority field's values for each priority (#6091): high is 1,
-// medium and none are 2 (the default, which the read takes as none), and low is 3.
-var boardsPriorities = map[string]int{"high": 1, "medium": 2, "": 2, "low": 3}
+// Azure Boards uses priority 2 by default and has no separate High or Medium option.
+var boardsPriorityLevels = [...]string{1: "urgent", 3: "low", 4: "lowest"}
 
-// SetPriority sets a work item's Priority field: high, medium, low, or "" for none (#6091).
-// has is false, with no write, when its type has no Priority field: the caller writes the tags
-// then.
+var boardsPriorities = map[string]int{"urgent": 1, "high": 1, "medium": 2, "": 2, "low": 3, "lowest": 4}
+
+// SetPriority sets a work item's native priority. It returns false when the caller should use tags.
 func (f *RealBoards) SetPriority(ctx context.Context, project string, id int, priority string) (has bool, err error) {
 	value, ok := boardsPriorities[priority]
 	if !ok {
