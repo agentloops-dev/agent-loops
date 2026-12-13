@@ -12,8 +12,10 @@ public enum SessionPriorityWords {
     /// *High* or *Low* for the row's chip; nil for medium and none.
     public static func chip(_ agent: Agent) -> String? {
         switch agent.priority {
+        case .urgent: "Urgent"
         case .high: "High"
         case .low: "Low"
+        case .lowest: "Lowest"
         case .medium, nil: nil
         }
     }
@@ -45,16 +47,18 @@ public enum SessionPriorityWords {
     /// One item of the menu. `follow` clears the set priority: the session goes by its
     /// issue again, or by none.
     public enum Choice: Hashable, Sendable, CaseIterable, Identifiable {
-        case high, medium, low, follow
+        case urgent, high, medium, low, lowest, follow
 
         public var id: Self { self }
 
         /// The priority `agents/setPriority` sends; nil clears it.
         public var priority: SessionPriority? {
             switch self {
-            case .high: .high
+            case .urgent: .urgent
+        case .high: .high
             case .medium: .medium
             case .low: .low
+        case .lowest: .lowest
             case .follow: nil
             }
         }
@@ -80,9 +84,11 @@ public enum SessionPriorityWords {
     /// follows its issue (or none).
     public static func checked(_ agent: Agent) -> Choice {
         switch agent.prioritySet {
+        case .urgent: .urgent
         case .high: .high
         case .medium: .medium
         case .low: .low
+        case .lowest: .lowest
         case nil: .follow
         }
     }
@@ -91,9 +97,11 @@ public enum SessionPriorityWords {
     /// sessions its runs start. The same words on the web page (#8048).
     public static func workflowSentence(_ priority: SessionPriority?) -> String {
         switch priority {
+        case .urgent: "Priority urgent: the sessions it starts go first for a lease or a place."
         case .high: "Priority high: the sessions it starts go first for a lease or a place."
         case .medium: "Priority medium: the sessions it starts go before those with none."
         case .low: "Priority low: the sessions it starts go after the others."
+        case .lowest: "Priority lowest: the sessions it starts go after the others."
         case nil: "No priority: the sessions it starts follow their issue."
         }
     }
@@ -106,9 +114,11 @@ public enum SessionPriorityWords {
     /// High, Medium or Low.
     public static func level(_ priority: SessionPriority) -> String {
         switch priority {
+        case .urgent: "Urgent"
         case .high: "High"
         case .medium: "Medium"
         case .low: "Low"
+        case .lowest: "Lowest"
         }
     }
 }

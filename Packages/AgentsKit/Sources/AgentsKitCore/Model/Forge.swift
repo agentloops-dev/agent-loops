@@ -42,6 +42,7 @@ public extension DaemonAPI {
         /// high, medium or low; nil for none (#5688). The forge's own priority field gives it
         /// where it has one, else the labels `priority:…` (#5747).
         public var priority: String?
+        public var priorityName: String?
         /// On hold (#5747): Bitbucket's state on hold, else the label `on hold`; nil is not on
         /// hold. No client shows it yet.
         public var onHold: Bool?
@@ -80,7 +81,7 @@ public extension DaemonAPI {
                     feature: String? = nil, progress: ForgeProgress? = nil, status: String? = nil, standing: Bool? = nil,
                     authorAvatar: String? = nil, stateReason: String? = nil, createdAt: Date? = nil,
                     closedAt: Date? = nil, headRef: String? = nil, baseRef: String? = nil, mergedBy: String? = nil,
-                    mergeCommit: String? = nil) {
+                    mergeCommit: String? = nil, priorityName: String? = nil) {
             self.node = node
             self.title = title
             self.state = state
@@ -93,6 +94,7 @@ public extension DaemonAPI {
             self.authorAvatar = authorAvatar
             self.assignees = assignees
             self.milestone = milestone
+            self.priorityName = priorityName
             self.updatedAt = updatedAt
             self.createdAt = createdAt
             self.closedAt = closedAt
@@ -618,12 +620,18 @@ public extension DaemonAPI {
     /// when `priority` is nil, in the forge's own field where it has one, else by the labels
     /// `priority:<priority>`.
     struct ForgePriorityRequest: Codable, Sendable, Hashable {
+        struct Option: Codable, Sendable, Hashable {
+            public var level: String
+            public var name: String
+        }
         public var node: LineageNode
         public var priority: String?
+        public var options: [Option]?
 
-        public init(node: LineageNode, priority: String? = nil) {
+        public init(node: LineageNode, priority: String? = nil, options: [Option]? = nil) {
             self.node = node
             self.priority = priority
+            self.options = options
         }
     }
 
