@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/eventglob"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
@@ -101,7 +101,7 @@ func eventsList() map[string]any {
 type args struct {
 	kind            Kind
 	space, question string
-	text            *regexp.Regexp
+	text            *eventglob.Pattern
 	direct          *bool
 }
 
@@ -144,7 +144,7 @@ func checkArgs(name string, raw json.RawMessage) (args, *rpcError) {
 		case "question":
 			a.question = text
 		case "text":
-			a.text = glob(text)
+			a.text = eventglob.Compile(text)
 		case "direct":
 			switch strings.ToLower(text) {
 			case "true":
@@ -160,27 +160,6 @@ func checkArgs(name string, raw json.RawMessage) (args, *rpcError) {
 		}
 	}
 	return a, nil
-}
-
-// glob is a pattern of * and ? over the whole text, case folded; nil when empty.
-func glob(pattern string) *regexp.Regexp {
-	if pattern == "" {
-		return nil
-	}
-	var b strings.Builder
-	b.WriteString(`(?is)^`)
-	for _, r := range pattern {
-		switch r {
-		case '*':
-			b.WriteString(`.*`)
-		case '?':
-			b.WriteString(`.`)
-		default:
-			b.WriteString(regexp.QuoteMeta(string(r)))
-		}
-	}
-	b.WriteString(`$`)
-	return regexp.MustCompile(b.String())
 }
 
 func (a args) match(it Item) bool {
