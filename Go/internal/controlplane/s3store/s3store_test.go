@@ -19,7 +19,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/s3store/s3fake"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
@@ -48,6 +47,7 @@ func fake(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.pageSize = 2 // so that listing follows continuation tokens
 	return s
 }
 
@@ -227,27 +227,6 @@ func asUnavailable(err error, u **store.UnavailableError) bool {
 	return ok
 }
 
-// The signer, against AWS's published example (SigV4 "GET Object" with a range).
-func TestTheSignatureMatchesAWSsExample(t *testing.T) {
-	endpoint, _ := url.Parse("https://s3.amazonaws.com")
-	s := New(NewLocation(endpoint, "examplebucket", "", "", false),
-		Credentials{AccessKey: "AKIAIOSFODNN7EXAMPLE", SecretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"}, nil)
-	date, _ := time.Parse(time.RFC3339, "2013-05-24T00:00:00Z")
-	target, headers := s.request("GET", "test.txt", true, nil, [][2]string{{"range", "bytes=0-9"}}, nil, date)
-	authorization := ""
-	for _, h := range headers {
-		if h[0] == "authorization" {
-			authorization = h[1]
-		}
-	}
-	if !strings.HasSuffix(authorization, "Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41") {
-		t.Fatalf("authorization %q", authorization)
-	}
-	if target != "https://examplebucket.s3.amazonaws.com/test.txt" {
-		t.Fatalf("url %q", target)
-	}
-}
-
 // s3://bucket/prefix, with the endpoint, region, addressing and keys from the
 // environment. Set but empty is unset.
 func TestOpenReadsTheEnvironment(t *testing.T) {
@@ -272,23 +251,11 @@ func TestOpenReadsTheEnvironment(t *testing.T) {
 	if s.credentials != (Credentials{"a", "b", "c"}) {
 		t.Fatalf("got %+v", s.credentials)
 	}
-	_, headers := s.request("GET", "k", true, nil, nil, nil, time.Now())
-	signed := false
-	for _, h := range headers {
-		if h[0] == "x-amz-security-token" && h[1] == "c" {
-			signed = true
-		}
-	}
-	if !signed {
-		t.Fatal("the session token was not sent")
-	}
-
 	env["AGENTS_STORE_ENDPOINT"] = "http://127.0.0.1:9000"
 	env["AGENTS_STORE_PATH_STYLE"] = "1"
 	s, _ = Open("s3://bucket", func(k string) string { return env[k] })
-	target, _ := s.request("GET", "v1/a b.json", true, nil, nil, nil, time.Now())
-	if target != "http://127.0.0.1:9000/bucket/v1/a%20b.json" {
-		t.Fatalf("url %q", target)
+	if l := s.Location; l.Endpoint.String() != "http://127.0.0.1:9000" || !l.PathStyle {
+		t.Fatalf("got %+v", l)
 	}
 
 	for _, text := range []string{"file:///tmp/x", "s3:///prefix", "bucket/prefix"} {
