@@ -20,6 +20,25 @@ test("no old text is a file made; no new text a passage deleted", () => {
   assert.deepEqual(kinds(lineDiff("x\ny", "")), ["r x", "r y"]);
 });
 
+test("line diffs keep blank lines and ignore the final newline", () => {
+  assert.deepEqual(kinds(lineDiff("a\n\nb\n", "a\nb")), ["c a", "r ", "c b"]);
+  assert.deepEqual(kinds(lineDiff("a\r\n", "a\n")), ["r a\r", "a a"]);
+  assert.deepEqual(kinds(lineDiff(undefined, "")), ["a "]);
+});
+
+test("large edits keep context at the line limit and fall back above it", () => {
+  const old = Array.from({ length: 3_000 }, (_, index) => `line ${index}`).join("\n");
+  const changed = `replacement\n${old.slice(old.indexOf("\n") + 1)}`;
+  const withinLimit = lineDiff(old, changed);
+  assert.deepEqual(kinds(withinLimit.slice(0, 3)), ["r line 0", "a replacement", "c line 1"]);
+  assert.equal(withinLimit.length, 3_001);
+
+  const aboveLimit = lineDiff(old, `${old}\nextra`);
+  assert.equal(aboveLimit.length, 6_001);
+  assert.ok(aboveLimit.slice(0, 3_000).every(({ kind }) => kind === "removed"));
+  assert.ok(aboveLimit.slice(3_000).every(({ kind }) => kind === "added"));
+});
+
 const { wantsWhole, shownDiff, offersDiffChoice, otherAgentsNote, changeStops, changeStep, canOpenInFiles } = await load("src/model/diff.ts");
 
 test("a file with no edits to show is shown whole, where git can say (ChangeFileView)", () => {
