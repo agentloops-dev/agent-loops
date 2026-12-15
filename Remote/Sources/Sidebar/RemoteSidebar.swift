@@ -8,7 +8,7 @@ struct RemoteSidebar: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var folds = SidebarFolds(scope: "")
     /// The search field's words, the model's so a label's chip can set them (#3898).
-    /// Not in an iPhone's Sessions tab: the search tab has the words, and the list stays whole (#9239).
+    /// The tabs use project search with scopes.
     private var query: String { inPhoneTabs ? "" : model.sidebarSearch }
     /// The field's words once typing pauses, so a keystroke costs the field and not a
     /// pass over every folder (#176).
@@ -29,13 +29,15 @@ struct RemoteSidebar: View {
     /// Settings (#846), opened from the sidebar's foot.
     @State private var showsSettings = false
     /// The Sessions tab of an iPhone (#9239): Work, Status, Machines, Reports, the workflows,
-    /// Settings and the search have tabs or More's rows of their own, so they leave the list.
+    /// and Settings have tabs or More's rows of their own, so they leave the list.
     @Environment(\.inPhoneTabs) private var inPhoneTabs
     /// The list column beside an iPad's rail (#9240): the rail has the other sections and Settings,
     /// so they leave the list too; the search field stays.
     @Environment(\.onRail) private var onRail
     /// Work, Status, Machines, Reports, the workflows and Settings are a tab's or the rail's.
     private var sectionsApart: Bool { inPhoneTabs || onRail }
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    private var searchesHere: Bool { inPhoneTabs && isPhone }
 
     private var selection: Binding<SidebarItem?> {
         Binding(get: { model.sidebarItem },
@@ -199,55 +201,14 @@ struct RemoteSidebar: View {
         let choices = SidebarProjects.groups(every)
         let shown = ProjectPick.shown(choices, picked: model.pickedProject)
         let folders = every.filter { shown?.holds($0) ?? true }
-        List(selection: selection) {
-            // The ⌘K command menu from the search (#4792), for a phone with no keyboard: what
-            // is typed, found in the actions, folders, issues and pull requests too.
-            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                Section {
-                    Button { model.commandMenu = query } label: {
-                        Label(CommandMenuWords.searchRow(query), icon: CommandFinder.Kind.action.symbol)
-                            .lineLimit(1)
-                    }
-                    .accessibilityHint(CommandMenuWords.label)
+        Group {
+            if searchesHere {
+                RemotePhoneSearch(inSessions: true, selection: selection) {
+                    sessionRows(folders: folders, shown: shown)
                 }
-            }
-            pages()
-            RemoteSessionRows(folders: folders, query: searched, folds: folds)
-                .id(shown)
-
-            // A host had more matches than its page: the next page, on asking (#176, #533).
-            if !searched.isEmpty, model.searchHasMore {
-                Button("More matches…") { Task { await model.searchMore() } }
-                    .appText(.fine)
-                    .foregroundStyle(Paper.secondary)
-            }
-
-            // A server gone quiet is not listed here (#6138), as the window's sidebar foot:
-            // its folders are greyed, and Machines, its page and a session's strip say why.
-
-            // A file the Mac keeps that could not be read (#205, #223), as the window's
-            // sidebar foot: why paired devices or folders may have gone from view.
-            if !model.work.storeNotes.isEmpty {
-                Section {
-                    ForEach(model.work.storeNotes, id: \.self) { note in
-                        Label(note, icon: "exclamationmark.triangle")
-                            .appText(.fine)
-                            .foregroundStyle(Paper.secondary)
-                            .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-
-            // This device, at the very foot, as the page's sidebar ends with its browser
-            // (#344): its Settings (#846), and the way to forget it from here.
-            Section {
-                if !sectionsApart {
-                    Button("Settings…") { showsSettings = true }
-                        .appText(.supporting)
-                }
-                if !model.needsPairing {
-                    ForgetThisDeviceRow()
-                }
+            } else {
+                List(selection: selection) { sessionRows(folders: folders, shown: shown) }
+                    .modifier(SidebarSearchField(isOn: !inPhoneTabs))
             }
         }
         .modifier(RemoteListKeys())
@@ -259,17 +220,25 @@ struct RemoteSidebar: View {
         .navigationTitle(sectionsApart ? PhoneTabs.Tab.sessions.title : "Dragon Rider")
         // The project in view, as a menu over the large title (#9241): the projects, All Projects,
         // Project Settings… and, on an iPad, Open in New Window.
-        .projectTitleMenu()
+        .projectTitleMenu(!searchesHere)
         // The + (#5447): New Session, Add Folder… and Clone Git URL… on a machine (#4036), New Machine.
         .toolbar {
             if !model.needsPairing {
-                ToolbarItem(placement: .primaryAction) { NewFolderMenu(showsMachineActions: !sectionsApart) }
+                if searchesHere {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if let name = model.shownProjectName {
+                            ProjectTitlePicker(name: name, inToolbar: true)
+                        }
+                        NewFolderMenu(showsMachineActions: false)
+                    }
+                } else {
+                    ToolbarItem(placement: .primaryAction) { NewFolderMenu(showsMachineActions: !sectionsApart) }
+                }
             }
         }
         .sheet(isPresented: $showsSettings) { RemoteSettings() }
-        // On an iPhone the search tab searches (#9239), not a field over the list.
-        .modifier(SidebarSearchField(isOn: !inPhoneTabs))
         .task(id: query) {
+            guard !inPhoneTabs else { return }
             let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled else { return }
@@ -302,6 +271,58 @@ struct RemoteSidebar: View {
         // And of every project the picker lists (#8961).
         .task(id: projectIDs(choices)) {
             await model.projectNames.load(projectIDs(choices), from: model.controlPlane)
+        }
+    }
+
+    @ViewBuilder private func sessionRows(folders: [DaemonAPI.FolderSummary], shown: ProjectWindowKey?) -> some View {
+        // The ⌘K command menu from the search (#4792), for a phone with no keyboard: what
+        // is typed, found in the actions, folders, issues and pull requests too.
+        if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+            Section {
+                Button { model.commandMenu = query } label: {
+                    Label(CommandMenuWords.searchRow(query), icon: CommandFinder.Kind.action.symbol)
+                        .lineLimit(1)
+                }
+                .accessibilityHint(CommandMenuWords.label)
+            }
+        }
+        pages()
+        RemoteSessionRows(folders: folders, query: searched, folds: folds)
+            .id(shown)
+
+        // A host had more matches than its page: the next page, on asking (#176, #533).
+        if !searched.isEmpty, model.searchHasMore {
+            Button("More matches…") { Task { await model.searchMore() } }
+                .appText(.fine)
+                .foregroundStyle(Paper.secondary)
+        }
+
+        // A server gone quiet is not listed here (#6138), as the window's sidebar foot:
+        // its folders are greyed, and Machines, its page and a session's strip say why.
+
+        // A file the Mac keeps that could not be read (#205, #223), as the window's
+        // sidebar foot: why paired devices or folders may have gone from view.
+        if !model.work.storeNotes.isEmpty {
+            Section {
+                ForEach(model.work.storeNotes, id: \.self) { note in
+                    Label(note, icon: "exclamationmark.triangle")
+                        .appText(.fine)
+                        .foregroundStyle(Paper.secondary)
+                        .accessibilityElement(children: .combine)
+                }
+            }
+        }
+
+        if !sectionsApart || (!isPhone && !model.needsPairing) {
+            Section {
+                if !sectionsApart {
+                    Button("Settings…") { showsSettings = true }
+                        .appText(.supporting)
+                }
+                if !isPhone, !model.needsPairing {
+                    ForgetThisDeviceRow()
+                }
+            }
         }
     }
 
@@ -556,30 +577,6 @@ extension View {
     }
 }
 
-/// Forget This iPhone… (#344, 071 FR-015): the control plane forgets this device, and only
-/// it, asked first as the window asks before forgetting a client. Gone, the app asks for a
-/// code again.
-private struct ForgetThisDeviceRow: View {
-    @Environment(RemoteModel.self) private var model
-    @State private var confirming = false
-
-    private var device: String { UIDevice.current.model }
-
-    var body: some View {
-        Button("Forget This \(device)…") { confirming = true }
-            .appText(.supporting)
-            .heldAlert("Forget this \(device)?", isPresented: $confirming) {
-                // Not forgotten: the scene's failure toast (#4737).
-                Button("Forget", role: .destructive) {
-                    Task { if let why = await model.forgetThisDevice() { model.report(why) } }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This \(device) is cut off at once, at home and away, until it is paired again.")
-            }
-    }
-}
-
 /// A folder's long-press menu: New Session, Open Folder, its hidden views and Pin. Folder
 /// management (Agent Configuration, Project, the Drop Box, Archive, Export and Import) is
 /// Mac + web (#2798).
@@ -669,8 +666,7 @@ struct RuntimesRow: View {
     }
 }
 
-/// The list's search field (#176), when the list searches: not in an iPhone's Sessions tab,
-/// where the search tab does (#9239).
+/// The regular iPad sidebar's search field (#176).
 private struct SidebarSearchField: ViewModifier {
     @Environment(RemoteModel.self) private var model
     @Environment(\.padSessionSearch) private var padSessionSearch

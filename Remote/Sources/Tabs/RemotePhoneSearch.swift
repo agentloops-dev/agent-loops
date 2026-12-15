@@ -1,31 +1,63 @@
 import AgentsKitCore
 import SwiftUI
 
-/// The search tab (#9243, gate #9124): it searches only the project in view, in the scope its
-/// scope bar picks (Sessions, Work, Workflows), as the Mac's rail searches its sections (#8739).
-/// Sessions lists the live matches, then the archived ones with an Archived mark (#9132): there is
-/// no Archived page, and an archived session opens read-only with Unarchive. A press opens what it
-/// is: a session in the Sessions tab, a workflow in More, an issue or a pull request in Work.
-struct RemotePhoneSearch: View {
+/// Search within the selected project. The iPhone shows it in Sessions. A compact iPad
+/// uses its Search tab. Both show live and archived sessions, Work items, and workflows.
+struct RemotePhoneSearch<Rows: View>: View {
     @Environment(RemoteModel.self) private var model
-    let open: (SidebarItem) -> Void
+    let inSessions: Bool
+    let selection: Binding<SidebarItem?>
+    @ViewBuilder let rows: () -> Rows
     @SceneStorage("remote.searchScope") private var scope = SectionRail.Section.sessions
+    @State private var searching = false
     /// The field's words once typing pauses (#176).
     @State private var searched = ""
-    /// The hosts are still answering the words `searched`: the first load.
     @State private var asking = false
 
+    private struct Query: Equatable {
+        let words: String
+        let project: ProjectWindowKey?
+    }
+
+    private var showsResults: Bool { !inSessions || searching }
+
     var body: some View {
+        Group {
+            if inSessions {
+                resultsList
+                    .searchable(text: Bindable(model).sidebarSearch, isPresented: $searching,
+                                placement: .navigationBarDrawer(displayMode: .always),
+                                prompt: SectionSearch.prompt(scope))
+                    .onChange(of: model.sidebarSearch, initial: true) { _, words in
+                        // A label chip sets the query from the chat or a row.
+                        if !words.isEmpty { searching = true }
+                    }
+            } else {
+                resultsList
+                    .phoneRoot(PhoneTabs.Tab.search.title)
+                    .searchable(text: Bindable(model).sidebarSearch, prompt: SectionSearch.prompt(scope))
+            }
+        }
+        .searchScopes($scope) {
+            ForEach(SectionSearch.phoneScopes, id: \.self) { scope in
+                Text(scope.rawValue).tag(scope)
+            }
+        }
+    }
+
+    private var resultsList: some View {
         let project = model.shownProjectName ?? "this project"
-        List(selection: Binding<SidebarItem?>(get: { nil }, set: { if let item = $0 { open(item) } })) {
-            if !searched.isEmpty {
+        let query = Query(words: SectionSearch.words(model.sidebarSearch), project: model.shownProject)
+        return List(selection: showsResults ? resultSelection : selection) {
+            if !showsResults {
+                rows()
+            } else if !searched.isEmpty {
                 switch scope {
-                case .work: PhoneSearchWork(words: searched)
+                case .work: PhoneSearchWork(words: searched, didOpen: finishSearch)
                 case .workflows: PhoneSearchWorkflows(words: searched)
                 default: PhoneSearchSessions(words: searched, asking: asking)
                 }
                 if let offline = offlineLine {
-                    // A machine that did not answer: what it holds was not searched (#8739).
                     Text(offline)
                         .appText(.fine)
                         .foregroundStyle(Paper.tertiary)
@@ -34,39 +66,42 @@ struct RemotePhoneSearch: View {
             }
         }
         .overlay {
-            if searched.isEmpty {
-                ContentUnavailableView(SectionSearch.prompt(scope), icon: "magnifyingglass",
-                                       description: Text(SectionSearch.phonePrompt(scope, project: project)))
-            } else if !asking, nothingFound {
-                ContentUnavailableView(SectionSearch.phoneNoMatchTitle(scope, searched), icon: "magnifyingglass",
-                                       description: Text(SectionSearch.phoneLookedIn(scope, project: project)))
+            if showsResults {
+                if searched.isEmpty {
+                    ContentUnavailableView(SectionSearch.prompt(scope), icon: "magnifyingglass",
+                                           description: Text(SectionSearch.phonePrompt(scope, project: project)))
+                } else if !asking, nothingFound {
+                    ContentUnavailableView(SectionSearch.phoneNoMatchTitle(scope, searched), icon: "magnifyingglass",
+                                           description: Text(SectionSearch.phoneLookedIn(scope, project: project)))
+                }
             }
         }
-        .environment(\.sidebarPick, nil)
-        .phoneRoot(PhoneTabs.Tab.search.title)
-        .searchable(text: Bindable(model).sidebarSearch, prompt: SectionSearch.prompt(scope))
-        .searchScopes($scope) {
-            ForEach(SectionSearch.phoneScopes, id: \.self) { scope in
-                Text(scope.rawValue).tag(scope)
-            }
-        }
-        .task(id: model.sidebarSearch) {
-            let words = SectionSearch.words(model.sidebarSearch)
-            if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+        .task(id: query) {
+            if !query.words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             guard !Task.isCancelled else { return }
-            searched = words
-            asking = !words.isEmpty
-            await model.searchSessions(words)
+            searched = query.words
+            asking = !query.words.isEmpty
+            await model.searchSessions(query.words)
             if !Task.isCancelled { asking = false }
         }
-        // Work searches the lists it has read: the first time, read them.
-        .task(id: scope == .work ? model.workLists.project : nil) {
-            if scope == .work { await model.readSearchedWork() }
+        // Work searches the lists it has read. Read them when the scope opens.
+        .task(id: showsResults && scope == .work ? model.workLists.project : nil) {
+            if showsResults, scope == .work { await model.readSearchedWork() }
         }
-        // The project changes: its search is asked again.
-        .onChange(of: model.shownProject) {
-            Task { await model.searchSessions(searched) }
-        }
+    }
+
+    private var resultSelection: Binding<SidebarItem?> {
+        Binding(get: { nil }, set: { item in
+            guard let item else { return }
+            selection.wrappedValue = item
+            finishSearch()
+        })
+    }
+
+    private func finishSearch() {
+        guard inSessions else { return }
+        model.sidebarSearch = ""
+        searching = false
     }
 
     /// Whether the scope found nothing for `searched`.
@@ -153,6 +188,7 @@ private struct PhoneSearchSessions: View {
 private struct PhoneSearchWork: View {
     @Environment(RemoteModel.self) private var model
     let words: String
+    let didOpen: () -> Void
 
     struct Found {
         let kind: WorkList.Kind
@@ -186,6 +222,7 @@ private struct PhoneSearchWork: View {
                 ForEach(found.rows) { row in
                     Button {
                         model.showWork(WorkPlace(kind: found.kind, ref: row.node.ref))
+                        didOpen()
                     } label: {
                         WorkItemRow(row: row, several: list.repos.count > 1, compact: true)
                     }
