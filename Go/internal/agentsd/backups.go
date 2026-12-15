@@ -966,6 +966,14 @@ func (d *Daemon) restoreAgent(id wire.UUID, raw []byte, files map[string]string,
 		a.Cwd, a.Worktree = store.FolderURL(into), nil
 	}
 	if in != nil {
+		if !d.hasProjectAdmission(in.in.Folder) {
+			d.queueMu.Lock()
+			why := d.helperLimitRefusalLocked(in.in.Folder, id)
+			d.queueMu.Unlock()
+			if why != "" {
+				return false, &Error{Code: wire.FailureCapacity, Message: why}
+			}
+		}
 		d.arrive(&a, in)
 	} else if err := d.restored(&a, madeIn, mine); err != nil {
 		return false, err

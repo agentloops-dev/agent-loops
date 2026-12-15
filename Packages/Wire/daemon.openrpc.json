@@ -212,6 +212,10 @@
         "code": -32025,
         "message": "folderInTheWay"
       },
+      "capacity": {
+        "code": -32119,
+        "message": "capacity"
+      },
       "hostOffline": {
         "code": -32090,
         "message": "hostOffline"

@@ -1,7 +1,12 @@
 package agentsd
 
 import (
+	"errors"
+	"log"
 	"sort"
+	"strings"
+
+	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
 	"sync"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -21,9 +26,11 @@ type movesUnderWay struct {
 
 // moving is one move under way: how it goes, and the session's title, for the words.
 type moving struct {
-	n       wire.MoveNotification
-	title   *string
-	pending bool // the transfer still needs a reply; the retry job now owns it
+	n         wire.MoveNotification
+	title     *string
+	asker     wire.UUID
+	tellAsker bool
+	pending   bool // the transfer still needs a reply; the retry job now owns it
 }
 
 // beginMove says that the session id starts to move by order, and refuses a second move of
@@ -41,7 +48,7 @@ func (d *Daemon) beginMove(id wire.UUID, order machineMove) (*moving, error) {
 	if d.moves.by == nil {
 		d.moves.by = map[wire.UUID]*moving{}
 	}
-	m := &moving{title: a.Title, n: wire.MoveNotification{AgentID: id, Machine: order.machine, MachineName: order.label(),
+	m := &moving{title: a.Title, asker: order.asker, tellAsker: order.tellAsker, n: wire.MoveNotification{AgentID: id, Machine: order.machine, MachineName: order.label(),
 		Folder: order.folder, StartedAt: now()}}
 	d.moves.by[id] = m
 	n := m.n
@@ -103,18 +110,57 @@ func (d *Daemon) endMove(m *moving, err error) {
 	}
 	m.n.Finished = true
 	if err != nil {
-		_, msg := errMessage(err)
-		problem := quotedTitle(m.title) + " was not moved to " + m.n.MachineName + ": " + msg + " It stays here."
+		problem := moveFailure(m.title, m.n.MachineName, err).Message
 		m.n.Problem = &problem
 	}
 	n := m.n
 	d.moves.mu.Unlock()
 	Broadcast(d, wire.NotifyMoveChanged, n)
 	// What was queued held while it moved (#8166): it goes here now, when it stays here.
-	if err != nil {
+	if n.Problem != nil {
+		d.record(n.AgentID, notice("error", "Move failed", *n.Problem))
+		if m.tellAsker {
+			d.tellMoveAsker(m.asker, *n.Problem)
+		}
 		if a := d.Store.Agent(m.n.AgentID); a != nil && hasTurn(a) {
 			d.live(a.ID).kick()
 		}
+	}
+}
+
+func moveTitle(a *wire.Agent) *string {
+	if a == nil {
+		return nil
+	}
+	return a.Title
+}
+
+func moveFailure(title *string, machine string, err error) *Error {
+	code, reason := errMessage(err)
+	reason = strings.TrimPrefix(reason, "Nothing was moved: ")
+	reason = strings.TrimPrefix(reason, "Nothing changed: ")
+	reason = strings.TrimPrefix(reason, "Nothing was started: ")
+	if machine == "" {
+		machine = "the requested machine"
+	}
+	failure := &Error{Code: code, Message: quotedTitle(title) + " was not moved to " + machine +
+		": " + strings.TrimRight(reason, ". ") + ". It stays here."}
+	var e *Error
+	if errors.As(err, &e) {
+		failure.Data = e.Data
+	}
+	return failure
+}
+
+func (d *Daemon) tellMoveAsker(id wire.UUID, problem string) {
+	if a := d.Store.Agent(id); a == nil || a.State == wire.AgentStateArchived {
+		return
+	}
+	d.endWait(id, "stopped", true)
+	if err := d.enqueue(id, wire.QueuedPrompt{
+		ID: store.NewUUID(), Text: problem, QueuedAt: now(), From: wire.PromptOriginApp,
+	}, true); err != nil {
+		log.Printf("move_session: could not tell %s about the failed move: %v", id, err)
 	}
 }
 

@@ -33,6 +33,7 @@ export const enum Failure {
   autoNoRuntime = -32083,
   botMachine = -32073,
   busy = -32040,
+  capacity = -32119,
   catalogRefused = -32080,
   changedElsewhere = -32093,
   cloneFailed = -32026,

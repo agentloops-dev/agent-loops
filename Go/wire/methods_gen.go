@@ -534,6 +534,7 @@ const FailureAgentsWorking = -32068
 const FailureAutoNoRuntime = -32083
 const FailureBotMachine = -32073
 const FailureBusy = -32040
+const FailureCapacity = -32119
 const FailureCatalogRefused = -32080
 const FailureChangedElsewhere = -32093
 const FailureCloneFailed = -32026

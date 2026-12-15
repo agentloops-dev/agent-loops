@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -547,7 +548,12 @@ func (d *Daemon) appToolsCall(ctx context.Context, g *appGrant, params json.RawM
 		if e, ok := err.(*Error); ok {
 			msg = e.Message
 		}
-		return toolReply(msg, true), nil
+		reply := toolReply(msg, true)
+		var failure *Error
+		if tool.name == "move_session" && errors.As(err, &failure) {
+			reply["structuredContent"] = failure
+		}
+		return reply, nil
 	}
 	d.appMu.Lock()
 	image, hasImage := d.images[g.agent]
