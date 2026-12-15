@@ -56,7 +56,18 @@ test("project settings: the folder's own project takes a free name", () => {
 test("Autopilot starts from Work and asks once when turned on", async () => {
   assert.ok(p.projectPanes.every((x) => x.id !== "autopilot"));
   const a = await load("src/model/autopilotSettings.ts");
-  assert.deepEqual(a.autopilotModes.map((m) => m.mode), ["off", "high", "lowest"]);
+  assert.deepEqual(a.autopilotLevels.map((l) => l.title), ["Urgent", "High", "Medium", "None", "Low", "Lowest"]);
+  assert.deepEqual(a.autopilotLevels.map((l) => a.startsLine(l.mode)), [
+    "Starts Urgent work", "Starts High and Urgent work", "Starts Medium, High and Urgent work",
+    "Starts all work except Low and Lowest", "Starts all work except Lowest", "Starts all work",
+  ]);
+  assert.equal(a.startsLine("off"), "Starts nothing");
+  assert.equal(a.modeTitle("off"), "Off");
+  assert.equal(a.modeTitle("high"), "On, High and above");
+  assert.equal(a.modeTitle("lowest"), "On, all work");
+  assert.equal(a.modeTitle("on"), "On, all work");
+  assert.equal(a.levelIndex("on"), 5);
+  assert.equal(a.levelIndex("urgent"), 0);
   assert.equal(a.needsConfirm("off", "on"), true);
   assert.equal(a.needsConfirm("off", "high"), true);
   assert.equal(a.needsConfirm("high", "on"), false);

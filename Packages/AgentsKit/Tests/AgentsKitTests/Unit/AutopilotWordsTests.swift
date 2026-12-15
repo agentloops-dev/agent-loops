@@ -11,6 +11,20 @@ struct AutopilotWordsTests {
         #expect(!AutopilotWords.needsConfirm(from: .lowest, to: .off))
     }
 
+    /// The minimum priority slider (#8978): six steps, each with what it starts.
+    @Test func theSliderHasSixStepsAndSaysWhatEachStarts() {
+        #expect(AutopilotWords.levels.map(AutopilotWords.level) == ["Urgent", "High", "Medium", "None", "Low", "Lowest"])
+        #expect(AutopilotWords.levels.map(AutopilotWords.startsLine) == [
+            "Starts Urgent work", "Starts High and Urgent work", "Starts Medium, High and Urgent work",
+            "Starts all work except Low and Lowest", "Starts all work except Lowest", "Starts all work",
+        ])
+        #expect(AutopilotWords.startsLine(.off) == "Starts nothing")
+        #expect(DaemonAPI.AutopilotMode.allCases.map { AutopilotWords.title(of: $0) } == [
+            "Off", "On, Urgent and above", "On, High and above", "On, Medium and above",
+            "On, None and above", "On, Low and above", "On, all work",
+        ])
+    }
+
     @Test func theLastRunLineCountsWhatStartedAndWaits() {
         let ran = Date(timeIntervalSinceReferenceDate: 100)
         func row(_ state: DaemonAPI.AutopilotRow.State) -> DaemonAPI.AutopilotRow {

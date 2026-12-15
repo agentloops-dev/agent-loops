@@ -2,15 +2,49 @@
 import type { AutopilotMode, AutopilotStatus } from "../protocol/generated";
 import { lastUpdateAge } from "./lastUpdate";
 
-/** The three choices, in the window's order. */
-export const autopilotModes: readonly { mode: AutopilotMode; title: string }[] = [
-  { mode: "off", title: "Off" },
-  { mode: "high", title: "High priority and above" },
-  { mode: "lowest", title: "On" },
+/** The minimum priority slider's steps (#8978), from the least work to all work, with their words. */
+interface AutopilotLevel { mode: Exclude<AutopilotMode, "off">; title: string; starts: string }
+
+/** The last step: all work, which the switch turns Autopilot on at. */
+const allWork: AutopilotLevel = { mode: "lowest", title: "Lowest", starts: "Starts all work" };
+
+export const autopilotLevels: readonly AutopilotLevel[] = [
+  { mode: "urgent", title: "Urgent", starts: "Starts Urgent work" },
+  { mode: "high", title: "High", starts: "Starts High and Urgent work" },
+  { mode: "medium", title: "Medium", starts: "Starts Medium, High and Urgent work" },
+  { mode: "none", title: "None", starts: "Starts all work except Low and Lowest" },
+  { mode: "low", title: "Low", starts: "Starts all work except Lowest" },
+  allWork,
 ];
+
+/** The step at an index; out of range is all work. */
+export function levelAt(index: number): AutopilotLevel {
+  return autopilotLevels[index] ?? allWork;
+}
+
+/** The slider's step for a mode; an older machine's `on` is all work, as the daemon reads it. */
+export function levelIndex(mode: AutopilotMode | "on"): number {
+  const at = autopilotLevels.findIndex((l) => l.mode === mode);
+  return at < 0 ? autopilotLevels.length - 1 : at;
+}
+
+/** "Off", "On, all work", "On, High and above". */
+export function modeTitle(mode: AutopilotMode | "on"): string {
+  if (mode === "off") return "Off";
+  const level = levelAt(levelIndex(mode));
+  return level.mode === "lowest" ? "On, all work" : `On, ${level.title} and above`;
+}
+
+/** The line under the slider: what Autopilot starts at this minimum. */
+export function startsLine(mode: AutopilotMode | "on"): string {
+  return mode === "off" ? "Starts nothing" : levelAt(levelIndex(mode)).starts;
+}
 
 export const autopilotWords = {
   title: "Autopilot",
+  minimum: "Minimum priority",
+  switchHelp: "Whether Autopilot starts work in this project. It changes at once.",
+  minimumHelp: "The lowest priority Autopilot starts. It changes when you let go.",
   /** Enabling Autopilot from off asks once. */
   askTitle: "Turn on Autopilot?",
   askDetail: "Autopilot starts paid agent work within the project session limit and available machine capacity.",

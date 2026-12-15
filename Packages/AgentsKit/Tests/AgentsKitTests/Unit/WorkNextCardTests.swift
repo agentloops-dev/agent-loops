@@ -27,19 +27,20 @@ struct WorkNextCardTests {
         ])]
     }
 
-    @Test func theCardHasFourStates() {
+    @Test func theCardHasThreeStates() {
         let ran = now.addingTimeInterval(-300)
         let room = DaemonAPI.AutopilotRoom(working: 3, mostWorking: 4, mostOpenPRs: 7, capacity: .ok, total: 12, mostTotal: 50)
         let on = DaemonAPI.AutopilotStatus(mode: .lowest, lastRunAt: ran, rows: [], room: room)
         let card = WorkNext.card(on, starts: row(840, title: "Saved cards"), log: nil, now: now)
         #expect(card?.kind == .on)
-        #expect(card?.head == "Autopilot: On")
+        #expect(card?.head == "Autopilot: On, all work")
         #expect(card?.line == "Last run 5 min ago · starts #840 Saved cards next, when a place is free · 12 of 50 sessions · 38 places available · capacity OK.")
         #expect(card?.action == nil)
 
         let high = WorkNext.card(.init(mode: .high, rows: []), starts: nil, log: nil, now: now)
-        #expect(high?.head == "Autopilot: On, high priority and above")
-        #expect(high?.line == "Starts epics at high priority or above. Not run yet.")
+        #expect(high?.kind == .on)
+        #expect(high?.head == "Autopilot: On, High and above")
+        #expect(high?.line == "Not run yet.")
 
         let red = DaemonAPI.AutopilotRow(ref: "main", kind: .lead, state: .paused, reason: "paused: main red",
                                          session: UUID(uuidString: "00000000-0000-0000-0000-000000000001"),
@@ -56,10 +57,6 @@ struct WorkNextCardTests {
         #expect(off?.line == WorkNext.cardOffLine)
         #expect(off?.action == .turnOn)
         #expect(WorkNext.card(nil, starts: nil, log: nil, now: now) == nil)
-        #expect(DaemonAPI.AutopilotMode.allCases.map(WorkNext.cardModeTitle) == [
-            "Off", "Minimum priority: urgent", "High and above", "Minimum priority: medium",
-            "Minimum priority: none", "Minimum priority: low", "On",
-        ])
     }
 
     /// An epic's own pause (over budget) is on its row, not the card.
