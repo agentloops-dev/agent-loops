@@ -45,7 +45,7 @@ struct RemotePadCommands: Commands {
                     .keyboardShortcut(.tab, modifiers: [.control, .shift])
                     .disabled(listFocused != true)
                 Divider()
-                Button(pad.listVisible ? "Hide List" : "Show List") { pad.toggleList() }
+                Button(pad.sidebarToggleTitle) { pad.toggleList() }
                     .keyboardShortcut("s", modifiers: [.control, .command])
                 Button(pad.inspector?.pane == nil ? "Show Inspector" : "Hide Inspector") {
                     pad.toggleInspector()
@@ -100,6 +100,8 @@ struct RemotePadActions {
     let settings: Binding<Bool>
 
     var listVisible: Bool { (listFits && !list.wrappedValue.hidden) || list.wrappedValue.over }
+
+    var sidebarToggleTitle: String { listVisible ? "Hide Sidebar" : "Show Sidebar" }
 
     var inspector: PaneState? {
         model.selectedAgent.map { model.panes.state(for: $0.id) }
