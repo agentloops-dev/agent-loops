@@ -30,7 +30,7 @@ test("a row with a priority chip does not draw its priority label again (#9486)"
 
 test("the Priority section: its labels, its choices and where it writes (#6092)", () => {
   const labels = ["bug", "Priority:High", "priority:low", "priority:urgent", "on hold", "On-Hold", "story"].map((name) => ({ name }));
-  assert.deepEqual(o.sideLabels(labels).map((l) => l.name), ["bug", "priority:urgent", "story"]);
+  assert.deepEqual(o.sideLabels(labels).map((l) => l.name), ["bug", "story"]);
   assert.deepEqual(o.priorityChoices.map(o.priorityChoiceWords), ["High", "Medium", "None", "Low"]);
   assert.deepEqual(o.setsPriority(["label", "priority", "hold"], true), { priority: true, hold: true });
   assert.deepEqual(o.setsPriority(["label", "priority", "hold"], false), { priority: false, hold: false });
@@ -57,4 +57,24 @@ test("a list's next page keeps each forge's capabilities, and adds one the first
   assert.deepEqual(o.joinForges([github], undefined), [github]);
   assert.deepEqual(o.joinForges(undefined, [gitlab]), [gitlab]);
   assert.deepEqual(o.joinForges([github], [{ forge: "github" }, gitlab]), [github, gitlab]);
+});
+
+test("priority chips prefer native names and fall back to the normalized level", () => {
+  assert.equal(o.priorityWords(undefined), undefined);
+  assert.equal(o.priorityWords("urgent"), "Urgent");
+  assert.equal(o.priorityWords("high"), "High");
+  assert.equal(o.priorityWords("medium"), "Medium");
+  assert.equal(o.priorityWords("low"), "Low");
+  assert.equal(o.priorityWords("lowest"), "Lowest");
+  assert.equal(o.priorityWords("urgent", "Blocker"), "Blocker");
+  assert.equal(o.priorityWords(undefined, "2"), "2");
+});
+
+test("the item menu takes the forge's options verbatim, including native defaults", () => {
+  const priorityOptions = [{ level: "urgent", name: "1" }, { level: "", name: "2" },
+    { level: "low", name: "3" }, { level: "lowest", name: "4" }];
+  assert.deepEqual(o.itemPriorityOptions({ priorityOptions }), priorityOptions);
+  assert.deepEqual(o.itemPriorityOptions({ priorityOptions: [] }), []);
+  assert.deepEqual(o.itemPriorityOptions({}).map(({ level, name }) => [level, name]),
+    [["high", "High"], ["medium", "Medium"], ["", "None"], ["low", "Low"]]);
 });

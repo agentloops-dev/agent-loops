@@ -44,8 +44,8 @@ struct StatusSectionTests {
 
     @Test func aProjectsAutopilotAndConnectorsInWords() {
         #expect(StatusSection.autopilotWords(nil) == nil)
-        #expect(StatusSection.autopilotWords(.on) == "On")
-        #expect(StatusSection.autopilotWords(.high) == "Only high priority")
+        #expect(StatusSection.autopilotWords(.lowest) == "On")
+        #expect(StatusSection.autopilotWords(.high) == "High priority and above")
         #expect(StatusSection.connectorWords(nil) == "No connectors yet")
         #expect(StatusSection.projectPages == ["Autopilot", "Connectors", "Events"])
     }

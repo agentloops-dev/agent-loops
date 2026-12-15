@@ -48,7 +48,6 @@ p.working .working-ring { --well: 16px; opacity: 0.6; }
   padding: 4px 12px;
   background: var(--paper-raised);
   border: 1px solid var(--paper-rule);
-  box-shadow: var(--shadow-floating);
 }
 .chat .detail { font: inherit; font-size: var(--type-fine); background: none; border: 1px solid var(--paper-rule); border-radius: var(--radius-control); }
 

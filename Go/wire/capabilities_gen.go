@@ -33,7 +33,7 @@ const CapAutoContinuation1 = "auto.continuation/1"
 const CapAutoWeights1 = "auto.weights/1"
 const CapAuto1 = "auto/1"
 const CapAutopilotLeadPlacement1 = "autopilot.lead-placement/1"
-const CapAutopilot1 = "autopilot/1"
+const CapAutopilot2 = "autopilot/2"
 const CapBackupsStore1 = "backups.store/1"
 const CapBackups1 = "backups/1"
 const CapBots1 = "bots/1"
@@ -389,10 +389,10 @@ var HostCapabilities = pairs([][2]string{
 	{"auto/preview", "auto/1"},
 	{"auto/set", "auto/1"},
 	{"auto/state", "auto/1"},
-	{"autopilot/log", "autopilot/1"},
-	{"autopilot/resume", "autopilot/1"},
-	{"autopilot/set", "autopilot/1"},
-	{"autopilot/status", "autopilot/1"},
+	{"autopilot/log", "autopilot/2"},
+	{"autopilot/resume", "autopilot/2"},
+	{"autopilot/set", "autopilot/2"},
+	{"autopilot/status", "autopilot/2"},
 	{"backups/configure", "backups/1"},
 	{"backups/make", "backups/1"},
 	{"backups/restore", "backups/1"},

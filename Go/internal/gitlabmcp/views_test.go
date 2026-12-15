@@ -134,7 +134,7 @@ func viewsFake(t *testing.T) *fakeGitLab {
 		{"id": 9, "name": "build", "stage": "build", "status": "success", "web_url": "https://gitlab.test/j/9"}}
 	f.traces[7] = "\x1b[0Ksection_start:1700000000:step_script\r\x1b[0K\x1b[31mline one\x1b[0m\nFAIL: mean\n"
 	f.diffs[3] = []obj{
-		{"old_path": "average.py", "new_path": "average.py", "diff": "@@ -1,3 +1,4 @@\n def mean(xs):\n-    return sum(xs)\n+    n = len(xs)\n+    return sum(xs) / n\n"},
+		{"old_path": "average.py", "new_path": "average.py", "diff": "@@ -1,2 +1,3 @@\n def mean(xs):\n-    return sum(xs)\n+    n = len(xs)\n+    return sum(xs) / n\n"},
 		{"old_path": "logo.png", "new_path": "logo.png", "new_file": true, "diff": ""},
 	}
 	f.discuss[3] = []obj{
@@ -439,7 +439,7 @@ func TestAMergeRequestsDiffIsReadOnceAtAHead(t *testing.T) {
 	f := viewsFake(t)
 	for i := 0; i < 300; i++ {
 		f.diffs[3] = append(f.diffs[3], obj{"old_path": fmt.Sprintf("f%d.go", i), "new_path": fmt.Sprintf("f%d.go", i),
-			"diff": "@@ -1,2 +1,2 @@\n-" + strings.Repeat("old ", 200) + "\n+" + strings.Repeat("new ", 200) + "\n"})
+			"diff": "@@ -1 +1 @@\n-" + strings.Repeat("old ", 200) + "\n+" + strings.Repeat("new ", 200) + "\n"})
 	}
 	c := viewsClient(t, f)
 	diffReads := func() int {

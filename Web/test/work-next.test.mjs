@@ -159,6 +159,9 @@ test("Next's summary, a state's detail line and a row's line (wireframes v2, #82
   const withProgress = row(790, 1, { reasons: ["priority high"] });
   withProgress.item.progress = { done: 3, total: 7 };
   assert.equal(n.rowLine(withProgress), "#790 · priority high · 3 of 7 children closed");
+  withProgress.item.priority = "high";
+  withProgress.item.priorityName = "Critical";
+  assert.equal(n.rowLine(withProgress), "#790 · priority Critical · 3 of 7 children closed");
 });
 
 test("Autopilot activity: filters by kind and by epic, and the cells (#8276)", () => {
@@ -196,7 +199,7 @@ test("each reason offers its fix", () => {
     { ref: "main", kind: "lead", state: "paused", reason: "main has been red since 10:42.", session: "fixmain", since: 0, url: "https://github.com/o/r/actions/runs/1" },
   ];
   const room = { working: 5, mostWorking: 5, places: ["s1"], openPRs: 3, mostOpenPRs: 7, capacity: "ok", total: 12, mostTotal: 50 };
-  const st = { mode: "on", lastRunAt: 0, rows, room };
+  const st = { mode: "lowest", lastRunAt: 0, rows, room };
   const fixes = (number, opts = {}) => { const r = row(number, 1, opts); return n.rowFixes(n.rowState(st, r, false), r, st); };
   const over = row(655, 1);
   const overState = n.rowState(st, over, false);
@@ -225,7 +228,7 @@ test("each reason offers its fix", () => {
 
 test("activity lines offer the same fix (#8278)", () => {
   const budget = { currency: "USD", spent: 41, estimate: 20, pauseAt: 2 };
-  const st = { mode: "on", rows: [{ ref: "#655", kind: "lead", state: "paused", reason: "paused: over budget", since: 0, budget }] };
+  const st = { mode: "lowest", rows: [{ ref: "#655", kind: "lead", state: "paused", reason: "paused: over budget", since: 0, budget }] };
   const e = (kind, { ref, reason = "", session } = {}) => ({ at: 0, kind, reason, run: 0, role: "lead", ...ref ? { ref } : {}, ...session ? { session } : {} });
   assert.deepEqual(n.activityFix(e("skipped", { reason: "limit running (5 of 5)" }), st), { kind: "showPlaces" });
   assert.deepEqual(n.activityFix(e("startedLead", { ref: "#790", session: "lead" }), st), { kind: "openLead", session: "lead" });
@@ -238,17 +241,17 @@ test("activity lines offer the same fix (#8278)", () => {
 
 test("the summary says the room (#8278)", () => {
   const room = { working: 5, mostWorking: 5, places: [], openPRs: 3, mostOpenPRs: 7, capacity: "ok", total: 12, mostTotal: 50 };
-  assert.equal(n.nextSummary({ mode: "on", lastRunAt: 0, rows: [], room }, undefined, null, 0).room,
+  assert.equal(n.nextSummary({ mode: "lowest", lastRunAt: 0, rows: [], room }, undefined, null, 0).room,
     "12 of 50 sessions · 38 places available · capacity OK");
   assert.equal(n.roomWords({ ...room, openPRs: undefined, capacity: "full" }), "12 of 50 sessions · 38 places available · capacity full");
   const off = n.nextSummary({ mode: "off", rows: [] }, undefined, null, 0);
   assert.equal(off.off, true);
   assert.equal(off.room, undefined);
-  assert.equal(n.nextSummary({ mode: "on", lastRunAt: 0, rows: [] }, undefined, null, 0).room, undefined);
+  assert.equal(n.nextSummary({ mode: "lowest", lastRunAt: 0, rows: [] }, undefined, null, 0).room, undefined);
   assert.equal(n.placesHead(room), "12 of 50 sessions · 38 places available");
   // An epic's own pause is on its row, not the strip.
   const over = { ref: "#655", kind: "lead", state: "paused", reason: "over budget: $48 spent", since: 0 };
-  assert.equal(n.autopilotStrip({ mode: "on", lastRunAt: 0, rows: [over] }, 0).paused, false);
+  assert.equal(n.autopilotStrip({ mode: "lowest", lastRunAt: 0, rows: [over] }, 0).paused, false);
 });
 
 test("Raise estimate says if the new value resumes the epic (#8278)", () => {

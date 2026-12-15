@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/forgediff"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 )
 
@@ -975,47 +976,8 @@ func (g *RealGitHub) CommentOnPR(ctx context.Context, repo string, number int, w
 // is listed with no hunks and the diff says it was cut.
 const diffLines = 5000
 
-// DiffLine is one line of a hunk: context, added or removed.
-type DiffLine struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-}
-
-// Hunk is one @@ block of a file's patch, as #1472's diff component takes it.
-type Hunk struct {
-	OldStart int        `json:"oldStart"`
-	NewStart int        `json:"newStart"`
-	Lines    []DiffLine `json:"lines"`
-}
-
-var hunkHead = regexp.MustCompile(`^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@`)
-
-// hunks reads a file's patch, as GitHub gives it: from its first @@ on.
-func hunks(patch string) []Hunk {
-	out := []Hunk{}
-	for _, line := range strings.Split(patch, "\n") {
-		if m := hunkHead.FindStringSubmatch(line); m != nil {
-			oldStart, _ := strconv.Atoi(m[1])
-			newStart, _ := strconv.Atoi(m[2])
-			out = append(out, Hunk{OldStart: oldStart, NewStart: newStart, Lines: []DiffLine{}})
-			continue
-		}
-		if len(out) == 0 || strings.HasPrefix(line, `\`) { // "\ No newline at end of file"
-			continue
-		}
-		h := &out[len(out)-1]
-		switch {
-		case strings.HasPrefix(line, "+"):
-			h.Lines = append(h.Lines, DiffLine{"added", line[1:]})
-		case strings.HasPrefix(line, "-"):
-			h.Lines = append(h.Lines, DiffLine{"removed", line[1:]})
-		case strings.HasPrefix(line, " "):
-			h.Lines = append(h.Lines, DiffLine{"context", line[1:]})
-		}
-		// A bare empty line is the patch's own last newline, not a line of the file.
-	}
-	return out
-}
+type DiffLine = forgediff.Line
+type Hunk = forgediff.Hunk
 
 // PRDiff is the pull request's diff at its head now, with that head's sha. With sha, it is
 // refused when the head is another commit, so the diff is the commit the page shows.
@@ -1060,7 +1022,7 @@ func (g *RealGitHub) PRDiff(ctx context.Context, repo string, number int, sha st
 		if f.Previous != "" {
 			j["previousPath"] = f.Previous
 		}
-		h := hunks(f.Patch)
+		h := forgediff.Hunks(f.Patch)
 		n := 0
 		for _, hunk := range h {
 			n += len(hunk.Lines)

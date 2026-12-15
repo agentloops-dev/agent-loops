@@ -58,7 +58,6 @@ struct PaneHost<Chat: View>: View {
                     .frame(width: paneWidth)
                     .background(Paper.ground)
                     .overlay(alignment: .leading) { Rectangle().fill(Paper.rule).frame(width: 1) }
-                    .paperShadow(.floating)
                     .transition(.move(edge: .trailing))
             }
         }

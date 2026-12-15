@@ -24,12 +24,12 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .timeline-list-band h3 { margin: 8px 0 4px; color: var(--timeline-faint); }
 .timeline-band-name text { font-weight: 600; fill: var(--timeline-faint); }
-.timeline-band-name.is-high text, .timeline-chip.is-high text { fill: var(--tint-failure); }
+.timeline-band-name.is-high text, .timeline-chip:is(.is-urgent, .is-high) text { fill: var(--tint-failure); }
 .timeline-band-name.is-medium text, .timeline-chip.is-medium text { fill: var(--tint-warning); }
 .timeline-band-name line, .timeline-band-rule { stroke: var(--paper-rule); stroke-width: 1; }
 /* The priority chip after a block's title (#6089): the plot's ground, the tint in its text and line. */
 .timeline-chip rect { fill: var(--timeline-plot); stroke: var(--timeline-faint); stroke-width: 1; }
-.timeline-chip.is-high rect { stroke: var(--line-failure); }
+.timeline-chip:is(.is-urgent, .is-high) rect { stroke: var(--line-failure); }
 .timeline-chip.is-medium rect { stroke: var(--line-warning); }
 .timeline-chip text { font-weight: 500; fill: var(--timeline-faint); }
 .timeline-list-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -102,7 +102,7 @@
   .timeline-trailing { margin-left: 0; }
 }
 .timeline-card { position: absolute; z-index: 2; max-width: 360px; padding: 8px; border: 1px solid var(--paper-rule); border-radius: var(--radius-control);
-  background: var(--paper-raised); box-shadow: var(--shadow-floating); pointer-events: none; line-height: 1.35; }
+  background: var(--paper-raised); pointer-events: none; line-height: 1.35; }
 .timeline-card .strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .timeline-card-title svg { flex: none; }

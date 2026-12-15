@@ -34,7 +34,7 @@ public enum Capability {
     public static let autoWeights1 = "auto.weights/1"
     public static let auto1 = "auto/1"
     public static let autopilotLeadPlacement1 = "autopilot.lead-placement/1"
-    public static let autopilot1 = "autopilot/1"
+    public static let autopilot2 = "autopilot/2"
     public static let backupsStore1 = "backups.store/1"
     public static let backups1 = "backups/1"
     public static let bots1 = "bots/1"
@@ -390,10 +390,10 @@ public enum Capability {
         "auto/preview": "auto/1",
         "auto/set": "auto/1",
         "auto/state": "auto/1",
-        "autopilot/log": "autopilot/1",
-        "autopilot/resume": "autopilot/1",
-        "autopilot/set": "autopilot/1",
-        "autopilot/status": "autopilot/1",
+        "autopilot/log": "autopilot/2",
+        "autopilot/resume": "autopilot/2",
+        "autopilot/set": "autopilot/2",
+        "autopilot/status": "autopilot/2",
         "backups/configure": "backups/1",
         "backups/make": "backups/1",
         "backups/restore": "backups/1",

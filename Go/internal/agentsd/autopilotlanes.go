@@ -17,8 +17,7 @@ import (
 // takes: no parent, and no standing epic's query matches it (the standing epics' leads start
 // those, #3659; two starters of one issue would race). It starts in the same room as a lead:
 // the folder's helper limits and the machine's capacity; at most one lane a
-// run; a ready child can run when its epic needs no lead (#5944). In high mode only high priority
-// issues run. An os: label requires that OS. The linux-ok label gives Linux preference.
+// run; a ready child can run when its epic needs no lead (#5944). Only issues at or above the minimum priority run. An os: label requires that OS. The linux-ok label gives Linux preference.
 // While the folder's main pause stands (the paused
 // "main" row that autopilotLeads writes, #5902), it starts no lane and waits with "main red"; a
 // stray child of an epic whose row is paused (over budget, or its lead keeps stopping) gets none
@@ -33,7 +32,8 @@ const autopilotLanePersona = "software-engineer"
 // autopilotLanes is a run's part for lanes in one folder.
 func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.AutopilotMode) {
 	d.autopilotRepair(folder)
-	next, err := d.forgeNext(ctx, wire.ForgeNextRequest{Folder: folder})
+	ranks := make(map[wire.LineageNode]int)
+	next, err := d.forgeNextWithRanks(ctx, wire.ForgeNextRequest{Folder: folder}, ranks)
 	if err != nil {
 		log.Printf("autopilot: %s: %v", folder, err)
 		d.autopilotSetQuiet(folder, true, "forge/next could not be read")
@@ -41,7 +41,7 @@ func (d *Daemon) autopilotLanes(ctx context.Context, folder string, mode wire.Au
 	}
 	var cands []wire.ForgeNextRow
 	for _, r := range next.Rows {
-		if !r.OnHold && (mode != wire.AutopilotModeHigh || isHigh(r.Item)) {
+		if !r.OnHold && autopilotAllows(mode, ranks[r.Item.Node]) {
 			cands = append(cands, r)
 		}
 	}

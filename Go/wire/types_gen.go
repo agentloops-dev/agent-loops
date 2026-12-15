@@ -1975,12 +1975,16 @@ const AutopilotLogKindSkipped AutopilotLogKind = "skipped"
 const AutopilotLogKindStartedLane AutopilotLogKind = "startedLane"
 const AutopilotLogKindStartedLead AutopilotLogKind = "startedLead"
 
-// What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only work whose priority is high; on starts any ready work. Absent is off.
+// What Autopilot starts in a folder (#8977). Off starts nothing. A priority starts ready work at that priority or higher, using the effective forge/next priority. Absent is off. The daemon reads legacy on as lowest.
 type AutopilotMode string
 
 const AutopilotModeOff AutopilotMode = "off"
+const AutopilotModeUrgent AutopilotMode = "urgent"
 const AutopilotModeHigh AutopilotMode = "high"
-const AutopilotModeOn AutopilotMode = "on"
+const AutopilotModeMedium AutopilotMode = "medium"
+const AutopilotModeNone AutopilotMode = "none"
+const AutopilotModeLow AutopilotMode = "low"
+const AutopilotModeLowest AutopilotMode = "lowest"
 
 type AutopilotRequest struct {
 	// The project (its ID) the call is made in (#8952): a server with project.scope/1 checks that the folder is in it, and refuses notInProject if not. Optional for now; a server without it ignores the field.
@@ -2033,7 +2037,7 @@ type AutopilotRow struct {
 
 	State AutopilotRowState `json:"state"`
 
-	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode high`. Empty when it started.
+	// Why it waits or is paused: one of `limit running`, `limit open-prs`, `capacity near`, `capacity full`, `on hold`, `blocked by #n`, `paused: main red`, `paused: over budget`, `mode <minimum priority>`. Empty when it started.
 	Reason string `json:"reason"`
 
 	// The session Autopilot started for it; absent until it started one. For an epic whose lead keeps stopping, its last lead; for main, the open Fix main session (#8278).

@@ -863,10 +863,22 @@ public enum DaemonAPI {
         }
     }
 
-    /// What Autopilot starts in a folder (#5898, epic #5897). Off starts nothing; high starts only
-    /// work whose priority is high; on starts any ready work.
+    /// Off, or the minimum priority Autopilot starts (#8977).
     public enum AutopilotMode: String, Codable, Sendable, CaseIterable {
-        case off, high, on
+        case off, urgent, high, medium, none, low, lowest
+
+        public init?(wireValue: String) {
+            self.init(rawValue: wireValue == "on" ? "lowest" : wireValue)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            let raw = try value.decode(String.self)
+            guard let mode = Self(wireValue: raw) else {
+                throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid Autopilot mode: \(raw)")
+            }
+            self = mode
+        }
     }
 
     public struct AutopilotRequest: Codable, Sendable {

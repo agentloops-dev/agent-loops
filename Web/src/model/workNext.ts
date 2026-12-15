@@ -57,7 +57,10 @@ export function epicNode(ref: string): LineageNode | undefined {
 }
 
 /** The reasons for a row's place, as one line: priority high · milestone Work, due 20 Nov · oldest. */
-export const reasonsWords = (row: ForgeNextRow) => row.reasons.join(" · ");
+export const reasonsWords = (row: ForgeNextRow) => row.reasons.map((reason) =>
+  row.item.priorityName && reason === (row.item.priority ? `priority ${row.item.priority}` : "no priority")
+    ? `priority ${row.item.priorityName}` : reason,
+).join(" · ");
 
 /** The item's short number: #5691, or a Linear or Jira key as it is. */
 export function itemNumber(ref: string): string {
@@ -99,7 +102,7 @@ export function autopilotStrip(st: AutopilotStatus | null, now: number): { text:
   // only a pause of the whole folder, as main red.
   const paused = st.rows.filter((r) => r.state === "paused" && !epicPause(r.reason)).sort((a, b) => fromWireDate(a.since).getTime() - fromWireDate(b.since).getTime())[0];
   if (paused) return { text: `Paused: ${pausedReason(paused.reason)} for ${ageWords(fromWireDate(paused.since).getTime(), now)}`, paused: true };
-  const mode = st.mode === "high" ? "On, high priority only" : "On";
+  const mode = st.mode === "high" ? "On, high priority and above" : "On";
   return { text: st.lastRunAt ? `Autopilot: ${mode} · last run ${ageWords(fromWireDate(st.lastRunAt).getTime(), now)} ago` : `Autopilot: ${mode} · not run yet`, paused: false };
 }
 
@@ -236,7 +239,7 @@ export interface NextSummary {
 export function nextSummary(st: AutopilotStatus | null, starts: ForgeNextRow | undefined, log: AutopilotLog | null, now = Date.now()): NextSummary | null {
   const strip = autopilotStrip(st, now);
   if (!st || !strip) return null;
-  const head = !strip.paused && st.mode !== "off" ? st.mode === "high" ? "Autopilot: On, high priority only" : "Autopilot: On" : strip.text;
+  const head = !strip.paused && st.mode !== "off" ? st.mode === "high" ? "Autopilot: On, high priority and above" : "Autopilot: On" : strip.text;
   const out: NextSummary = { head, paused: strip.paused };
   if (starts) out.starts = `Starts next: ${itemNumber(starts.item.node.ref)} ${starts.item.title}`;
   const entry = log?.entries[0];

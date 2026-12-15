@@ -10,7 +10,6 @@
 :root {
   /* Words that come second: a caption, the small print, the nav. The web page's own mix. */
   --muted: color-mix(in srgb, var(--paper-ink) 62%, transparent);
-  --shadow: var(--shadow-floating);
   --header-height: 64px;
   /* The washes behind a state: the state's tint, faint, so they work light and dark. */
   --wash-vouched: color-mix(in srgb, var(--tint-vouched) 16%, transparent);

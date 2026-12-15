@@ -342,7 +342,7 @@ struct WorkNextPage: View {
         case let .resume(ref):
             Task { await resume(ref) }
         case .turnOn:
-            chooseMode(.on)
+            chooseMode(.lowest)
         default:
             WorkNext.open(fix, model: model, folder: autopilot?.folder, openURL: openURL)
         }
@@ -730,7 +730,7 @@ private struct AutopilotCard: View {
     }
 
     private var options: some View {
-        ForEach([DaemonAPI.AutopilotMode.on, .high, .off], id: \.self) { each in
+        ForEach([DaemonAPI.AutopilotMode.lowest, .high, .off], id: \.self) { each in
             Text(WorkNext.cardModeTitle(each)).tag(each)
         }
     }

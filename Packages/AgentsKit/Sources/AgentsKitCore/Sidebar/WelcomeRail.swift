@@ -152,8 +152,9 @@ public enum WelcomeRail {
         let pilot: String? = autopilot.map {
             switch $0 {
             case .off: "Autopilot off"
-            case .on: "Autopilot on"
-            case .high: "Autopilot: only high priority"
+            case .lowest: "Autopilot on"
+            case .high: "Autopilot: high priority and above"
+            default: "Autopilot: \(AutopilotWords.title(of: $0))"
             }
         }
         let parts = [pilot, connectors].compactMap(\.self)

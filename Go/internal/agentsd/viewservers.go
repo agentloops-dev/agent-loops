@@ -12,8 +12,10 @@ import (
 	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/agentsd/store"
+	"github.com/agentloops-dev/agent-loops/Go/internal/mcpclient"
 )
 
 // Which of a person's MCP servers a view may come from, and what views it has
@@ -551,42 +553,45 @@ var viewTimeout = 60 * time.Second
 
 // viewSession is MCPClient over one connection: initialized, then asked.
 type viewSession struct {
-	ctx  context.Context
-	conn mcpConn
-	next int
+	ctx     context.Context
+	conn    mcpConn
+	session *toolSession
+	next    int
 	// serverTitle is initialize's serverInfo.title, or "".
 	serverTitle string
 }
 
 // withViewSession connects to s, initializes, runs body, and ends the session.
 func withViewSession(ctx context.Context, s viewServer, body func(*viewSession) error) error {
-	var conn mcpConn
-	switch {
-	case s.connect != nil:
-		c, err := s.connect()
+	ctx, cancel := context.WithTimeout(ctx, viewTimeout)
+	defer cancel()
+	m := &viewSession{ctx: ctx, next: 1}
+	var init json.RawMessage
+	if s.connect != nil {
+		conn, err := s.connect()
 		if err != nil {
 			return err
 		}
-		conn = c
-	case s.filled.Http != nil:
-		conn = &httpMCP{url: s.filled.Http.Url, headers: s.filled.Http.Headers}
-	default:
-		return &mcpCheckFailure{kind: "notMCP"}
-	}
-	ctx, cancel := context.WithTimeout(ctx, viewTimeout)
-	defer cancel()
-	defer conn.end()
-	m := &viewSession{ctx: ctx, conn: conn, next: 1}
-	timedOut := func(err error) error {
-		if ctx.Err() != nil {
-			return &mcpCheckFailure{kind: "timedOut"}
+		m.conn = conn
+		defer conn.end()
+		init, err = m.call("initialize", map[string]any{"protocolVersion": mcpToolProtocol, "capabilities": map[string]any{},
+			"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}})
+		if err != nil {
+			return err
 		}
-		return err
-	}
-	init, err := m.call("initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "Agent Loops", "version": "1"}})
-	if err != nil {
-		return timedOut(err)
+		if err := conn.notify(ctx, "notifications/initialized"); err != nil {
+			return err
+		}
+	} else if s.filled.Http != nil {
+		session, err := connectToolSession(ctx, s.filled, "")
+		if err != nil {
+			return err
+		}
+		m.session = session
+		defer session.Close()
+		init = session.initialize
+	} else {
+		return &mcpCheckFailure{kind: "notMCP"}
 	}
 	var info struct {
 		ServerInfo struct {
@@ -596,13 +601,36 @@ func withViewSession(ctx context.Context, s viewServer, body func(*viewSession) 
 	if json.Unmarshal(init, &info) == nil {
 		m.serverTitle = strings.TrimSpace(info.ServerInfo.Title)
 	}
-	if err := conn.notify(ctx, "notifications/initialized"); err != nil {
-		return timedOut(err)
+	err := body(m)
+	if ctx.Err() != nil {
+		return &mcpCheckFailure{kind: "timedOut"}
 	}
-	return timedOut(body(m))
+	return err
 }
 
-func (m *viewSession) call(method string, params any) (json.RawMessage, error) {
+func (m *viewSession) call(method string, params map[string]any) (json.RawMessage, error) {
+	if m.session != nil {
+		cursor, _ := params["cursor"].(string)
+		switch method {
+		case "tools/list":
+			return m.session.toolsPage(m.ctx, cursor)
+		case "resources/list":
+			return m.session.resourcesPage(m.ctx, cursor)
+		case "resources/read":
+			ctx, raw := mcpclient.Capture(m.ctx)
+			uri, _ := params["uri"].(string)
+			_, err := m.session.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
+			return raw(), classifyToolError(m.ctx, err, false)
+		case "tools/call":
+			ctx, raw := mcpclient.Capture(m.ctx)
+			name, _ := params["name"].(string)
+			meta, _ := params["_meta"].(map[string]any)
+			_, err := m.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: params["arguments"], Meta: meta})
+			return rawToolResult(m.ctx, raw(), err, false)
+		default:
+			return nil, &mcpCheckFailure{kind: "notMCP"}
+		}
+	}
 	id := m.next
 	m.next++
 	return m.conn.call(m.ctx, id, method, params)

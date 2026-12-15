@@ -54,7 +54,7 @@ func autopilotModeOf(p wire.Folder) wire.AutopilotMode {
 	if p.Autopilot == nil {
 		return wire.AutopilotModeOff
 	}
-	return p.Autopilot.Mode
+	return normalizeAutopilotMode(p.Autopilot.Mode)
 }
 
 // autopilotStatus is what Autopilot did in the folder, the newest row first.
@@ -135,17 +135,26 @@ func clientSetBy(c *Client) string {
 	return autopilotSetByLeft
 }
 
-// setAutopilot chooses what Autopilot starts in a folder. Off is no key. On, or high, for one
+func normalizeAutopilotMode(mode wire.AutopilotMode) wire.AutopilotMode {
+	if mode == "on" {
+		return wire.AutopilotModeLowest
+	}
+	return mode
+}
+
+// setAutopilot chooses what Autopilot starts in a folder. Off is no key. Enabling it for one
 // folder of a project turns it off for the project's other folders on this machine.
 func (d *Daemon) setAutopilot(c *Client, r wire.AutopilotSetRequest) (wire.AutopilotStatus, error) {
 	folder := store.FolderPath(r.Folder)
 	if _, ok := d.summaryFor(folder); !ok {
 		return wire.AutopilotStatus{}, noSuchFolder(folder + " is not a folder.")
 	}
+	r.Mode = normalizeAutopilotMode(r.Mode)
 	switch r.Mode {
-	case wire.AutopilotModeOff, wire.AutopilotModeHigh, wire.AutopilotModeOn:
+	case wire.AutopilotModeOff, wire.AutopilotModeUrgent, wire.AutopilotModeHigh, wire.AutopilotModeMedium,
+		wire.AutopilotModeNone, wire.AutopilotModeLow, wire.AutopilotModeLowest:
 	default:
-		return wire.AutopilotStatus{}, Invalid("Autopilot is off, high or on, not %q.", r.Mode)
+		return wire.AutopilotStatus{}, Invalid("Autopilot mode %q must be off or a minimum priority (urgent, high, medium, none, low, lowest).", r.Mode)
 	}
 	var others []string
 	if r.Mode != wire.AutopilotModeOff {

@@ -10,10 +10,8 @@ import UIKit
 /// The theme is paper, version 2 (`specs/4926-paper-v2/spec.md`). Most of what this app
 /// shows is prose — a report, a transcript, a document an agent is writing — so the ground
 /// is warm near-white rather than pure white, the ink is a deep charcoal (17:1) rather than
-/// pure black, and a list is rows under rules rather than a stack of glass cards. Lines, not
-/// shading: a rule sets things apart, nothing on the page casts a shadow, and only what
-/// floats over it (a menu, the prompt bar, a toast, a sheet) has a short one. Flat, with
-/// light greys one small step from the page, and no gradients.
+/// pure black, and a list is rows under rules rather than a stack of glass cards.
+/// Fills and rules set surfaces apart. A scrim dims the page below a modal surface.
 ///
 /// `StateTint` still owns the three state colours and `TextStep` the sizes. This owns
 /// everything else a surface is drawn in, so no view picks a background of its own.
@@ -252,28 +250,6 @@ enum Paper {
         static let standard = Animation.easeInOut(duration: 0.2)
     }
 
-    /// Depth. Only what floats over the page casts a shadow; cards, buttons and rows have
-    /// none, only a rule. The ink's colour in the light, black in the dark.
-    struct Shadow {
-        let color: Color
-        let radius: CGFloat
-        let y: CGFloat
-
-        /// Menus, the prompt bar, toasts: `0 4px 12px`, 10% light and 40% dark.
-        static let floating = Shadow(color: Color(light: 0x1A1918, dark: 0x000000, lightAlpha: 0.10, darkAlpha: 0.40),
-                                     blur: 12, y: 4)
-        /// Sheets and dialogs, over a dimmed page: `0 12px 32px`, 18% light and 55% dark.
-        static let sheet = Shadow(color: Color(light: 0x1A1918, dark: 0x000000, lightAlpha: 0.18, darkAlpha: 0.55),
-                                  blur: 32, y: 12)
-
-        /// A CSS blur is twice SwiftUI's radius.
-        init(color: Color, blur: CGFloat, y: CGFloat) {
-            self.color = color
-            radius = blur / 2
-            self.y = y
-        }
-    }
-
     /// Keyboard focus: a ring in the accent, `gap` from the control.
     enum Focus {
         static let width: CGFloat = 2
@@ -342,13 +318,6 @@ extension Paper {
             default: iconButton
             }
         }
-    }
-}
-
-extension View {
-    /// One of Paper's shadows, for what floats.
-    func paperShadow(_ shadow: Paper.Shadow) -> some View {
-        self.shadow(color: shadow.color, radius: shadow.radius, y: shadow.y) // design-token-ignore shadow: This applies the Paper shadow token.
     }
 }
 
@@ -436,20 +405,15 @@ extension View {
         #endif
     }
 
-    /// A thing that floats above the page: raised paper with a rule round it and the
-    /// short `floating` shadow. Replaces `.glassEffect(.regular, in:)`.
+    /// Raised paper with a rule around it for a floating surface.
     func paperRaised(in shape: some InsettableShape) -> some View {
         self
             .background(Paper.raised, in: shape)
             .overlay(shape.strokeBorder(Paper.rule, lineWidth: 1))
-            .paperShadow(.floating)
     }
 
     /// A pill on the page: the prompt bar's model, level and permission pills, a filter
-    /// chip, an "ending soon" tag. Raised paper with a rule round it and no shadow, because
-    /// nothing on the page casts one (#8918). A capsule that floats over the page (Jump to
-    /// end, a "3 new" button) uses `paperRaised(in: .capsule)` with a reason; the design
-    /// lint's `pill-shadow` rule asks for one.
+    /// chip, or an "ending soon" tag. Raised paper with a rule around it.
     /// On iPhone and iPad it is at least `size.pill.touch` (28) high (#9233); a pill you press
     /// also takes `paperHitArea()`, inside its button's label.
     func paperPill() -> some View {

@@ -124,6 +124,11 @@ func nextReasons(i wire.ForgeItem, aged bool) []string {
 // forgeNext is forge/next: the folder's open issues (or open epics, or one epic's children) that
 // are ready, and those on hold that are otherwise ready, in the one order.
 func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.ForgeNext, error) {
+	return d.forgeNextWithRanks(ctx, r, nil)
+}
+
+// forgeNextWithRanks optionally gives Autopilot the effective priority of each ready row.
+func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest, ranks map[wire.LineageNode]int) (wire.ForgeNext, error) {
 	const method = "forge/next"
 	level := strings.ToLower(strings.TrimSpace(deref(r.Level)))
 	switch {
@@ -170,7 +175,8 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 	if r.Blocked != nil && *r.Blocked {
 		return d.forgeNextBlocked(ctx, method, candidates, epics, planBlocked, out)
 	}
-	items, lanes := d.nextReady(candidates, epics, planBlocked)
+	ready, lanes := d.nextReady(candidates, epics, planBlocked)
+	items := nextReadyItems(ready)
 	confirm := items
 	if epics {
 		confirm = slices.DeleteFunc(slices.Clone(items), func(i wire.ForgeItem) bool { return tree.checked[i.Node] })
@@ -180,6 +186,7 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 		return wire.ForgeNext{}, err
 	}
 	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return blocked[i.Node] })
+	collectNextRanks(ranks, ready, blocked)
 	for n, i := range items {
 		lane := lanes[i.Node]
 		aged := (lane.ref == "" || lane.filter.forgeNext) && n+1 < len(items) &&
@@ -203,9 +210,29 @@ func (d *Daemon) forgeNext(ctx context.Context, r wire.ForgeNextRequest) (wire.F
 	return out, nil
 }
 
+func collectNextRanks(ranks map[wire.LineageNode]int, ready []*nextVertex, blocked map[wire.LineageNode]bool) {
+	if ranks == nil {
+		return
+	}
+	for _, v := range ready {
+		if !blocked[v.item.Node] {
+			ranks[v.item.Node] = v.effective.key.priority
+		}
+	}
+}
+
+func nextReadyItems(vertices []*nextVertex) []wire.ForgeItem {
+	items := make([]wire.ForgeItem, 0, len(vertices))
+	for _, v := range vertices {
+		items = append(items, v.item)
+	}
+	return items
+}
+
 func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates []wire.ForgeItem, epics bool,
 	planBlocked map[wire.LineageNode]bool, out wire.ForgeNext) (wire.ForgeNext, error) {
-	ready, _ := d.nextReady(candidates, epics, planBlocked)
+	verticesReady, _ := d.nextReady(candidates, epics, planBlocked)
+	ready := nextReadyItems(verticesReady)
 	confirmed, err := d.openBlockers(ctx, method, ready)
 	if err != nil {
 		return wire.ForgeNext{}, err

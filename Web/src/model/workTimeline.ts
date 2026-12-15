@@ -8,8 +8,7 @@ import type { Agent, ForgeItem, ForgeLabel, LineageNode, LineageSessionOn, WireD
 import { fromWireDate } from "../protocol/dates";
 import { shortAge, shortRef } from "./work";
 import { oneEach } from "./workLists";
-import { nextRank, onHoldWords } from "./forgeNextOrder";
-import { priorityWords } from "./epicPlan";
+import { nextRank, onHoldWords, priorityWords } from "./forgeNextOrder";
 import { sessionIdOf } from "../protocol/ref";
 
 const ms = (d: number | undefined) => d === undefined ? undefined : fromWireDate(d as never).getTime();
@@ -101,19 +100,20 @@ export interface TimelineLine {
   working: number;
   /** The epic's priority (ForgeItem.priority; absent for none): it gives its band (#6089, #6093). */
   priority?: ForgeItem["priority"] | undefined;
+  priorityName?: string | undefined;
   /** The row, 0 at the top (#5506). */
   row: number;
 }
 
-/** The band of the epics on hold (#7335): below the four priorities. */
-export const heldBand = 4;
+/** The band of the epics on hold (#7335): below the six priority levels. */
+export const heldBand = 6;
 
-/** A priority's band (#6089), the top first: High 0, Medium 1, none 2, Low 3; an epic on hold's is `heldBand` (#7335). */
+/** A priority's band (#6089), from Urgent to Lowest; an epic on hold's is `heldBand` (#7335). */
 export const priorityBand = (l: Pick<TimelineLine, "priority"> & { how?: TimelineEnd }) =>
   l.how?.how === "held" ? heldBand : nextRank({ priority: l.priority });
 
-/** A block's chip, after its title (#6089): High, Medium or Low; undefined for none. */
-export const chipWords = (l: Pick<TimelineLine, "priority">) => priorityWords(l.priority);
+/** A block's chip, after its title (#6089), in the forge's own words. */
+export const chipWords = (l: Pick<TimelineLine, "priority" | "priorityName">) => priorityWords(l.priority, l.priorityName);
 
 /** How wide the mark of an epic on hold with no work yet is, in pixels (#7335): a short dimmed mark at Now. */
 export const heldMarkWidth = 10;
@@ -171,7 +171,7 @@ export function timelineLines(timeline: WorkTimeline, now: number, forecast = tr
     return [{
       id: epic.item.node.ref, epic: epic.item.node.ref, title: epic.item.title, number: shortRef(epic.item.node.ref),
       feature: epic.item.feature, done: children.filter((c) => c.closedAt !== undefined).length, total: children.length,
-      work, ghost, from, end, how, band, working: worked, priority: epic.item.priority, row: 0,
+      work, ghost, from, end, how, band, working: worked, priority: epic.item.priority, priorityName: epic.item.priorityName, row: 0,
     }];
   });
 }
@@ -477,6 +477,7 @@ export interface CardRow {
   state: "open" | "closed"; title: string; labels: ForgeLabel[]; line: string;
   /** The item's priority chip (#6089), before its labels. */
   priority?: ForgeItem["priority"] | undefined;
+  priorityName?: string | undefined;
 }
 
 /** "stopped 3 h ago": an open block whose work stopped before Now (#6043). */
@@ -509,7 +510,7 @@ export function lineLine(line: TimelineLine, now: number): string {
 export function cardRow(l: TimelineLine, timeline: WorkTimeline, now: number): CardRow {
   const epic = timeline.epics.find((e) => e.item.node.ref === l.epic);
   return { state: (epic?.item.state ?? (isOpen(l) ? "open" : "closed")) === "open" ? "open" : "closed", title: l.title,
-    labels: epic?.item.labels ?? [], line: lineLine(l, now), priority: epic?.item.priority };
+    labels: epic?.item.labels ?? [], line: lineLine(l, now), priority: epic?.item.priority, priorityName: epic?.item.priorityName };
 }
 
 /** The epics in `window`. */
