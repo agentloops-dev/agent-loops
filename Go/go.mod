@@ -12,8 +12,8 @@ require (
 	github.com/aws/smithy-go v1.28.11
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/blevesearch/bleve/v2 v2.6.1
-	github.com/bmatcuk/doublestar/v4 v4.10.4
 	github.com/bluekeyes/go-gitdiff v0.9.0
+	github.com/bmatcuk/doublestar/v4 v4.10.4
 	github.com/chromedp/cdproto v0.159.0
 	github.com/chromedp/chromedp v0.22.1
 	github.com/coder/acp-go-sdk v0.13.5
@@ -25,6 +25,7 @@ require (
 	github.com/emersion/go-imap/v2 v2.0.0-beta.8
 	github.com/emersion/go-message v0.18.2
 	github.com/github/github-mcp-server/v2 v2.0.2
+	github.com/gobwas/glob v1.1.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-github/v92 v92.0.0
 	github.com/hashicorp/go-plugin v1.8.0

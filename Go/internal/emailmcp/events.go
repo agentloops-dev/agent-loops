@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/agentloops-dev/agent-loops/Go/internal/eventglob"
 	"github.com/agentloops-dev/agent-loops/Go/internal/mcpevents"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 
@@ -69,7 +69,7 @@ func EventNames() []string { return []string{EventName} }
 // the Junk folder.
 type args struct {
 	folder            string
-	from, to, subject *regexp.Regexp
+	from, to, subject *eventglob.Pattern
 	authenticated     bool
 }
 
@@ -111,11 +111,11 @@ func checkArgs(raw json.RawMessage) (args, *rpcError) {
 				a.folder = text
 			}
 		case "from":
-			a.from = glob(text)
+			a.from = eventglob.Compile(text)
 		case "to":
-			a.to = glob(text)
+			a.to = eventglob.Compile(text)
 		case "subject":
-			a.subject = glob(text)
+			a.subject = eventglob.Compile(text)
 		default:
 			return a, invalidParams("unknown argument %s; takes from, to, subject, folder, authenticated", key)
 		}
@@ -130,27 +130,6 @@ func known(key string) bool {
 		}
 	}
 	return false
-}
-
-// glob is a pattern of * and ? over the whole text, case folded; nil when empty.
-func glob(pattern string) *regexp.Regexp {
-	if pattern == "" {
-		return nil
-	}
-	var b strings.Builder
-	b.WriteString(`(?is)^`)
-	for _, r := range pattern {
-		switch r {
-		case '*':
-			b.WriteString(`.*`)
-		case '?':
-			b.WriteString(`.`)
-		default:
-			b.WriteString(regexp.QuoteMeta(string(r)))
-		}
-	}
-	b.WriteString(`$`)
-	return regexp.MustCompile(b.String())
 }
 
 // bare is the address in "Name <a@b>".
@@ -177,7 +156,7 @@ func senderOf(m Summary) map[string]any {
 	return map[string]any{"channel": "email", "identity": address, "email": address, "dkim": dkim}
 }
 
-func anyMatches(re *regexp.Regexp, addresses []string) bool {
+func anyMatches(re *eventglob.Pattern, addresses []string) bool {
 	for _, a := range addresses {
 		if re.MatchString(bare(a)) {
 			return true
