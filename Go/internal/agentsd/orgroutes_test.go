@@ -336,7 +336,10 @@ func leaksUnder(t *testing.T, key, dir string) []string {
 	t.Helper()
 	var found []string
 	must(t, filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() || e.Type()&fs.ModeSymlink != 0 {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() || e.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
 		if b, err := os.ReadFile(path); err == nil {

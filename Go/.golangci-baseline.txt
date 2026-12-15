@@ -2109,7 +2109,6 @@ Go/internal/agentsd/orgroutes_test.go: G115: integer overflow conversion int -> 
 Go/internal/agentsd/orgroutes_test.go: G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal (gosec)
 Go/internal/agentsd/orgroutes_test.go: S1024: should use time.Until instead of t.Sub(time.Now()) (staticcheck)
 Go/internal/agentsd/orgroutes_test.go: S1024: should use time.Until instead of t.Sub(time.Now()) (staticcheck)
-Go/internal/agentsd/orgroutes_test.go: error is not nil (line 337) but it returns nil (nilerr)
 Go/internal/agentsd/orgroutes_test.go: hugeParam: r is heavy (176 bytes); consider passing it by pointer (gocritic)
 Go/internal/agentsd/orgroutes_test.go: hugeParam: r is heavy (176 bytes); consider passing it by pointer (gocritic)
 Go/internal/agentsd/orgroutes_test.go: missing cases in expression switch: wire.OrgRouteKindKey, wire.OrgRouteKindAzure, wire.OrgRouteKindBaseURL (exhaustive)
