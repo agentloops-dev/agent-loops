@@ -64,7 +64,7 @@ test("Autopilot: the strip, each epic's state and the epic that starts next (#59
   const status = (mode, rows = [], lastRunAt) => ({ mode, rows, ...lastRunAt ? { lastRunAt: at(lastRunAt) } : {} });
   assert.equal(n.autopilotStrip(null, now), null);
   assert.equal(n.autopilotStrip(status("off"), now).text, "Autopilot: Off · nothing starts on its own");
-  assert.equal(n.autopilotStrip(status("on", [], now - 120_000), now).text, "Autopilot: On · last run 2 min ago");
+  assert.equal(n.autopilotStrip(status("on", [], now - 120_000), now).text, "Autopilot: On, all work · last run 2 min ago");
   const paused = { ref: "#9", kind: "lead", state: "paused", reason: "paused: main red", since: at(now - 72 * 60_000) };
   assert.deepEqual(n.autopilotStrip(status("on", [paused], now), now), { text: "Paused: main red for 1 h", paused: true });
 
@@ -146,7 +146,7 @@ test("Next's summary, a state's detail line and a row's line (wireframes v2, #82
   const r = row(812, 3, { title: "Calendar import" });
   const log = { entries: [{ at: at(now - 120_000), kind: "skipped", reason: "limit running", run: at(now - 120_000) }] };
   assert.deepEqual(n.nextSummary(status("on", [], now - 120_000), r, log, now),
-    { head: "Autopilot: On", paused: false, starts: "Starts next: #812 Calendar import", lastRun: "Last run 2 min ago: started nothing: limit running" });
+    { head: "Autopilot: On, all work", paused: false, starts: "Starts next: #812 Calendar import", lastRun: "Last run 2 min ago: started nothing: limit running" });
   assert.equal(n.nextSummary(status("on"), undefined, null, now).lastRun, "Not run yet");
   assert.deepEqual(n.nextSummary(status("off"), undefined, null, now), { head: "Autopilot: Off · nothing starts on its own", paused: false, off: true });
   assert.equal(n.nextSummary(null, r, log, now), null);

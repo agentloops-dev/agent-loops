@@ -164,6 +164,9 @@ p.next-children { margin: 0 16px 8px 52px; }
 .next-autopilot .next-fixes { vertical-align: middle; }
 .next-autopilot { margin: 0; padding: 6px 16px; color: var(--paper-secondary); font-size: var(--type-fine); }
 .next-autopilot.paused { color: var(--paper-ink); font-weight: 600; }
+.next-autopilot-switch { display: inline-flex; vertical-align: middle; }
+.next-minimum { padding-top: 0; }
+.next-minimum input[type="range"] { vertical-align: middle; width: 12em; }
 .next-activity-problem { color: var(--tint-warning); }
 .next-number { font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {

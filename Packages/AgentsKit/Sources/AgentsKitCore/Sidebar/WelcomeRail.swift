@@ -146,14 +146,12 @@ public enum WelcomeRail {
     /// The row that opens Settings ▸ Connectors: the person's own connectors.
     public static let yourConnectors = "Your connectors"
 
-    /// A project's health row: its Autopilot and its connectors' health, "Autopilot on ·
+    /// A project's health row: its Autopilot and its connectors' health, "Autopilot: On, all work ·
     /// 3 connectors, 1 not answering". Nil parts were not read yet.
     public static func projectHealth(autopilot: DaemonAPI.AutopilotMode?, connectors: String?) -> String {
         let pilot: String? = autopilot.map {
             switch $0 {
             case .off: "Autopilot off"
-            case .lowest: "Autopilot on"
-            case .high: "Autopilot: high priority and above"
             default: "Autopilot: \(AutopilotWords.title(of: $0))"
             }
         }

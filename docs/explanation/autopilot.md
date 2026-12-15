@@ -14,7 +14,11 @@ Autopilot is a setting on the folder, beside the helper limits. It is `off` or a
 priority: `urgent`, `high`, `medium`, `none`, `low` or `lowest`, in that order. Absent is
 `off`. Existing `high` settings keep a minimum of `high`, and legacy `on` reads as
 `lowest`, which allows all priorities.
-Set the mode on **Work ▸ Autopilot** on Mac or web. Turning it on from Off asks for confirmation.
+Set the mode on **Work ▸ Autopilot** on Mac or web (#8978): an Off/On switch, and when it is on, a
+slider with six steps for the minimum priority, from Urgent to Lowest. A line under the slider says
+what Autopilot starts ("Starts High and Urgent work"). The switch turns Autopilot on at Lowest, which
+is all work. The slider writes the minimum when it stops moving. Turning it on from Off asks for
+confirmation.
 The page writes with `autopilot/set` and reads with `autopilot/status` (`docs/reference/events.md`,
 "Autopilot"). The daemon of the folder runs the loop, so it works with no control plane.
 
@@ -113,7 +117,7 @@ per folder in `autopilot-log/`.
 Work ▸ Autopilot links to **Autopilot activity**, which shows the history and the time of its last update.
 Turning Autopilot off clears the status and leaves the log.
 
-On the Mac, the Autopilot card shows the mode and offers **Resume** when Autopilot pauses work. Under it is one row per epic of that project only:
+On the Mac, the Autopilot card shows the mode ("Autopilot: On, High and above") and offers **Resume** when Autopilot pauses work. Under it is one row per epic of that project only:
 its place, title, detail, its state with the reason, and at most one fix. When an epic waits for
 an item of another project, the row links to it (`ops#88 ↗`), and the link opens that project's
 window at the item.

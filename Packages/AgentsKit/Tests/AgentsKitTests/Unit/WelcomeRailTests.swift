@@ -79,10 +79,10 @@ struct WelcomeRailTests {
     }
 
     @Test func aStatusRowSaysAutopilotAndConnectors() {
-        #expect(WelcomeRail.projectHealth(autopilot: .lowest, connectors: "3 connectors") == "Autopilot on · 3 connectors")
+        #expect(WelcomeRail.projectHealth(autopilot: .lowest, connectors: "3 connectors") == "Autopilot: On, all work · 3 connectors")
         #expect(WelcomeRail.projectHealth(autopilot: .off, connectors: nil) == "Autopilot off")
         #expect(WelcomeRail.projectHealth(autopilot: .high, connectors: "1 not answering")
-            == "Autopilot: high priority and above · 1 not answering")
+            == "Autopilot: On, High and above · 1 not answering")
         #expect(WelcomeRail.projectHealth(autopilot: nil, connectors: nil) == "Not read yet")
     }
 }

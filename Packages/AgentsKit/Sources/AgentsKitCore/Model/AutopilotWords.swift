@@ -5,8 +5,8 @@ import Foundation
 public enum AutopilotWords {
     public static let title = "Autopilot"
     public static let off = "Off"
-    public static let high = "High priority and above"
-    public static let on = "On: start a lead for each epic, and a lane for each ready issue"
+    /// The slider's label (#8978).
+    public static let minimum = "Minimum priority"
     public static let askTitle = "Turn on Autopilot?"
     public static let askDetail = "Autopilot starts paid agent work within the project session limit and available machine capacity."
     public static let turnOn = "Turn on"
@@ -15,12 +15,41 @@ public enum AutopilotWords {
     public static let offLine = "Autopilot is off: it starts nothing."
     public static let tooOld = "This machine's agents are too old to run Autopilot. Update them first."
 
+    /// The slider's steps (#8978), from the least work to all work.
+    public static let levels: [DaemonAPI.AutopilotMode] = [.urgent, .high, .medium, DaemonAPI.AutopilotMode.none, .low, .lowest]
+
+    /// A step's word: "Urgent" … "Lowest".
+    public static func level(_ mode: DaemonAPI.AutopilotMode) -> String {
+        switch mode {
+        case .off: off
+        case .urgent: "Urgent"
+        case .high: "High"
+        case .medium: "Medium"
+        case DaemonAPI.AutopilotMode.none: "None"
+        case .low: "Low"
+        case .lowest: "Lowest"
+        }
+    }
+
+    /// "Off", "On, all work", "On, High and above".
     public static func title(of mode: DaemonAPI.AutopilotMode) -> String {
         switch mode {
         case .off: off
-        case .high: high
-        case .lowest: on
-        default: "Minimum priority: \(mode.rawValue)"
+        case .lowest: "On, all work"
+        default: "On, \(level(mode)) and above"
+        }
+    }
+
+    /// The line under the slider (#8978): what Autopilot starts at this minimum.
+    public static func startsLine(_ mode: DaemonAPI.AutopilotMode) -> String {
+        switch mode {
+        case .off: "Starts nothing"
+        case .urgent: "Starts Urgent work"
+        case .high: "Starts High and Urgent work"
+        case .medium: "Starts Medium, High and Urgent work"
+        case DaemonAPI.AutopilotMode.none: "Starts all work except Low and Lowest"
+        case .low: "Starts all work except Lowest"
+        case .lowest: "Starts all work"
         }
     }
 
