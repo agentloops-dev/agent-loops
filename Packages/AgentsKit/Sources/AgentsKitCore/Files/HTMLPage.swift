@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
 
 /// An HTML file in the files pane, drawn as a page (#67), and everything it may reach.
 ///
@@ -142,10 +145,15 @@ public struct HTMLPageScope: Sendable, Hashable {
 
     static func mimeType(for path: String, isText: Bool) -> String {
         let ext = URL(filePath: path).pathExtension.lowercased()
+        #if canImport(UniformTypeIdentifiers)
+        if let known = UTType(filenameExtension: ext)?.preferredMIMEType { return known }
+        #else
         if let known = mimeTypes[ext] { return known }
+        #endif
         return isText ? "text/plain" : "application/octet-stream"
     }
 
+    #if !canImport(UniformTypeIdentifiers)
     private static let mimeTypes: [String: String] = [
         "html": "text/html", "htm": "text/html", "css": "text/css",
         "js": "text/javascript", "mjs": "text/javascript", "json": "application/json",
@@ -154,6 +162,7 @@ public struct HTMLPageScope: Sendable, Hashable {
         "tif": "image/tiff", "tiff": "image/tiff", "heic": "image/heic",
         "txt": "text/plain", "xml": "application/xml", "csv": "text/csv", "md": "text/markdown",
     ]
+    #endif
 
     // MARK: Links
 

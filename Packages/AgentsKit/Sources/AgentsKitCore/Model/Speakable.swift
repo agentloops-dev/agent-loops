@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(NaturalLanguage)
+import NaturalLanguage
+#endif
 
 /// Turns an agent's reply (Markdown, code, paths, links) into sentences a voice can read
 /// (#2322). Voice mode asks the runtime for plain spoken sentences, but a runtime can ignore
@@ -270,9 +273,14 @@ public enum Speakable {
 
     // MARK: - Sentences
 
-    /// Splits at a full stop, question or exclamation mark followed by a space, but not
-    /// after "e.g." and the like.
     static func split(sentencesIn line: String) -> [String] {
+        #if canImport(NaturalLanguage)
+        let tokenizer = NLTokenizer(unit: .sentence)
+        tokenizer.string = line
+        return tokenizer.tokens(for: line.startIndex..<line.endIndex)
+            .map { line[$0].trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        #else
         var out: [String] = []
         var current = ""
         let chars = Array(line)
@@ -289,5 +297,6 @@ public enum Speakable {
         let rest = current.trimmingCharacters(in: .whitespaces)
         if !rest.isEmpty { out.append(rest) }
         return out
+        #endif
     }
 }

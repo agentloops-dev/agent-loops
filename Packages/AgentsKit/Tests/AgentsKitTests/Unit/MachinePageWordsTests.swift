@@ -63,6 +63,13 @@ struct MachinePageWordsTests {
         #expect(MachinePageWords.workingTile(MachineSessionCounts()).detail == "None waits for you")
     }
 
+    #if canImport(Darwin)
+    @Test(arguments: [Int64(0), 1, 1024, 21_937_881_088])
+    func memoryUsesTheSystemMemoryStyle(bytes: Int64) {
+        #expect(MachinePageWords.memory(bytes) == ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory))
+    }
+    #endif
+
     @Test func theDiskMeterTakesItsTintFromTheFoldersLines() {
         let ok = MachinePageWords.diskMeter(disk(free: 100 * gb, total: 1000 * gb, level: .ok))
         #expect(ok.level == .normal)
