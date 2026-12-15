@@ -179,4 +179,51 @@ theorem Compare.trans (a b c : Key) {r s t : Int64} (hr : a.compare b = .ok r)
   rw [← e1, ← e2, ← e3] at hab
   exact hab h1 h2
 
+theorem Admit.correct : Admit.spec := by
+  intro incoming snapshotOpenOutside confirmedBlocked
+  go_verify [Admit]
+go_spec Admit.correct
+
+theorem Keep.correct : Keep.spec := by
+  intro admitted forgeOpenBlocker
+  go_verify [Keep]
+go_spec Keep.correct
+
+/-! ## A blocked candidate is never ready (#9312)
+
+Written by hand, from the contracts of `Admit` and `Keep` only. A candidate stays on the ready
+list of Work Next after two checks: `Admit` of the graph's inputs (the open blockers among the
+candidates, an open lineage snapshot outside them, and the plan's or the epic tree's word), then
+`Keep` of the forge's answer. That these inputs cover every known open blocker is an assumption
+on the Go code that makes them (see `Admit` in forgenext.go), not part of this proof. -/
+
+/-- The row stays exactly when no source knows an open blocker. -/
+theorem ready_iff_no_known_blocker (incoming : Int64) (outside confirmed forgeOpen : Bool)
+    (h : incoming.toInt ≥ 0) :
+    ∃ a k, Admit incoming outside confirmed = .ok a ∧ Keep a forgeOpen = .ok k ∧
+      (k = true ↔ incoming.toInt = 0 ∧ outside = false ∧ confirmed = false ∧ forgeOpen = false) := by
+  obtain ⟨a, ha, pa⟩ := GoM.ok_of_triple (Admit.correct incoming outside confirmed) h
+  obtain ⟨k, hk, pk⟩ := GoM.ok_of_triple (Keep.correct a forgeOpen) trivial
+  refine ⟨a, k, ha, hk, ?_⟩
+  rw [pk, pa]
+  simp only [Bool.not_eq_true, and_assoc]
+
+/-- A candidate with a known open blocker, from any source, is left out of the ready list. -/
+theorem blocked_not_ready (incoming : Int64) (outside confirmed forgeOpen : Bool) {a k : Bool}
+    (h : incoming.toInt ≥ 0)
+    (known : incoming.toInt > 0 ∨ outside = true ∨ confirmed = true ∨ forgeOpen = true)
+    (ha : Admit incoming outside confirmed = .ok a) (hk : Keep a forgeOpen = .ok k) :
+    k = false := by
+  obtain ⟨a', k', ha', hk', iff⟩ := ready_iff_no_known_blocker incoming outside confirmed forgeOpen h
+  rw [ha] at ha'; cases ha'
+  rw [hk] at hk'; cases hk'
+  cases hkv : k
+  · rfl
+  · have := iff.mp hkv
+    rcases known with p | p | p | p
+    · omega
+    · simp [this.2.1] at p
+    · simp [this.2.2.1] at p
+    · simp [this.2.2.2] at p
+
 end internal.verified.forgenext

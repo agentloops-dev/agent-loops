@@ -182,7 +182,7 @@ func (d *Daemon) forgeNextWithRanks(ctx context.Context, r wire.ForgeNextRequest
 	if err != nil {
 		return wire.ForgeNext{}, err
 	}
-	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return blocked[i.Node] })
+	items = slices.DeleteFunc(items, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, blocked[i.Node]) })
 	collectNextRanks(ranks, ready, blocked)
 	for n, i := range items {
 		lane := lanes[i.Node]
@@ -234,7 +234,7 @@ func (d *Daemon) forgeNextBlocked(ctx context.Context, method string, candidates
 	if err != nil {
 		return wire.ForgeNext{}, err
 	}
-	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return confirmed[i.Node] })
+	ready = slices.DeleteFunc(ready, func(i wire.ForgeItem) bool { return !forgenext.Keep(true, confirmed[i.Node]) })
 	vertices := d.nextGraph(candidates)
 	// A blocker the forge or the epic's plan says, that lineage has no link for yet, still makes
 	// the row wait (#8276): Work Next must not say an epic starts next when its blocker is open.
