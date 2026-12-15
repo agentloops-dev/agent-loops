@@ -62,9 +62,12 @@ func (tr *workflowTrace) record(d *Daemon, dir, id, op string) {
 	if d.broadcastFile != nil {
 		at := nowFunc()
 		d.broadcastMu.Lock()
-		for _, b := range d.broadcastsLocked() {
-			if b.Folder == dir && b.WorkflowID == id && b.active(at) {
-				running, offStart = true, b.StartedWithTriggersOff
+		bs := d.broadcastsLocked()
+		for k := range bs {
+			if bs[k].Folder == dir && bs[k].WorkflowID == id {
+				if b := bs[k]; b.active(at) {
+					running, offStart = true, b.StartedWithTriggersOff
+				}
 			}
 		}
 		d.broadcastMu.Unlock()
