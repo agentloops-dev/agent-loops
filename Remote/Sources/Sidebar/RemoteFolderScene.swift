@@ -128,7 +128,7 @@ private struct RemoteFolderColumns: View {
     let chat: PoppedChat?
     let back: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var compactColumn = NavigationSplitViewColumn.sidebar
+    @State private var compactColumn = NavigationSplitViewColumn.detail
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
@@ -141,10 +141,9 @@ private struct RemoteFolderColumns: View {
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.sceneFolder, state.key)
-        // Nothing left to show, as after Archive: back to the list on an iPhone (#2090).
         .onChange(of: state.pick) { _, pick in
             model.startPagesMoved()
-            compactColumn = pick != nil ? .detail : .sidebar
+            if pick != nil { compactColumn = .detail }
         }
         // Back to the list on an iPhone puts the pick down, so the same row opens it
         // again (#2191), as the main scene's.
@@ -162,12 +161,8 @@ private struct RemoteFolderColumns: View {
                     .paperGround()
                     .environment(\.poppedChat, chat)
             }
-        case .folder:
+        case .folder, nil:
             StartAgentView(key: summary.key)
-                .paperGround()
-        case nil:
-            // Only New Session opens the start page (#2090), as in the sidebar of every folder.
-            NothingPickedPage()
                 .paperGround()
         default:
             ContentUnavailableView("Open it in All Folders", icon: "sidebar.left",

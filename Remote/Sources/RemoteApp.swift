@@ -201,15 +201,13 @@ struct RemoteView: View {
 
     /// What is open over the folder, in the order each was opened from the one before:
     /// a pinned page, a workflow, a conversation. The first is the detail's own page, the
-    /// one the sidebar lights; the rest are pushed over it. With none, a new session in the
-    /// folder when one was asked for (#366), else nothing (#2090).
+    /// one the sidebar lights; the rest are pushed over it. A folder pick opens New Session.
     private var routes: [RemoteRoute] {
         let open = [model.openPin.map(RemoteRoute.page),
                     model.openWorkflow.map(RemoteRoute.workflow), model.selection.map(RemoteRoute.agent),
                     model.openReview.map(RemoteRoute.review)]
             .compactMap { $0 }
-        // A folder with nothing open over it starts a session (#366): its New session row (#375).
-        // Only when asked for: leaving a session does not open one (#2090).
+        // An explicit folder pick opens its New Session page (#375).
         if open.isEmpty, model.selectedFolder != nil, model.composing { return [.start] }
         return open
     }
@@ -262,15 +260,18 @@ struct RemoteView: View {
         .modifier(PhoneFolderCover())
         // Something picked, here or from a banner, a widget or a start, is shown; back to
         // the list on a phone puts it down, so the same row opens it again.
-        // Nothing left to show, as after Archive: back to the list it came from (#2090).
-        .onChange(of: model.sidebarItem) { _, item in
+        .onChange(of: model.sidebarItem, initial: true) { _, item in
             model.startPagesMoved()
             if item != nil {
                 compactColumn = .detail
-            } else if sizeClass == .compact, model.openActivity == nil {
+            } else if sizeClass == .compact, model.defaultNewSessionFolder == nil {
                 compactColumn = .sidebar
             }
         }
+        .onChange(of: model.featuredProject, initial: true) { _, _ in
+            if sizeClass == .compact, model.defaultNewSessionFolder != nil { compactColumn = .detail }
+        }
+        .onChange(of: model.defaultNewSessionFolder) { model.startPagesMoved() }
         .onChange(of: compactColumn) { _, column in
             if column == .sidebar, sizeClass == .compact { model.sidebarItem = nil }
         }
@@ -362,13 +363,15 @@ struct RemoteView: View {
                     page(root)
                 } else if let activity = model.openActivity {
                     activityPage(activity)
+                } else if let key = model.defaultNewSessionFolder {
+                    StartAgentView(key: key).id(key).paperGround()
                 } else {
-                    NothingPickedPage().paperGround()
+                    Color.clear.paperGround()
                 }
             }
             // The collapsed split view keeps its empty detail too: the tab bar hides only
             // when the detail has a page on screen (#9239).
-            .toolbar(sizeClass == .compact && (routes.first != nil || model.openActivity != nil) ? .hidden : .automatic,
+            .toolbar(sizeClass == .compact && compactColumn == .detail ? .hidden : .automatic,
                      for: .tabBar)
             .navigationDestination(for: RemoteRoute.self) {
                 page($0).toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
@@ -605,8 +608,7 @@ private struct RuntimeSignInAsk: ViewModifier {
     }
 }
 
-/// The detail with nothing picked (#2090): the Achievements page (#4116), as the Mac's window
-/// and the web page have it. Leaving a session comes here on an iPad, and never to New session.
+/// The Achievements page used by the activity fallbacks.
 struct NothingPickedPage: View {
     var body: some View {
         RemoteAchievementsPage()

@@ -1,7 +1,7 @@
 // The Mac window's layout in a tab (071 US2, US6; #151, #235). As the window since #145: one
 // sidebar (New Session, Activity, the smart groups, a group per folder, the hosts' state at its
 // foot; #499), then the chat, a folder's new-session form, a workflow, its Archived Sessions or
-// Archived Workflows, an Activity page, a change's Review page (#1472), this browser's Settings (#846), or the Multiplier page with nothing chosen (#3990); the files pane a third column from 1440, over the chat below that. Below 760 the same
+// Archived Workflows, an Activity page, a change's Review page (#1472), this browser's Settings (#846), or New Session with nothing chosen (#9588); the files pane a third column from 1440, over the chat below that. Below 760 the same
 // sidebar is the root list, as the iPhone Remote's is (#226), and what it picks takes its place,
 // with ‹ Agents back to it. Above it all, the bar of sections (#2141): this is Agents; the Overview
 // and every other section take the place of the sidebar and the chat.
@@ -9,7 +9,7 @@ import { useEffect } from "preact/hooks";
 import type { Store } from "../model/store";
 import { folderKey } from "../model/groups";
 import { pageReadAt } from "../model/lastUpdate";
-import { replace, route } from "../route";
+import { alone, replace, route } from "../route";
 import { pathOf, setPane, textShownAs } from "./files/paneState";
 import type { Session } from "../session";
 import { Banner } from "./Banner";
@@ -30,12 +30,12 @@ import { ArchivedSessionsPage } from "./ArchivedSessionsPage";
 import { ArchivedWorkflowsPage } from "./ArchivedWorkflowsPage";
 import { MCPServersPage } from "./MCPServers";
 import { ReviewPage } from "./Review";
-import { projectNameOf, Sidebar } from "./Sidebar";
+import { newSessionTarget, orderedFolders, projectNameOf, Sidebar } from "./Sidebar";
 import { ContextMenu } from "./ContextMenu";
 import { AchievementCard } from "./AchievementCard";
-import { MultiplierPage } from "./Multiplier";
 import { NavBar, PageView, SectionPage } from "./Nav";
 import { Overview } from "./Overview";
+import { inProject } from "../model/projectPick";
 import { navPages } from "../model/nav";
 import { sectionOf } from "../route";
 import { ReachedBudgetNotices } from "./chat/PolicyStopCard";
@@ -60,6 +60,17 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
   const folder = r.host && r.folder
     ? (store.folders.value[r.host] ?? []).find((p) => folderKey(p.folder.folder) === folderKey(r.folder!))
     : undefined;
+  const held = alone.value;
+  const project = store.shownProject.value;
+  const defaultFolder = depth === "list" && (project !== undefined || held)
+    ? newSessionTarget(orderedFolders(store.hosts.value, store.folders.value, store.macHostID.value)
+      .filter(({ host, folder }) => held
+        ? host.id === held.host && folderKey(folder.folder.folder) === folderKey(held.folder)
+        : inProject(host.id, folder, project)))
+    : undefined;
+  const composeHost = r.compose ? r.host : defaultFolder?.host;
+  const composeFolder = r.compose ? folder : defaultFolder && (store.folders.value[defaultFolder.host] ?? [])
+    .find((entry) => folderKey(entry.folder.folder) === folderKey(defaultFolder.folder));
   useEffect(() => {
     if (r.host && r.session) void store.openSession(r.host, r.session);
     else store.closeSession();
@@ -126,10 +137,9 @@ export function Columns({ session, store }: { session: Session; store: Store }) 
           ) : r.host && r.folder && folder && r.mcp ? (
             <MCPServersPage store={store} host={r.host} folder={folder.folder.folder}
               folderName={projectNameOf(folder.project) ?? folder.name} />
-          ) : r.host && r.folder && folder && r.compose ? (
-            // Only when asked for: leaving a session shows nothing chosen, not New Session (#2090).
-            <NewAgent store={store} host={r.host} folder={folder.folder.folder} folderName={folder.name} down={down} />
-          ) : <MultiplierPage store={store} />}
+          ) : composeHost && composeFolder ? (
+            <NewAgent store={store} host={composeHost} folder={composeFolder.folder.folder} folderName={composeFolder.name} down={down} />
+          ) : <div class="chat empty" />}
         {r.host && r.session && r.files && <FilesPane store={store} host={r.host} session={r.session} />}
       </div>}
       <NewFolderDialog store={store} />
