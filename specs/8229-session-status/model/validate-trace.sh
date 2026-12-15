@@ -20,7 +20,7 @@ printf 'd532ba31aafe17afba1130f92410d9257454ff7393d1eb2fe032f0c07f352da5  %s\n' 
 
 go_status=0
 "$repo/Go/scripts/go.sh" test -count=1 -timeout=3m -v \
-    -run '^TestSessionStatus(Lifecycle|Allowance|Restart)Trace$' ./internal/agentsd >"$scratch/go.log" 2>&1 || go_status=$?
+    -run '^TestSessionStatus(Lifecycle|Allowance|Restart|LateCycle|ArchiveRace)Trace$' ./internal/agentsd >"$scratch/go.log" 2>&1 || go_status=$?
 cat "$scratch/go.log"
 [ "$go_status" -eq 0 ] || exit "$go_status"
 
@@ -50,22 +50,54 @@ check "$scratch" Card SessionStatus 12 'Invariant ShapeMatchesGroup is violated'
 check "$scratch" Count SessionStatus 12 'Invariant OneGroup is violated'
 check "$scratch" Broken SessionStatus 13 'Temporal properties were violated'
 
-# The model with the #8323 fix must reach the last row of each recorded run.
-for name in lifecycle allowance restart; do
+# Turn ownership (#9308): the code with the two fixes the model checks passes; the code as it
+# is keeps its two findings; the bugs before #9102 and #8395 are found.
+check "$scratch" TurnsFixed TurnOwnership 0 'Model checking completed. No error has been found.'
+check "$scratch" TurnsCurrent TurnOwnership 0 'Model checking completed. No error has been found.'
+check "$scratch" StopCancel TurnOwnership 12 'Invariant OldCallbackHarmless is violated'
+check "$scratch" LateDefer TurnOwnership 12 'Invariant RuntimeTurnKept is violated'
+check "$scratch" Late9091 TurnOwnership 12 'Invariant RuntimeTurnKept is violated'
+check "$scratch" Archive8388 TurnOwnership 13 'Action property ArchivedStays is violated'
+
+# Each recorded run becomes a module of rows. The model with the #8323 fix must reach the
+# last row of each run of a session's record.
+for name in lifecycle allowance restart late archive; do
     dir="$scratch/$name"
     mkdir "$dir"
-    cp "$model/SessionStatus.tla" "$model/SessionTrace.tla" "$dir/"
+    cp "$model/SessionStatus.tla" "$model/SessionTrace.tla" "$model/TurnOwnership.tla" "$model/TurnTrace.tla" "$dir/"
     {
         printf '%s\n' '---- MODULE RecordedSessionTrace ----' 'Observed == <<'
         awk -v s="$name" '$0 ~ "TLC row " s " " { sub("^.*TLC row " s " ", "    "); if (rows++) printf ",\n"; printf "%s", $0 }
              END { if (!rows) exit 1; printf "\n" }' "$scratch/go.log"
         printf '%s\n' '>>' '===='
     } >"$dir/RecordedSessionTrace.tla"
-    rows=$(grep -c '^    \[action' "$dir/RecordedSessionTrace.tla")
-    sed "s/Reach = 0/Reach = $rows/" "$model/TraceFixed.cfg" >"$dir/TraceFixed.cfg"
-    check "$dir" TraceFixed SessionTrace 12 'Invariant NotReached is violated'
-    grep -Fxq "/\\ step = $rows" "$dir/TraceFixed.log"
 done
+
+reach() { # dir config module row: the model reaches the row
+    sed "s/Reach = 0/Reach = $4/" "$model/$2.cfg" >"$1/$2.cfg"
+    check "$1" "$2" "$3" 12 'Invariant NotReached is violated'
+    grep -Fxq "/\\ step = $4" "$1/$2.log"
+}
+refuse() { # dir config module row: the model cannot reach the row
+    sed "s/Reach = 0/Reach = $4/" "$model/$2.cfg" >"$1/$2.cfg"
+    check "$1" "$2" "$3" 0 'Model checking completed. No error has been found.'
+}
+rows() { grep -c '^    \[action' "$scratch/$1/RecordedSessionTrace.tla"; }
+
+for name in lifecycle allowance restart; do
+    reach "$scratch/$name" TraceFixed SessionTrace "$(rows "$name")"
+done
+
+# Who has the turn (#9308): the daemon's model reaches the last row of each run with a race.
+for name in late archive; do
+    reach "$scratch/$name" TurnTrace TurnTrace "$(rows "$name")"
+done
+# Before #9102 the late cycle's run is still admitted: the order inside the answer gate is not
+# seen by a test (README). Before #8395 the archive's run is rejected at its last row: the turn
+# goes running and the session leaves the archive.
+reach "$scratch/late" TurnTraceLate9091 TurnTrace "$(rows late)"
+reach "$scratch/archive" TurnTraceArchive8388 TurnTrace 3
+refuse "$scratch/archive" TurnTraceArchive8388 TurnTrace 4
 
 # The model before #8323 must admit the first row and reject the spent-allowance row.
 dir="$scratch/allowance"

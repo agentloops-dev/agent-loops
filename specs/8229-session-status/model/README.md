@@ -31,6 +31,10 @@ for config in Fixed Person Current Progress Card Count Broken; do
   java -XX:+UseParallelGC -cp "$work/tla2tools.jar" tlc2.TLC -workers 1 \
     -metadir "$work/$config" -config "$config.cfg" SessionStatus.tla
 done
+for config in TurnsFixed TurnsCurrent StopCancel LateDefer Late9091 Archive8388; do
+  java -XX:+UseParallelGC -cp "$work/tla2tools.jar" tlc2.TLC -workers 1 \
+    -metadir "$work/$config" -config "$config.cfg" TurnOwnership.tla
+done
 ```
 
 `validate-trace.sh` runs all of these, and the daemon traces below.
@@ -113,6 +117,106 @@ connected one, a second daemon, and the account and cost-limit stops (they end `
 another reason, which is `needsAttention` as `runtimeError` is). It assumes successful
 durable writes. The card's words (`StatusShape.words`) are not modelled, only its shape.
 
+## Turn ownership (#9308)
+
+`TurnOwnership.tla` models who has the session's turn in the daemon: the run loop, which sends
+one queued prompt at a time, the runtime's own cycles (#4323), work that the runtime begins as
+its prompt is answered (noted late, #4568), and the callbacks that end a turn from another
+goroutine. `SessionStatus.tla` says what a record reads as. This module says which turn a reply
+or a callback can end.
+
+Decided: the turn rules are a module of their own beside `SessionStatus.tla`, not more
+variables in it, because they do not read the report, the wait or the groups, and fifteen more
+variables would multiply the state space of every existing check. The rows of every trace carry
+`turn`, `owner` and `late` beside the eight fields of the session record. Alex can overrule.
+
+### State and actions
+
+| Model | Source (`Go/internal/agentsd`) |
+| --- | --- |
+| `rec` | `Agent.state` |
+| `queue` | `Agent.queuedPrompts` (one slot) |
+| `rl` | The run loop's place: `idle` (`l.running` is false), `loop`, `reset` (`resetForTurn`), `taken` (`takeTurnWords`), `prompting`, `answered`, `returned` |
+| `seq`, `inTurn`, `unprompted`, `answered`, `late`, `session` | `l.turnSeq`, `l.inTurn`, `l.unprompted`, `l.answered`, `l.late`, `l.session` |
+| `lateDefer` | The deferred `beginLate` of a run loop that has returned and not yet run it |
+| `work` | The runtime works on a cycle of its own |
+| `inflight` | Callbacks in flight, each with the turn id it was made for: `quiet` (`armQuiet` → `quietEnded(gen)`), `cancel` (`live.cancel` → `endUnprompted`), `again` (`cancelAgain`) |
+| `Owner` | `prompt`, `runtime` or `none`, from `inTurn` and `unprompted` |
+
+| Action | Source |
+| --- | --- |
+| `QueuePrompt`, `Kick`, `Loop` | `agents/prompt`, `live.kick` (`turns.go:726`), `live.run` (`:783`, `beginLate` deferred at `:797`) |
+| `Loop` (reset), `TakeWords` | `resetForTurn` (`:965`: `turnSeq++`, clears `unprompted`, `answered`, `late`), `takeTurnWords` (`:1003`) and `nextTurn` (`:739`) |
+| `GoRunning` | The `turnGoesRunning` hook (`daemon.go:25-27`, `turns.go:916`) and the re-read after it (`:921-926`) |
+| `Answer`, `Return`, `EndReply` | `PromptThen`'s callback sets `answered` (`:1224-1227`), the `promptAnswered` hold (`:1233`), `endAnsweredTurn` (`:1371`) → `d.end` (`:1554`) |
+| `BeginLate` | `beginLate` (`unprompted.go:113-121`) |
+| `RuntimeBegins` | `beginWork` (`turns.go:1905`, `unprompted.go:53`), `beginUnpromptedSaying` (`:60-97`), `noteLateLocked` (`:105-109`) |
+| `CycleEnds` | The cycle's `usage_update` with `_claude/origin` → `cycleEnded` (`turns.go:2098`, `unprompted.go:125`), or no result (the quiet timer ends it) |
+| `Callback` | `quietEnded` (`unprompted.go:144-158`), `live.cancel`'s `endUnprompted` (`turns.go:2379-2396`), `cancelAgain` (`:2452-2476`) |
+| `Stop`, `Archive`, `Unarchive` | `agents/stop`, `agents/archive` (saved first, then `halt`), unarchive (`editAgentRecord` with `mayUnarchive`, `turns.go:260-305`) |
+| `Crash` | The daemon stops and starts again: a new `live` (`turnSeq` 0, no timers), the runtime gone, a working record stopped |
+| `EndAs` | `d.end` keeps an archived session archived (`endArchivedTurn`, `turns.go:1573`, `:1616`) |
+
+`d.end` does not compare `turnSeq`. The model makes the assumption explicit: a prompt's reply is
+ended by the run loop that sent it (`EndReply` runs only at the loop's own place), and the loop
+sends one prompt at a time (`TypeOK`: a loop turn is in flight from `reset` to its end, and a
+turn of the runtime's own only outside it). With that, no reply can end a newer turn; TLC finds
+none. The callbacks that run on other goroutines are where turns can mix, and two of them do
+(below).
+
+### Bounds
+
+At most 3 prompts and runtime cycles together (`MaxTurns`), 2 callbacks in flight from stops
+(`MaxCallbacks`; quiet timers are bounded by the turns), one queued prompt, one archive by the
+person, at most one daemon restart (`MaxCrashes`). The turn ids reach 5.
+
+### Properties
+
+| Name | Meaning |
+| --- | --- |
+| `TypeOK` | One turn at a time: a turn of the run loop and a turn of the runtime's own never overlap. |
+| `OldCallbackHarmless` | A callback made for an older turn changes nothing of a newer one. |
+| `RuntimeTurnKept` | When the runtime works on a cycle of its own and no run loop holds the runtime, the cycle is a turn (begun at once, by `beginLate`, or taken over by a prompt), unless the session is archived. A turn stopped before its answer is left out (Scope). |
+| `ArchivedStays` | No step but Unarchive takes a session out of the archive. |
+| `QueuedPromptRuns` | With weak fairness on the run loop, the runtime and the callbacks, a queued prompt is taken, unless the session is archived. |
+
+### Results
+
+TLC ran with one worker on macOS with Java 21 (1 to 2 s each).
+
+| Configuration | Daemon behaviour | Verdict | Generated | Distinct | Depth |
+| --- | --- | --- | ---: | ---: | ---: |
+| `TurnsFixed` | with the fixes of #9721 and #9722 | `TypeOK`, `OldCallbackHarmless`, `RuntimeTurnKept`, `ArchivedStays`, `QueuedPromptRuns` hold (exit 0) | 22350 | 6577 | 30 |
+| `TurnsCurrent` | as the code is | `TypeOK`, `ArchivedStays`, `QueuedPromptRuns` hold (exit 0) | 36712 | 9733 | 29 |
+| `StopCancel` | as the code is | `OldCallbackHarmless` violated (exit 12): #9721 | 3793 | 1544 | 13 |
+| `LateDefer` | as the code is, #9721 fixed | `RuntimeTurnKept` violated (exit 12): #9722 | 11408 | 3883 | 16 |
+| `Late9091` | before #9102 | `RuntimeTurnKept` violated (exit 12): #9091 | 1411 | 634 | 11 |
+| `Archive8388` | before #8395 | `ArchivedStays` violated (exit 13): #8388 | 49 | 35 | 6 |
+
+### Defects
+
+| Bug | Counterexample | Config |
+| --- | --- | --- |
+| #9721 (new) A stop's `endUnprompted` can end a newer turn the runtime began | An unprompted turn; Stop writes `session/cancel`; the cycle's result ends that turn; the runtime begins a new cycle (a new turn); the stop's `endUnprompted` ends the new turn | `StopCancel` (`CancelChecksTurn = FALSE`) |
+| #9722 (new) An old run loop's deferred `beginLate` can drop a cycle noted late in the next loop's turn | Loop A returns, its `beginLate` not yet run; a kick starts loop B, whose prompt is answered; the runtime's cycle is noted late; A's `beginLate` clears `late` and is refused; B's finds nothing | `LateDefer` (`OldDeferRuns = TRUE`) |
+| #9091 (fixed by #9102) A cycle that begins as the prompt is answered is dropped | The answer comes, the cycle begins before `answered` is set, or after `inTurn` is cleared while the loop still runs; nothing notes it | `Late9091` (`NoteLateNeedsAnswered = TRUE`) |
+| #8388 (fixed by #8395) A turn's move to running undoes an archive | The turn takes its prompt; the archive is saved; the turn goes running | `Archive8388` (`MoveMayUnarchive = TRUE`) |
+
+This change does not fix #9721 and #9722: `TurnsCurrent` keeps the code as it is,
+and `TurnsFixed` shows that the fixes named in the bugs are enough in the model.
+
+### Scope
+
+The model leaves out: what a turn says (its report), cards and forms (#9309), held prompts
+(policy, limits, sign-in), a runtime that dies (`endUnprompted` after `<-s.Done()`, guarded by
+`l.session == s`), the cancel of a prompt's turn before it reaches the runtime (`stopEarly`,
+`l.stopped`), and an archive's `halt` cancelling a prompt turn's context (the turn's own steps
+end it, and `d.end` keeps the archive). A cycle that begins just after a turn was stopped
+before its answer (`cut`) is not noted late, because `answered` is false; the cycle's next words
+begin a turn. This is by design (the person stopped the work), so `RuntimeTurnKept` leaves it out.
+A runtime cycle is one update, the worst case: in the code each later word or tool call calls
+`beginWork` again.
+
 ## Check the daemon's records
 
 From the repository root, with the repository's Go toolchain, Java 11 or later and `shasum`
@@ -127,8 +231,25 @@ specs/8229-session-status/model/validate-trace.sh
 after each step, with the daemon's `Group(a)`. The validator replays the rows against
 `SessionTrace.tla`: the model reaches each row's record and group in at most three steps.
 
+Every row also has `turn` (`l.turnSeq`), `owner` and `late`.
+`TestSessionStatusLateCycleTrace` (#9091) and `TestSessionStatusArchiveRaceTrace` (#8388) order
+their races with test hooks, not sleeps: the `promptAnswered` hold (`turns.go:1233`) waits until
+the cycle is noted late, and the `turnGoesRunning` hook archives the session. `TurnTrace.tla`
+replays them: between two rows the daemon and the runtime take up to six steps, the person does
+only what the row says the test did, and the rows written in the hook are matched at the hook's
+place (`taken`).
+
 | Run | Rows | `TraceFixed` (the daemon with #8323 fixed) | `Trace` (before #8323) |
 | --- | --- | --- | --- |
 | `lifecycle`: start, finish, archive | 3 | Admitted (last row reached) | n/a |
 | `allowance`: start, spent allowance, wait, continue | 4 | Admitted (last row reached) | Rejected at row 2 (the old model says `stopped` and the trace says Needs you) |
 | `restart`: working, crash, restart | 3 | Admitted | n/a |
+
+| Run | Rows | `TurnTrace` (the code) | Before the fix |
+| --- | --- | --- | --- |
+| `late`: the prompt's turn waits for its runtime, the cycle noted late, the cycle's own turn, its end | 4 | Admitted | `TurnTraceLate9091`: admitted. The test cannot see whether the cycle's first words came before or after `answered` was set inside the answer gate, so the run fits the old code too. `Late9091` shows the bug. |
+| `archive`: finished, the next turn takes its prompt (in the hook), archived in the hook, the turn over | 4 | Admitted | `TurnTraceArchive8388`: rejected at row 4: the old turn goes running and the session leaves the archive |
+
+Decided: the `late` run is not made to fail on the model before #9102, because the order that
+matters is inside the SDK's answer gate, which no test hook sees; the `archive` run is the one
+that a model before its fix rejects at a named row. Alex can overrule.
