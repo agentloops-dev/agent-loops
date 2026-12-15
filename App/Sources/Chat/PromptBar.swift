@@ -821,18 +821,14 @@ struct PromptBar: View {
     /// Queue shows the `list-end` icon next to Stop (#9564).
     private var queueButton: some View {
         Button(action: send) {
-            HStack(spacing: Paper.Space.xs) {
+            Group {
                 if isGoing {
                     ProgressView().controlSize(.mini)
                 } else {
                     Image(icon: PromptWords.queueSymbol).glyph(size: 12)
                 }
-                // Keep the original pill width and hit area.
-                Text(PromptWords.sendLabel(willQueue: true)).hidden()
             }
-            .appText(.fine)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
+            .frame(width: 36, height: 28)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain) // design-token-ignore button-style: The approved Queue is a pill (#8582); the pill is drawn by paperPill.
