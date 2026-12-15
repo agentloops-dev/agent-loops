@@ -26,6 +26,23 @@ struct WorkPrioritySection: View {
     private var item: DaemonAPI.ForgeItem { detail.item }
     private var sets: (priority: Bool, hold: Bool) { WorkList.setsPriority(detail, writes: writes) }
     private var priority: String? { settingPriority ?? item.priority?.lowercased() }
+    private var priorityName: String? {
+        if settingPriority != nil {
+            return detail.priorityOptions?.first { $0.level == (priority ?? "") }?.name
+        }
+        return item.priorityName
+    }
+
+    private var choices: [Choice] {
+        detail.priorityOptions?.map { Choice(level: $0.level.isEmpty ? nil : $0.level, name: $0.name) }
+            ?? WorkList.priorityChoices.map { Choice(level: $0, name: Self.words($0)) }
+    }
+
+    private struct Choice {
+        let level: String?
+        let name: String
+    }
+
     private var onHold: Bool { settingHold ?? (item.onHold == true) }
     private var busy: Bool { settingPriority != nil || settingHold != nil }
 
@@ -33,7 +50,7 @@ struct WorkPrioritySection: View {
         WorkSideSection(title: "Priority") {
             if sets.priority {
                 menu
-            } else if let chip = WorkPriorityChip(priority: priority) {
+            } else if let chip = WorkPriorityChip(priority: priority, name: priorityName) {
                 chip
             } else {
                 WorkSideNone(words: "None")
@@ -52,20 +69,20 @@ struct WorkPrioritySection: View {
 
     private var menu: some View {
         Menu {
-            ForEach(WorkList.priorityChoices, id: \.self) { choice in
+            ForEach(choices, id: \.level) { choice in
                 Button {
                     set(priority: choice)
                 } label: {
-                    if choice == priority {
-                        Label(Self.words(choice), icon: "checkmark")
+                    if choice.level == priority {
+                        Label(choice.name, icon: "checkmark")
                     } else {
-                        Text(Self.words(choice))
+                        Text(choice.name)
                     }
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                if let chip = WorkPriorityChip(priority: priority) { chip } else { Text("None").foregroundStyle(.secondary) }
+                if let chip = WorkPriorityChip(priority: priority, name: priorityName) { chip } else { Text("None").foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
                 if settingPriority != nil {
                     ProgressView().controlSize(.mini)
@@ -85,7 +102,7 @@ struct WorkPrioritySection: View {
         .disabled(busy)
         .help("Set the priority")
         .accessibilityLabel("Priority")
-        .accessibilityValue(Self.words(priority))
+        .accessibilityValue(WorkPlan.priorityWords(priority, name: priorityName) ?? "None")
     }
 
     private var hold: some View {
@@ -112,11 +129,11 @@ struct WorkPrioritySection: View {
     /// *High*, *Medium*, *Low*, or *None*.
     static func words(_ priority: String?) -> String { WorkPlan.priorityWords(priority) ?? "None" }
 
-    private func set(priority choice: String?) {
-        guard choice != priority, !busy else { return }
-        if let save { return save(.priority(choice)) }
-        settingPriority = .some(choice)
-        write(DaemonAPI.Method.forgePriority, DaemonAPI.ForgePriorityRequest(node: item.node, priority: choice))
+    private func set(priority choice: Choice) {
+        guard choice.level != priority, !busy else { return }
+        if let save { return save(.priority(choice.level, name: detail.priorityOptions == nil ? nil : choice.name)) }
+        settingPriority = .some(choice.level)
+        write(DaemonAPI.Method.forgePriority, DaemonAPI.ForgePriorityRequest(node: item.node, priority: choice.level))
     }
 
     private func set(hold on: Bool) {

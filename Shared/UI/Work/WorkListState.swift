@@ -747,9 +747,17 @@ final class WorkListState {
         guard let host = row.host, priority != row.priority?.lowercased() else { return }
         if save(.priority(priority), on: row, host: host, model: model) { return }
         let old = row.priority
-        change(row) { $0.priority = priority }
+        change(row) {
+            $0.priority = priority
+            $0.priorityName = nil
+        }
         write(DaemonAPI.Method.forgePriority, DaemonAPI.ForgePriorityRequest(node: row.node, priority: priority),
-              on: host, model: model) { $0.change(row) { $0.priority = old } }
+              on: host, model: model) { state in
+            state.change(row) {
+                $0.priority = old
+                $0.priorityName = row.priorityName
+            }
+        }
     }
 
     /// A row's On hold from its menu (`forge/hold`), as `set(priority:)` does.

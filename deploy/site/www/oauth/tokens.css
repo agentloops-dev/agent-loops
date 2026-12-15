@@ -47,6 +47,14 @@
   --tint-failure: #b0222a;
   /* Approved, done: an ending the app can vouch for. */
   --tint-vouched: #25684f;
+  /* Text for the Urgent priority chip. */
+  --paper-priority-urgent: #8c2354;
+  /* Border for the Urgent priority chip. */
+  --paper-priority-urgent-line: #d9a1ba;
+  /* Text for the Lowest priority chip. */
+  --paper-priority-lowest: #426172;
+  /* Border for the Lowest priority chip. */
+  --paper-priority-lowest-line: #b5c5ce;
   /* A label naming an issue, #12. */
   --label-issue: #0c6278;
   /* A label naming a pull request, P#12. */
@@ -297,6 +305,10 @@
     --tint-warning: #f3a672;
     --tint-failure: #f4878d;
     --tint-vouched: #92ccad;
+    --paper-priority-urgent: #f0a0c5;
+    --paper-priority-urgent-line: #79445e;
+    --paper-priority-lowest: #a5bdca;
+    --paper-priority-lowest-line: #455b67;
     --label-issue: #73cbe0;
     --label-pull: #bea3f2;
     --paper-on-fill: #ffffff;

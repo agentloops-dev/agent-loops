@@ -49,6 +49,14 @@ var paletteTokens = []paletteToken{
 	{"tint.failure", "#b0222a", "#f4878d"},
 	// Approved, done: an ending the app can vouch for.
 	{"tint.vouched", "#25684f", "#92ccad"},
+	// Text for the Urgent priority chip.
+	{"priority.urgent", "#8c2354", "#f0a0c5"},
+	// Border for the Urgent priority chip.
+	{"priority.urgent-line", "#d9a1ba", "#79445e"},
+	// Text for the Lowest priority chip.
+	{"priority.lowest", "#426172", "#a5bdca"},
+	// Border for the Lowest priority chip.
+	{"priority.lowest-line", "#b5c5ce", "#455b67"},
 	// A label naming an issue, #12.
 	{"label.issue", "#0c6278", "#73cbe0"},
 	// A label naming a pull request, P#12.

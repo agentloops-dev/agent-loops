@@ -407,8 +407,8 @@ struct WorkPageTests {
 
     /// #6092: the Priority section shows an issue's priority and on hold, so Labels leaves out their labels.
     @Test func theLabelsLeaveOutPriorityAndHold() {
-        let labels = ["bug", "Priority:High", "priority:low", "priority:urgent", "on hold", "On-Hold", "story"].map { DaemonAPI.ForgeLabel(name: $0) }
-        #expect(WorkList.sideLabels(labels).map(\.name) == ["bug", "priority:urgent", "story"])
+        let labels = ["bug", "Priority:High", "priority:low", "priority:urgent", "Priority:Lowest", "on hold", "On-Hold", "story"].map { DaemonAPI.ForgeLabel(name: $0) }
+        #expect(WorkList.sideLabels(labels).map(\.name) == ["bug", "story"])
         #expect(WorkList.priorityChoices == ["high", "medium", nil, "low"])
     }
 

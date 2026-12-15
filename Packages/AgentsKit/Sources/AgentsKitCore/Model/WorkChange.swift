@@ -6,7 +6,7 @@ import Foundation
 /// Milestone and parent are not here yet: no Mac control sets them, and no forge write sets a milestone.
 public enum WorkChange: Sendable, Hashable {
     /// high, medium or low; nil for none (`forge/priority`).
-    case priority(String?)
+    case priority(String?, name: String? = nil)
     /// On hold or not (`forge/hold`).
     case hold(Bool)
     /// A label added or taken off (`forge/label`).
@@ -32,7 +32,7 @@ public enum WorkChange: Sendable, Hashable {
     /// The write's request for `node`.
     public func request(_ node: DaemonAPI.LineageNode) -> any Encodable & Sendable {
         switch self {
-        case .priority(let priority): DaemonAPI.ForgePriorityRequest(node: node, priority: priority)
+        case .priority(let priority, _): DaemonAPI.ForgePriorityRequest(node: node, priority: priority)
         case .hold(let on): DaemonAPI.ForgeHoldRequest(node: node, on: on)
         case let .label(name, add): DaemonAPI.ForgeLabelRequest(node: node, add: add ? [name] : nil, remove: add ? nil : [name])
         case .close(let reopen): DaemonAPI.ForgeCloseRequest(node: node, reopen: reopen ? true : nil)
@@ -44,8 +44,9 @@ public enum WorkChange: Sendable, Hashable {
     /// The item as the change makes it, before the forge answers.
     public func apply(to item: inout DaemonAPI.ForgeItem) {
         switch self {
-        case .priority(let priority):
+        case .priority(let priority, let name):
             item.priority = priority
+            item.priorityName = name
         case .hold(let on):
             item.onHold = on ? true : nil
         case let .label(name, add):
@@ -66,7 +67,9 @@ public enum WorkChange: Sendable, Hashable {
     /// The fields the change touched, back as they were in `old`: a change of another field since stays.
     public func restore(from old: DaemonAPI.ForgeItem, into item: inout DaemonAPI.ForgeItem) {
         switch self {
-        case .priority: item.priority = old.priority
+        case .priority:
+            item.priority = old.priority
+            item.priorityName = old.priorityName
         case .hold: item.onHold = old.onHold
         case .label: item.labels = old.labels
         case .close, .transition:
@@ -82,7 +85,7 @@ public enum WorkChange: Sendable, Hashable {
     public func words(_ ref: String) -> String {
         let short = WorkList.shortRef(ref)
         switch self {
-        case .priority(let priority): return "set \(short) to \(WorkPlan.priorityWords(priority) ?? "no priority")"
+        case .priority(let priority, let name): return "set \(short) to \(WorkPlan.priorityWords(priority, name: name) ?? "no priority")"
         case .hold(let on): return on ? "put \(short) on hold" : "take \(short) off hold"
         case let .label(name, add): return add ? "add the label \(name) to \(short)" : "take the label \(name) off \(short)"
         case .close(let reopen): return reopen ? "reopen \(short)" : "close \(short)"
