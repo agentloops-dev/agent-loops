@@ -1,5 +1,6 @@
 import AgentsKitCore
 import SwiftUI
+import UIKit
 
 /// Settings (#846, #9235): the Mac's groups (`SettingsScope`: You · This app · Agents · Machines ·
 /// Control plane) as Paper inset groups (`PaperSettingsSection`) in a large-detent sheet, 640 on
@@ -78,6 +79,9 @@ struct RemoteSettings: View {
                 }
                 .accessibilityLabel("Open Help")
             }
+            if UIDevice.current.userInterfaceIdiom == .phone, !model.needsPairing {
+                ForgetThisDeviceRow(inSettings: true)
+            }
         }
     }
 
@@ -134,6 +138,40 @@ struct RemoteSettings: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Forget This iPhone… (#344, 071 FR-015): the control plane forgets this device, and only
+/// it, asked first as the window asks before forgetting a client. Gone, the app asks for a
+/// code again.
+struct ForgetThisDeviceRow: View {
+    @Environment(RemoteModel.self) private var model
+    @State private var confirming = false
+    var inSettings = false
+
+    private var device: String { UIDevice.current.model }
+
+    var body: some View {
+        Button {
+            confirming = true
+        } label: {
+            Text("Forget This \(device)…")
+                .appText(.supporting)
+                .frame(maxWidth: inSettings ? .infinity : nil, alignment: .leading)
+                .frame(minHeight: inSettings ? Paper.SettingsRow.height : nil)
+                .padding(.horizontal, inSettings ? Paper.Space.m : 0)
+                .contentShape(Rectangle())
+        }
+        .paperRowButton()
+        .heldAlert("Forget this \(device)?", isPresented: $confirming) {
+            // Not forgotten: the scene's failure toast (#4737).
+            Button("Forget", role: .destructive) {
+                Task { if let why = await model.forgetThisDevice() { model.report(why) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This \(device) is cut off at once, at home and away, until it is paired again.")
         }
     }
 }

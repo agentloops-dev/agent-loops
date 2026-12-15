@@ -235,9 +235,8 @@ struct RemoteView: View {
 
     var body: some View {
         @Bindable var model = model
-        // An iPhone, and an iPad at a compact width (#9124): four tabs and the search tab,
-        // each with its own stack; Sessions is the split view, collapsed to its list. An iPad at
-        // a regular width: the rail, the section's list, the chat and the inspector (#9240).
+        // The iPhone and compact iPad use tabs. A regular-width iPad uses the rail,
+        // the section's list, the chat and the inspector (#9240).
         Group {
             // No project (#9241): All Projects, or a new pairing with several projects and none
             // picked yet. Projects, Machines and Status until a project is picked.

@@ -347,8 +347,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
 
 ### Navigation
 
-- **iPhone (#9124):** four tabs, **Sessions, Work, Machines, More**, and the iOS 26
-  **search tab**. More lists Workflows, Artifacts, Connectors, Reports and Status in the
+- **iPhone (#9124, #9585):** four tabs, **Sessions, Work, Machines, More**. More lists
+  Workflows, Artifacts, Connectors, Reports and Status in the
   rail's order (#8909), then Settings and All Projects. The More tab shows one dot when any
   of them needs the person. Each tab keeps its own navigation stack. There is no tab bar on
   a pushed page.
@@ -372,7 +372,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   the VoiceOver label. A failed read adds no badge. The app-wide Status dot is for All
   Projects, as on the Mac's Welcome rail.
 - **Compact widths on iPad** (Slide Over, a third, half of an 11-inch, a narrow Stage
-  Manager window) use the iPhone layout. One layout for each size class.
+  Manager window) use the tab layout with the separate Search tab.
 - **The project** is the title menu on each section's root. It holds the project picker
   (`ProjectPicker`), **All Projects**, **Project Settings…** and, on iPad only, Open in New
   Window. All Projects opens the view with no project (#9092): Projects, Machines and
@@ -380,6 +380,7 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   In code (#9241): `projectTitleMenu()` (`R/Tabs/ProjectTitleMenuView.swift`, the rules in
   `ProjectTitleMenu`) puts the project under the large title (iOS 26's `largeSubtitle` place,
   as iOS has none above it) and in the title's own menu once the title goes inline.
+  On iPhone Sessions, the project picker is immediately before New (#9585).
   `RemoteNoProjectView` is the view with no project: tabs on iPhone, a sidebar on iPad.
 - **A section's root lists its pages** (Work: Plan · Forge · Team, one count for each page).
   On iPad, that list is the list column. A page pushes with an inline title.
@@ -390,7 +391,8 @@ takes the press. A Remote page puts `paperPageEdge()` on its content. A padding 
   archived session opens read-only, with a banner that has **Unarchive**. There is no
   Archived page (#9132).
   In code (#9243): `RemotePhoneSearch` (the words and the order in `SectionSearch`, Remote's
-  part); ⌘K on an iPad lists only the project in view; the scope bar is the search tab's.
+  part). Search is at the top of the iPhone Sessions list (#9585). A compact iPad has a
+  Search tab. ⌘K on an iPad lists only the project in view.
 
 ### Sessions and chat
 

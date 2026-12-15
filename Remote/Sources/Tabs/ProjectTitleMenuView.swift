@@ -26,22 +26,37 @@ private struct ProjectTitleMenuModifier: ViewModifier {
             content
                 .toolbar {
                     ToolbarItem(placement: .largeSubtitle) {
-                        Menu {
-                            ProjectTitleMenuItems()
-                        } label: {
-                            HStack(spacing: Paper.Space.xs) {
-                                Text(name).lineLimit(1)
-                                Image(icon: "chevron.down").imageScale(.small)
-                            }
-                            .appText(.supporting)
-                            .foregroundStyle(Paper.secondary)
-                        }
-                        .accessibilityLabel(ProjectTitleMenu.label(project: name))
-                        .accessibilityHint(ProjectTitleMenu.hint)
+                        ProjectTitlePicker(name: name, inToolbar: false)
                     }
                 }
                 .toolbarTitleMenu { ProjectTitleMenuItems() }
         }
+    }
+}
+
+/// The same project picker in the title or beside New on the iPhone.
+struct ProjectTitlePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let name: String
+    let inToolbar: Bool
+
+    var body: some View {
+        Menu {
+            ProjectTitleMenuItems()
+        } label: {
+            if inToolbar, typeSize.isAccessibilitySize {
+                Image(icon: "folder")
+            } else {
+                HStack(spacing: Paper.Space.xs) {
+                    Text(name).lineLimit(1)
+                    Image(icon: "chevron.down").imageScale(.small)
+                }
+                .appText(.supporting)
+                .foregroundStyle(inToolbar ? Paper.ink : Paper.secondary)
+            }
+        }
+        .accessibilityLabel(ProjectTitleMenu.label(project: name))
+        .accessibilityHint(ProjectTitleMenu.hint)
     }
 }
 

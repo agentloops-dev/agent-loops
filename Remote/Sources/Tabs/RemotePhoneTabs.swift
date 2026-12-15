@@ -1,15 +1,14 @@
 import AgentsKitCore
 import SwiftUI
+import UIKit
 
 extension EnvironmentValues {
     /// Drawn in an iPhone's tabs (#9239): the Sessions tab's list leaves out what other tabs have.
     @Entry var inPhoneTabs = false
 }
 
-/// The iPhone's tabs (#9239, gate #9124): **Sessions, Work, Machines, More** and the iOS 26
-/// search tab, each with its own navigation stack, and no tab bar on a pushed page. Sessions is
-/// the split view, collapsed to its list; the others are stacks of their own, so a tab keeps its
-/// place while the person is in another. An iPad at a compact width draws the same (#9126).
+/// Sessions, Work, Machines and More each keep their place. Sessions uses a collapsed split view.
+/// The other tabs use navigation stacks. A compact iPad also has the Search tab (#9126).
 struct RemotePhoneTabs<Sessions: View>: View {
     @Environment(RemoteModel.self) private var model
     @ViewBuilder let sessions: () -> Sessions
@@ -18,6 +17,8 @@ struct RemotePhoneTabs<Sessions: View>: View {
     @State private var workPathProject: ProjectWindowKey?
     @State private var machinesPath: [PhoneTabs.Place] = []
     @State private var morePath: [PhoneTabs.Place] = []
+
+    private var hasSearchTab: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
         let badges = model.projectBadges()
@@ -53,21 +54,21 @@ struct RemotePhoneTabs<Sessions: View>: View {
             } label: {
                 label(.more)
             }
-            Tab(value: PhoneTabs.Tab.search, role: .search) {
-                NavigationStack {
-                    RemotePhoneSearch { item in
-                        // A workflow or a Work page opens in its own tab; a session in Sessions.
-                        if PhoneTabs.open(item) == nil { tab = .sessions }
-                        model.sidebarItem = item
+            if hasSearchTab {
+                Tab(value: PhoneTabs.Tab.search, role: .search) {
+                    NavigationStack {
+                        RemotePhoneSearch(inSessions: false, selection: searchSelection) { EmptyView() }
                     }
+                } label: {
+                    label(.search)
                 }
-            } label: {
-                label(.search)
             }
         }
         .environment(\.inPhoneTabs, true)
         .onAppear {
             model.phoneTabs = true
+            // An iPhone can have Search stored as its last tab from an earlier version.
+            if !hasSearchTab, tab == .search { tab = .sessions }
             // A page the split view had open, as an iPad goes to a compact width: to its tab.
             if let open = model.openActivity, PhoneTabs.open(open) != nil {
                 model.openActivity = nil
@@ -90,10 +91,18 @@ struct RemotePhoneTabs<Sessions: View>: View {
         .onChange(of: model.composing) { _, composing in
             if composing { tab = .sessions }
         }
-        // A label's chip in a chat filters by it (#3898): the search tab has the field.
+        // On a compact iPad, a label chip opens its Search tab (#3898).
         .onChange(of: model.sidebarSearch) { _, words in
-            if !words.isEmpty, tab != .search { tab = .search }
+            if hasSearchTab, !words.isEmpty { tab = .search }
         }
+    }
+
+    private var searchSelection: Binding<SidebarItem?> {
+        Binding(get: { nil }, set: { item in
+            guard let item else { return }
+            if PhoneTabs.open(item) == nil { tab = .sessions }
+            model.sidebarItem = item
+        })
     }
 
     private func label(_ item: PhoneTabs.Tab, badge: SectionRail.Badge? = nil) -> some View {
