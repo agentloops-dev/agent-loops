@@ -11,22 +11,20 @@ struct ActivityWordsLastActivityTests {
         return agent
     }
 
-    /// A row says `lastActivity(of:)`; the quiet foot says the same moment, never a
-    /// transcript entry's.
-    @Test func quietFootSaysTheRowsMoment() {
+    /// A row says `lastActivity(of:)`, in every state: the foot reads the same moment.
+    @Test func lastActivityIsTheAgentsRecord() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
-        for state in [AgentState.waitingOnUser, .finished, .stopped] {
-            let quiet = agent(state, lastActivity: at)
-            #expect(ActivityWords.lastActivity(of: quiet) == at)
-            #expect(ActivityWords.quietSince(quiet, footTaken: false) == ActivityWords.lastActivity(of: quiet))
+        for state in [AgentState.running, .starting, .waitingOnUser, .finished, .stopped] {
+            #expect(ActivityWords.lastActivity(of: agent(state, lastActivity: at)) == at)
         }
     }
 
-    /// At work, starting, or with the foot taken by the Now card or coming back: no quiet line.
-    @Test func noQuietLineWhileTheFootIsTaken() {
-        let at = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(ActivityWords.quietSince(agent(.running, lastActivity: at), footTaken: false) == nil)
-        #expect(ActivityWords.quietSince(agent(.starting, lastActivity: at), footTaken: false) == nil)
-        #expect(ActivityWords.quietSince(agent(.finished, lastActivity: at), footTaken: true) == nil)
+    /// The foot shows at all times (#1564): "just now" under a minute, also while it works.
+    @Test func footSaysJustNowUnderAMinute() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(ActivityWords.quiet(since: now.addingTimeInterval(-30), startedAt: now.addingTimeInterval(-40), now: now)
+            == "Last activity just now · started just now")
+        #expect(ActivityWords.quiet(since: now.addingTimeInterval(-30), startedAt: now.addingTimeInterval(-7200), now: now)
+            == "Last activity just now · started 2 hours ago")
     }
 }
