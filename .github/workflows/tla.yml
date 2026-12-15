@@ -50,6 +50,10 @@ on:
       - "Go/internal/agentsd/requests.go"
       - "Go/internal/agentsd/methods.go"
       - "Go/internal/agentsd/cardtrace_test.go"
+      # Held workflow triggers and Run Now (#9310)
+      - "Go/internal/agentsd/workflow*.go"
+      - "Go/internal/agentsd/broadcast*.go"
+      - "Go/internal/agentsd/afterturn.go"
   pull_request:
     branches: [ "main" ]
     paths:
@@ -96,6 +100,10 @@ on:
       - "Go/internal/agentsd/requests.go"
       - "Go/internal/agentsd/methods.go"
       - "Go/internal/agentsd/cardtrace_test.go"
+      # Held workflow triggers and Run Now (#9310)
+      - "Go/internal/agentsd/workflow*.go"
+      - "Go/internal/agentsd/broadcast*.go"
+      - "Go/internal/agentsd/afterturn.go"
 
 permissions:
   contents: read
