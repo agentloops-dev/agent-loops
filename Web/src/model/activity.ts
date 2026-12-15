@@ -1,4 +1,4 @@
-// The time in a session row's corner (#341) and the line at a quiet chat's foot (#1564):
+// The time in a session row's corner (#341) and the line at every chat's foot (#1564):
 // ActivityWords (Model/ActivityWords.swift), ported by hand and held to Fixtures/web/activity/.
 import type { Agent } from "../protocol/generated";
 import { fromWireDate } from "../protocol/dates";
@@ -22,7 +22,6 @@ export function shortAgo(date: Date, now = new Date()): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-const quietMinutes = 5;
 export const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** One format per time zone ("" for the reader's), made once (#1850). */
@@ -58,14 +57,14 @@ export function agoWords(date: Date, now = new Date()): string {
 }
 
 /**
- * How long a chat has been quiet and how old it is, at the foot of its transcript (#1564): "Last
- * activity 12 minutes ago · started 3 hours ago". Null under five minutes. ActivityWords.quiet,
- * held to Fixtures/web/activity/quiet.json.
+ * When a session last did anything, and how old it is, at the foot of every chat (#1564): "Last
+ * activity 12 minutes ago · started 3 hours ago", also while it works; "just now" under a minute.
+ * ActivityWords.quiet, held to Fixtures/web/activity/quiet.json.
  */
-export function quietLine(date: Date, startedAt: Date, now = new Date()): string | null {
-  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
-  if (minutes < quietMinutes) return null;
-  // Never younger than its quiet: a host's clock can put the start a little late.
+export function quietLine(date: Date, startedAt: Date, now = new Date()): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
+  // Never younger than its last activity: a host's clock can put the start a little late.
   const age = Math.max(minutes, Math.floor((now.getTime() - startedAt.getTime()) / 60_000));
-  return `Last activity ${ago(minutes)} · started ${ago(age)}`;
+  const words = (m: number) => (m < 1 ? "just now" : ago(m));
+  return `Last activity ${words(minutes)} · started ${words(age)}`;
 }
