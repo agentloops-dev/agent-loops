@@ -134,3 +134,55 @@ Added 2026-10-29 (`2026-10-29.md`, the first complete `GOOS=darwin -test` scan):
   and an Apple API, not old-build shims (added 2026-11-28).
 - `Go/internal/controlplane/mesh.go` "copies that hold hosts": the narrow grep matches
   `old host` inside "hold hosts". It is not a compatibility reader (added 2026-11-28).
+
+Added 2026-12-15 (`2026-12-15.md`).
+
+### The reverse scan (Swift declarations whose last caller went in the range)
+
+- Protocol requirements, reached by the framework through conformance and never by name:
+  `makeBody` (SwiftUI's `ViewModifier`), `makeNSView` and `updateNSView`
+  (`NSViewRepresentable`), and in `Packages/AgentsKit/Sources/ControlDial` `InboundIn`,
+  `OutboundOut`, `channelActive`, `channelRead` and `errorCaught` (SwiftNIO's
+  `ChannelInboundHandler`). A grep cannot see their caller; the framework calls them
+  (added 2026-12-15).
+- Test hooks, read only by the test target: `BoundedLines.bytesWaiting`
+  (`BackpressureTests`), `HelperLimit.effectiveQueued` (`HelperLimitTests`),
+  `AgentsModel.eventsLoaded` and `moreEventsAnywhere` (`EventsPageModelTests`),
+  `ControlCodeUse.holdsUnsaved` (`ControlEndpointTests`), `WorkOutcome.isTooLong`
+  (`WorkOutcomeTests`) and `SidebarFolds.openArchivedFolds` (`SidebarModelTests`). They are
+  reached, so not dead; a product reader that went away is a parity question
+  (added 2026-12-15).
+- `Packages/AgentsKit/Sources/ControlDial` (`ControlDial`, `WebSocketLines`, `Unproven`): a
+  package target that `Packages/AgentsKit/Package.swift:26` keeps "for the tests", and the
+  tests import it. Not dead (added 2026-12-15).
+
+### Compatibility search
+
+- `Go/internal/artifacts/integrity.go` `legacyDigest`: makes the digest chain of the
+  versions a record kept before `ChainStart` signed the chain, so a record an older build
+  wrote still checks. Live while such a record exists (added 2026-12-15).
+- `Go/internal/agentsd/admissionplaces.go` `legacyPendingStart` and
+  `admissionstarts.go:355` `compatibilityRow`: a start kept before project admission
+  decides; a client on `agents/list` still reads it. Live with such a start
+  (added 2026-12-15).
+- `Go/internal/agentsd/leadmigrate.go` `importLegacyLeads` / `legacyLeadTarget`,
+  `sessionrefs.go:157` `legacyRefEvidence`, `LegacyLabel`, and
+  `Shared/UI/Work/WorkPlanSection.swift:511` `loadLegacyLineage`: leads, lineage edges and
+  labels an older build wrote, brought in or drawn once. Live while a machine can still
+  have them (added 2026-12-15).
+- `Go/internal/controlplane/setupscript.go:319` `legacyUnknown`, `reports_budgets.go:183`
+  `withOldOrgBudget`, `usersettings/auto.go:10` `editAutoPart`, the web's
+  `console.ts:149`, `forgeNextOrder.ts:55` (`legacy` choices), `epicPlan.ts:19` and
+  `projectSettings.ts:69`, and `App/Sources/Folders/ProjectArtifacts.swift:255`: a client
+  or host of another version, live in v0.x; the narrower statements are in the D5 class of
+  #6023 (added 2026-12-15).
+- `Host/Sources/HostSettings.swift:52` `legacyFile`: reads the old shared `host.json` at a
+  host's first start, which is a move, not migration code (added 2026-12-15).
+- `Go/internal/agentsd/legacysignin.go` `removeOldSignInFiles`, `readymade.go`
+  `retireReadyMadeSkill`, `retention.go` `sweepOldCheckSuggestions`,
+  `CommandLineTool.swift` `upgradeLegacyInstall` and `FolderWindow.swift:1252`'s call: they
+  delete or replace files an older copy left on a machine, as `Leftovers.swift` does. Live
+  clean-ups (added 2026-12-15).
+- `App/Sources/Commands/AgentsCommands.swift:365` "Find session keeps ⌥⌘F for one release":
+  a shortcut kept for one release by decision, not dead code. Remove it in the release
+  after the one that carries it (added 2026-12-15).
