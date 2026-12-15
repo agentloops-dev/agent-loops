@@ -47,6 +47,14 @@
   --tint-failure: light-dark(#b0222a, #f4878d);
   /* Approved, done: an ending the app can vouch for. */
   --tint-vouched: light-dark(#25684f, #92ccad);
+  /* Text for the Urgent priority chip. */
+  --paper-priority-urgent: light-dark(#8c2354, #f0a0c5);
+  /* Border for the Urgent priority chip. */
+  --paper-priority-urgent-line: light-dark(#d9a1ba, #79445e);
+  /* Text for the Lowest priority chip. */
+  --paper-priority-lowest: light-dark(#426172, #a5bdca);
+  /* Border for the Lowest priority chip. */
+  --paper-priority-lowest-line: light-dark(#b5c5ce, #455b67);
   /* A label naming an issue, #12. */
   --label-issue: light-dark(#0c6278, #73cbe0);
   /* A label naming a pull request, P#12. */

@@ -202,16 +202,18 @@ public enum WorkPlan {
         count > standingShown ? "\(count - standingShown) more" : nil
     }
 
-    /// An item's priority chip in words, from `ForgeItem.priority` (#5690), not a label's name:
-    /// *High*, *Medium* or *Low*; nil for none, which has no chip.
-    public static func priorityWords(_ item: DaemonAPI.ForgeItem) -> String? { priorityWords(item.priority) }
+    /// The forge's priority name, or the normalized level when the forge gives no name.
+    public static func priorityWords(_ item: DaemonAPI.ForgeItem) -> String? { priorityWords(item.priority, name: item.priorityName) }
 
-    /// *High*, *Medium* or *Low* for a `ForgeItem.priority`; nil for none.
-    public static func priorityWords(_ priority: String?) -> String? {
-        switch priority?.lowercased() {
+    /// Nil when neither a name nor a priority level is available.
+    public static func priorityWords(_ priority: String?, name: String? = nil) -> String? {
+        if let name, !name.isEmpty { return name }
+        return switch priority?.lowercased() {
+        case "urgent": "Urgent"
         case "high": "High"
         case "medium": "Medium"
         case "low": "Low"
+        case "lowest": "Lowest"
         default: nil
         }
     }

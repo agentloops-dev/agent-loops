@@ -818,6 +818,10 @@ Mac window and the iPhone and iPad app hold the same value.
 | tint.warning | `--tint-warning` | `StateTint.orange` | `#a3400e` | `#f3a672` | A warning: something is wrong or nearly so, and a person should know. Not a request (#5016). |
 | tint.failure | `--tint-failure` | `StateTint.red` | `#b0222a` | `#f4878d` | Failed. |
 | tint.vouched | `--tint-vouched` | `StateTint.green` | `#25684f` | `#92ccad` | Approved, done: an ending the app can vouch for. |
+| priority.urgent | `--paper-priority-urgent` | `Paper.priorityUrgent` | `#8c2354` | `#f0a0c5` | Text for the Urgent priority chip. |
+| priority.urgent-line | `--paper-priority-urgent-line` | `Paper.linePriorityUrgent` | `#d9a1ba` | `#79445e` | Border for the Urgent priority chip. |
+| priority.lowest | `--paper-priority-lowest` | `Paper.priorityLowest` | `#426172` | `#a5bdca` | Text for the Lowest priority chip. |
+| priority.lowest-line | `--paper-priority-lowest-line` | `Paper.linePriorityLowest` | `#b5c5ce` | `#455b67` | Border for the Lowest priority chip. |
 | label.issue | `--label-issue` | `Paper.issue` | `#0c6278` | `#73cbe0` | A label naming an issue, #12. |
 | label.pull | `--label-pull` | `Paper.pull` | `#6c3cae` | `#bea3f2` | A label naming a pull request, P#12. |
 | on-fill | `--paper-on-fill` | `none: SwiftUI's Color.white` | `#ffffff` | `#ffffff` | What is drawn on a filled mark: a state's badge, a swipe's action. |

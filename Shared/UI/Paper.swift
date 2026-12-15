@@ -78,6 +78,11 @@ enum Paper {
     static let lineVouched = Color(light: 0xA9D3BB, dark: 0x36614D)
     static let lineFailure = Color(light: 0xEEB0B3, dark: 0x6B3A3D)
 
+    static let priorityUrgent = Color(light: 0x8C2354, dark: 0xF0A0C5)
+    static let linePriorityUrgent = Color(light: 0xD9A1BA, dark: 0x79445E)
+    static let priorityLowest = Color(light: 0x426172, dark: 0xA5BDCA)
+    static let linePriorityLowest = Color(light: 0xB5C5CE, dark: 0x455B67)
+
     /// An item's state on its forge, in GitHub's own colours (`specs/4328-work-look/parts.md`,
     /// `design/tokens.json`'s `color.forge`): the forge's state, not the app's, which is
     /// `StateTint`'s. Work draws them; the glyph or the words always go with the colour.

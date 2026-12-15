@@ -85,8 +85,9 @@ public enum WorkList {
         /// The tracker's own name for its step (a Jira status, #3260), shown in place of `state`.
         public var status: String?
         public var labels: [DaemonAPI.ForgeLabel]
-        /// high, medium or low, from `ForgeItem.priority` (#5690); nil for none.
+        /// The normalized priority level; nil for none.
         public var priority: String?
+        public var priorityName: String?
         /// On hold, from `ForgeItem.onHold` (#5747): Priority puts it below every other row (#6087),
         /// and the row has the On hold chip (#6090).
         public var onHold = false
@@ -152,6 +153,7 @@ public enum WorkList {
                       status: item.status, comments: item.comments, checks: item.checks, review: item.review,
                       stateReason: item.stateReason, avatar: item.authorAvatar, created: item.createdAt, closed: item.closedAt)
             priority = item.priority
+            priorityName = item.priorityName
             onHold = WorkPlan.onHold(item)
         }
 
@@ -628,7 +630,8 @@ public enum WorkList {
     public static func sideLabels(_ labels: [DaemonAPI.ForgeLabel]) -> [DaemonAPI.ForgeLabel] {
         labels.filter { label in
             let name = label.name.lowercased()
-            return !priorityChoices.contains { $0.map { "priority:" + $0 } == name } && name != "on hold" && name != "on-hold"
+            return !["urgent", "highest", "lowest"].contains { "priority:" + $0 == name } &&
+                !priorityChoices.contains { $0.map { "priority:" + $0 } == name } && name != "on hold" && name != "on-hold"
         }
     }
 

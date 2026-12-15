@@ -40,10 +40,27 @@ struct WorkPlanTests {
         var item = DaemonAPI.ForgeItem(node: issue(1), title: "One", state: "open", updatedAt: day)
         item.labels = [.init(name: "priority:high")]
         #expect(WorkPlan.priorityWords(item) == nil)
-        for (value, words) in [("high", "High"), ("medium", "Medium"), ("low", "Low")] {
+        for (value, words) in [("urgent", "Urgent"), ("high", "High"), ("medium", "Medium"),
+                               ("low", "Low"), ("lowest", "Lowest")] {
             item.priority = value
             #expect(WorkPlan.priorityWords(item) == words)
         }
+    }
+
+    @Test func priorityUsesTheForgeNameAndKeepsItThroughRollback() {
+        var item = DaemonAPI.ForgeItem(node: issue(1), title: "One", state: "open", updatedAt: day)
+        item.priority = "urgent"
+        item.priorityName = "Blocker"
+        let original = item
+        let change = WorkChange.priority("lowest", name: "Trivial")
+
+        #expect(WorkPlan.priorityWords(item) == "Blocker")
+        change.apply(to: &item)
+        #expect(item.priority == "lowest")
+        #expect(WorkPlan.priorityWords(item) == "Trivial")
+        change.restore(from: original, into: &item)
+        #expect(item.priority == "urgent")
+        #expect(WorkPlan.priorityWords(item) == "Blocker")
     }
 
     /// #6090: the On hold chip reads `ForgeItem.onHold`, and its row does not draw the `on hold` label again.

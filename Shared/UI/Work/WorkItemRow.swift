@@ -123,7 +123,7 @@ struct WorkItemRow: View {
                     if latest { WorkReleaseChip.latest.fixedSize() }
                     #if os(macOS)
                     // The Remote's Work lists have no priority chip (#5690, tier).
-                    WorkPriorityChip(priority: row.priority)
+                    WorkPriorityChip(priority: row.priority, name: row.priorityName)
                     #endif
                     WorkOnHoldChip(onHold: row.onHold)
                     // As many chips as fit whole, the rest as "+2", so a narrow window never squeezes one.
@@ -149,7 +149,7 @@ struct WorkItemRow: View {
     private var hasChips: Bool {
         var has = latest || row.onHold || !labels.isEmpty
         #if os(macOS)
-        has = has || row.priority != nil
+        has = has || WorkPlan.priorityWords(row.priority, name: row.priorityName) != nil
         #endif
         return has
     }
@@ -161,10 +161,18 @@ struct WorkItemRow: View {
             .accessibilityLabel ?? (row.node.kind == "release" ? "Release" : nil)
     }
 
+    private var priorityWords: String? {
+        #if os(macOS)
+        WorkPlan.priorityWords(chipPriority, name: row.priorityName)
+        #else
+        nil
+        #endif
+    }
+
     /// What VoiceOver says after line 2: the chips, the marks and the people.
     private var trailingWords: String? {
         var parts: [String?] = [latest ? WorkReleaseChip.latest.words : nil,
-                                WorkPlan.priorityWords(chipPriority).map { "priority " + $0.lowercased() },
+                                priorityWords.map { "priority " + $0 },
                                 row.onHold ? WorkPlan.onHoldWords.lowercased() : nil,
                                 labels.isEmpty ? nil : "labels " + labels.map(\.name).joined(separator: ", ")]
         if waits {
