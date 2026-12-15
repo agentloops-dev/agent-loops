@@ -278,7 +278,7 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 	}
 	in := wire.SessionMoveIn{Upload: up, Folder: order.folder, From: from, CarryOn: &carry}
 	mark := pendingMachineMove{Machine: order.machine, Name: order.label(), Folder: order.folder, Asker: order.asker, TellAsker: order.tellAsker, Upload: up}
-	if err := d.saveMachineMove(id, mark); err != nil {
+	if err := d.saveMachineMove(id, &mark); err != nil {
 		return err
 	}
 	moveErr := d.askSend(asker, wire.MachineFolderSend{Host: order.machine, MoveIn: &in}, nil)
@@ -291,10 +291,10 @@ func (d *Daemon) moveSteps(m *moving, order machineMove, carry bool) error {
 		if moveErr != nil {
 			mark.FailureCode, mark.FailureReason = errMessage(moveErr)
 		}
-		if saveErr := d.saveMachineMove(id, mark); saveErr != nil {
+		if saveErr := d.saveMachineMove(id, &mark); saveErr != nil {
 			log.Printf("move_session: could not update the move of %s: %v", id, saveErr)
 		}
-		d.retryMachineMove(m, a, mark)
+		d.retryMachineMove(m, a, &mark)
 		return err
 	}
 	if !mark.Arrived && moveErr != nil {

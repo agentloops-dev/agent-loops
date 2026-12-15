@@ -1,6 +1,7 @@
 package agentsd
 
 import (
+	"errors"
 	"log"
 	"sort"
 	"strings"
@@ -144,7 +145,8 @@ func moveFailure(title *string, machine string, err error) *Error {
 	}
 	failure := &Error{Code: code, Message: quotedTitle(title) + " was not moved to " + machine +
 		": " + strings.TrimRight(reason, ". ") + ". It stays here."}
-	if e, ok := err.(*Error); ok {
+	var e *Error
+	if errors.As(err, &e) {
 		failure.Data = e.Data
 	}
 	return failure

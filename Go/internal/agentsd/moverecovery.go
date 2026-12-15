@@ -30,7 +30,7 @@ func (d *Daemon) machineMovePath(id wire.UUID) string {
 	return filepath.Join(d.Store.Loc.Agent(string(id)), "machine-move.json")
 }
 
-func (d *Daemon) saveMachineMove(id wire.UUID, mark pendingMachineMove) error {
+func (d *Daemon) saveMachineMove(id wire.UUID, mark *pendingMachineMove) error {
 	data, err := json.Marshal(mark)
 	if err != nil {
 		return err
@@ -64,11 +64,11 @@ func (d *Daemon) recoverMachineMoves() {
 			continue
 		}
 		d.moveChanged(m, func(n *wire.MoveNotification) { n.BranchSent = true })
-		d.retryMachineMove(m, &a, mark)
+		d.retryMachineMove(m, &a, &mark)
 	}
 }
 
-func (d *Daemon) retryMachineMove(m *moving, a *wire.Agent, mark pendingMachineMove) {
+func (d *Daemon) retryMachineMove(m *moving, a *wire.Agent, mark *pendingMachineMove) {
 	d.goJob("resolve move of "+string(a.ID), func() {
 		tick := time.NewTicker(30 * time.Second)
 		defer tick.Stop()
@@ -77,7 +77,7 @@ func (d *Daemon) retryMachineMove(m *moving, a *wire.Agent, mark pendingMachineM
 			case <-d.ctx.Done():
 				return
 			case <-tick.C:
-				done, err := d.resolveMachineMove(a, &mark)
+				done, err := d.resolveMachineMove(a, mark)
 				if done {
 					d.endMove(m, err)
 					return
@@ -116,7 +116,7 @@ func (d *Daemon) resolveMachineMove(a *wire.Agent, mark *pendingMachineMove) (do
 	}
 	// Keep the positive result until deletion finishes, even if the target goes
 	// offline after replying. Delete removes the mark with the agent directory.
-	if err := d.saveMachineMove(a.ID, *mark); err != nil {
+	if err := d.saveMachineMove(a.ID, mark); err != nil {
 		return false, err
 	}
 	if asker.ID != a.ID {

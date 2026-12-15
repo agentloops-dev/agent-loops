@@ -3,6 +3,7 @@ package agentsd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -548,8 +549,9 @@ func (d *Daemon) appToolsCall(ctx context.Context, g *appGrant, params json.RawM
 			msg = e.Message
 		}
 		reply := toolReply(msg, true)
-		if e, ok := err.(*Error); ok && tool.name == "move_session" {
-			reply["structuredContent"] = e
+		var failure *Error
+		if tool.name == "move_session" && errors.As(err, &failure) {
+			reply["structuredContent"] = failure
 		}
 		return reply, nil
 	}

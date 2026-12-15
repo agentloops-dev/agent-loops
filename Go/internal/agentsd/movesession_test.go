@@ -489,7 +489,7 @@ func TestSessionMoveMarkBlocksPromptsAfterRestart(t *testing.T) {
 	root := t.TempDir()
 	here, _ := start(t, root)
 	a := seeded(t, here, repo(t), nil)
-	must(t, here.saveMachineMove(a.ID, pendingMachineMove{Machine: "pc-id", Name: "pc", Upload: a.ID}))
+	must(t, here.saveMachineMove(a.ID, &pendingMachineMove{Machine: "pc-id", Name: "pc", Upload: a.ID}))
 	here.Shutdown()
 
 	again, c := start(t, root)
