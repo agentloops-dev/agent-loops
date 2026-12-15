@@ -24,7 +24,7 @@ func (d *Daemon) autopilotLimitRefusal(folder string) string {
 	}
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
-	return d.helperLimitRefusalLocked(folder)
+	return d.helperLimitRefusalLocked(folder, "")
 }
 
 // autopilotCapacityRefusal is "capacity near" or "capacity full" with the machine's words, or ""

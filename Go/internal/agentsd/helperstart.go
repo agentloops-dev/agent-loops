@@ -205,11 +205,11 @@ func errMessage(err error) (int, string) {
 func (d *Daemon) helperLimitRefusal(folder string) string {
 	d.queueMu.Lock()
 	defer d.queueMu.Unlock()
-	return d.helperLimitRefusalLocked(folder)
+	return d.helperLimitRefusalLocked(folder, "")
 }
 
 // helperLimitRefusalLocked is helperLimitRefusal with queueMu held.
-func (d *Daemon) helperLimitRefusalLocked(folder string) string {
+func (d *Daemon) helperLimitRefusalLocked(folder string, except wire.UUID) string {
 	notArchived := d.helperTotalIn(folder)
 	reserved := d.reservedInLocked(limitScope(folder))
 	quotedList := func(as []wire.Agent) string {
@@ -227,6 +227,9 @@ func (d *Daemon) helperLimitRefusalLocked(folder string) string {
 		starting = fmt.Sprintf(" (%d still starting)", reserved)
 	}
 	kept := d.helpersIn(folder)
+	if except != "" {
+		kept = slices.DeleteFunc(kept, func(a wire.Agent) bool { return a.ID == except })
+	}
 	if int64(len(kept)+reserved) < notArchived {
 		return ""
 	}
@@ -998,7 +1001,7 @@ func (d *Daemon) startWithinLimitsBy(folder string, r wire.StartRequest, by star
 	scope := limitScope(folder)
 	d.queueMu.Lock()
 	if !admitted {
-		if why := d.helperLimitRefusalLocked(folder); why != "" {
+		if why := d.helperLimitRefusalLocked(folder, ""); why != "" {
 			d.queueMu.Unlock()
 			return "", Invalid("%s", why)
 		}

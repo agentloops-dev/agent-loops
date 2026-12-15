@@ -547,7 +547,11 @@ func (d *Daemon) appToolsCall(ctx context.Context, g *appGrant, params json.RawM
 		if e, ok := err.(*Error); ok {
 			msg = e.Message
 		}
-		return toolReply(msg, true), nil
+		reply := toolReply(msg, true)
+		if e, ok := err.(*Error); ok && tool.name == "move_session" {
+			reply["structuredContent"] = e
+		}
+		return reply, nil
 	}
 	d.appMu.Lock()
 	image, hasImage := d.images[g.agent]
