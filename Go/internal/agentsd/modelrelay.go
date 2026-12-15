@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 
 	"github.com/agentloops-dev/agent-loops/Go/wire"
@@ -1023,16 +1024,25 @@ func (m *usageMeter) write(b []byte) {
 			m.over = true
 		}
 	case "eventstream":
-		for len(m.buf) >= 12 {
-			total := int(binary.BigEndian.Uint32(m.buf[0:4]))
+		decoder := eventstream.NewDecoder()
+		for len(m.buf) >= 4 {
+			// The relay receives arbitrary chunks. Use the length prefix only to
+			// bound buffering and wait for a complete frame before decoding.
+			total := binary.BigEndian.Uint32(m.buf[:4])
 			if total < 16 || total > relayMostLine {
 				m.over = true
-				return
-			}
-			if len(m.buf) < total {
 				break
 			}
-			m.bedrockEvent(m.buf[:total])
+			if len(m.buf) < int(total) {
+				break
+			}
+			frame := bytes.NewReader(m.buf[:total])
+			event, err := decoder.Decode(frame, nil)
+			if err != nil || frame.Len() != 0 {
+				m.over = true
+				break
+			}
+			m.bedrockEvent(event.Payload)
 			m.buf = m.buf[total:]
 		}
 	default:
@@ -1056,16 +1066,11 @@ func (m *usageMeter) line(l []byte) {
 
 // bedrockEvent is one event of Bedrock's stream: its payload is {"bytes": base64 of an
 // Anthropic event}.
-func (m *usageMeter) bedrockEvent(frame []byte) {
-	headers := int(binary.BigEndian.Uint32(frame[4:8]))
-	start, end := 12+headers, len(frame)-4
-	if start > end {
-		return
-	}
+func (m *usageMeter) bedrockEvent(data []byte) {
 	var payload struct {
 		Bytes string `json:"bytes"`
 	}
-	if json.Unmarshal(frame[start:end], &payload) != nil || payload.Bytes == "" {
+	if json.Unmarshal(data, &payload) != nil || payload.Bytes == "" {
 		return
 	}
 	if b, err := base64.StdEncoding.DecodeString(payload.Bytes); err == nil {
