@@ -625,17 +625,18 @@ public enum WorkList {
         return !(node.kind == "pr" && forgesWithoutPRLabels.contains(forge))
     }
 
-    /// The Labels section's labels (#6092): not `priority:high`, `priority:medium`, `priority:low` or
-    /// `on hold` (Jira's `on-hold`), in any case, which the panel's Priority section shows instead.
+    /// Leave out the labels that the Priority section shows as priority or On hold.
     public static func sideLabels(_ labels: [DaemonAPI.ForgeLabel]) -> [DaemonAPI.ForgeLabel] {
         labels.filter { label in
             let name = label.name.lowercased()
-            return !["urgent", "highest", "lowest"].contains { "priority:" + $0 == name } &&
-                !priorityChoices.contains { $0.map { "priority:" + $0 } == name } && name != "on hold" && name != "on-hold"
+            if name.hasPrefix("priority:"), WorkPlan.priorityWords(String(name.dropFirst("priority:".count))) != nil {
+                return false
+            }
+            return name != "on hold" && name != "on-hold"
         }
     }
 
-    /// The Priority menu's choices, in its order (#6092): `forge/priority`'s values, nil for none.
+    /// The fallback choices when the daemon gives no priority options. Nil clears the priority.
     public static let priorityChoices: [String?] = ["high", "medium", nil, "low"]
 
     /// What the page offers on an item's priority and on hold (#6092): where its `actions` say the
