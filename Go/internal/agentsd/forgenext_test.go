@@ -12,6 +12,7 @@ import (
 	"github.com/agentloops-dev/agent-loops/Go/internal/githubmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/gitlabmcp"
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/forgenext"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -490,5 +491,13 @@ func TestGitHubBlockersReadsEveryEpicInChunks(t *testing.T) {
 	}
 	if len(gh.blocked) != 2 || sent != 150 {
 		t.Fatalf("reads = %d of %d numbers, want 2 of 150", len(gh.blocked), sent)
+	}
+}
+
+// The proved size rank (#9311) puts no size after the sizes of nextSizes.
+func TestNextSizesAreTheProvedSizes(t *testing.T) {
+	t.Parallel()
+	if len(nextSizes) != forgenext.SizeCount {
+		t.Fatalf("nextSizes has %d sizes, forgenext.SizeCount is %d", len(nextSizes), forgenext.SizeCount)
 	}
 }

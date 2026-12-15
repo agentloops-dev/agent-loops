@@ -23,6 +23,8 @@ roots = [
   "internal.verified.artifacts.artifacts_proofs",
   "internal.verified.controlplane.controlplane_gen",
   "internal.verified.controlplane.controlplane_proofs",
+  "internal.verified.forgenext.forgenext_gen",
+  "internal.verified.forgenext.forgenext_proofs",
   "internal.verified.machinestate.machinestate_gen",
   "internal.verified.machinestate.machinestate_proofs",
   "internal.verified.paging.paging_gen",
