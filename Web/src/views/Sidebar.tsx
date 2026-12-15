@@ -403,7 +403,7 @@ function newSessionStart(store: Store, folders: Placed[], linkDown: boolean): ((
 }
 
 /** The folder New Session in the + menu starts in (#628). */
-function newSessionTarget(folders: Placed[]): FolderKey | undefined {
+export function newSessionTarget(folders: Placed[]): FolderKey | undefined {
   const r = route.value;
   const live = folders.map(({ host, folder }) => ({ host: host.id, folder: folder.folder.folder }));
   const open = r.host && r.folder ? { host: r.host, folder: r.folder } : undefined;

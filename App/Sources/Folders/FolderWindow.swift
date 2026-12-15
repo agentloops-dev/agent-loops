@@ -641,7 +641,7 @@ struct FolderWindowColumns: View {
                     .contentShape(Rectangle())
                     .onTapGesture { window.listOverPage = false }
                     .accessibilityHidden(true)
-                FolderWindowSidebar(window: window, summary: summary, others: others)
+                FolderWindowSidebar(window: window, summary: summary, others: others, draftFolder: draftFolder)
                     .frame(width: Paper.Size.sidebarWidth)
                     .frame(maxHeight: .infinity)
                     .background(Paper.sidebar)
@@ -662,7 +662,7 @@ struct FolderWindowColumns: View {
 
     private var split: some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
-            FolderWindowSidebar(window: window, summary: summary, others: others)
+            FolderWindowSidebar(window: window, summary: summary, others: others, draftFolder: draftFolder)
                 .columnFloor()
                 .navigationSplitViewColumnWidth(min: hasRail ? Paper.Size.sidebarWidthMin : 220,
                                                 ideal: hasRail ? Paper.Size.sidebarWidth : 260,
@@ -730,12 +730,17 @@ struct FolderWindowColumns: View {
         }
     }
 
-    /// The folder a project's window drafts a new session in (#8736): the one its pick names,
-    /// when that is one of the project's. Nil in a folder's own window, and for any other pick.
+    /// The folder for an explicit or default New Session page in this project.
     private var draftFolder: FolderKey? {
-        guard window.project != nil, case .folder(let key)? = window.pick,
-              ([summary] + others).contains(where: { $0.key == key }) else { return nil }
-        return key
+        guard window.project != nil else { return nil }
+        switch window.pick {
+        case .folder(let key) where ([summary] + others).contains(where: { $0.key == key }):
+            return key
+        case nil where window.section == .sessions:
+            return model.newSessionFolder(in: window)
+        default:
+            return nil
+        }
     }
 
     /// The inspector opens over the chat (#8748): a window under 1060 pt.
@@ -854,6 +859,7 @@ private struct FolderWindowSidebar: View {
     let window: FolderWindowState
     let summary: DaemonAPI.FolderSummary
     let others: [DaemonAPI.FolderSummary]
+    let draftFolder: FolderKey?
     /// Its own folds: Sessions folded here leaves the main window's folder open.
     @State private var folds = SidebarFolds(defaults: WindowDefaults.store, scope: ".folderWindow")
     @State private var picked: Set<SidebarItem> = []
@@ -883,7 +889,7 @@ private struct FolderWindowSidebar: View {
     /// The new session being drafted in a project's window (#8736): a "New session" row at the
     /// top of the list until it is sent, only once its prompt has words (#9331).
     private var draft: DaemonAPI.FolderSummary? {
-        guard window.project != nil, case .folder(let key)? = window.pick,
+        guard let key = draftFolder,
               ProjectWindowNewSession.showsDraftRow(prompt: model.draftPromptWords) else { return nil }
         return folders.first { $0.key == key }
     }

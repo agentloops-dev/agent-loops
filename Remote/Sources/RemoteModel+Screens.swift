@@ -154,6 +154,17 @@ extension RemoteModel {
         return chosen?.key
     }
 
+    /// A project's default composer uses the same folders and preferences as New Session.
+    var projectNewSessionFolder: FolderKey? {
+        guard featuredProject != nil else { return nil }
+        return NewSessionFolder.choose(live: shownFolders.map(\.key), remembered: rememberedNewSessionFolder,
+                                       selected: selectedKey)?.key
+    }
+
+    var defaultNewSessionFolder: FolderKey? {
+        sidebarItem == nil ? projectNewSessionFolder : nil
+    }
+
     /// Every way into a folder's New session calls this, and a start in it (#2160).
     func rememberNewSessionFolder(_ key: FolderKey) {
         rememberProjectFolder(key)

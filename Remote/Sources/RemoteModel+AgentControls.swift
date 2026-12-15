@@ -214,7 +214,7 @@ extension RemoteModel {
         // Not when it failed: the chat stays in front, under the reason why.
         if archived, andLeave {
             if selection == agentID { selection = nil }
-            // A folder's own screen or scene goes back to its list (#2090).
+            // Clear the pick in the folder's own screen or scene too.
             for state in folderScenes.values where state.pick == .session(agentID) { state.pick = nil }
         }
         return archived
