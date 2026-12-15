@@ -37,6 +37,9 @@ on:
       - "Go/internal/agentsd/elicitations.go"
       - "Go/internal/agentsd/group.go"
       - "Go/internal/agentsd/sessionstatustrace_test.go"
+      # Turn ownership (#9308)
+      - "Go/internal/agentsd/unprompted.go"
+      - "Go/internal/agentsd/archive*.go"
       # Project session admission
       - "Go/internal/sessionadmission/admission.go"
       - "Go/internal/sessionadmission/request.go"
@@ -76,6 +79,9 @@ on:
       - "Go/internal/agentsd/elicitations.go"
       - "Go/internal/agentsd/group.go"
       - "Go/internal/agentsd/sessionstatustrace_test.go"
+      # Turn ownership (#9308)
+      - "Go/internal/agentsd/unprompted.go"
+      - "Go/internal/agentsd/archive*.go"
       # Project session admission
       - "Go/internal/sessionadmission/admission.go"
       - "Go/internal/sessionadmission/request.go"
