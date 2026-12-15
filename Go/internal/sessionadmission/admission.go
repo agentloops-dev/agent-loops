@@ -10,6 +10,7 @@ import (
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/records"
 	"github.com/agentloops-dev/agent-loops/Go/internal/controlplane/store"
+	verified "github.com/agentloops-dev/agent-loops/Go/internal/verified/sessionadmission"
 )
 
 const (
@@ -337,13 +338,15 @@ func (l Ledger) Reserve(ctx context.Context, host string, req Reserve) (Claim, e
 }
 
 func (receipt Receipt) replay(host string, req Reserve, claim Claim) (Claim, error) {
-	if receipt.Host != host || receipt.Session != req.Session {
+	switch verified.ReplayOutcome(receipt.Host, receipt.Session, receipt.Cancelled,
+		host, req.Session, req.Token, req.Total, req.Working, claim.Total, claim.Working) {
+	case verified.ReplayOK:
+		return claim, nil
+	case verified.ReplayWrongOwner:
 		return Claim{}, ErrOwner
-	}
-	if receipt.Cancelled || req.Total && claim.Total != req.Token || req.Working && claim.Working != req.Token {
+	default:
 		return Claim{}, ErrStale
 	}
-	return claim, nil
 }
 
 func (req Reserve) checkPending(host string, start Start, pending bool, current time.Time) error {
