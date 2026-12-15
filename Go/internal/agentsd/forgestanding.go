@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/agentloops-dev/agent-loops/Go/internal/lineage"
+	"github.com/agentloops-dev/agent-loops/Go/internal/verified/forgenext"
 	"github.com/agentloops-dev/agent-loops/Go/wire"
 )
 
@@ -164,21 +165,10 @@ func hasLabel(i wire.ForgeItem, name string) bool {
 	return slices.ContainsFunc(i.Labels, func(l wire.ForgeLabel) bool { return strings.EqualFold(strings.TrimSpace(l.Name), name) })
 }
 
-// standingRank is the normalized priority order used by Work and forge/next.
+// standingRank is the normalized priority order used by Work and forge/next: urgent, high,
+// medium, none, low, lowest (proved in verified/forgenext, #9311).
 func standingRank(i wire.ForgeItem) int {
-	switch deref(i.Priority) {
-	case "urgent":
-		return 0
-	case "high":
-		return 1
-	case "medium":
-		return 2
-	case "low":
-		return 4
-	case "lowest":
-		return 5
-	}
-	return 3
+	return forgenext.PriorityRank(deref(i.Priority))
 }
 
 // refSource and refNumber split a node's ref into its repo, team or project and its number:
