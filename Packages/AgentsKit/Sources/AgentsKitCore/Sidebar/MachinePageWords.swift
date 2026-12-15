@@ -60,6 +60,9 @@ public enum MachinePageWords {
 
     /// Memory in the units Activity Monitor uses (1 GB is 1024 MB): "21.4 GB", "36 GB".
     public static func memory(_ bytes: Int64) -> String {
+        #if canImport(Darwin)
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
+        #else
         let units = ["bytes", "KB", "MB", "GB", "TB"]
         var value = Double(bytes)
         var unit = 0
@@ -69,6 +72,7 @@ public enum MachinePageWords {
         }
         if unit == 0 { return "\(bytes) bytes" }
         return "\(value < 10 ? String(format: "%.1f", value) : String(Int(value.rounded()))) \(units[unit])"
+        #endif
     }
 
     /// CPU: "38%", "of 10 cores".
