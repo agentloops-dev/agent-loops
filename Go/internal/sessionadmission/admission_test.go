@@ -158,6 +158,50 @@ func TestProjectAdmissionActivatesWithoutAnOwnerThatNeverEnrolls(t *testing.T) {
 	}
 }
 
+func TestProjectAdmissionReplaysCommittedReceipt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, DefaultLimits(), nil); err != nil {
+		t.Fatal(err)
+	}
+	req := Reserve{Session: sessionA, Token: turnC, Total: true, Working: true, At: time.Now().UTC()}
+	claim, err := ledger.Reserve(ctx, hostA, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ledger.Reserve(ctx, hostA, req)
+	if err != nil || got != claim {
+		t.Fatalf("replay = %#v, %v, want %#v", got, err, claim)
+	}
+}
+
+func TestProjectAdmissionRejectsCancelledReceipt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	ledger := Ledger{Store: store.NewFolder(t.TempDir()), Key: "project.json"}
+	if err := ledger.Configure(ctx, Limits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Enroll(ctx, hostA, []string{hostA}, DefaultLimits(), nil); err != nil {
+		t.Fatal(err)
+	}
+	req := Reserve{Session: sessionA, Token: turnC, Total: true, Queue: true, Hold: ErrWorkflow.Error(), At: time.Now().UTC()}
+	if _, err := ledger.Reserve(ctx, hostA, req); !errors.Is(err, ErrWorkflow) {
+		t.Fatalf("reserve with hold: %v, want %v", err, ErrWorkflow)
+	}
+	if err := ledger.CancelStart(ctx, hostA, req.Session, req.Token); err != nil {
+		t.Fatal(err)
+	}
+	req.Hold = ""
+	if _, err := ledger.Reserve(ctx, hostA, req); !errors.Is(err, ErrStale) {
+		t.Fatalf("replay after cancel: %v, want %v", err, ErrStale)
+	}
+}
+
 // Each wake from a wait gives back the working place and takes it again with a new token
 // (#8081). Those turns are not starts: they must not fill the 24-hour start bound (#8356),
 // and a late retry of an older token must not take a place again.

@@ -27,4 +27,6 @@ roots = [
   "internal.verified.machinestate.machinestate_proofs",
   "internal.verified.paging.paging_gen",
   "internal.verified.paging.paging_proofs",
+  "internal.verified.sessionadmission.sessionadmission_gen",
+  "internal.verified.sessionadmission.sessionadmission_proofs",
 ]
