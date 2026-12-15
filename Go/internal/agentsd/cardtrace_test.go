@@ -43,10 +43,11 @@ func (tr cardTrace) record(d *Daemon, agent, id wire.UUID, perm bool, op string)
 	}
 	answers := 0
 	entries, _, _ := d.Store.Transcript(agent, 0)
-	for _, e := range entries {
+	for i := range entries {
 		// A withdraw or a stop is recorded as a form closed: no answer.
-		if e.Kind.PermissionAnswered != nil || e.Kind.ElicitationAnswered != nil && e.Kind.ElicitationAnswered.ID == id &&
-			e.Kind.ElicitationAnswered.Summary != outcomeSummary(wire.AnswerElicitationRequestActionCancel) {
+		k := &entries[i].Kind
+		if k.PermissionAnswered != nil || k.ElicitationAnswered != nil && k.ElicitationAnswered.ID == id &&
+			k.ElicitationAnswered.Summary != outcomeSummary(wire.AnswerElicitationRequestActionCancel) {
 			answers++
 		}
 	}
