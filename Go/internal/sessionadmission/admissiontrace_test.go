@@ -1,9 +1,11 @@
 package sessionadmission
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,13 +32,13 @@ func (tr *admissionTrace) host(n int) string {
 }
 
 // reserve asks for a start's places with Apply, as the host's admissionCall does.
-func (tr *admissionTrace) reserve(n int, req Reserve) string {
+func (tr *admissionTrace) reserve(n int, req *Reserve) string {
 	tr.t.Helper()
-	answer, err := tr.ledger().Apply(tr.t.Context(), tr.host(n), nil, Request{Operation: ReservePlaces, Reservation: req})
+	answer, err := tr.ledger().Apply(tr.t.Context(), tr.host(n), nil, Request{Operation: ReservePlaces, Reservation: *req})
 	switch {
-	case err == ErrStale:
+	case errors.Is(err, ErrStale):
 		return "stale"
-	case err == ErrReceipts:
+	case errors.Is(err, ErrReceipts):
 		return "receipts"
 	case err != nil:
 		tr.t.Fatalf("reserve %d: %v", n, err)
@@ -60,12 +62,12 @@ func (tr *admissionTrace) cancel(n int) string {
 	return "ok"
 }
 
-func (tr *admissionTrace) start(n int, at time.Time, hold string) Reserve {
+func (tr *admissionTrace) start(n int, at time.Time, hold string) *Reserve {
 	token := tr.tokens[n-1]
 	if n == 3 {
-		return Reserve{Session: token, Token: token, At: at, Total: true, Working: true, Override: true}
+		return &Reserve{Session: token, Token: token, At: at, Total: true, Working: true, Override: true}
 	}
-	return Reserve{Session: token, Token: token, At: at, Total: true, Working: true, Queue: true, Hold: hold}
+	return &Reserve{Session: token, Token: token, At: at, Total: true, Working: true, Queue: true, Hold: hold}
 }
 
 // record logs one row: the ledger step and the record after it.
@@ -79,7 +81,7 @@ func (tr *admissionTrace) record(op string, n int, res string) {
 		var ns []string
 		for _, k := range keys {
 			if i := tr.index(k); i > 0 {
-				ns = append(ns, fmt.Sprint(i))
+				ns = append(ns, strconv.Itoa(i))
 			}
 		}
 		slices.Sort(ns)
